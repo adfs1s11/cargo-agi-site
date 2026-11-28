@@ -11,6 +11,12 @@ const rank=key=>ranks.get(key)??REGIONS.length;
 const turnNumber=t=>Number.isInteger(+t)&&+t>0?+t:Infinity;
 const routeCompare=(a,b)=>rank(a.region)-rank(b.region)||compare(a.destination||'',b.destination||'');
 const unique=values=>[...new Set(values.filter(Boolean))].join(' / ')||'확인 필요';
+const layoutKey='mmtc.board.tripColumns';
+const columnChoices=['auto','1','2','3','4','5','6'];
+function preferredColumns(){
+  try{const saved=localStorage.getItem(layoutKey);if(columnChoices.includes(saved))return saved;}catch{}
+  return 'auto';
+}
 
 function draftGroups(plan,byId,resolve){
   const groups=new Map();
@@ -27,11 +33,15 @@ function draftGroups(plan,byId,resolve){
       stage:'초안',count:known?raw.reduce((sum,r)=>sum+Number(r.count),0):groups.size===1?plan.totalCount??null:null,orders:raw.filter(Boolean)};
   });
 }
-function tripCards(groups){
+function tripCards({groups,turns,first}){
   return groups.map(g=>{
     const color=g.stage==='초안'?'amber':g.stage==='편성 확정'?'green':'blue';
-    return `<details class="bo-group"><summary><span>${Number.isFinite(g.turn)?nf(g.turn)+'회전':'회전 확인'} · ${g.count==null?'대수 확인':nf(g.count)+'대'}</span><span class="badge ${color}">${g.stage}</span><span>${esc(g.plate||'장비 미지정')}</span><span class="bo-tags">${esc(g.fleetLabel)} · ${esc(g.structure)}</span><small class="bo-route">${esc(unique(g.orders.map(r=>r.region)))} ｜ ${esc(unique(g.orders.map(r=>r.origin)))} → ${esc(unique(g.orders.map(r=>r.destination)))}</small></summary>
-      ${g.orders.map(r=>`<p>${esc(r.region)} · <b>${esc(r.destination||'하차지 확인')}</b> · ${esc(r.model||'차종 확인')} · ${esc(r.vin||'VIN 확인')}</p>`).join('')}</details>`;
+    return `<article class="bo-trip-card" data-equipment="${esc(g.structure)}">
+      <header><h3>${esc(first.driver)}</h3><small>${turns?nf(turns)+'개 회전 · ':''}${nf(groups.length)}묶음</small></header>
+      <details class="bo-group"><summary><span>${Number.isFinite(g.turn)?nf(g.turn)+'회전':'회전 확인'} · ${g.count==null?'대수 확인':nf(g.count)+'대'}</span><span class="badge ${color}">${g.stage}</span>
+      <small class="bo-vehicle">${esc(g.plate||'장비 미지정')} · ${esc(g.fleetLabel)} <b class="bo-type">${esc(g.structure)}</b></small>
+      <small class="bo-route">${esc(unique(g.orders.map(r=>r.region)))} ｜ ${esc(unique(g.orders.map(r=>r.origin)))} → ${esc(unique(g.orders.map(r=>r.destination)))}</small></summary>
+      ${g.orders.map(r=>`<p>${esc(r.region)} · <b>${esc(r.destination||'하차지 확인')}</b> · ${esc(r.model||'차종 확인')} · ${esc(r.vin||'VIN 확인')}</p>`).join('')}</details></article>`;
   }).join('');
 }
 export function mountTripGroups(host,{date,rows,drivers,equipment,fleet,trips,drafts,review,canPlan,issues=[]}){
@@ -61,8 +71,13 @@ export function mountTripGroups(host,{date,rows,drivers,equipment,fleet,trips,dr
     ${facet('grade','용차 구분')}${facet('structure','운송장비 종류')}
     <div class="bo-tools"><label>기사·차량·권역·도착지·VIN 검색<input type="search" class="input" data-find></label>
       <label>편성 상태<select class="select" data-stage><option value="">전체</option><option>원장 배정</option><option>편성 확정</option><option>초안</option></select></label>
-      ${canPlan?`<a class="btn" href="#/formation?tab=review&date=${date}">초안 검토·확정</a>`:''}</div><p role="status"></p><div data-results></div>`;
+      <label>한 줄 묶음 수<select class="select" data-columns>${columnChoices.map(n=>`<option value="${n}">${n==='auto'?'화면에 맞춤':n==='1'?'1열':'최대 '+n+'열'}</option>`).join('')}</select></label>
+      ${canPlan?`<a class="btn" href="#/formation?tab=review&date=${date}">초안 검토·확정</a>`:''}</div><p role="status"></p><div class="bo-trip-layout"><div class="bo-trip-grid" data-results></div></div>`;
   const find=host.querySelector('[data-find]'),stage=host.querySelector('[data-stage]');
+  const columns=host.querySelector('[data-columns]'),grid=host.querySelector('[data-results]');
+  function applyColumns(){grid.style.setProperty('--trip-limit',columns.value==='auto'?'6':columns.value);}
+  columns.value=preferredColumns();applyColumns();
+  columns.onchange=()=>{applyColumns();try{localStorage.setItem(layoutKey,columns.value);}catch{}};
   function draw(){
     const query=norm(find.value),byDriver=new Map(),counts={grade:new Map(),structure:new Map()};
     for(const g of all){
@@ -87,7 +102,7 @@ export function mountTripGroups(host,{date,rows,drivers,equipment,fleet,trips,dr
     blocks.sort((a,b)=>Number(b.turns>1)-Number(a.turns>1)||routeCompare(a.first.firstStop,b.first.firstStop)||compare(a.first.driver,b.first.driver)||compare(a.key,b.key));
     const total=blocks.reduce((n,b)=>n+b.groups.length,0);
     host.querySelector('[role=status]').textContent=nf(blocks.length)+'개 기사 그룹 · '+nf(total)+'묶음 · 여러 회전 기사 우선, 첫 회전 도착 권역순';
-    host.querySelector('[data-results]').innerHTML=blocks.map(b=>`<section class="bo-driver"><h3>${esc(b.first.driver)} <small>${b.turns?nf(b.turns)+'개 회전 · ':''}${nf(b.groups.length)}묶음</small></h3>${tripCards(b.groups)}</section>`).join('')||'<p>선택한 조건에 맞는 편성 묶음이 없습니다.</p>';
+    grid.innerHTML=blocks.map(b=>`<section class="bo-driver" aria-label="${esc(b.first.driver)}">${tripCards(b)}</section>`).join('')||'<p>선택한 조건에 맞는 편성 묶음이 없습니다.</p>';
   }
   for(const b of host.querySelectorAll('[data-dim]'))b.onclick=()=>{active[b.dataset.dim]=b.dataset.key;draw();};
   find.oninput=draw;stage.onchange=draw;draw();

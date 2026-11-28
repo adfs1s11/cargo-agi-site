@@ -27,6 +27,28 @@ const style=`<style>
 .bo-driver{border-top:2px solid #a6bbcf;padding-top:12px;margin:18px 0}.bo-driver h3 small{font-size:.85rem;color:#526578;font-weight:500}
 .bo-facet{margin:10px 0;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}.bo-facet>b{min-width:6em}.bo-facet>div{display:flex;gap:5px;flex-wrap:wrap}
 .bo-facet .btn{min-height:36px}.bo-facet button[aria-pressed="true"]{background:#174c78;color:white}.bo-tags{font-size:.86em;color:#425c70}
+.bo-trip-layout{container-type:inline-size;min-width:0}
+.bo-trip-grid{--trip-fit:1;display:grid;grid-template-columns:repeat(min(var(--trip-limit,6),var(--trip-fit)),minmax(0,1fr));gap:10px;align-items:start}
+@container(min-width:480px){.bo-trip-grid{--trip-fit:2}}
+@container(min-width:730px){.bo-trip-grid{--trip-fit:3}}
+@container(min-width:980px){.bo-trip-grid{--trip-fit:4}}
+@container(min-width:1230px){.bo-trip-grid{--trip-fit:5}}
+@container(min-width:1480px){.bo-trip-grid{--trip-fit:6}}
+.bo-trip-grid>.bo-driver{display:contents}.bo-trip-grid>p{grid-column:1/-1}
+.bo-trip-card,.bo-facet [data-dim="structure"]{--eq-ink:#526273;--eq-tint:#eef1f4}
+:is([data-equipment="풀트레일러"],.bo-facet [data-key="풀트레일러"]){--eq-ink:#214f9c;--eq-tint:#eaf2ff}
+:is([data-equipment="세미트레일러"],.bo-facet [data-key="세미트레일러"]){--eq-ink:#69449b;--eq-tint:#f2edfa}
+:is([data-equipment="대형트럭"],.bo-facet [data-key="대형트럭"]){--eq-ink:#885015;--eq-tint:#fff2df}
+:is([data-equipment="중형트럭"],.bo-facet [data-key="중형트럭"]){--eq-ink:#006759;--eq-tint:#e4f5ef}
+:is([data-equipment="세이프티로더"],.bo-facet [data-key="세이프티로더"]){--eq-ink:#98364f;--eq-tint:#fbeef2}
+.bo-facet [data-dim="structure"]:not([data-key=""])::before{content:"";display:inline-block;width:.7em;height:.7em;margin-right:4px;background:var(--eq-ink);border:1px solid white;border-radius:50%}
+.bo-trip-card{min-width:0;overflow-wrap:anywhere;border:1px solid #cdd9e4;border-top:4px solid var(--eq-ink);border-radius:8px;background:white}
+.bo-trip-card header{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:2px 6px;padding:6px 10px;background:var(--eq-tint)}
+.bo-trip-card h3{font-size:1rem}.bo-trip-card header small{color:#415261}
+.bo-trip-card .bo-group{margin:0;border:0}.bo-trip-card summary{padding:8px 10px}.bo-trip-card summary:focus-visible{outline:2px solid #17538f;outline-offset:-2px}
+.bo-trip-card .bo-group summary span{margin-right:5px}.bo-vehicle,.bo-trip-card .bo-route{display:block;margin:5px 0 0;color:#344a5a;font-size:.83rem}
+.bo-type{display:inline-block;color:var(--eq-ink);background:var(--eq-tint);padding:1px 6px;border-radius:4px}
+.bo-trip-card .bo-group p{padding:6px 10px;border-top:1px solid #e2e8ef;font-size:.85rem}
 @media(max-width:600px){.board-tabs a{font-size:14px}.bo-table td,.bo-table th{padding:8px}.bo-stats{gap:6px}.bo-stats>div{min-width:80px;padding:8px}.bo-tools{gap:7px}}
 </style>`;
 const stat=(label,value)=>`<div>${esc(label)}<strong>${nf(value)}</strong></div>`;
