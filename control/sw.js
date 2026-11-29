@@ -1,12 +1,11 @@
 /* M&M 통합 운송 관제 — 오프라인 앱 셸 */
 const CACHE_PREFIX = 'mmtc-control-';
-const CACHE = CACHE_PREFIX + 'v187-audit-preview';
+const CACHE = CACHE_PREFIX + 'v188-confirmed-finance';
 const ASSETS = [
   "./assets/js/core/workspace-access.js?v=20261129-order-close",
   "./assets/js/ui/work-menu.js?v=20261129-order-close",
   "./assets/js/ui/shell.js?v=20261129-order-close",
   "./assets/js/ui/closing-queue.js?v=20261129-order-close",
-  "./assets/js/ui/party-closing.js?v=20261129-order-close",
   "./assets/js/ui/pages/settlement.js?v=20261129-order-close",
   "./assets/js/ui/pages/board.js?v=20261129-order-close",
   "./assets/js/ui/operating-status-view.js?v=20261129-order-close",
@@ -142,7 +141,6 @@ const ASSETS = [
   "./assets/js/core/equipment-service-store.js",
   "./assets/js/ui/pages/equipment-card.js",
   "./assets/js/core/workspace-startup.js",
-  "./assets/js/ui/pages/finance-review.js",
   "./assets/js/core/destination-regions.js",
   "./assets/js/core/destination-regions-store.js",
   "./assets/js/ui/pages/destination-regions.js",
@@ -246,7 +244,10 @@ const ASSETS = [
   "./assets/js/ui/pages/customer-share.js?v=20261124-range",
   "./assets/js/ui/board-views.js?v=20261130-audit-preview",
   "./assets/js/app.js?v=20261130-audit-preview",
-  "./assets/js/ui/mobile.js?v=20261130-audit-preview"
+  "./assets/js/ui/mobile.js?v=20261130-audit-preview",
+  "./assets/js/core/confirmed-finance.js?v=20261130-confirmed-finance",
+  "./assets/js/ui/pages/finance-review.js?v=20261130-confirmed-finance",
+  "./assets/js/ui/party-closing.js?v=20261130-confirmed-finance"
 ];
 
 self.addEventListener('install', (e) => {
