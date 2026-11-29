@@ -1,7 +1,8 @@
 /* M&M 통합 운송 관제 — 오프라인 앱 셸 */
 const CACHE_PREFIX = 'mmtc-control-';
-const CACHE = CACHE_PREFIX + 'v184-fleet-order';
+const CACHE = CACHE_PREFIX + 'v186-order-close';
 const ASSETS = [
+ './assets/js/app.js?v=20261129-order-close','./assets/js/core/workspace-lazy.js?v=20261129-order-close','./assets/js/core/workspace-access.js?v=20261129-order-close','./assets/js/ui/work-menu.js?v=20261129-order-close','./assets/js/ui/shell.js?v=20261129-order-close','./assets/js/ui/closing-queue.js?v=20261129-order-close','./assets/js/ui/party-closing.js?v=20261129-order-close','./assets/js/ui/pages/settlement.js?v=20261129-order-close','./assets/js/ui/pages/board.js?v=20261129-order-close','./assets/js/ui/operating-status-view.js?v=20261129-order-close','./assets/js/core/closing-status.js?v=20261129-order-close',
  './assets/js/ui/board-trip-groups.js?v=20261129-fleet-order',
  './assets/js/ui/board-views.js?v=20261129-crew-rows','./assets/js/ui/board-trip-groups.js?v=20261129-crew-rows',
  './assets/js/ui/board-views.js?v=20261129-trip-layout','./assets/js/ui/board-trip-groups.js?v=20261129-trip-layout',

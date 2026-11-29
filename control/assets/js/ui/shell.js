@@ -34,7 +34,9 @@ export const NAV = [
   {group:'GM 운영',workspace:'gm',planned:'추가 예정',items:[]},
  {group:'포워딩 운영',workspace:'forwarding',items:[['forwarding','업무현황','dashboard'],['forwarding-orders','오더 관리','board'],['forwarding-containers','컨테이너 운송 주선','truck'],['forwarding-settlement','매출·매입 정산','chart'],['forwarding-advances','대납금 관리','chart']].map(([id,label,icon])=>({id,label,icon,hash:'#/'+id}))},
   {
-    group: '단가 관리', workspace:'rates', items: [
+    group: '정산·마감', workspace:'rates', items: [
+      {id:'sale-closing',label:'매출 마감',icon:'chart',hash:'#/sale-closing'},
+      {id:'purchase-closing',label:'매입 마감',icon:'chart',hash:'#/purchase-closing'},
       {id:'sale-rates',label:'매출 단가표',icon:'chart',hash:'#/sale-rates'},
       {id:'purchase-rates',label:'매입 단가표',icon:'chart',hash:'#/purchase-rates'},
     ],

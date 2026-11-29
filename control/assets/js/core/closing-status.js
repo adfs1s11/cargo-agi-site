@@ -8,5 +8,10 @@ export async function loadClosingStatus(from,to){
  const profile=workspaceProfile(),nonce=workspaceSession()?.nonce;if(!['admin','dispatch','settlement'].includes(profile?.role)||!nonce)throw Error('마감 상태 조회 권한을 확인하세요.');
  const {revision}=supabaseReviewBasis(),key=JSON.stringify([profile.id,profile.accessRevision,nonce,revision,from,to]);
  if(!cache.has(key)){const pending=(async()=>{let after='',map=new Map();do{const result=await workspaceRpc('tms_dispatch_closing_status',{p_from:from,p_to:to,p_revision:revision,p_after:after,p_limit:2000});if(result.revision!==revision||!Array.isArray(result.rows))throw Error('마감 상태 대조 실패');for(const r of result.rows)map.set(r.orderId,{sale:r.sale===true,purchase:r.purchase===true});if(result.next&&result.next<=after)throw Error('마감 상태 조회 순서 오류');after=result.next;}while(after);return map;})();cache.set(key,pending);pending.catch(()=>cache.delete(key));if(cache.size>6)cache.delete(cache.keys().next().value);}
- const result=await cache.get(key);if(workspaceSession()?.nonce!==nonce||workspaceProfile()?.id!==profile.id||supabaseReviewBasis().revision!==revision)throw Error('자료가 변경됐습니다. 다시 조회하세요.');return result;
+ const legacy=await cache.get(key),result=new Map(legacy);let cursor='';
+ do{const rows=await workspaceRpc('tms_billing_flags',{p_from:from,p_to:to,p_after:cursor});if(!Array.isArray(rows))throw Error('기간 마감 조회 실패');
+ for(const r of rows){const old=result.get(r.id);result.set(r.id,{sale:!!(old?.sale||r.sale),purchase:!!(old?.purchase||r.purchase)});}
+ const next=rows.length===2000?rows.at(-1).id:'';if(next&&next===cursor)throw Error('기간 마감 페이지 오류');cursor=next;
+ }while(cursor);
+ if(workspaceSession()?.nonce!==nonce||workspaceProfile()?.id!==profile.id||supabaseReviewBasis().revision!==revision)throw Error('자료가 변경됐습니다. 다시 조회하세요.');return result;
 }

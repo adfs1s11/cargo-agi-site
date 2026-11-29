@@ -1,4 +1,5 @@
-import {workspaceProfile} from '../../core/supabase-session.js';
+import {renderPartyClosing} from '../party-closing.js';
+import {workspaceProfile,supabaseMode} from '../../core/supabase-session.js';
 import renderFinanceReview from './finance-review.js';
 import {renderRateTable} from '../rate-table.js';
 import { createClosingReview } from '../closing-review.js';
@@ -17,23 +18,31 @@ const SIDE = { sale: '매출', purchase: '매입' }, BASIS = { vehicle: '대당'
 const input = (key, value = '', type = 'text') => `<input class="input" id="st-${key}" type="${type}" value="${esc(value ?? '')}" ${type === 'number' ? 'step="any"' : ''}>`;
 const select = (key, value, options) => `<select class="select" id="st-${key}">${Object.entries(options).map(([k, v]) => `<option value="${k}" ${k === value ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select>`;
 
-export default function renderSettlement(view, {rateSide = ''} = {}) {
+export default function renderSettlement(view, {rateSide = '', closingSide = ''} = {}) {
   if(workspaceProfile()?.role==='finance')return renderFinanceReview(view,{rateSide});
+  if (closingSide && supabaseMode()) {
+    const month=(state.workdate || todayStr()).slice(0,7);
+    view.innerHTML=pageHead(SIDE[closingSide]+' 마감',closingSide==='sale'?'거래처를 선택하고 기간 내 오더를 마감합니다.':'기사 또는 소속회사를 선택하고 기간 내 운송 건을 마감합니다.')+'<div data-closing-panel></div>';
+    return renderPartyClosing(view.querySelector('[data-closing-panel]'),{month,side:closingSide});
+  }
   const closingReview = createClosingReview();
-  let month = (state.workdate || todayStr()).slice(0, 7), tab = rateSide ? 'rates' : 'ledger', data, entries = [], page = 0, q = '';
+  let month = (state.workdate || todayStr()).slice(0, 7), tab = rateSide ? 'rates' : supabaseMode()?'party':'ledger', data, entries = [], page = 0, q = '';
   let workbook = null, filename = '', fileHash = '', importPreview = null, sheet = '', headerRow = 0, importKind = 'rates', mapping = {}, defaultSide = 'sale';
-  view.innerHTML = `${pageHead('정산 · 마감', '매출 청구금액과 기사 매입 지급금액을 구분해 계산하고 월별로 확정합니다.', '<button class="btn btn-primary" id="st-export">정산 엑셀 내보내기</button>')}
+  view.innerHTML = `${pageHead(closingSide ? SIDE[closingSide]+' 마감' : '정산 · 마감', '매출은 오더 거래처, 매입은 기사 또는 소속회사 기준으로 기간을 정해 마감합니다.', '<button class="btn btn-primary" id="st-export">정산 엑셀 내보내기</button>')}
     <div class="card card-pad row" style="gap:16px;margin-bottom:16px;flex-wrap:wrap"><label>정산 월 <input class="input" style="width:170px;display:inline-block" id="st-month" type="month" value="${month}"></label><span id="st-status"></span><span class="small muted">원 단위 반올림 · 모든 금액 부가세 별도 · 과금 기준은 운송 원장 1행</span></div>
-    <div class="tabs" id="st-tabs">${[['ledger', '정산 현황'], ['rates', '단가 사전'], ['review', '표준 양식·마감자료 검토'], ['import', '기존 공용 가져오기'], ['exceptions', '기타 정산·기준화'], ['history', '마감 이력'], ...(closingContactAccess()?[['contacts','마감 연락처']]:[])].map(([k, v]) => `<button data-st-tab="${k}">${v}</button>`).join('')}</div><div id="st-body"></div>`;
+    <div class="tabs" id="st-tabs">${[...(supabaseMode()?[['party',closingSide ? SIDE[closingSide]+' 건별 마감' : '건별 마감']]:[]), ['ledger', '월별 단가·금액 검토'], ['rates', '단가 사전'], ['review', '표준 양식·마감자료 검토'], ['import', '기존 공용 가져오기'], ['exceptions', '기타 정산·기준화'], ['history', '마감 이력'], ...(closingContactAccess()?[['contacts','마감 연락처']]:[])].map(([k, v]) => `<button data-st-tab="${k}">${v}</button>`).join('')}</div><div id="st-body"></div>`;
   const body = view.querySelector('#st-body');
   const run = (fn) => async (...args) => { try { await fn(...args); } catch (e) { toast(e.message, 'warn', 6000); } };
   const activeClosing = () => data.closings.find((c) => c.month === month && c.status === 'closed');
   const draftEntries = () => calculateSettlement(state.dispatch.filter((r) => r.date?.startsWith(month)), data.rates, data.settlements, state.assignments, state.products);
   async function draw() {
     data = await loadSettlementData();
-    entries = activeClosing()?.entries || draftEntries();
+    entries = tab==='party'?[]:activeClosing()?.entries || draftEntries();
+    view.querySelector('#st-export').hidden=tab==='party';
+    view.querySelector('#st-status').hidden=tab==='party';
     view.querySelector('#st-status').innerHTML = `<span class="badge ${activeClosing() ? 'green' : 'amber'}">${activeClosing() ? '마감 완료 · 금액 고정' : '검토 중'}</span>`;
     view.querySelectorAll('[data-st-tab]').forEach((b) => b.classList.toggle('active', b.dataset.stTab === tab));
+    if (tab === 'party') await renderPartyClosing(body,{month,side:closingSide||'sale'});
     if (tab === 'ledger') drawLedger();
     if (tab === 'rates') drawRates();
     if (tab === 'review') closingReview.render(body, month);
@@ -48,7 +57,7 @@ export default function renderSettlement(view, {rateSide = ''} = {}) {
     const pages = Math.max(1, Math.ceil(filtered.length / 100)); page = Math.min(page, pages - 1);
     body.innerHTML = `<div class="grid grid-4">${kpi({ label: '매출 공급가', value: nf(t.sale), unit: '원', foot: `부가세 ${nf(t.saleVat)}원` })}${kpi({ label: '매입 공급가', value: nf(t.purchase), unit: '원', foot: `부가세 ${nf(t.purchaseVat)}원` })}${kpi({ label: '매출 - 매입', value: nf(t.margin), unit: '원', foot: '공급가 기준 차액' })}${kpi({ label: '확인 필요', value: nf(t.unresolved), unit: '건', tone: t.unresolved ? 'warn' : 'good', foot: `${nf(entries.length)}건 · ${nf(t.count)}대` })}</div>
       <div class="insight" style="margin:16px 0">단가 조건은 빈칸이면 전체 적용, 입력 시 정확히 일치해야 적용됩니다. 기본요금은 우선순위·조건 구체성 순으로 1개를 선택하고, 일치하는 추가요금은 모두 합산합니다. ${closed ? '마감된 금액은 원장·단가를 바꿔도 변하지 않습니다.' : '미등록·충돌 건의 표시금액은 잠정값이며 마감할 수 없습니다.'}</div>
-      <div class="row-between" style="margin:16px 0;gap:12px;flex-wrap:wrap"><input class="input" id="st-search" style="max-width:340px" placeholder="거래처·기사·VIN·확인 사유 검색" value="${esc(q)}"><div class="row" style="gap:8px"><button class="btn btn-ghost" id="st-refresh">단가 재계산</button>${closed ? '<button class="btn btn-ghost" id="st-reopen">마감 해제</button>' : '<button class="btn btn-primary" id="st-close">월 마감 확정</button>'}</div></div>
+      <div class="row-between" style="margin:16px 0;gap:12px;flex-wrap:wrap"><input class="input" id="st-search" style="max-width:340px" placeholder="거래처·기사·VIN·확인 사유 검색" value="${esc(q)}"><div class="row" style="gap:8px"><button class="btn btn-ghost" id="st-refresh">단가 재계산</button>${closed ? '<button class="btn btn-ghost" id="st-reopen">마감 해제</button>' : supabaseMode()?'':'<button class="btn btn-primary" id="st-close">월 마감 확정</button>'}</div></div>
       <div class="card scroll-x"><table class="data settlement-table"><thead><tr><th>운송일 / VIN</th><th>거래처 / 기사</th><th>구간 / 차종</th><th>매출 공급가</th><th>매입 공급가</th><th>차액</th><th>확인</th><th></th></tr></thead><tbody>${filtered.slice(page * 100, page * 100 + 100).map((e) => `<tr><td>${esc(e.date)}<div class="tiny muted">${esc(e.vin || '-')}</div></td><td>${esc(e.customer)}<div class="small muted">${esc(e.driver || '미배정')}</div></td><td>${esc(e.origin)} → ${esc(e.destination)}<div class="tiny muted">${esc(e.brand)} ${esc(e.model)} · ${e.count}대 ${e.distanceKm !== '' ? `· ${esc(e.distanceKm)}km` : ''}</div></td><td class="num">${nf(e.sale.amount)}<div class="tiny muted">VAT ${nf(e.sale.vat)}</div></td><td class="num">${nf(e.purchase.amount)}<div class="tiny muted">VAT ${nf(e.purchase.vat)}</div></td><td class="num">${nf(e.margin)}</td><td><span class="badge ${e.issues.length ? 'amber' : 'green'}">${e.issues.length ? '확인 필요' : e.source === 'import' ? '엑셀 금액' : '적용 완료'}</span><div class="tiny muted">${esc(e.issues.join(' · '))}</div></td><td><button class="btn btn-sm btn-ghost" data-st-edit="${esc(e.orderId)}">근거·수정</button></td></tr>`).join('') || '<tr><td colspan="8" class="table-empty">해당 월의 배차 운송건이 없습니다.</td></tr>'}</tbody></table></div>
       <div class="table-foot"><span>${nf(filtered.length)}건 · ${page + 1}/${pages}페이지</span><div class="row"><button class="btn btn-sm btn-ghost" id="st-prev" ${page === 0 ? 'disabled' : ''}>이전</button><button class="btn btn-sm btn-ghost" id="st-next" ${page >= pages - 1 ? 'disabled' : ''}>다음</button></div></div>`;
     body.querySelector('#st-search').onchange = (e) => { q = e.target.value; page = 0; drawLedger(); };
