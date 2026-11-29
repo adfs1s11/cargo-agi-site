@@ -1,15 +1,17 @@
 import {esc,nf,norm,normalizePlate} from '../core/utils.js';
-import {REGIONS,destinationRegion} from '../core/destination-regions.js';
+import {destinationRegion} from '../core/destination-regions.js';
 import {EQUIPMENT_STRUCTURES,equipmentStructure} from '../core/equipment-policy.js';
 import {FLEET_LABELS,fleetClass} from '../core/fleet.js';
 import {performanceResolver} from '../core/transport-performance.js';
 
 const compare=new Intl.Collator('ko',{numeric:true}).compare;
 const unknown='미분류',unknownRegion='기타/미확인';
-const ranks=new Map(REGIONS.map((key,i)=>[key,i]));
-const rank=key=>ranks.get(key)??REGIONS.length;
+const gradeOrder=['A','CF','B','C'];
+const regionOrder=['경상','충청','호남','강원','제주','수도권'];
+function priority(order,key){const i=order.indexOf(key);return i<0?order.length:i;}
 const turnNumber=t=>Number.isInteger(+t)&&+t>0?+t:Infinity;
-const routeCompare=(a,b)=>rank(a.region)-rank(b.region)||compare(a.destination||'',b.destination||'');
+const regionCompare=(a,b)=>priority(regionOrder,a.region)-priority(regionOrder,b.region);
+const routeCompare=(a,b)=>regionCompare(a,b)||compare(a.destination||'',b.destination||'');
 const unique=values=>[...new Set(values.filter(Boolean))].join(' / ')||'확인 필요';
 const layoutKey='mmtc.board.tripColumns';
 const columnChoices=['auto','1','2','3','4','5','6'];
@@ -42,14 +44,16 @@ function tripCards(groups){
       ${g.orders.map(r=>`<p>${esc(r.region)} · <b>${esc(r.destination||'하차지 확인')}</b> · ${esc(r.model||'차종 확인')} · ${esc(r.vin||'VIN 확인')}</p>`).join('')}</details></article>`;
   }).join('');
 }
-function crewRows({groups}){
+function crewRuns(groups){
   const runs=[];
   for(const g of groups){
     const plate=normalizePlate(g.plate),previous=runs[runs.length-1];
     if(plate&&previous?.plate===plate)previous.trips.push(g);
     else runs.push({plate,trips:[g]});
   }
-  return runs.map(({trips})=>{
+  return runs;
+}
+function renderCrewRow({trips}){
     const first=trips[0],turns=new Set(trips.map(g=>g.turn).filter(Number.isFinite));
     const title=first.driver+' · '+(first.plate||'장비 미지정');
     return `<section class="bo-driver" aria-label="${esc(title)}" data-equipment="${esc(first.structure)}">
@@ -57,7 +61,6 @@ function crewRows({groups}){
       <span class="bo-crew-grade">${esc(first.fleetLabel)}</span><b class="bo-type">${esc(first.structure)}</b>
       <small>${turns.size?nf(turns.size)+'개 회전 · ':''}${nf(trips.length)}묶음</small></header>
       <div class="bo-trip-grid">${tripCards(trips)}</div></section>`;
-  }).join('');
 }
 export function mountTripGroups(host,{date,rows,drivers,equipment,fleet,trips,drafts,review,canPlan,issues=[]}){
   const byId=new Map(rows.map(r=>[r.id,r])),resolve=performanceResolver(drivers);
@@ -76,7 +79,7 @@ export function mountTripGroups(host,{date,rows,drivers,equipment,fleet,trips,dr
       firstStop:orders[0]||{region:unknownRegion},search:[g.driver,g.plate,...orders.flatMap(r=>[r.region,r.destination,r.origin,r.vin])].map(norm).join('|')};
   });
   const choice=(key,label)=>({key,label});
-  const grades=[choice('','전체'),...Object.entries(FLEET_LABELS).map(([k,label])=>choice(k,label)),choice(unknown,unknown)];
+  const grades=[choice('','전체'),...gradeOrder.map(k=>choice(k,FLEET_LABELS[k])),choice(unknown,unknown)];
   const structures=['',...EQUIPMENT_STRUCTURES,unknown].map(k=>choice(k,k||'전체'));
   const active={grade:'',structure:''}, dimensions={grade:grades,structure:structures};
   const facet=(dimension,title)=>`<div class="bo-facet" role="group" aria-label="${title}"><b>${title}</b><div>${dimensions[dimension].map(({key,label})=>`<button type="button" class="btn" data-dim="${dimension}" data-key="${esc(key)}" aria-pressed="false">${esc(label)} <small></small></button>`).join('')}</div></div>`;
@@ -113,15 +116,18 @@ export function mountTripGroups(host,{date,rows,drivers,equipment,fleet,trips,dr
       const {dim,key}=b.dataset;b.setAttribute('aria-pressed',String(key===active[dim]));
       b.querySelector('small').textContent=nf(counts[dim].get(key)||0);
     }
-    const blocks=[...byDriver.entries()].map(([key,groups])=>{
+    const runs=[...byDriver.values()].flatMap(groups=>{
       groups.sort((a,b)=>compareTurns(a,b)||routeCompare(a.firstStop,b.firstStop)||compare(a.plate||'',b.plate||'')||compare(a.stage,b.stage));
-      const turns=new Set(groups.map(g=>g.turn).filter(Number.isFinite));
-      return {key,groups,turns:turns.size,first:groups[0]};
+      return crewRuns(groups);
     });
-    blocks.sort((a,b)=>Number(b.turns>1)-Number(a.turns>1)||routeCompare(a.first.firstStop,b.first.firstStop)||compare(a.first.driver,b.first.driver)||compare(a.key,b.key));
-    const total=blocks.reduce((n,b)=>n+b.groups.length,0);
-    host.querySelector('[role=status]').textContent=nf(blocks.length)+'개 기사 그룹 · '+nf(total)+'묶음 · 여러 회전 기사 우선, 첫 회전 도착 권역순';
-    grid.innerHTML=blocks.map(crewRows).join('')||'<p>선택한 조건에 맞는 편성 묶음이 없습니다.</p>';
+    runs.sort((left,right)=>{
+      const a=left.trips[0],b=right.trips[0];
+      return priority(gradeOrder,a.grade)-priority(gradeOrder,b.grade)||regionCompare(a.firstStop,b.firstStop)||
+        compare(a.driver,b.driver)||compare(a.owner,b.owner)||compareTurns(a,b)||compare(left.plate,right.plate);
+    });
+    const total=runs.reduce((n,r)=>n+r.trips.length,0);
+    host.querySelector('[role=status]').textContent=nf(byDriver.size)+'개 기사 그룹 · '+nf(total)+'묶음 · 용차A → 고정용차 → 용차B → 용차C · 첫 회전 도착지 기준 경상 → 기타 지방 → 수도권 (미확인 마지막)';
+    grid.innerHTML=runs.map(renderCrewRow).join('')||'<p>선택한 조건에 맞는 편성 묶음이 없습니다.</p>';
   }
   for(const b of host.querySelectorAll('[data-dim]'))b.onclick=()=>{active[b.dataset.dim]=b.dataset.key;draw();};
   find.oninput=draw;stage.onchange=draw;draw();

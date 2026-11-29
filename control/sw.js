@@ -1,7 +1,8 @@
 /* M&M 통합 운송 관제 — 오프라인 앱 셸 */
 const CACHE_PREFIX = 'mmtc-control-';
-const CACHE = CACHE_PREFIX + 'v183-crew-rows';
+const CACHE = CACHE_PREFIX + 'v184-fleet-order';
 const ASSETS = [
+ './assets/js/ui/board-trip-groups.js?v=20261129-fleet-order',
  './assets/js/ui/board-views.js?v=20261129-crew-rows','./assets/js/ui/board-trip-groups.js?v=20261129-crew-rows',
  './assets/js/ui/board-views.js?v=20261129-trip-layout','./assets/js/ui/board-trip-groups.js?v=20261129-trip-layout',
  './assets/css/workspace-navigation.css?v=20261128-workspace','./assets/js/app.js?v=20261128-staff-ux','./assets/js/ui/login.js?v=20261128-staff-ux','./assets/js/ui/shell.js?v=20261128-staff-ux','./assets/js/ui/work-menu.js?v=20261128-staff-ux','./assets/js/core/supabase-session.js?v=20261128-staff-ux','./assets/js/core/shared-auth.js?v=20261128-staff-ux','./assets/js/core/workspace-access.js?v=20261128-staff-ux',
