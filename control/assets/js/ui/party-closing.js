@@ -19,6 +19,12 @@ export async function renderPartyClosing(body,{month,side='sale'}){
  <label>운송 시작일<input class="input" type="date" data-from value="${esc(month)}-01"></label>
  <label>운송 종료일<input class="input" type="date" data-to value="${esc(month)}-${last}"></label></div>
  <p><button type="button" class="btn btn-primary" data-preview>기간 오더 조회</button> <button type="button" class="btn" data-history>기간 마감 이력</button></p>
+ <details data-recipient-box><summary>선택한 마감 거래처의 수신처 설정</summary>
+ <p>거래처를 선택한 뒤 수신처를 조회하세요. 기사 개인의 이메일은 기사 관리에서 수정합니다. 입력한 수신처는 이후 확정하는 건부터 적용됩니다.</p>
+ <button class="btn" data-contact-load>수신처 조회</button>
+ <fieldset data-contact-fields disabled><label>담당자<input class="input" data-person maxlength="100"></label>
+ <label>전화<input class="input" data-telephone maxlength="60"></label><label>이메일<input type="email" class="input" data-email maxlength="254"></label>
+ <button type="button" class="btn" data-contact-save>선택 거래처 수신처 저장</button></fieldset><p role="status" data-contact-msg></p></details>
  <p role="status" data-msg></p><div data-result></div>
  <details><summary><b>매출처·매입처 등록</b></summary><div class="form-grid">
  <label>거래처 구분<select class="select" data-kind><option value="sale">매출처</option><option value="company">매입처 · 기사 소속회사</option></select></label>
@@ -52,7 +58,29 @@ export async function renderPartyClosing(body,{month,side='sale'}){
    const names=new Map(drivers.map(d=>[d.id,d.name]));
    el('registry').innerHTML=parties.map(p=>'<p><b>'+esc(p.kind==='sale'?'매출처':'매입처')+' · '+esc(p.name)+'</b> '+esc((p.sources||[]).map(s=>p.kind==='sale'?s:names.get(s)||'명부 확인').join(', '))+'</p>').join('');
  }
- function invalidate(){version++;result.replaceChildren();msg.textContent='';}
+ function resetRecipient(){el('contact-fields').disabled=true;el('recipient-box').hidden=el('mode').value==='driver';for(const k of ['person','telephone','email'])el(k).value='';el('contact-msg').textContent='';}
+ function invalidate(){version++;result.replaceChildren();msg.textContent='';resetRecipient();}
+ el('contact-load').onclick=async()=>{
+   const target=el('target').value,ticket=version;
+   if(!target){el('contact-msg').textContent='먼저 마감 거래처를 선택하세요.';return;}
+   try{const r=await workspaceRpc('tms_party_recipient',{p_party:target});
+     if(ticket!==version||target!==el('target').value)return;
+     el('person').value=r.contact||'';el('telephone').value=r.phone||'';el('email').value=r.email||'';
+     el('contact-fields').disabled=false;el('contact-msg').textContent=r.email?'등록 수신처를 확인했습니다.':'지정 이메일이 없습니다.';
+   }catch(e){if(ticket===version)el('contact-msg').textContent=e.message;}
+ };
+ el('contact-save').onclick=async()=>{
+   const target=el('target').value,ticket=version;
+   if(!target||!el('email').reportValidity())return;
+   const r={contact:el('person').value.trim(),phone:el('telephone').value.trim(),email:el('email').value.trim()};
+   el('contact-fields').disabled=true;
+   try{const saved=await workspaceRpc('tms_party_recipient',{p_party:target,p_value:r});
+     if(ticket!==version||target!==el('target').value)return;
+     if(Object.keys(r).some(k=>r[k]!==saved[k]))throw Error('저장값을 다시 확인하세요.');
+     el('contact-msg').textContent='선택한 거래처의 수신처가 저장됐습니다.';
+   }catch(e){if(ticket===version)el('contact-msg').textContent=e.message;}
+   finally{if(ticket===version)el('contact-fields').disabled=false;}
+ };
  el('mode').onchange=()=>{invalidate();targets();};
  for(const key of ['target','from','to'])el(key).onchange=invalidate;
  el('kind').onchange=()=>{el('source-label').hidden=el('kind').value!=='sale';el('member-label').hidden=el('kind').value==='sale';};
@@ -105,7 +133,7 @@ export async function renderPartyClosing(body,{month,side='sale'}){
    }catch(e){if(ticket===version)msg.textContent=e.message;}
  }
  el('preview').onclick=preview;
- try{await registry();}catch(e){msg.textContent='거래처 조회 실패 · '+e.message;}
+ resetRecipient();try{await registry();}catch(e){msg.textContent='거래처 조회 실패 · '+e.message;}
 }
 function table(head,rows){
  return '<div class="scroll-x"><table class="data"><thead><tr>'+head.map(s=>'<th>'+esc(s)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(s=>'<td>'+esc(s??'—')+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
