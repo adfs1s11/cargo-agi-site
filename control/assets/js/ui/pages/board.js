@@ -89,7 +89,7 @@ export default function renderBoard(view, ctx = {}) {
     status: '',
     change:CHANGE_FILTERS.some(([k])=>k===params.get('change'))?params.get('change'):'',
     assign:['unassigned','carrier','assigned','planned','exception','review','duplicate','closed'].includes(params.get('assign'))?params.get('assign'):'',
-    region: '',
+    closing: '', region: '',
     sort: 'date',
     dir: 'asc',
     limit: CHUNK,
@@ -137,7 +137,7 @@ export default function renderBoard(view, ctx = {}) {
           <option value="planned">가배차 확정</option>
           <option value="exception">취소·미출고·지원</option><option value="review">자료 확인</option><option value="duplicate">동일 중복</option>
         </select>
-        <select class="select select-sm" id="f-region"><option value="">전체 권역</option></select>
+        <select class="select select-sm" aria-label="마감 구분" id="f-close"><option value="">전체 마감 상태</option><option value="sale">매출만 마감</option><option value="purchase">매입만 마감</option><option value="both">양쪽 마감</option><option value="open">양쪽 미마감</option></select><button class="btn btn-sm btn-ghost" id="f-close-refresh">마감 상태 갱신</button><select class="select select-sm" id="f-region"><option value="">전체 권역</option></select>
         <div class="toolbar-spacer"></div>
         <div class="toolbar-actions">
           <button class="btn btn-sm btn-ghost" id="btn-columns" title="표시 열">${icon('columns')} 열</button>
@@ -226,6 +226,7 @@ export default function renderBoard(view, ctx = {}) {
     if (ui.assign === 'planned') rows = rows.filter((r) => !!effectiveRow(r).confirmedPlanId&&ledger.byId.get(r.id)?.kind==='assigned');
     if (ui.assign === 'exception') rows = rows.filter((r) => ledger.byId.get(r.id)?.kind==='excluded');
     if(ui.assign==='review')rows=rows.filter(r=>ledger.byId.get(r.id)?.kind==='held');
+    if(ui.closing)rows=closingReady?rows.filter(r=>{const f=closingFlags.get(r.id);const key=f?.sale?(f.purchase?'both':'sale'):f?.purchase?'purchase':'open';return key===ui.closing;}):[];
     if(ui.assign==='closed')rows=rows.filter(r=>closingFlags.has(r.id));
     if(ui.assign==='duplicate')rows=rows.filter(r=>ledger.byId.get(r.id)?.duplicate);
     if (ui.region) rows = rows.filter((r) => (destinationRegion(r)) === ui.region);
@@ -384,7 +385,7 @@ export default function renderBoard(view, ctx = {}) {
       case 'formation':return `<td>${group?`<b>${group.turn}회전 · 1배차</b><div class="tiny muted">전체 묶음 ${nf(group.units)}대 · ${esc(stopSummary(group.orders))} · ${group.confirmed?'편성 확정':'기록 기준 검토'}</div>${group.utilization==null?'<span class="tiny muted">과거 한도 기록 없음</span>':`<span class="tiny muted">적재 ${group.units}/${group.capacity}대 (${group.utilization}%)</span>`}`:'<span class="badge amber">편성 정보 미확인</span>'}</td>`;
       case 'count': return `<td class="num"><b>${dispatchUnits(r)?nf(dispatchUnits(r)):(esc(r.count??'')||'미입력')}</b></td>`;
       case 'turn': return `<td class="num">${Number.isInteger(Number(r.turn))&&Number(r.turn)>0?nf(r.turn):'미확인'}</td>`;
-      case 'status': return `<td class="sticky-col op-status-cell" style="left:${sl[k]}px">${operatingBadges(record,closingFlags.get(r.id))}${!['normal','cancelled','notshipped','support',undefined].includes(r.status)?statusBadge(r.status):''}${changeBadges(r)}</td>`;
+      case 'status': return `<td class="sticky-col op-status-cell" style="left:${sl[k]}px">${operatingBadges(record,closingFlags.get(r.id),closingReady)}${!['normal','cancelled','notshipped','support',undefined].includes(r.status)?statusBadge(r.status):''}${changeBadges(r)}</td>`;
       case 'region': return `<td><span class="tag">${esc(destinationRegion(r))}</span></td>`;
       case 'billed': return `<td class="num">${r.billed ? nf(r.billed) : '-'}</td>`;
       case 'note': return `<td class="small ellipsis" style="max-width:126px" title="${esc(r.note || '')}">${esc(r.note || '-')}</td>`;
@@ -431,7 +432,7 @@ export default function renderBoard(view, ctx = {}) {
   };
 
   const resetView = (keepLimit = false) => {
-    refreshOverlay();$('#f-assign option[value=closed]').disabled=!closingReady;$('#board-closing-status').textContent=closingState+' · 금액 없이 마감 여부만 표시합니다.';
+    refreshOverlay();$('#f-close').disabled=!closingReady;$('#f-assign option[value=closed]').disabled=!closingReady;$('#board-closing-status').textContent=closingState+' · 금액 없이 마감 여부만 표시합니다.';
     renderDates();
     allRows = filtered();
     if (!keepLimit) ui.limit = CHUNK;
@@ -815,6 +816,8 @@ export default function renderBoard(view, ctx = {}) {
   };
   $('#f-from').addEventListener('change', e=>{const from=e.target.value;setRange(from,from>ui.to?from:ui.to);});
   $('#f-to').addEventListener('change', e=>{const to=e.target.value;setRange(to,to && to<ui.from?to:ui.from,to||ui.from?'':'all');});
+  $('#f-close').onchange=e=>{ui.closing=e.target.value;resetView();};
+  $('#f-close-refresh').onclick=()=>{period=null;resetView(true);};
   $('#f-assign').addEventListener('change', (e) => { ui.assign = e.target.value; resetView(); });
   $('#f-region').addEventListener('change', (e) => { ui.region = e.target.value; resetView(); });
   $$('#range-seg button').forEach((b) => {

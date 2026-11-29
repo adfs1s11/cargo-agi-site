@@ -12,7 +12,7 @@ const workflows=[
  ['차량·안전관리','safety',[['drivers','기사 정보'],['equipment','운송차량'],['vehicle-safety','차량 안전계획서'],['safety','안전점검']]],
  ['KGM 배차','kgm',[['kgm-import','엑셀 업로드'],['kgm-resources','가용 기사·차량'],['kgm','전용 배차판'],['kgm-notify','고객 안내']]],
  ['포워딩·컨테이너','forwarding',[['forwarding-orders','오더 관리'],['forwarding-containers','컨테이너 운송'],['forwarding-advances','대납금'],['forwarding-settlement','매출·매입 정산']]],
- ['정산·마감','rates',[['sale-rates','매출 단가'],['purchase-rates','매입 단가'],['settlement','정산·마감']]]
+ ['정산·마감','rates',[['sale-rates','매출 단가'],['purchase-rates','매입 단가'],['sale-closing','매출 마감'],['purchase-closing','매입 마감'],['settlement','정산 자료']]]
 ];
 export function renderWorkMenu(view){
  const allowed=id=>!supabaseMode()||canOpenPage(workspaceProfile()?.role,id);
