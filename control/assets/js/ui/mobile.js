@@ -1,3 +1,5 @@
+import {workspaceProfile,supabaseMode} from '../core/supabase-session.js';
+import {canOpenPage} from '../core/workspace-access.js';
 import {effectiveOrders} from '../core/schedule.js';
 import {formationGroups,resolveFormationDriver} from '../core/formation-policy.js';
 import {
@@ -19,6 +21,7 @@ export function renderMobileHub(view) {
  <a href="#/m/agent" data-link class="card card-pad"><h3>주재원용</h3><p>직원 계정으로 현장 도착·출고·차대번호를 확인합니다.</p></a>
  <a href="#/customer-share" data-link class="card card-pad"><h3>고객 조회 링크 관리</h3><p>허용 거래처·브랜드·기간을 선택해 고객별 읽기 전용 링크를 발급합니다.</p></a></div>
  <section class="card card-pad" style="margin-top:16px"><h3>기사 앱 전달</h3><p><a href="driver-app/">${esc(new URL('driver-app/',location.href).href)}</a></p><p>로그인 후 ‘본인 휴대폰에서 35일 동안 로그인 유지’를 선택하면 다음 접속이 편리합니다. 기사별 계정으로 본인에게 연결된 자료만 조회합니다.</p><a class="btn" href="driver-app/notices.html">로그인 없이 공지 보기</a> <a class="btn" href="#/driver-app-admin" data-link>기사 계정·제출·피드백 관리</a></section>`;
+ if(supabaseMode())for(const link of view.querySelectorAll('a[href^="#/"]')){if(!canOpenPage(workspaceProfile()?.role,link.hash.slice(2)))link.remove();}
 }
 
 const rolePreview = (title, sub, hash, ic) => `

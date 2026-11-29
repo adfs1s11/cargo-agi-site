@@ -1,51 +1,81 @@
 import {renderWorkMenu} from './ui/work-menu.js';
 import {dispatchWorkflow,mountDispatchNav} from './ui/dispatch-workflow.js';
-import renderTraining from './ui/pages/safety-training.js';
-import renderMonthlyHistory from './ui/pages/monthly-history.js';
-import renderLoadEfficiency from './ui/pages/load-efficiency.js';
-import renderFleet from './ui/pages/shared-fleet.js';
+
+
+
+
 import {routeStores} from './core/workspace-lazy.js';
 import {showQueryProgress} from './core/query-progress.js';
 import {readFailureReason} from './core/workspace-read-recovery.js';
 import {refreshFleetClasses} from './core/fleet.js';
-import renderDispatchReference from './ui/pages/dispatch-reference.js';
-import renderKgm from './ui/pages/kgm.js';
-import renderForwarding from './ui/pages/forwarding.js';
+
+
+
 import {loadForwardingAccess} from './core/forwarding-store.js';
 import {selectWorkspaceCache} from './core/db.js';
-import renderNoticeAdmin from './ui/pages/driver-notices.js';
-import renderDestinationRegions from './ui/pages/destination-regions.js';
+
+
 import {loadRegionMappings} from './core/destination-regions-store.js';
 import {workspaceStoresReady,ensureWorkspaceStores,enableFastWorkspaceStart} from './core/supabase-cloud.js';
-import renderDriverAppAdmin from './ui/pages/driver-app-admin.js';
-import renderTrucks from './ui/pages/commercial-trucks.js';
-import renderDriverSafety from './ui/pages/driver-safety.js';
-import renderCustomerShare from './ui/pages/customer-share.js';
+
+
+
+
 import {bootSharedWorkspace,startSharedWorkspace} from './core/cloud.js';
 import { $, esc, icon, todayStr, toast } from './core/utils.js';
 import { state, initData } from './core/data.js';
 import { initShell, parseHash, renderRoute, setRouteHandler, setPageMeta, renderSidebar, updateWorkdateLabel, setTopbarActions, applyWorkdate } from './ui/shell.js';
-import renderDashboard from './ui/pages/dashboard.js';
+
 import renderBoard,{mountBoardTabs} from './ui/board-views.js';
-import renderAssign from './ui/pages/assign.js';
-import renderFormation from './ui/pages/formation.js';
-import renderDrivers from './ui/pages/drivers.js';
-import renderEquipment from './ui/pages/equipment.js';
-import renderSafety from './ui/pages/safety.js';
-import renderVehicleSafety from './ui/pages/vehicle-safety.js';
-import renderProducts from './ui/pages/products.js';
-import renderIncidents from './ui/pages/incidents.js';
-import renderEvaluation from './ui/pages/evaluation.js';
-import renderSettings from './ui/pages/settings.js';
-import renderAdmin from './ui/pages/admin.js';
-import renderSettlement from './ui/pages/settlement.js';
-import renderSchedule, { openAvailability } from './ui/pages/schedule.js';
-import renderEngine from './ui/pages/engine.js';
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 import renderLogin from './ui/login.js';
 import {supabaseMode,workspaceProfile,workspaceSession} from './core/supabase-session.js';
 import {canOpenPage,firstPage,cacheScope} from './core/workspace-access.js';
 import { initAccount, isAuthenticated, logout } from './core/auth.js';
 import { renderMobileHub, renderDriverMobile, renderAgentMobile, renderCustomerMobile } from './ui/mobile.js';
+
+const loadPage=load=>async(view,options)=>{const page=await load();if(view.isConnected)return page.default(view,options);};
+const renderTraining=loadPage(()=>import('./ui/pages/safety-training.js'));
+const renderMonthlyHistory=loadPage(()=>import('./ui/pages/monthly-history.js'));
+const renderLoadEfficiency=loadPage(()=>import('./ui/pages/load-efficiency.js'));
+const renderFleet=loadPage(()=>import('./ui/pages/shared-fleet.js'));
+const renderDispatchReference=loadPage(()=>import('./ui/pages/dispatch-reference.js'));
+const renderKgm=loadPage(()=>import('./ui/pages/kgm.js'));
+const renderForwarding=loadPage(()=>import('./ui/pages/forwarding.js'));
+const renderNoticeAdmin=loadPage(()=>import('./ui/pages/driver-notices.js'));
+const renderDestinationRegions=loadPage(()=>import('./ui/pages/destination-regions.js'));
+const renderDriverAppAdmin=loadPage(()=>import('./ui/pages/driver-app-admin.js'));
+const renderTrucks=loadPage(()=>import('./ui/pages/commercial-trucks.js'));
+const renderDriverSafety=loadPage(()=>import('./ui/pages/driver-safety.js'));
+const renderCustomerShare=loadPage(()=>import('./ui/pages/customer-share.js'));
+const renderDashboard=loadPage(()=>import('./ui/pages/dashboard.js'));
+const renderAssign=loadPage(()=>import('./ui/pages/assign.js'));
+const renderFormation=loadPage(()=>import('./ui/pages/formation.js'));
+const renderDrivers=loadPage(()=>import('./ui/pages/drivers.js'));
+const renderEquipment=loadPage(()=>import('./ui/pages/equipment.js'));
+const renderSafety=loadPage(()=>import('./ui/pages/safety.js'));
+const renderVehicleSafety=loadPage(()=>import('./ui/pages/vehicle-safety.js'));
+const renderProducts=loadPage(()=>import('./ui/pages/products.js'));
+const renderIncidents=loadPage(()=>import('./ui/pages/incidents.js'));
+const renderEvaluation=loadPage(()=>import('./ui/pages/evaluation.js'));
+const renderSettings=loadPage(()=>import('./ui/pages/settings.js'));
+const renderAdmin=loadPage(()=>import('./ui/pages/admin.js'));
+const renderSettlement=loadPage(()=>import('./ui/pages/settlement.js'));
+const renderSchedule=loadPage(()=>import('./ui/pages/schedule.js'));
+const renderEngine=loadPage(()=>import('./ui/pages/engine.js'));
 
 const PAGES = {
  'work-menu':{render:renderWorkMenu,title:'업무 메뉴 찾기',sub:'업무 순서와 부서별로 필요한 메뉴를 선택하세요.'},

@@ -1,6 +1,6 @@
 import {mountTripGroups} from './board-trip-groups.js';
 import {loadRegionMappings} from '../core/destination-regions-store.js';
-import renderList from './pages/board.js';
+
 import {state} from '../core/data.js';
 import {esc,nf,norm,todayStr} from '../core/utils.js';
 import {validDate} from '../core/schedule.js';
@@ -127,7 +127,7 @@ async function readBoardSource(label,fetchSource,panel){
 }
 export default async function renderBoardViews(view,ctx={}){
   const {mode,date}=boardContext(ctx.params||new URLSearchParams());
-  if(mode==='list')return renderList(view,ctx);
+  if(mode==='list'){const {default:renderList}=await import('./pages/board.js');if(view.isConnected)return renderList(view,ctx);return;}
   const body=document.createElement('section');body.className='board-ops card card-pad';view.replaceChildren(body);
   body.innerHTML=`<h2>${modes[mode]}</h2><div class="bo-tools"><label>운송일<input class="input" type="date" value="${date}"></label><button class="btn" data-refresh>최신 조회</button></div><div data-panel role="region" aria-label="${modes[mode]}"></div>`;
   const panel=body.querySelector('[data-panel]'),refresh=body.querySelector('[data-refresh]');
