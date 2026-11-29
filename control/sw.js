@@ -1,6 +1,6 @@
 /* M&M 통합 운송 관제 — 오프라인 앱 셸 */
 const CACHE_PREFIX = 'mmtc-control-';
-const CACHE = CACHE_PREFIX + 'v188-confirmed-finance';
+const CACHE = CACHE_PREFIX + 'v189-confirmed-finance';
 const ASSETS = [
   "./assets/js/core/workspace-access.js?v=20261129-order-close",
   "./assets/js/ui/work-menu.js?v=20261129-order-close",
@@ -245,9 +245,10 @@ const ASSETS = [
   "./assets/js/ui/board-views.js?v=20261130-audit-preview",
   "./assets/js/app.js?v=20261130-audit-preview",
   "./assets/js/ui/mobile.js?v=20261130-audit-preview",
-  "./assets/js/core/confirmed-finance.js?v=20261130-confirmed-finance",
-  "./assets/js/ui/pages/finance-review.js?v=20261130-confirmed-finance",
-  "./assets/js/ui/party-closing.js?v=20261130-confirmed-finance"
+  "./assets/js/core/confirmed-finance.js?v=20261130-confirmed-finance-2",
+  "./assets/js/ui/confirmed-export.js?v=20261130-confirmed-finance-2",
+  "./assets/js/ui/pages/finance-review.js?v=20261130-confirmed-finance-2",
+  "./assets/js/ui/party-closing.js?v=20261130-confirmed-finance-2"
 ];
 
 self.addEventListener('install', (e) => {

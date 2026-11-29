@@ -1,6 +1,6 @@
 import {state} from '../../core/data.js';
-import {workspaceProfile,workspaceRpc} from '../../core/supabase-session.js';
-import {confirmedSheets} from '../../core/confirmed-finance.js';
+import {workspaceProfile} from '../../core/supabase-session.js';
+import {bindConfirmedExport} from '../confirmed-export.js';
 import {calculateSettlement,loadSettlementData,totals} from '../../core/settlement.js';
 import {esc,nf,todayStr,exportXlsx} from '../../core/utils.js';
 import {pageHead} from '../components.js';
@@ -32,17 +32,7 @@ export default async function renderFinanceReview(view,{rateSide=''}={}){
    review.className='btn'; review.textContent=closed?'기존 월마감 엑셀':'예상 금액 검토 엑셀';
    const button=document.createElement('button'),msg=document.createElement('p');
    button.className='btn btn-primary';button.textContent='선택 월 전체 · 건별 마감 확정 엑셀';review.before(button);review.after(msg);msg.setAttribute('role','status');
-   button.onclick=async()=>{
-    const selected=month;button.disabled=true;msg.textContent='마감 원장에서 금액과 수신처를 확인하고 있습니다.';
-    try{
-     const lines=await workspaceRpc('tms_confirmed_finance',{p_month:selected+'-01'});
-     if(!button.isConnected||selected!==month)return;
-     const sheets=confirmedSheets(lines);
-     if(!lines.length){msg.textContent=selected+' 운송분의 건별 확정 마감이 0건입니다.';return;}
-     exportXlsx(sheets,'M&M_건별마감확정_'+selected+'.xlsx');
-     msg.textContent=lines.length+'건 · 수신처 확인 필요 '+(sheets['수신처 확인 필요'].length-1)+'건';
-    }catch(e){msg.textContent='확정 엑셀을 만들 수 없습니다. '+e.message;}finally{button.disabled=false;}
-   };
+   bindConfirmedExport(button,msg,month);
   }
  }
  draw();
