@@ -1,3 +1,4 @@
+import {canManageEquipment} from '../../core/equipment-service-store.js';
 import {evaluationMonthRange} from '../../core/evaluation-period.js';
 import {OPERATIONS,departmentMatch} from '../../core/operation-profile.js';
 import {driverQualificationFields,collectDriverQualifications,driverQualificationSummary} from '../driver-qualification-fields.js';
@@ -44,6 +45,7 @@ export default function renderDrivers(view,ctx={}) {
     ${pageHead('기사 관리', '기사 정보와 선호 권역, 평가등급, 사고 이력을 함께 관리합니다.', `
       <button class="btn btn-primary" id="btn-period-review">실적·정기 평가</button><button class="btn btn-primary" id="btn-fleet">용차 분류·명단 관리</button><a class="btn btn-ghost" href="#/schedule" data-link>기사 스케줄 · 가용 현황</a>
       <button class="btn btn-ghost" id="btn-auto">${icon('refresh')} 배차판에서 자동 등록</button>
+      ${canManageEquipment()?'<button class="btn btn-primary" id="btn-directory">기사·차량 통합 검색 및 조직도</button>':''}
       ${canImportContacts()?'<button class="btn btn-primary" id="btn-contact-import">연락처 엑셀 업로드</button>':''}
       <button class="btn btn-ghost" id="btn-export">${icon('download')} 내보내기</button>
       <button class="btn btn-primary" id="btn-add">${icon('plus')} 기사 추가</button>`)}
@@ -301,6 +303,7 @@ export default function renderDrivers(view,ctx={}) {
     });
   }
 
+  view.querySelector('#btn-directory')?.addEventListener('click',()=>import('./fleet-directory.js').then(m=>m.openFleetDirectory()).catch(e=>toast(e.message,'error')));
   $('#btn-contact-import')?.addEventListener('click',()=>openContactImport(()=>renderDrivers(view,ctx)));
   $('#btn-add').onclick = () => openEditor();
   $('#btn-auto').onclick = openAutoRegister;
