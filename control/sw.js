@@ -1,6 +1,6 @@
 /* M&M 통합 운송 관제 — 오프라인 앱 셸 */
 const CACHE_PREFIX = 'mmtc-control-';
-const CACHE = CACHE_PREFIX + 'v192-fleet-photo-directory';
+const CACHE = CACHE_PREFIX + 'v193-fleet-directory-menu';
 const ASSETS = [
   "./assets/js/core/workspace-access.js?v=20261129-order-close",
   "./assets/js/ui/work-menu.js?v=20261129-order-close",
@@ -16,7 +16,8 @@ const ASSETS = [
   "./assets/js/core/supabase-session.js?v=20261128-staff-ux",
   "./assets/js/core/shared-auth.js?v=20261128-staff-ux",
   "./assets/js/ui/route-packing.js?v=20261128-board-views",
-  "./assets/js/ui/pages/equipment.js?v=20261128-registry",
+  "./assets/js/ui/pages/equipment.js?v=20261130-directory",
+  "./assets/js/ui/pages/drivers.js?v=20261130-directory",
   "./assets/js/ui/tesla-pool-export.js?v=20261128-registry",
   "./assets/js/core/tesla-pool-report.js?v=20261128-registry",
   "./assets/js/core/load-efficiency.js?v=20261127-crew",
