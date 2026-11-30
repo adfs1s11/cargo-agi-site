@@ -346,7 +346,8 @@ export default function renderDrivers(view,ctx={}) {
       const operating=await workspaceRpc('tms_fixed_rotation',{p_day:todayStr()});
       if(!status.isConnected)return;
       if(operating.day){
-        metroIds=new Set(operating.entries.map(row=>row.driver));filter.disabled=false;
+        const vehicles=new Set(state.equipment.filter(e=>['A','B','CF'].includes(fleetClass({vehicleNo:e.plateNo},[],state.settings.fleet).code)).map(e=>e.id));
+        metroIds=new Set(operating.entries.filter(r=>vehicles.has(r.vehicle)).map(row=>row.driver));filter.disabled=false;
         status.textContent=operating.day+' 운영 순번 기준 · '+metroIds.size+'명';renderRows();return;
       }
       const book=(await referenceList()).find(b=>b.kind==='metro'&&rosterSheets(b).length);
@@ -355,7 +356,7 @@ export default function renderDrivers(view,ctx={}) {
       const {name}=rosterSheets(book)[0],sheet=await referenceSheet(book.id,name);
       if(!status.isConnected)return;
       const members=metroRoster(sheet,state.drivers);
-      metroIds=new Set(members.map(p=>p.driver?.id).filter(Boolean));filter.disabled=false;
+      metroIds=new Set(members.filter(p=>p.driver&&['A','B','CF'].includes(fleetClass(p.driver,state.equipment,state.settings.fleet).code)).map(p=>p.driver.id));filter.disabled=false;
       status.textContent=`${rosterMonth(name)} 명단 ${members.length}명 · 명부 연결 ${metroIds.size}명`;
       renderRows();
     })().catch(e=>{if(status.isConnected)status.textContent='순번표 조회 실패 · '+e.message;});
