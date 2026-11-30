@@ -1,8 +1,34 @@
 import {canonical,delta,overlayChanges,recordKey} from './cloud-model.js';
+import {normalizePlate} from './utils.js';
 
 const newPlan = c => c.store==='safety' && c.before===null && c.after?.recordType==='vehicleSafety' &&
  c.after.kind==='plan' && c.after.status==='draft' && c.after.vehicleId && c.after.plan?.workbookFields;
 export const onlyNewPlans = changes => !!changes?.length && changes.every(newPlan);
+
+function equipmentEdit(changes){
+ return changes?.some(c=>c.store==='equipment') && changes.every(c=>
+  (c.store==='equipment'||c.store==='drivers') && c.before && c.after);
+}
+export const canAutoRetry = changes => onlyNewPlans(changes)||equipmentEdit(changes);
+
+function checkFleetLinks(base,latest,changes){
+ if(!equipmentEdit(changes))return;
+ const plates=new Set(),drivers=new Set();
+ for(const c of changes){
+  for(const row of [c.before,c.after]){
+   const plate=normalizePlate(c.store==='equipment'?row.plateNo:row.vehicleNo);
+   const driver=c.store==='equipment'?row.driverId:row.id;
+   if(plate)plates.add(plate);
+   if(driver)drivers.add(driver);
+  }
+ }
+ for(const c of delta(base.records,latest.records,['drivers','equipment'])){
+  if([c.before,c.after].some(row=>row && (plates.has(normalizePlate(c.store==='equipment'?row.plateNo:row.vehicleNo)) ||
+     drivers.has(c.store==='equipment'?row.driverId:row.id)))){
+   throw Error('이 차량 또는 연결 기사의 원장도 변경되었습니다. 입력은 보관 중입니다. 작업 백업 후 최신 차량·기사 정보와 대조하세요.');
+  }
+ }
+}
 
 function checkPlanSources(base,latest,changes){
  const plans=changes.filter(newPlan).map(c=>c.after);
@@ -22,6 +48,7 @@ export function rebasePendingRecords(base,latest,local){
  if(base.manifest.baseImportId!==latest.manifest.baseImportId||canonical(base.manifest.profile)!==canonical(latest.manifest.profile)||canonical(base.loadedStores)!==canonical(latest.loadedStores))throw Error('원장 기준 또는 권한이 변경됐습니다. 작업을 백업한 뒤 관리자에게 확인하세요.');
  const changes=delta(base.records,local,base.loadedStores);
  checkPlanSources(base,latest,changes);
+ checkFleetLinks(base,latest,changes);
  for(const c of changes){
   const remote=(latest.records[c.store]||[]).find(r=>recordKey(c.store,r)===c.key)??null;
   if(canonical(remote)!==canonical(c.before))throw Error('같은 자료가 다른 곳에서도 변경되어 자동으로 합치지 않았습니다. 입력은 보관 중입니다. 작업 백업 후 관리자에게 확인하세요.');

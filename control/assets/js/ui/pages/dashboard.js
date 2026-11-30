@@ -5,13 +5,10 @@ import {REGIONS,destinationRegion} from '../../core/destination-regions.js';
 import {regionLoadError} from '../../core/destination-regions-store.js';
 import {summarizeDispatchChanges} from '../../core/dispatch-changes.js';
 import {changeBadges,dashboardChangeLinks} from '../dispatch-change-view.js';
-import {mountSheetSync} from '../sheet-sync-panel.js';
-import {mountServerSheetStatus} from '../server-sheet-status.js';
 import {koreaTime,showRevisionTime,showStartupSheets} from '../../core/workspace-freshness.js';
 import {showQueryProgress} from '../../core/query-progress.js';
 import {createDispatchLedger,carrierAssigned} from '../../core/dispatch-metrics.js';
 import {transportBrand} from '../../core/brand-policy.js';
-import { openSheetImport } from '../sheet-import-modal.js';
 import { icon, nf, num, dateLabel, addDays, todayStr, round, esc, regionOf, shortDate, confirmBox, toast } from '../../core/utils.js';
 import { state, hasDriver, isCounted, plannedOverlay, clearDemoData, saveSettings, setWorkdate } from '../../core/data.js';
 import { pageHead, kpi, barChart, statTile } from '../components.js';
@@ -20,6 +17,36 @@ import {displayedWorkspaceBasis,supabaseReviewBasis,reloadSupabase,workspaceStor
 import {createDashboardLoader,resolveDashboardLedger} from '../../core/dashboard-ledger.js';
 import renderServerDashboard from './server-dashboard.js';
 const loadDashboard=createDashboardLoader(workspaceAction);
+
+async function attachSheetControls(view,date,staffView){
+  const button=view.querySelector('#dashboard-source-refresh');
+  button.disabled=true;
+  try{
+    const [{mountServerSheetStatus},{mountSheetSync},{openSheetImport}]=await Promise.all([
+      import('../server-sheet-status.js'),import('../sheet-sync-panel.js'),import('../sheet-import-modal.js')
+    ]);
+    if(!button.isConnected)return;
+    const panel=mountServerSheetStatus(view);
+    mountSheetSync(view,date);
+    const sync=view.querySelector('[data-sheet-sync]');
+    if(sync){
+      const details=document.createElement('details');details.className='op-source-details';
+      details.innerHTML='<summary>원본 구글시트 연결 · 가져오기 설정</summary>';
+      sync.before(details);details.appendChild(sync);
+    }
+    if(staffView&&!panel)return;
+    button.disabled=false;
+    if(staffView){
+      button.removeAttribute('title');button.textContent='자동 갱신 현황';
+      button.onclick=()=>{panel.scrollIntoView({block:'center'});panel.querySelector('[data-check]').click();};
+    }else button.onclick=()=>openSheetImport({from:date,to:date,onImported:()=>renderDashboard(view)});
+  }catch{
+    if(button.isConnected){
+      button.textContent='시트 연결 도구 로딩 실패';
+      button.insertAdjacentText('afterend',' 시트 도구를 다시 열려면 이 화면을 새로고침하세요.');
+    }
+  }
+}
 
 function dailyRowsPreview(rows,date){
   const cols=['거래처','차종','도착지','기사'];
@@ -306,15 +333,7 @@ export default async function renderDashboard(view,{refreshSummary=false}={}) {
     const basis=document.createElement('p');basis.className='small muted';
     view.querySelector('.dispatch-dashboard').prepend(basis);showRevisionTime(basis,shownBasis,'대시보드 원장');
   }
-  const automaticPanel=mountServerSheetStatus(view);
-  mountSheetSync(view,date);
-  const syncPanel=view.querySelector('[data-sheet-sync]');if(syncPanel){const details=document.createElement('details');details.className='op-source-details';details.innerHTML='<summary>원본 구글시트 연결 · 가져오기 설정</summary>';syncPanel.before(details);details.appendChild(syncPanel);}
-
-  const sourceButton=view.querySelector('#dashboard-source-refresh');
-  if(staffView&&automaticPanel){
-    sourceButton.disabled=false;sourceButton.removeAttribute('title');sourceButton.textContent='자동 갱신 현황';
-    sourceButton.onclick=()=>{automaticPanel.scrollIntoView({block:'center'});automaticPanel.querySelector('[data-check]').click();};
-  }else sourceButton.onclick=()=>openSheetImport({from:date,to:date,onImported:()=>renderDashboard(view)});
+  void attachSheetControls(view,date,staffView);
   const selectDate=async value=>{
     if(!/^\d{4}-\d{2}-\d{2}$/.test(value||'')||!Number.isFinite(Date.parse(value+'T00:00:00'))){toast('조회 날짜를 선택하세요.','warn');return;}
     await setWorkdate(value);
