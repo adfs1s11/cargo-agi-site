@@ -2,6 +2,8 @@
 const CACHE_PREFIX = 'mmtc-control-';
 const CACHE = CACHE_PREFIX + 'v199-vehicle-save';
 const ASSETS = [
+  "./assets/js/ui/pages/dashboard.js?v=20261201-dashboard",
+  "./assets/js/core/sheet-import.js?v=20261201-dashboard",
   "./assets/js/core/supabase-cloud.js?v=20261201-vehicle-save",
   "./assets/js/core/workspace-retry.js?v=20261201-vehicle-save",
   "./assets/js/core/data.js?v=20261130-manual-photo",
