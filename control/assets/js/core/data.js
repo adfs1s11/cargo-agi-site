@@ -1,3 +1,4 @@
+import {directoryPhotoFields} from './directory-photo.js';
 import {cleanDriverQualifications} from './driver-qualification.js';
 import {validDriverName,reviseFleetClass} from './driver-master.js';
 import {productFamily} from './product-family.js';
@@ -133,10 +134,12 @@ export function driverByName(name) {
 export function driverById(id) {
   return state.drivers.find((d) => d.id === id) || null;
 }
-export async function saveDriver(driver,fleetChange=null) {
+export async function saveDriver(driver,fleetChange=null,photo=null) {
   const previous=driver.id?await db.get('drivers',driver.id):null;
+  if(photo&&driver.id&&(!previous||driver.updatedAt!==previous.updatedAt))throw Error('기사 정보가 변경되었습니다. 다시 열어 사진을 저장하세요.');
   const row = {
     ...(previous||{}),
+    ...directoryPhotoFields(previous,photo),
     id: driver.id || uid('drv'),
     schedule: validateSchedule((driver.id ? (await db.get('drivers', driver.id))?.schedule : driver.schedule)),
     ...(Object.hasOwn(driver,'qualifications')?{qualifications:cleanDriverQualifications(driver.qualifications,{today:todayStr()})}:{}),
@@ -180,7 +183,19 @@ export async function saveDriver(driver,fleetChange=null) {
       tx.oncomplete=resolve;tx.onabort=()=>reject(failure||tx.error||Error('저장 취소'));tx.onerror=()=>reject(failure||tx.error);
     });
     state.settings=deepMerge(structuredClone(DEFAULT_SETTINGS),updatedSettings);emit('settings',state.settings);
-  }else await db.put('drivers', row);
+  }else{
+    const database=await db.openDb();
+    await new Promise((resolve,reject)=>{
+      const tx=database.transaction('drivers','readwrite'),store=tx.objectStore('drivers');let conflict;
+      store.get(row.id).onsuccess=event=>{
+        if(JSON.stringify(event.target.result??null)!==JSON.stringify(previous??null)){
+          conflict=Error('다른 화면에서 기사 정보가 변경되었습니다. 최신 자료를 다시 조회하세요.');tx.abort();return;
+        }
+        store.put(row);
+      };
+      tx.oncomplete=resolve;tx.onabort=()=>reject(conflict||tx.error||Error('기사 저장이 취소되었습니다.'));
+    });
+  }
   await reloadStores(['drivers']);
   return row;
 }
@@ -265,7 +280,7 @@ export async function registerDriversFromDispatch(names) {
 }
 
 /* ---------------- Equipment ---------------- */
-export async function saveEquipment(item) {
+export async function saveEquipment(item,photo=null) {
   const previous=item.id?await db.get('equipment',item.id):null;
   // The form carries the version visible when the operator opened it.
   // Check it before constructing the row from the form's values.
@@ -275,6 +290,7 @@ export async function saveEquipment(item) {
   }
   const row = {
     ...(previous||{}),
+    ...directoryPhotoFields(previous,photo),
     ...(Object.hasOwn(item,'operationProfile')?{operationProfile:operationProfile(item.operationProfile)}:{}),
     ...(Object.hasOwn(item,'equipmentSafety')?{equipmentSafety:cleanEquipmentSafety(item.equipmentSafety,todayStr())}:{}),
     id: item.id || uid('eqp'),

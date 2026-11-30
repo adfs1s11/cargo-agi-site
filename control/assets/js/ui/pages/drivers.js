@@ -1,3 +1,4 @@
+import {directoryPhotoField,bindDirectoryPhoto} from '../directory-photo-field.js';
 import {canManageEquipment} from '../../core/equipment-service-store.js';
 import {evaluationMonthRange} from '../../core/evaluation-period.js';
 import {OPERATIONS,departmentMatch} from '../../core/operation-profile.js';
@@ -183,13 +184,15 @@ export default function renderDrivers(view,ctx={}) {
     const editFleet=!!d&&!!currentFleet.code&&(!supabaseMode()||workspaceProfile()?.role==='admin');
     const prefSet = new Set(data.preferred || []);
     const avoidSet = new Set(data.avoid || []);
-    const { el, close } = openModal({
+    let saving=false;
+    const { el, close } = openModal({canDismiss:()=>!saving,
       title: d ? '기사 수정' : '기사 추가',
       sub: '선호 권역은 가배차 추천에 직접 반영됩니다.',
       size: 'wide',
       body: `
         <div class="form-grid">
           ${field('기사 이름', `<input class="input" id="d-name" value="${esc(data.name)}" placeholder="예: 김민준">`, { req: true })}
+          ${directoryPhotoField('기사 사진')}
           ${closingContactAccess()?field('매입 마감 이메일',d?'<button class="btn" type="button" id="d-closing-email">이메일 입력·수정</button>':'<span class="small muted">기사 등록 후 입력할 수 있습니다.</span>'):''}
           ${field('하차지 선호', `<select class="select" id="d-stop-pref"><option value="">미등록</option><option value="single" ${data.stopPreference==='single'?'selected':''}>단일 하차 선호</option><option value="multi" ${data.stopPreference==='multi'?'selected':''}>복수 하차 가능</option><option value="either" ${data.stopPreference==='either'?'selected':''}>무관</option></select>`)}
           ${field('연락처', `<input class="input" id="d-phone" value="${esc(data.phone)}" placeholder="010-0000-0000">`)}
@@ -221,6 +224,7 @@ export default function renderDrivers(view,ctx={}) {
       foot: `${d ? '<button class="btn btn-danger" id="d-del" style="margin-right:auto">삭제</button>' : ''}
         <p id="d-save-status" role="status" style="flex-basis:100%;margin:0"></p><button class="btn btn-ghost" data-close>닫기</button><button class="btn btn-primary" id="d-save">저장</button>`,
       onMount(_el, _close) {
+        const selectedPhoto=bindDirectoryPhoto(_el,d);
         const fleetSelect=_el.querySelector('#d-fleet-class'),reasonWrap=_el.querySelector('#d-fleet-reason-wrap');
         if(fleetSelect)fleetSelect.onchange=()=>{reasonWrap.style.display=fleetSelect.value===currentFleet.code?'none':'';};
         const emailButton=_el.querySelector('#d-closing-email');
@@ -230,7 +234,7 @@ export default function renderDrivers(view,ctx={}) {
         let applied=false;
         _el.querySelector('#d-save').onclick = async () => {
           const button=_el.querySelector('#d-save'),status=_el.querySelector('#d-save-status');
-          if(button.disabled)return;button.disabled=true;
+          if(button.disabled)return;saving=true;button.disabled=true;
           try{
           if(!applied){
           const name = _el.querySelector('#d-name').value.trim();
@@ -253,7 +257,7 @@ export default function renderDrivers(view,ctx={}) {
             avoid: [...avoidSet],
             aliases: _el.querySelector('#d-aliases').value.split(',').map((s) => s.trim()).filter(Boolean),
             memo: _el.querySelector('#d-memo').value.trim(),
-          },fleetSelect&&fleetSelect.value!==currentFleet.code?{from:currentFleet.code,to:fleetSelect.value,plate:currentFleet.plate,reason:_el.querySelector('#d-fleet-reason').value}:null);
+          },fleetSelect&&fleetSelect.value!==currentFleet.code?{from:currentFleet.code,to:fleetSelect.value,plate:currentFleet.plate,reason:_el.querySelector('#d-fleet-reason').value}:null,await selectedPhoto());
           applied=true;for(const field of _el.querySelectorAll('input,select,textarea,[data-pref],[data-avoid],#d-del'))field.disabled=true;
           }else if(supabaseMode())await retrySupabase();
           status.textContent='입력을 보관했습니다. 서버 저장 확인 중…';
@@ -262,7 +266,7 @@ export default function renderDrivers(view,ctx={}) {
           toast(supabaseMode()?'기사 정보의 서버 저장을 확인했습니다.':'기사 정보를 이 PC에 저장했습니다.', 'success');
           renderDrivers(view);
           }catch(error){status.textContent=error.message;status.style.color='var(--danger,#b42318)';button.textContent=applied?'서버 저장 다시 확인':'저장';}
-          finally{button.disabled=false;}
+          finally{saving=false;button.disabled=false;}
         };
         if (d) _el.querySelector('#d-del').onclick = async () => {
           if (!(await confirmBox(`${d.name} 기사를 삭제할까요? 배차 이력은 유지됩니다.`, { title: '기사 삭제', ok: '삭제', danger: true }))) return;
