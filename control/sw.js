@@ -1,6 +1,6 @@
 /* M&M 통합 운송 관제 — 오프라인 앱 셸 */
 const CACHE_PREFIX = 'mmtc-control-';
-const CACHE = CACHE_PREFIX + 'v201-charter-groups';
+const CACHE = CACHE_PREFIX + 'v202-load-efficiency';
 const ASSETS = [
   "./assets/js/ui/pages/drivers.js?v=20261201-groups",
   "./assets/js/ui/fixed-rotation-board.js?v=20261201-groups",
@@ -38,7 +38,7 @@ const ASSETS = [
   "./assets/js/ui/tesla-pool-export.js?v=20261128-registry",
   "./assets/js/core/tesla-pool-report.js?v=20261128-registry",
   "./assets/js/core/load-efficiency.js?v=20261127-crew",
-  "./assets/js/ui/load-efficiency-report.js?v=20261127-crew",
+  "./assets/js/ui/load-efficiency-report.js?v=20261201-efficiency",
   "./assets/js/ui/dispatch-workflow.js?v=20261130-ops-flow",
   "./assets/js/ui/pages/formation.js?v=20261127-crew",
   "./assets/js/core/formation.js?v=20261127-crew",
@@ -46,7 +46,7 @@ const ASSETS = [
   "./assets/js/ui/crew-board.js?v=20261127-crew",
   "./assets/js/core/crew-set.js?v=20261127-crew2",
   "./assets/js/core/two-car-demand.js",
-  "./assets/js/ui/pages/load-efficiency.js?v=20261127-demand2",
+  "./assets/js/ui/pages/load-efficiency.js?v=20261201-efficiency",
   "./assets/js/core/load-efficiency.js",
   "./assets/js/ui/load-efficiency-report.js",
   "./assets/js/ui/pages/load-efficiency.js",
