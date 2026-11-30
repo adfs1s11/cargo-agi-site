@@ -1,3 +1,6 @@
+import {countPanel} from '../equipment-safety-fields.js';
+import {canManageEquipment} from '../../core/equipment-service-store.js';
+import {openEquipmentCard} from './equipment-card.js';
 import {safetyFleet,safetyPlate} from '../../core/safety-fleet.js';
 import {workspaceProfile,supabaseMode} from '../../core/supabase-session.js';
 import {canOpenPage} from '../../core/workspace-access.js';
@@ -232,6 +235,7 @@ export default function renderSafety(view, ctx = {}) {
         </div>
         <div class="side-section">
           <div class="side-title">차량 정보</div>
+          ${eq?countPanel(eq,canManageEquipment()):''}
           <div class="kv"><span>운송사 / 소속</span><b>${esc(record.company || '-')} · ${esc(record.ownership || '-')}</b></div>
           <div class="kv"><span>적재중량 / 적재</span><b>${record.tonnage ? `${nf(record.tonnage)}t` : '-'} · ${record.capacity?nf(record.capacity)+'대':'미설정'}</b></div>
           <div class="kv"><span>제작연월 / 연식</span><b>${esc(record.manufacturedAt||record.year||'미입력')}</b></div>
@@ -252,6 +256,7 @@ export default function renderSafety(view, ctx = {}) {
         </div>
       </div>`;
     $('#side-close').onclick = () => { ui.split = false; $('#safety-work').classList.remove('with-side'); $('#btn-split').classList.remove('active'); side.innerHTML = ''; };
+    side.querySelector('[data-edit-counts]')?.addEventListener('click',()=>openEquipmentCard(eq,{focusCounts:true,onSafetySaved:()=>renderSide(record)}).catch(e=>toast(e.message,'error')));
     if($('#edit-safety')) $('#edit-safety').onclick = () => openEditor(state.safety.find(r=>r.id===record.safetyRecordId));
 
     $('#goto-board').onclick = () => { location.hash = `#/board?q=${encodeURIComponent(record.plateNo)}`; };

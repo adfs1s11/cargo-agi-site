@@ -1,3 +1,6 @@
+import {countPanel} from '../equipment-safety-fields.js';
+import {canManageEquipment} from '../../core/equipment-service-store.js';
+import {openEquipmentCard} from './equipment-card.js';
 import renderSafetyPlans from './safety-plan-center.js';
 import {state} from '../../core/data.js';
 import * as db from '../../core/db.js';
@@ -38,9 +41,11 @@ export default function renderVehicleSafety(view,{params}={}){
       <details class="vs-card" ${!template?'open':''}><summary><b>표준양식·원본 관리</b></summary><p class="vs-hint">${template?esc(template.label)+' · 일일 '+template.daily.length+'개 / 정기 '+template.periodic.length+'개 / 위험성평가 '+template.hazards.length+'개':'등록된 표준양식 없음'}<br>원본과 점검 항목은 로그인한 직원의 공용 원장에 저장합니다. 기존 작성 기록의 항목은 변경하지 않습니다.</p><div class="vs-actions"><input id="vs-templates" type="file" multiple accept=".xlsx" aria-label="표준양식 두 파일"><button class="btn btn-ghost" id="vs-install">표준양식 등록</button>${template?'<button class="btn btn-ghost" id="vs-originals">빈 표준양식 다운로드 (차량별 작성내용 없음)</button>':''}</div></details>
       <div class="vs-toolbar"><label class="vs-field">차량 선택<select id="vs-vehicle"><option value="">전체 차량</option>${state.equipment.map(e=>`<option value="${esc(e.id)}" ${vehicle===e.id?'selected':''}>${esc(e.plateNo)} · ${esc(e.structure||'구조 미확인')} · ${esc(e.driverName||state.drivers.find(d=>d.id===e.driverId)?.name||'기사 미연결')}</option>`).join('')}</select></label><label class="vs-field">기록 종류<select id="vs-kind"><option value="">전체</option>${['daily','periodic','plan'].map(k=>`<option value="${k}" ${kind===k?'selected':''}>${KIND[k]}</option>`).join('')}</select></label>${input('filterDate','작성 일자',date,'date')}</div>
       ${eq&&vehicleSafetyBlock(eq,todayStr())?`<div class="vs-alert">${esc(vehicleSafetyBlock(eq,todayStr()))} · 기존 배차는 자동 취소하지 않습니다.</div>`:''}
+      ${eq?countPanel(eq,canManageEquipment()):''}
       <div class="vs-actions"><button class="btn btn-ghost" id="vs-refresh">목록 새로고침</button>${['daily','periodic','plan'].map(k=>`<button class="btn ${k==='daily'?'btn-primary':'btn-ghost'}" data-new="${k}" ${!template?'disabled':''}>${KIND[k]} 작성</button>`).join('')}</div>
       <p class="vs-hint">★ 핵심항목 X는 작업 중지 대상입니다. 기록 없음은 양호로 간주하지 않습니다. 현재 공용 계정 단계에서는 실제 작성·확인자 이름을 입력하며, 직원별 전자서명·권한 분리는 추후 적용합니다.</p><p data-error class="vs-error" role="alert"></p>
       ${rows.length?rows.map(r=>{const events=docs.filter(d=>d.kind==='review'&&d.targetId===r.id);return `<article class="vs-card"><div><span class="vs-badge">${KIND[r.kind]}</span><span class="vs-badge">${r.status==='draft'?'초안':events.length?'확인 기록 '+events.length+'건':'제출 · 검토 대기'}</span></div><h3>${esc(r.plateNo)} · ${esc(r.date)}</h3><p>${esc(r.inspector)} · ${esc(r.kind==='plan'?r.plan.workplace:SAFETY_OUTCOMES[r.result?.outcome]||'미확인')}</p>${r.validUntil?`<p class="vs-hint">유효기한 ${esc(r.validUntil)}${r.conditionDue?' · 조치기한 '+esc(r.conditionDue):''}</p>`:''}<button class="btn btn-ghost" data-open="${esc(r.id)}">기록·조치 이력 열기</button></article>`;}).join(''):'<div class="vs-card">조건에 해당하는 실제 작성 기록이 없습니다.</div>'}`);
+    view.querySelector('[data-edit-counts]')?.addEventListener('click',run(()=>openEquipmentCard(eq,{focusCounts:true,onSafetySaved:list})));
     view.querySelector('#vs-refresh').onclick=run(async()=>{await refresh();list();});
     view.querySelector('#vs-vehicle').onchange=e=>{vehicle=e.target.value;list();};view.querySelector('#vs-kind').onchange=e=>{kind=e.target.value;list();};view.querySelector('[name=filterDate]').onchange=e=>{date=e.target.value;list();};
     view.querySelectorAll('[data-new]').forEach(b=>b.onclick=()=>{if(!vehicle)return toast('차량을 먼저 선택하세요.','warn');form(b.dataset.new);});view.querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>detail(docs.find(r=>r.id===b.dataset.open)));
@@ -49,13 +54,19 @@ export default function renderVehicleSafety(view,{params}={}){
   }
   function form(type,previous=null,recheck=null){
     screen='form';const eq=state.equipment.find(e=>e.id===vehicle);if(!eq)return;const p=previous?.plan||{},answers=previous?.answers||{};
-    shell(`<button class="btn btn-ghost" id="vs-back">← 기록 목록</button><form id="vs-form"><h3>${KIND[type]} · ${esc(eq.plateNo)}</h3>${recheck?`<div class="vs-alert">${esc(recheck.date)} 기록의 재점검입니다. 결과는 새로 입력하세요.</div>`:''}
+    shell(`<button class="btn btn-ghost" id="vs-back">← 기록 목록</button><div data-form-counts>${countPanel(eq,canManageEquipment())}</div><form id="vs-form"><h3>${KIND[type]} · ${esc(eq.plateNo)}</h3>${recheck?`<div class="vs-alert">${esc(recheck.date)} 기록의 재점검입니다. 결과는 새로 입력하세요.</div>`:''}
       <div class="vs-grid">${input('date','점검·작성일',previous?.date||todayStr(),'date','required')}${input('inspector','실제 작성자 이름',previous?.inspector||'','text','required')}${input('workplace','작업장소 / PDI',p.workplace||previous?.workplace||'')}${input('company','운송사',previous?.company||'')}</div>
       ${type==='plan'?planFields(p):`${type==='periodic'?section('점검 조건',`<label class="vs-field">직전 3개월 일일점검 이행 확인<select name="compliance"><option value="unknown">확인 자료 없음 / 미확인</option><option value="complete" ${previous?.compliance==='complete'?'selected':''}>누락 없음 확인</option><option value="insufficient" ${previous?.compliance==='insufficient'?'selected':''}>누락·미이행 있음</option></select></label>${area('complianceNote','확인 근거 / 미이행 내용',previous?.complianceNote||'')}`):''}
       ${template[type].map((item,i)=>section(`${i+1}. ${item.critical?'★ ':''}${esc(item.label)}`,`<p class="vs-hint">${esc(item.criterion)}</p>${choices(item.id,answers[item.id]?.value,item.critical)}${area(item.id+'-note','이상 내용 및 조치 (주의·불량 시 필수)',answers[item.id]?.note||'')}`)).join('')}`}
       ${section('사진·첨부',`<p class="vs-hint">정기점검 제출 시 전면·후면 사진이 각각 필요합니다. 사진은 최대 6장, 모바일에서는 카메라로 촬영할 수 있습니다. 사진은 이 기록과 함께 저장합니다. 초안 재작성 시 필요한 사진을 다시 첨부하세요.</p><div class="vs-grid">${files('front','차량 전면 (번호판 확인)')}${files('rear','차량 후면 (번호판 확인)')}</div>${files('evidence',type==='plan'?'배치도·작업동선·교육/TBM 등 추가 증빙':'이상 부위·조치 등 추가 증빙',true)}`)}
       ${area('note','종합 의견 / 추가 전달 사항',previous?.note||'')}
       <div class="vs-sticky"><p data-error class="vs-error" role="alert"></p><div class="vs-actions"><button class="btn btn-ghost" type="button" id="vs-draft">초안 저장</button><button class="btn btn-primary" type="submit">작성 완료 · 검토 요청</button></div><p class="vs-hint">저장한 기록은 수정 전 내용을 보존합니다. ‘작성 완료’는 외부 승인 완료를 의미하지 않습니다.</p></div></form>`);
+    const countBox=view.querySelector('[data-form-counts]');
+    countBox.onclick=run(async event=>{
+      if(!event.target.closest('[data-edit-counts]'))return;
+      const current=state.equipment.find(e=>e.id===vehicle);
+      if(current)await openEquipmentCard(current,{focusCounts:true,onSafetySaved:updated=>{countBox.innerHTML=countPanel(updated,canManageEquipment());}});
+    });
     view.querySelector('#vs-back').onclick=back;const f=view.querySelector('#vs-form');const formState=()=>JSON.stringify(Array.from(new FormData(f),([name,value])=>[name,
       typeof value==='string'?value:[value.name,value.size,value.name?value.lastModified:0]]));
     const baseline=formState();
