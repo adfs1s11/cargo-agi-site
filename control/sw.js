@@ -1,6 +1,6 @@
 /* M&M 통합 운송 관제 — 오프라인 앱 셸 */
 const CACHE_PREFIX = 'mmtc-control-';
-const CACHE = CACHE_PREFIX + 'v196-kgm-history';
+const CACHE = CACHE_PREFIX + 'v197-truck-stage-views';
 const ASSETS = [
   "./assets/js/core/data.js?v=20261130-manual-photo",
   "./assets/js/core/fleet-directory.js?v=20261130-manual-photo",
@@ -166,6 +166,7 @@ const ASSETS = [
   "./assets/icon-512.png",
   "./vendor/xlsx.full.min.js",
   "./assets/js/app.js",
+  "./assets/js/ui/pages/commercial-trucks.js?v=20261130-stage-views",
   "./assets/js/ui/pages/commercial-trucks.js",
   "./assets/js/ui/pages/server-dashboard.js",
   "./assets/js/core/auth.js",
