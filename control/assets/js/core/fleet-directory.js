@@ -16,9 +16,17 @@ export function reviewDirectory(source,drivers,equipment){
  const plates=group(equipment,e=>norm(e.plateNo)),sourcePlates=group(source,r=>norm(r.plate)),sourceNames=group(source,r=>norm(r.name));
  let matched=0;
  for(const r of source){
-  const issues=[],vehicles=plates.get(norm(r.plate))||[],named=drivers.filter(d=>[d.name,...(d.aliases||[])].some(n=>norm(n)===norm(r.name)));
-  const eq=vehicles[0],driver=named[0],prefix=r.plate+' '+r.name;
-  if(!r.plate||!r.name||sourcePlates.get(norm(r.plate)).length!==1||sourceNames.get(norm(r.name)).length!==1||vehicles.length!==1||named.length!==1){held.push(prefix+' · 명부 미일치 또는 중복');continue;}
+  const issues=[],vehicles=plates.get(norm(r.plate))||[],allNames=drivers.filter(d=>[d.name,...(d.aliases||[])].some(n=>norm(n)===norm(r.name)));
+  const eq=vehicles[0],repeat=sourceNames.get(norm(r.name)).length>1;
+  const named=repeat||allNames.length>1?allNames.filter(d=>eq?.driverId===d.id&&norm(d.vehicleNo)===norm(r.plate)&&phone(r.phone).length>=10&&phone(d.phone)===phone(r.phone)):allNames;
+  const driver=named[0],prefix=r.plate+' '+r.name;
+  const reasons=[];
+  if(!r.plate||!r.name)reasons.push('원본 차량번호·기사명 확인');
+  if(sourcePlates.get(norm(r.plate)).length>1)reasons.push('원본 차량번호 중복');
+  if(repeat&&named.length!==1)reasons.push('원본 기사명 중복 · 연락처와 현재 승무 대조 필요');
+  if(vehicles.length!==1)reasons.push(vehicles.length?'등록 차량번호 중복':'전체 차량번호 일치 없음');
+  if(named.length!==1)reasons.push(allNames.length>1?'등록 기사명 중복':!allNames.length?'등록 기사명·별칭 일치 없음':'기사 본인·차량 동시 확인 필요');
+  if(reasons.length){held.push(prefix+' · '+reasons.join(', '));continue;}
   const plateMatches=norm(driver.vehicleNo)===norm(eq.plateNo),linked=eq.driverId===driver.id;
   if((eq.driverId&&!linked)||(driver.vehicleNo&&!plateMatches)||(eq.driverName&&!named.some(d=>[d.name,...(d.aliases||[])].some(n=>norm(n)===norm(eq.driverName))))||(!linked&&!plateMatches)){
    held.push(prefix+' · 현재 승무 연결 확인');continue;
@@ -31,7 +39,7 @@ export function reviewDirectory(source,drivers,equipment){
    const fill=(key,value,current,label,normalize=norm)=>{
     if(!value)return;
     if(!current)patch[key]=value;
-    else if(normalize(current)!==normalize(value))issues.push(label+' 원장값 유지');
+    else if(normalize(current)!==normalize(value))issues.push(label+' (원장 '+current+' / 엑셀 '+value+')');
    };
    if(store==='drivers'){
     if(/^01\d\d{7,8}$/.test(phone(r.phone)))fill('phone',r.phone,driver.phone,'연락처',phone);
