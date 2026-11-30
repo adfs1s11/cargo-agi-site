@@ -1,5 +1,5 @@
 import {registrationValues} from './vehicle-registration.js';
-import {equipmentSafetyValues} from './equipment-safety.js';
+import {equipmentSafetyValues,SAFETY_COUNTS} from './equipment-safety.js';
 // Read-only projection: equipment remains the vehicle source of truth.
 export const safetyPlate=v=>String(v??'').normalize('NFC').replace(/[\s-]/g,'').toUpperCase();
 export function safetyVehicleYear(value,currentYear=new Date().getFullYear()){
@@ -24,7 +24,7 @@ export function safetyFleet(equipment=[],records=[],drivers=[],year=new Date().g
    ageBand:age===null||age<0?'':age<=5?'5년 이내':age<=10?'6년~10년':age<=15?'11년~15년':'16년 이상',
    tonnage,maxLoadKg:Number.isFinite(kg)&&kg>0?kg:'',manufacturedAt:reg.manufacturedAt||'',model:reg.model||'',capacity:e.capacity??0,active:e.status==='active',operating:e.status==='active'?'○':'',fleetStatus:({active:'운행',idle:'휴차',maintenance:'정비',pending:'확인 필요'})[e.status]||'확인 필요',
    driverName:byDriver.get(e.driverId)?.name||e.driverName||'',regularInspection:reg.inspectionExpiry||linked?.regularInspection||'',inspectionExpiry:reg.inspectionExpiry||'',insuranceExpiry:e.insuranceExpiry||'',
-   noSafetyRecord:!linked&&!Object.values(safety).some(Boolean),linkIssue:counts.get(p)>1?'차량번호 중복':matches.length>1?'점검 기록 중복 확인':'',sourceFile:linked?.sourceFile||'운송차량 자동 연동'};
+   noSafetyRecord:!linked&&!Object.entries(safety).some(([k,v])=>v&&!SAFETY_COUNTS.some(([key])=>key===k)),linkIssue:counts.get(p)>1?'차량번호 중복':matches.length>1?'점검 기록 중복 확인':'',sourceFile:linked?.sourceFile||'운송차량 자동 연동'};
  });
  return [...rows,...legacy.filter(r=>!used.has(r)).map(r=>({...r,id:'legacy:'+r.id,safetyRecordId:r.id,unlinked:true,linkIssue:'차량 연결 확인'}))];
 }

@@ -3,6 +3,7 @@ import {crewHistoryView} from '../crew-history-view.js';
 import {ensureWorkspaceStores} from '../../core/supabase-cloud.js';
 import {operationProfileFields,readOperationProfile,operationBadge} from '../operation-profile-fields.js';
 import {OPERATIONS,departmentMatch} from '../../core/operation-profile.js';
+import {SAFETY_COUNTS,equipmentSafetyValues} from '../../core/equipment-safety.js';
 import {equipmentSafetyFields,readEquipmentSafety} from '../equipment-safety-fields.js';
 import {createFleetLinks} from '../../core/operating-status.js';
 import {workspaceProfile} from '../../core/supabase-session.js';
@@ -51,6 +52,7 @@ export default function renderEquipment(view,ctx={}) {
       ${planAccess?'<a class="btn btn-primary" href="#/vehicle-safety?plans=1" data-link>차량별 안전작업계획서</a>':''}
       ${planAccess?'<button class="btn btn-primary" id="btn-tesla-pool">안전관리 현황 · 완료 차량 엑셀</button>':''}
       <button class="btn btn-ghost" id="btn-fleet-import">${icon('upload')} 운영현황 엑셀 반영</button>
+      ${editable?'<button class="btn btn-ghost" id="btn-safety-counts">안전장치 수량 엑셀 반영</button>':''}
       <a class="btn btn-ghost" href="#/safety" data-link>${icon('shield')} 안전점검</a>
       <button class="btn btn-ghost" id="btn-safety-import">${icon('download')} 안전차량 반영</button>
       <button class="btn btn-ghost" id="btn-export">${icon('download')} 내보내기</button>
@@ -225,6 +227,7 @@ export default function renderEquipment(view,ctx={}) {
   }
 
   $('#btn-fleet-import').onclick=()=>openFleetManager(()=>renderEquipment(view),{registerMissing:true});
+  view.querySelector('#btn-safety-counts')?.addEventListener('click',()=>import('./equipment-count-import.js').then(m=>m.openCountImport()).catch(e=>toast(e.message,'error')));
   $('#btn-safety-import').onclick = () => {
     const companies = [...new Set(state.safety.map((r) => r.company).filter(Boolean))];
     const active = state.safety.filter((r) => r.active);
@@ -251,8 +254,12 @@ export default function renderEquipment(view,ctx={}) {
   };
   $('#btn-add').onclick = () => openEditor();
   $('#btn-export').onclick = () => {
-    const rows = [['차량번호', '장비 구조·용도', '모델 / 원본 참고', '적재량 구분', '실제 적재 가능 대수', '기사', '보험만료', '검사만료', '상태', '메모']];
-    for (const e of filteredRows) rows.push([e.plateNo, equipmentStructure(e), e.model, capacityLabel(e.capacity), e.capacity, e.driverName, e.insuranceExpiry, e.inspectionExpiry, e.status, e.memo]);
+    const rows = [['차량번호', '장비 구조·용도', '모델 / 원본 참고', '적재량 구분', '실제 적재 가능 대수', '기사', '보험만료', '검사만료', '상태', '메모', ...SAFETY_COUNTS.map(([,label])=>label)]];
+    for (const e of filteredRows) {
+      const safety=equipmentSafetyValues(e);
+      const counts=SAFETY_COUNTS.map(([key])=>safety[key]===''?null:Number(safety[key]));
+      rows.push([e.plateNo, equipmentStructure(e), e.model, capacityLabel(e.capacity), e.capacity, e.driverName, e.insuranceExpiry, e.inspectionExpiry, e.status, e.memo, ...counts]);
+    }
     exportXlsx({ 운송차량: rows }, 'M&M_운송차량.xlsx');
   };
   $('#f-q').addEventListener('input', debounce((ev) => { ui.q = ev.target.value; renderRows(); }, 180));
