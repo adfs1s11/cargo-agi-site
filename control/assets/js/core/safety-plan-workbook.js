@@ -4,7 +4,7 @@ import {normalizedCheck} from './essential-checks.js';
 import {fillEducationSheet} from './education-workbook.js';
 import {safetyLoadCheck,SAFETY_LOAD_EXCEL,SAFETY_LOAD_NOTICE,SAFETY_LOAD_SOURCE} from './safety-load.js';
 import {completePlanReport,planTransportWeight,planDriverName,PRODUCT_PLAN_CELLS,PRODUCT_PLAN_LABELS} from './safety-plan-catalog.js';
-import {EQUIPMENT_SAFETY_FIELDS} from './equipment-safety.js';
+import {SAFETY_COUNTS,safetyCountText,safetyCountSummary,EQUIPMENT_SAFETY_FIELDS} from './equipment-safety.js';
 import {VARIANT_CELLS,SOP_CELLS,SOP_DEFAULTS,VARIANT_LABELS,VARIANT_SAMPLES,sopHeader,inferPlanVariant} from './safety-plan-variants.js';
 import {REGISTRATION_FIELDS} from './vehicle-registration.js';
 import {unzipSync,zipSync,strFromU8,strToU8} from '../../../vendor/fflate.js';
@@ -37,11 +37,16 @@ export function unpack(bytes,{maxBytes=24000000,maxEntries=500}={}){
  if(bytes.length>maxBytes)throw Error('파일 용량이 너무 큽니다.');let total=0,count=0;
  return unzipSync(bytes,{filter:f=>{if(++count>maxEntries||f.originalSize>maxBytes||f.size>maxBytes||(total+=f.originalSize)>maxBytes||/^(\/|[A-Za-z]:)|(^|\/)\.\.(\/|$)/.test(f.name))throw Error('압축파일의 크기 또는 경로를 확인하세요.');return true;}});
 }
+const countPrefix='고정용품 수량 · ';
+function withoutCountLine(text){
+ return String(text??'').split(/\r?\n/).filter(line=>!line.startsWith(countPrefix)).join('\n');
+}
 export function readPlan(bytes,name){
  unpack(bytes);if(!globalThis.XLSX)throw Error('엑셀 읽기 기능을 불러오지 못했습니다.');
  const book=globalThis.XLSX.read(bytes,{type:'array',cellFormula:true}),sheet=book.Sheets[PLAN_SHEET];if(!sheet)throw Error('SDS 안전작업계획서 시트가 없습니다.');
  const cells={};for(const a of PLAN_CELLS){const source=a.startsWith('SOP_')?book.Sheets['작업절차(SOP)']:sheet,key=a.replace(/^SOP_/,'');if(source?.[key]?.f&&!(a==='F33'&&['H38','IF(H38="","",H38)'].includes(source[key].f)))throw Error('입력 칸의 수식은 지원하지 않습니다: '+a);cells[a]=source?.[key]?.v??'';}
  for(let row=7;row<=19;row++)if(cells['SOP_G'+row]==='확인(○)')cells['SOP_G'+row]='O';
+ cells.C39=withoutCountLine(cells.C39);
  cells.SOP_READY=book.Sheets['작업절차(SOP)']?'1':'';
  const noteSheet=book.Sheets['웹 저장 확인사항'];const meta={};for(let r=1;r<=120;r++){const key=noteSheet?.['A'+r]?.v;if(key)meta[key]=noteSheet?.['B'+r]?.v;}cells.PLAN_VARIANT=Object.keys(VARIANT_LABELS).find(k=>VARIANT_LABELS[k]===meta['계획서 유형'])||inferPlanVariant({},cells);cells.RISK_BASIS=String(sheet.B43?.v||'').includes('샘플')?'sample':meta['위험성평가 상태']==='현장 재평가 입력 · 승인 별도'?'field':'';
  const extra=book.Sheets['차량별확인사항'],webNotes=book.Sheets['웹 저장 확인사항'];const notes=extra?Array.from({length:80},(_,i)=>[extra['A'+(i+1)]?.v,extra['B'+(i+1)]?.v].filter(v=>v!=null).join(': ')).filter(Boolean).join('\n'):String(webNotes?.B5?.v||'');
@@ -75,11 +80,15 @@ function writeCell(doc,address,value,formula){
  else if(typeof value==='number'&&Number.isFinite(value)){const v=doc.createElementNS(XMLNS,'v');v.textContent=String(value);cell.appendChild(v);}
  else{cell.setAttribute('t','inlineStr');const is=doc.createElementNS(XMLNS,'is'),t=doc.createElementNS(XMLNS,'t');t.setAttribute('xml:space','preserve');t.textContent=String(value??'');is.appendChild(t);cell.appendChild(is);}
 }
-export function exportPlanWorkbook(sourceBytes,record,{history=false}={}){
+export function exportPlanWorkbook(sourceBytes,record,{history=false,equipmentCounts}={}){
  const entries=unpack(sourceBytes),book=parse(entries['xl/workbook.xml']),rels=parse(entries['xl/_rels/workbook.xml.rels']);
  const sheet=elements(book,'sheet').find(s=>s.getAttribute('name')===PLAN_SHEET);if(!sheet)throw Error('보관된 원본에 안전작업계획서 시트가 없습니다.');
  const rel=Array.from(rels.documentElement.childNodes).filter(n=>n.nodeType===1).find(r=>r.getAttribute('Id')===sheet.getAttribute('r:id'));if(!rel)throw Error('원본 시트 연결 오류');const target=rel.getAttribute('Target'),sheetPath=target.startsWith('/')?target.slice(1):'xl/'+target.replace(/^\.\//,'');
  if(!entries[sheetPath]||target.includes('..'))throw Error('원본 시트 경로 오류');const doc=parse(entries[sheetPath]),cells=cleanPlanCells(record.plan.workbookFields);cells.H36=record.plateNo;
+ const snapshot=record.vehicleSnapshot?.equipmentSafety;
+ const counts=history?snapshot:(equipmentCounts??snapshot);
+ const showCounts=!history||SAFETY_COUNTS.some(([key])=>Object.hasOwn(counts??{},key));
+ if(showCounts)cells.C39=[withoutCountLine(cells.C39),countPrefix+safetyCountSummary(counts)].filter(Boolean).join('\n');
  for(const a of allowed){if(!/^[A-Z]+\d+$/.test(a))continue;if(/^C(6[89]|7[0-5])$/.test(a)&&!cells[a])continue;writeCell(doc,a,/^J(6[89]|7[0-5])$/.test(a)&&cells[a]==='O'?'○':cells[a]);}
  for(const a of ['H3','I3','J3','K3'])writeCell(doc,a,'');
  writeCell(doc,'B2','안전작업계획서 · '+(record.status==='draft'?'검토용 초안':'제출 기록 · 승인 별도 확인'));
@@ -89,7 +98,7 @@ export function exportPlanWorkbook(sourceBytes,record,{history=false}={}){
  writeCell(doc,'K33',loadCheck(cells),SAFETY_LOAD_EXCEL);const loadRow=elements(doc,'row').find(r=>Number(r.getAttribute('r'))===33);if(loadRow){loadRow.setAttribute('ht',String(Math.max(60,Number(loadRow.getAttribute('ht'))||0)));loadRow.setAttribute('customHeight','1');}
  for(let r=45;r<=64;r++){const n=Number(cells['E'+r])*Number(cells['F'+r]);writeCell(doc,'G'+r,n?`${n} (${n>=6?'상':n>=3?'중':'하'})`:'',`IF(OR(E${r}="",F${r}=""),"",E${r}*F${r}&" ("&IF(E${r}*F${r}>=6,"상",IF(E${r}*F${r}>=3,"중","하"))&")")`);}
  if(record.vehicleSnapshot?.equipmentSafety){const r=elements(doc,'row').find(r=>r.getAttribute('r')==='39');if(r){const lines=String(cells.C39||'').split('\n').reduce((n,s)=>n+Math.max(1,Math.ceil(s.length/30)),0);r.setAttribute('ht',String(Math.max(Number(r.getAttribute('ht'))||0,lines*15+8)));r.setAttribute('customHeight','1');}}
- writeCell(doc,'B39','인양·낙하·\n추락방지 장치');writeCell(doc,'B41','장비점검\n최근판정');writeCell(doc,'G41','장비 점검일');
+ writeCell(doc,'B39',showCounts?'안전장치·\n고정용품':'인양·낙하·\n추락방지 장치');writeCell(doc,'B41','장비점검\n최근판정');writeCell(doc,'G41','장비 점검일');
  for(const rowNo of [10,31,32,37,39,41]){const row=elements(doc,'row').find(r=>Number(r.getAttribute('r'))===rowNo);if(!row)continue;const lines=Math.max(...['C','H'].map(c=>String(cells[c+rowNo]||'').split('\n').reduce((n,line)=>n+Math.max(1,Math.ceil(line.length/30)),0)));row.setAttribute('ht',String(Math.min(409,Math.max(Number(row.getAttribute('ht'))||0,lines*15+8))));row.setAttribute('customHeight','1');}
  writeCell(doc,'B103',String(cells.B103||'')+' / 웹 저장본 · 현장 확인 및 기타 결재 별도');if(record.plan.signatureSnapshot){if(String(record.plan.signatureSnapshot.name).replace(/\s/g,'')!==String(cells.D85).replace(/\s/g,''))throw Error('계획서 책임자와 서명자가 다릅니다.');writeCell(doc,'I2','안전보건관리\n책임자(검토)');addPlanSignature(entries,sheetPath,doc,record.plan.signatureSnapshot);}if(record.plan.supervisorSignatureSnapshot){const sig=record.plan.supervisorSignatureSnapshot;if(String(sig.name).replace(/\s/g,'')!==String(cells.C17).replace(/\s/g,''))throw Error('안전관리자와 서명자가 다릅니다.');writeCell(doc,'H2','작성\n(안전관리자·관리감독자)');addPlanSignature(entries,sheetPath,doc,sig);}entries[sheetPath]=xml(doc);
  // Populate the original SOP without replacing its styles, merges or print layout.
@@ -122,7 +131,10 @@ export function exportPlanWorkbook(sourceBytes,record,{history=false}={}){
  for(const key of TRAINING_FIELDS)lines.push([TRAINING_LABELS[key],cells[key]||'']);
  for(const key of PRODUCT_PLAN_CELLS)lines.push([PRODUCT_PLAN_LABELS[key],cells[key]||'']);
  lines.push(['적재중량 판정 기준','도로교통법 시행령 제22조제3호 · 110% 이내 / 적재 대수 한도 유지'],['적재중량 판정',loadCheck(cells)],['기준 출처',SAFETY_LOAD_SOURCE],['별도 안전 확인',SAFETY_LOAD_NOTICE],['상품차량',cells.C31],['상품차량 치수',cells.C32],['상품차량 1대 중량(kg)',cells.C33||'미입력'],['운전자',cells.C20],['작업장소',cells.C10],['작업기간',cells.H10],['운전자 면허·자격',cells.H39],['운전자 자격 확인',cells.K20],['인양·낙하·추락방지 입력 내용',cells.C39],['계획서 점검 결과',cells.C41],['계획서 점검일',cells.H41]);
- if(record.vehicleSnapshot?.equipmentSafety)for(const [k,label]of EQUIPMENT_SAFETY_FIELDS)lines.push([label,record.vehicleSnapshot.equipmentSafety[k]||'미입력']);
+ for(const [key,label] of EQUIPMENT_SAFETY_FIELDS){
+  if(SAFETY_COUNTS.some(([k])=>k===key)){if(showCounts)lines.push([label,safetyCountText(counts?.[key])]);}
+  else if(snapshot)lines.push([label,snapshot[key]||'미입력']);
+ }
  if(record.vehicleSnapshot){lines.push(['운송장비 제원','아래 값은 계획서 저장 당시 차량 원장입니다. 상품차량 제원과 구분하세요.']);for(const [key,label] of REGISTRATION_FIELDS)lines.push([label,String(record.vehicleSnapshot[key]??'')||'미확인']);lines.push(['장비 구조',record.vehicleSnapshot.structure||'미확인'],['적재 가능 대수',record.vehicleSnapshot.capacity||'미확인']);}
  const sample=VARIANT_SAMPLES[cells.PLAN_VARIANT];if(sample){lines.push(['위험성평가 참고자료','사용자 제공 '+VARIANT_LABELS[cells.PLAN_VARIANT]+' 샘플(2026-11-18). 현장 평가·승인 결과가 아닙니다.']);for(let r=45;r<=61;r++)lines.push([sample.risk['B'+r],sample.risk['C'+r]+' / 가능성 '+sample.risk['E'+r]+' × 중대성 '+sample.risk['F'+r]+' / '+sample.risk['H'+r]]);lines.push(['5번 안전기준 참고','두 유형의 제공 샘플 기준은 동일합니다. 원본의 ○는 참고 표시이며 실제 확인 결과로 복사하지 않습니다.']);sample.essentials.forEach((label,i)=>lines.push(['안전기준 '+(i+1),label+' / 제공 샘플: '+sample.sampleChecks[i]+' / 이 계획서 확인: '+(cells['J'+(68+i)]||'미확인')]));}
  const wrapStyle=elements(sopDoc,'c').find(c=>c.getAttribute('r')==='F7')?.getAttribute('s');

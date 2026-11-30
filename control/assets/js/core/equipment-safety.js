@@ -1,4 +1,11 @@
 export const SAFETY_COUNTS = [['stopperCount', '스토퍼(스톱퍼) 개수'], ['lashingBeltCount', '래싱벨트 개수'], ['rubberPadCount', '고무판 개수']];
+export function safetyCountText(value){
+ const count=String(value??'').trim();
+ return count===''?'미입력':count+'개';
+}
+export function safetyCountSummary(values){
+ return SAFETY_COUNTS.map(([key,label])=>label.split(/[ (]/)[0]+' '+safetyCountText(values?.[key])).join(' / ');
+}
 export const EQUIPMENT_SAFETY_FIELDS=[['deckLift','2층 인양장치명'],['deckFall','2층 낙하방지 장치명'],['fallProtect','추락방지 시설유무'],['fallProtectionNote','추락방지 시설 상세'],...SAFETY_COUNTS,['specialInspection','장비 점검일'],['specialInspectionResult','장비 점검 결과']];
 export function equipmentSafetyValues(e={},legacy={}){return Object.fromEntries(EQUIPMENT_SAFETY_FIELDS.map(([k])=>[k,String(e.equipmentSafety?.[k]??e[k]??legacy?.[k]??'').trim()]));}
 export function cleanEquipmentSafety(value,today){
