@@ -13,22 +13,55 @@ import {retryWorkspaceRead} from '../../core/workspace-read-recovery.js';
 export default function renderLoadEfficiency(view){
   const now=todayStr();
   const previous=reportingMonths(now.slice(0,7))[1];
-  view.innerHTML=pageHead('적재 대수별 운영 효율','수입차 운영 배차와 월별 참고 이력 기준')+
-    '<section class="card card-pad"><form class="toolbar"><label>마지막 조회 월 <input required type="month" name="month" value="'+esc(previous)+'"></label> <button class="btn btn-primary">직전 3개월 조회</button></form>'+
-    '<p role="status"></p><p data-efficiency-refresh hidden>조회 후 원장이 갱신됐습니다. 최신 비교가 필요하면 다시 조회하세요.</p><div class="toolbar"><label><input type="checkbox" name="roster" checked> 차량번호가 일치하는 명부 정원 포함</label> <label>상품차종 검색 <input type="search" name="model" placeholder="예: Model Y"></label></div><details><summary>인접 지점·초대형 SUV 단독 조건 설정</summary><p>이번 조회에서 검토할 장비 기준으로 입력하세요. 인접 지점은 한 줄에 한 묶음, 단독 차종은 아래 표의 대표 차종명을 한 줄에 하나씩 입력하세요.</p><label>인접 도착지 묶음 <textarea name="nearby" placeholder="지점 A | 지점 B"></textarea></label> <label>2대 장비에 단독 상차만 가능한 초대형 SUV <textarea name="solo" placeholder="표에 표시된 대표 차종명"></textarea></label> <button type="button" class="btn" data-apply>조건 적용</button><p data-condition role="note"></p></details></section><div data-report></div>';
+  const sections=[
+    ['demand','2대 장비 투입 검토'],
+    ['actual','장비별 적재 실적'],
+    ['models','상품차종별 비교'],
+    ['quality','집계 기준·보류 내역']
+  ];
+  view.innerHTML=pageHead('적재 대수별 운영 효율','최근 3개월의 수입차 배차로 2대 장비를 투입할 구간과 기존 장비의 실제 적재율을 확인합니다.')+`
+    <section class="card card-pad">
+      <form class="toolbar"><label>조회 종료 월 <input required type="month" name="month" value="${esc(previous)}"></label><button class="btn btn-primary">3개월 조회</button></form>
+      <p>선택한 월과 앞선 두 달을 비교합니다. 기본값은 지난달입니다.</p>
+      <p role="status"></p><p data-efficiency-refresh hidden>조회 후 원장이 갱신됐습니다. 최신 비교가 필요하면 다시 조회하세요.</p>
+      <div class="tabs" role="group" aria-label="분석 화면 선택">${sections.map(([id,label],i)=>`<button type="button" data-section="${id}" aria-controls="efficiency-results" aria-pressed="${i===0}" class="${i===0?'active':''}">${label}</button>`).join('')}</div>
+      <details data-controls="demand models"><summary>인접 도착지와 단독 상차 차종 설정</summary>
+        <p>같은 시·구로 식별되지 않는 인접 지점은 배차판의 도착지명을 | 기호로 연결하세요. 한 줄이 한 묶음입니다. 초대형 SUV는 해당 장비에 1대만 실을 수 있다고 확인한 대표 차종명을 한 줄씩 입력하세요. 아래 조건은 이 화면에서만 적용됩니다.</p>
+        <label>인접 도착지 묶음 <textarea name="nearby" placeholder="지점 A | 지점 B"></textarea></label>
+        <label>단독 상차 차종 <textarea name="solo" placeholder="상품차종별 비교에 표시된 이름"></textarea></label>
+        <button type="button" class="btn" data-apply>조건 적용</button><p data-condition aria-live="polite"></p>
+      </details>
+      <div data-controls="actual models" hidden><label><input type="checkbox" name="roster" checked> 과거 편성에 정원이 없으면 차량번호가 일치하는 현재 명부의 정원 포함</label></div>
+      <div data-controls="models" hidden><label>상품차종 검색 <input type="search" name="model" placeholder="예: Model Y"></label></div>
+    </section><div data-report id="efficiency-results"></div>`;
   const form=view.querySelector('form'),status=view.querySelector('[role=status]'),report=view.querySelector('[data-report]');
   const roster=view.querySelector('[name=roster]'),model=view.querySelector('[name=model]');
-  let months=[],reviews=[];
+  let months=[],reviews=[],section='demand';
+  for(const button of view.querySelectorAll('[data-section]'))button.onclick=()=>{
+    section=button.dataset.section;
+    for(const item of view.querySelectorAll('[data-section]')){
+      const selected=item===button;
+      item.classList.toggle('active',selected);
+      item.setAttribute('aria-pressed',String(selected));
+    }
+    for(const group of view.querySelectorAll('[data-controls]'))group.hidden=!group.dataset.controls.split(' ').includes(section);
+    draw();
+  };
   function calculate(){
     const groups=nearbyGroups(view.querySelector('[name=nearby]').value);
     const solo=new Set(view.querySelector('[name=solo]').value.split(/\r?\n/).map(norm).filter(Boolean));
+    const omittedUnknown=solo.delete(norm('차종 미확인'));
     reviews=months.map(m=>reviewDemand(m.demand.lots,{nearby:groups,solo}));
     const known=new Set(reviews.flatMap(r=>[...r.models.keys()].map(norm)));
     const missing=[...solo].filter(v=>!known.has(v));
-    view.querySelector('[data-condition]').textContent='인접 지점 묶음 '+groups.length+'개 · 단독 조건 차종 '+solo.size+'개'+(missing.length?' · 조회 물량과 일치하지 않는 차종 '+missing.join(', '):'');
+    view.querySelector('[data-condition]').textContent='인접 지점 묶음 '+groups.length+'개 · 단독 조건 차종 '+solo.size+'개'+(missing.length?' · 조회 물량과 일치하지 않는 차종 '+missing.join(', '):'')+(omittedUnknown?' · 차종 미확인 물량은 차종 확인 후 지정하세요.':'');
   }
   view.querySelector('[data-apply]').onclick=()=>{calculate();draw();};
-  function draw(){report.innerHTML=months.length?renderEfficiencyReport(months,!roster.checked,model.value,reviews):'';}
+  function draw(){
+    if(!months.length){report.innerHTML='';return;}
+    const empty=months.every(m=>!m.raw)?'<p class="card card-pad">조회 기간에 볼 수 있는 배차·참고 이력이 없습니다. 종료 월을 변경해 다시 조회하세요.</p>':'';
+    report.innerHTML=empty+renderEfficiencyReport(months,!roster.checked,model.value,reviews,section);
+  }
   roster.onchange=draw;model.oninput=draw;
   async function load(){
     let reading=true;
