@@ -1,3 +1,4 @@
+import {directoryPhotoField,bindDirectoryPhoto} from '../directory-photo-field.js';
 import {openFleetIntegrity} from '../fleet-integrity-view.js';
 import {crewHistoryView} from '../crew-history-view.js';
 import {ensureWorkspaceStores} from '../../core/supabase-cloud.js';
@@ -143,12 +144,14 @@ export default function renderEquipment(view,ctx={}) {
     if(!editable)return toast('장비 정보 변경은 관리자에게 요청하세요.','warn');
     const d = e || { plateNo: '', type: '', structure:'', model: '', capacity: 0, driverId: '', driverName: '', insuranceExpiry: '', inspectionExpiry: '', status: 'pending', memo: '' };
     const saf = e ? safetyFor(e) : null;
-    openModal({
+    let saving=false;
+    openModal({canDismiss:()=>!saving,
       title: e ? '차량 수정' : '차량 추가',
       sub: '장비 구조·용도와 적재량을 별도로 관리합니다. 원본 톤급은 참고 정보로 보존합니다.',
       size: 'wide',
       body: `${saf ? `<div class="insight" style="margin-bottom:12px">${icon('shield')}<div><b>안전점검 연동</b> · ${esc(saf.row.company || '')} · ${esc(saf.sum.label)} · 완료율 ${saf.sum.completion}% <a class="link" href="#/safety?plate=${encodeURIComponent(d.plateNo)}" data-link>상세 →</a></div></div>` : ''}<div class="form-grid">
         ${field('차량번호', `<input class="input" id="e-plate" value="${esc(d.plateNo)}" placeholder="경기12가3456">`, { req: true })}
+        ${directoryPhotoField('차량 사진')}
         ${field('장비 구조·용도', `<select class="select" id="e-type"><option value="">확인 필요</option>${TYPES.map((t) => `<option ${t === equipmentStructure(d) ? 'selected' : ''}>${t}</option>`).join('')}</select>`)}
         ${field('제작사명', `<input class="input" id="e-manufacturer" aria-label="제작사명" maxlength="120" value="${esc(d.manufacturer??d.registration?.fields?.manufacturer??d.sourceRoster?.manufacturer??'')}" placeholder="예: 현대자동차, 타타대우, 볼보">`)}
         ${field('모델 / 원본 참고 제원', `<input class="input" id="e-model" value="${esc(d.model)}" placeholder="현대 파비스 등 원본 모델·제원">`)}
@@ -164,6 +167,7 @@ export default function renderEquipment(view,ctx={}) {
       <div class="field full"><details id="e-crew-details"><summary><b>승무 변경 기록 (기사 변경 시 필수)</b></summary><label>승무 변경일<input class="input" id="e-crew-date" type="date" value="${todayStr()}" max="${todayStr()}"></label><label>변경 사유<input class="input" id="e-crew-reason" maxlength="500" placeholder="차량 교체, 매입, 대체 승무 등"></label><p class="small muted">선택한 기사의 기존 차량 연결도 함께 정리하고 이력을 보존합니다. 과거 배차와 제출한 계획서는 유지됩니다.</p></details></div>${operationProfileFields(d)}</div>${crewHistoryView(d.crewHistory)}${equipmentSafetyFields(d,saf?.row)}<p id="e-save-status" role="status" aria-live="polite" style="white-space:pre-wrap"></p>`,
       foot: `${e ? '<button class="btn btn-danger" id="e-del" style="margin-right:auto">삭제</button>' : ''}<button class="btn btn-ghost" data-close>취소</button><button class="btn btn-primary" id="e-save">저장</button>`,
       onMount(el, close) {
+        const selectedPhoto=bindDirectoryPhoto(el,e);
         let applied=false;
         const driverSelect=el.querySelector('#e-driver'),driverSearch=el.querySelector('#e-driver-search');
         const driverOrder=new Intl.Collator('ko',{numeric:true,sensitivity:'base'});
@@ -183,7 +187,7 @@ export default function renderEquipment(view,ctx={}) {
         renderDrivers();
         el.querySelector('#e-capacity-category').onchange=()=>{el.querySelector('#e-capacity-actual-wrap').hidden=el.querySelector('#e-capacity-category').value!=='7plus';};
         el.querySelector('#e-save').onclick = async () => {
-          const button=el.querySelector('#e-save'),saveStatus=el.querySelector('#e-save-status');if(button.disabled)return;button.disabled=true;saveStatus.textContent='입력 내용 확인 중…';
+          const button=el.querySelector('#e-save'),saveStatus=el.querySelector('#e-save-status');if(button.disabled)return;saving=true;button.disabled=true;saveStatus.textContent='입력 내용 확인 중…';
           try{
           if(!applied){
           const plateNo = el.querySelector('#e-plate').value.trim();
@@ -207,7 +211,7 @@ export default function renderEquipment(view,ctx={}) {
             insuranceExpiry: el.querySelector('#e-ins').value,
             inspectionExpiry: el.querySelector('#e-insp').value,
             memo: el.querySelector('#e-memo').value.trim(),
-          });
+          },await selectedPhoto());
           applied=true;for(const field of el.querySelectorAll('input,textarea,select'))field.disabled=true;
           }
           saveStatus.textContent='입력 내용 보관 완료 · 서버 저장 확인 중…';
@@ -215,7 +219,7 @@ export default function renderEquipment(view,ctx={}) {
           close();
           toast(supabaseMode()?'차량 정보의 서버 저장을 확인했습니다. 안전작업계획서는 최신정보를 반영한 뒤 다시 저장하세요.':'차량 정보를 이 PC에 저장했습니다.', 'success',8000);
           renderEquipment(view);
-          }catch(error){saveStatus.textContent=error.message;saveStatus.style.color='var(--danger,#b42318)';toast(error.message,'error',8000);button.textContent=applied?'서버 저장 다시 확인':'저장';}finally{button.disabled=false;}
+          }catch(error){saveStatus.textContent=error.message;saveStatus.style.color='var(--danger,#b42318)';toast(error.message,'error',8000);button.textContent=applied?'서버 저장 다시 확인':'저장';}finally{saving=false;button.disabled=false;}
         };
         if (e) el.querySelector('#e-del').onclick = async () => {
           if (!(await confirmBox(`${e.plateNo} 차량을 삭제할까요?`, { title: '차량 삭제', ok: '삭제', danger: true }))) return;

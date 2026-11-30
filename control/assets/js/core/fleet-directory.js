@@ -1,6 +1,7 @@
 import {openDb} from './db.js';
 import {registrationValues} from './vehicle-registration.js';
-import {uploadTrainingFile,supabaseMode} from './supabase-session.js';
+import {prepareDirectoryPhoto,uploadDirectoryPhoto} from './directory-photo.js';
+import {supabaseMode} from './supabase-session.js';
 import {canManageEquipment} from './equipment-service-store.js';
 import {reloadStores} from './data.js';
 import {confirmSupabaseSaved} from './supabase-cloud.js';
@@ -9,7 +10,6 @@ import {operationProfile} from './operation-profile.js';
 export const norm=v=>String(v??'').normalize('NFC').replace(/\s+/g,'').toLowerCase();
 const phone=v=>String(v??'').replace(/\D/g,'');
 const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
-const folder='79be20db-2bf4-4e19-a63b-ae6caa2a3fac';
 const group=(rows,key)=>{const map=new Map();for(const row of rows){const k=key(row);map.set(k,[...(map.get(k)||[]),row]);}return map;};
 export function reviewDirectory(source,drivers,equipment){
  const changes=[],held=[],warnings=[];
@@ -53,7 +53,8 @@ export function reviewDirectory(source,drivers,equipment){
    }
    const ref=r[field+'Ref'];
    if(!ref)issues.push((store==='drivers'?'기사':'차량')+' 사진 확인 필요');
-   const photo=ref&&ref.hash!==card.photoHash?ref:null;
+   const keepManual=card.photoUpdatedOn&&r.asOf<=card.photoUpdatedOn;
+   const photo=ref&&!keepManual&&ref.hash!==card.photoHash?ref:null;
    if(!same(card,prior)||photo)patch.directoryCard=card;
    if(Object.keys(patch).length)changes.push({store,id:record.id,version:record.updatedAt||'',patch,photo});
   }
@@ -62,14 +63,8 @@ export function reviewDirectory(source,drivers,equipment){
  return {matched,changes,held,warnings};
 }
 async function uploadPhoto(ref,media){
- const bytes=media[ref.path],bitmap=await createImageBitmap(new Blob([bytes]));
- const scale=Math.min(1,480/Math.max(bitmap.width,bitmap.height)),canvas=document.createElement('canvas');
- canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));
- const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);bitmap.close();
- const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',0.82));
- if(!blob)throw Error('사진 변환 실패');
- const h=ref.hash,id=[h.slice(0,8),h.slice(8,12),h.slice(12,16),h.slice(16,20),h.slice(20,32)].join('-');
- return uploadTrainingFile(folder,id,blob,'jpg');
+ const blob=await prepareDirectoryPhoto(new Blob([media[ref.path]]));
+ return uploadDirectoryPhoto(blob,ref.hash);
 }
 export async function commitDirectory(source,review,progress){
  if(!canManageEquipment()||!supabaseMode())throw Error('운영 관리자 로그인이 필요합니다.');
