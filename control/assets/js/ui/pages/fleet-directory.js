@@ -21,7 +21,7 @@ function openImport(after){
   button.disabled=!review.changes.length;
  }
  input.onchange=async()=>{busy=true;button.disabled=true;input.disabled=true;report.innerHTML='';
-  try{status('현황 시트와 사진 대조 중…');source=await readDirectoryBook(input.files[0]);await reloadStores(['drivers','equipment']);preview();}
+  try{status('서버 저장 상태 확인 중…');if(supabaseMode())await confirmSupabaseSaved();status('현황 시트와 사진 대조 중…');source=await readDirectoryBook(input.files[0]);await reloadStores(['drivers','equipment']);preview();}
   catch(e){status(e.message);}finally{busy=false;input.disabled=false;}
  };
  button.onclick=async()=>{if(busy)return;busy=true;button.disabled=true;input.disabled=true;
@@ -29,7 +29,7 @@ function openImport(after){
    const result=reviewDirectory(source.rows,state.drivers,state.equipment);
    if(result.changes.length)throw Error('저장 후 차이가 있습니다. 파일을 다시 대조하세요.');
    status('서버 저장 확인 완료 · 일치 '+result.matched+'대 · 재대조 변경 0건 · 보류 '+result.held.length+'대');after();
-  }catch(e){status(e.message+' · 파일을 다시 선택해 저장 상태를 대조하세요.');}
+  }catch(e){status(e.message+' · 서버 저장이 대기 중이면 창을 닫고 관제 상단의 ‘저장 다시 확인’을 누르세요. 연결 정상 표시 후 엑셀을 다시 대조하세요.');}
   finally{input.disabled=false;busy=false;}
  };
 }
