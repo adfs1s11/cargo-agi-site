@@ -2,7 +2,7 @@
 export const OCR_PREFIX='ocrVehicle:v1:';
 export const OCR_FIELDS={
  '출고 봉투':['VIN','임판번호','차종','색상','출고일','임시운행 시작일','임시운행 종료일','대리점명','대리점 전화번호','탁송지명','탁송코드','인수자명','인수자 연락처','탁송지 주소','탁송업체','탁송업체 연락처','용품 기재 내용','별도 관리코드'],
- '자동차 등록증':['차량번호','VIN','차명','등록 차종','제작연월','최초등록일','총중량(kg)','최대적재량(kg)','길이(mm)','너비(mm)','높이(mm)','검사 유효기간 종료일']
+ '자동차 등록증':['제작사명','차량번호','VIN','차명','등록 차종','제작연월','최초등록일','총중량(kg)','최대적재량(kg)','길이(mm)','너비(mm)','높이(mm)','검사 유효기간 종료일']
 };
 export function normalizeOcr(payload){
  if(!payload||!OCR_FIELDS[payload.documentType]||!payload.fields||Array.isArray(payload.fields))throw Error('출고 봉투 또는 자동차 등록증 OCR 확정 파일을 선택하세요.');

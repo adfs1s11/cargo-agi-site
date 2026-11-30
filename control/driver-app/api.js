@@ -13,7 +13,7 @@ export async function uploadEquipmentPhoto(path,blob){
  const response=await fetch(config.url+'/storage/v1/object/equipment-reports/'+path,{method:'POST',credentials:'omit',headers:{apikey:config.publishableKey,Authorization:'Bearer '+await token(),'Content-Type':'image/jpeg','x-upsert':'false'},body:blob,signal:AbortSignal.timeout(45000)});
  const result=await response.json();if(!response.ok&&response.status!==409&&result.statusCode!=='409')throw Error('사진 전송에 실패했습니다. 연결 후 다시 제출하세요.');
 }
-async function request(path,body,token){const response=await fetch(config.url+path,{method:'POST',credentials:'omit',cache:'no-store',headers:{apikey:config.publishableKey,'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},body:JSON.stringify(body),signal:AbortSignal.timeout(45000)});const result=await response.json();if(!response.ok){const error=Error(response.status===429?'요청이 많습니다. 잠시 후 다시 시도하세요.':result.message||result.msg||'요청을 처리하지 못했습니다.');error.status=response.status;throw error;}return result;}
+async function request(path,body,token){const response=await fetch(config.url+path,{method:'POST',credentials:'omit',cache:'no-store',headers:{apikey:config.publishableKey,'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},body:JSON.stringify(body),signal:AbortSignal.timeout(45000)});const result=await response.json();if(!response.ok){const error=Error(response.status===429?'요청이 많습니다. 잠시 후 다시 시도하세요.':result.error_description||result.message||result.msg||(typeof result.error==='string'?result.error:'')||'요청을 처리하지 못했습니다.');error.status=response.status;throw error;}return result;}
 function clear(){session=null;localStorage.removeItem(KEY);sessionStorage.removeItem(KEY);}
 function save(next){session={access_token:next.access_token,refresh_token:next.refresh_token,expires_at:Date.now()+next.expires_in*1000,remember_until:remember?(session?.remember_until||Date.now()+KEEP_MS):0};(remember?localStorage:sessionStorage).setItem(KEY,JSON.stringify(session));}
 export async function loginPassword(username,password,persist=true){
@@ -35,6 +35,10 @@ async function token(){
  await refreshing;if(!session)throw Error('로그아웃되었습니다.');return session.access_token;
 }
 export async function rpc(name,args={}){if(!config.enabled)throw Error('기사 서비스 연결 준비 중입니다.');const started=generation;try{const accessToken=await token();if(started!==generation)throw Error('로그인이 변경됐습니다. 다시 조회하세요.');return await request('/rest/v1/rpc/'+name,args,accessToken);}catch(e){if(started===generation&&(e.status===401||e.status===403)){clear();}throw e;}}
+export async function recognizeRegistration(body){
+ if(!sessionOwner())throw Error('기사 로그인이 필요합니다.');
+ return request('/functions/v1/driver-registration-ocr',body,await token());
+}
 export async function logout(){generation++;const old=session;clear();if(old)try{await request('/auth/v1/logout?scope=local',{},old.access_token);}catch{} }
 
 if(typeof window!=='undefined')window.addEventListener('storage',event=>{if(event.key!==KEY||!remember)return;generation++;try{session=event.newValue?JSON.parse(event.newValue):null;}catch{session=null;}});
