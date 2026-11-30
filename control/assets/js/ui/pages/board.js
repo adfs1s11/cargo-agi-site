@@ -257,7 +257,9 @@ export default function renderBoard(view, ctx = {}) {
     tabs.innerHTML=CHANGE_FILTERS.map(([key,label])=>`<button class="btn btn-sm ${ui.change===key?'btn-primary':'btn-ghost'}" data-change="${key}" aria-pressed="${ui.change===key}">${label} ${nf(key?scope.filter(r=>dispatchChanges(r)[key]).length:scope.length)}건</button>`).join('');
     tabs.querySelectorAll('[data-change]').forEach(b=>b.onclick=()=>{ui.change=b.dataset.change;if(ui.change==='cancelled'&&['unassigned','assigned','planned'].includes(ui.assign)){ui.assign='';$('#f-assign').value='';}resetView();});
     const metrics=ledger.summaryFor(rows);
-    visibleTripPerformance=summarizePerformance({...state,assignments:period.assignments,dispatch:metrics.counted,transportHistory:[]});if($('#board-trip-details').open)renderTripSummary(visibleTripPerformance);
+    const sameTrips=metrics.counted.length===ledger.summary.counted.length&&metrics.counted.every((row,i)=>row===ledger.summary.counted[i]);
+    visibleTripPerformance=sameTrips?tripPerformance:summarizePerformance({...state,assignments:period.assignments,dispatch:metrics.counted,transportHistory:[]});
+    if($('#board-trip-details').open)renderTripSummary(visibleTripPerformance);
     const total = rows.length;
     const counted=metrics.counted;
     const demand = counted.reduce((s, r) => s + (num(r.count) || 1), 0);
@@ -674,7 +676,7 @@ export default function renderBoard(view, ctx = {}) {
   }
 
   /* ---------------- selection / bulk ---------------- */
-  const selectedRows = () => [...ui.selected].map((id) => state.dispatch.find((r) => r.id === id)).filter(Boolean);
+  const selectedRows = () => state.dispatch.filter(row => ui.selected.has(row.id));
 
   const bulkAssignModal = () => {
     const rows = selectedRows();
@@ -789,7 +791,32 @@ export default function renderBoard(view, ctx = {}) {
   };
   $('#bulk-clear').onclick = () => { ui.selected.clear(); syncSelection(); };
   $('#bulk-assign').onclick = bulkAssignModal;
-  const openPacking=()=>{try{if(ui.selected.size)selectBoardOrders(selectedRows());else if(ui.from===ui.to)location.hash='#/formation?tab=packing&date='+ui.from;else toast('여러 날짜를 조회 중입니다. 같은 일자의 운송을 선택하세요.','warn');}catch(e){toast(e.message,'warn');}};
+  function openPacking(){
+    const selected=ui.selected.size>0;
+    const rows=selected?selectedRows():allRows;
+    if(selected&&rows.length!==ui.selected.size)return toast('선택한 운송이 변경되었습니다. 목록을 다시 조회하세요.','warn');
+    const byDate=new Map();
+    for(const row of rows){
+      if(!validDate(row.date)){
+        if(selected)return toast('운송일을 확인한 뒤 편성하세요.','warn');
+        continue;
+      }
+      if(!byDate.has(row.date))byDate.set(row.date,[]);
+      byDate.get(row.date).push(row);
+    }
+    const start=date=>{
+      if(selected)selectBoardOrders(byDate.get(date));
+      else location.hash='#/formation?tab=packing&date='+date;
+    };
+    if(!selected&&ui.from===ui.to&&validDate(ui.from))return start(ui.from);
+    const dates=[...byDate.keys()].sort();
+    if(!dates.length)return toast('편성할 운송일이 없습니다. 조회 조건을 확인하세요.','warn');
+    if(dates.length===1)return start(dates[0]);
+    openModal({title:'편성할 운송일 선택',sub:selected?'선택한 운송 중 해당 날짜의 건만 편성합니다.':'선택한 날짜의 전체 미배차 운송으로 편성을 시작합니다.',
+      body:'<div class="ops-date-list">'+dates.map(date=>`<button class="btn btn-ghost" type="button" data-pack-date="${date}">${date} · ${selected?'선택':'조회'} ${nf(byDate.get(date).length)}건</button>`).join('')+'</div>',
+      foot:'<button class="btn btn-ghost" data-close>취소</button>',
+      onMount(el,close){for(const button of el.querySelectorAll('[data-pack-date]'))button.onclick=()=>{close();start(button.dataset.packDate);};}});
+  }
   for(const id of ['#board-pack','#bulk-pack'])if($(id))$(id).onclick=openPacking;
   $('#bulk-export').onclick = () => exportRows(selectedRows(), `M&M_선택배차_${todayStr()}.xlsx`);
   $('#btn-export').onclick = () => exportRows(allRows, `M&M_배차내역_${ui.from || 'all'}_${ui.to || 'all'}.xlsx`);
