@@ -1,7 +1,10 @@
 /* M&M 통합 운송 관제 — 오프라인 앱 셸 */
 const CACHE_PREFIX = 'mmtc-control-';
-const CACHE = CACHE_PREFIX + 'v199-vehicle-save';
+const CACHE = CACHE_PREFIX + 'v200-fixed-rotation';
 const ASSETS = [
+  "./assets/js/core/fixed-rotation.js?v=20261201-rotation",
+  "./assets/js/ui/fixed-rotation-board.js?v=20261201-rotation",
+  "./assets/js/ui/pages/dispatch-reference.js?v=20261201-rotation",
   "./assets/js/ui/pages/dashboard.js?v=20261201-dashboard",
   "./assets/js/core/sheet-import.js?v=20261201-dashboard",
   "./assets/js/core/supabase-cloud.js?v=20261201-vehicle-save",
@@ -27,7 +30,7 @@ const ASSETS = [
   "./assets/js/core/shared-auth.js?v=20261128-staff-ux",
   "./assets/js/ui/route-packing.js?v=20261128-board-views",
   "./assets/js/ui/pages/equipment.js?v=20261201-vehicle-save",
-  "./assets/js/ui/pages/drivers.js?v=20261130-ops-flow",
+  "./assets/js/ui/pages/drivers.js?v=20261201-rotation",
   "./assets/js/ui/tesla-pool-export.js?v=20261128-registry",
   "./assets/js/core/tesla-pool-report.js?v=20261128-registry",
   "./assets/js/core/load-efficiency.js?v=20261127-crew",

@@ -10,7 +10,7 @@ import {openContactImport} from './driver-contact-import-ui.js';
 import {createFleetLinks} from '../../core/operating-status.js';
 import {ensureWorkspaceStores,ensureReferenceHistory,confirmSupabaseSaved,retrySupabase} from '../../core/supabase-cloud.js';
 import {canOpenPage} from '../../core/workspace-access.js';
-import {workspaceProfile,supabaseMode} from '../../core/supabase-session.js';
+import {workspaceRpc,workspaceProfile,supabaseMode} from '../../core/supabase-session.js';
 import {performancePanel} from '../performance-summary.js';
 import {openDriverReviews} from '../driver-reviews.js';
 import { fleetClass, fleetUsage, parseFleetRoster, previewFleetRoster, applyFleetRoster, setFixedCharter, FLEET_LABELS } from '../../core/fleet.js';
@@ -61,7 +61,7 @@ export default function renderDrivers(view,ctx={}) {
     </div>
     <div class="toolbar" style="margin-bottom:12px">
       ${searchInput('f-q', '이름·연락처·차량번호 검색',ui.q)}
-      ${canReadMetro?`<select class="select select-sm" id="f-metro" aria-label="수도권 고정 기사 필터" disabled><option value="">전체 운영 구분</option><option value="metro">수도권 고정 기사</option></select><a class="btn btn-ghost btn-sm" href="#/dispatch-reference?tab=people">수도권 고정 명단</a><span class="small muted" id="f-metro-status" role="status">순번표 확인 중…</span>`:''}
+      ${canReadMetro?`<select class="select select-sm" id="f-metro" aria-label="수도권 고정 기사 필터" disabled><option value="">전체 운영 구분</option><option value="metro">수도권 고정 기사</option></select><a class="btn btn-ghost btn-sm" href="#/dispatch-reference">고정차량 운영 순번</a><span class="small muted" id="f-metro-status" role="status">순번표 확인 중…</span>`:''}
       <select class="select select-sm" id="f-status">
         <option value="active">활동 중</option>
         <option value="">전체</option>
@@ -343,6 +343,12 @@ export default function renderDrivers(view,ctx={}) {
       renderRows();
     };
     (async()=>{
+      const operating=await workspaceRpc('tms_fixed_rotation',{p_day:todayStr()});
+      if(!status.isConnected)return;
+      if(operating.day){
+        metroIds=new Set(operating.entries.map(row=>row.driver));filter.disabled=false;
+        status.textContent=operating.day+' 운영 순번 기준 · '+metroIds.size+'명';renderRows();return;
+      }
       const book=(await referenceList()).find(b=>b.kind==='metro'&&rosterSheets(b).length);
       if(!status.isConnected)return;
       if(!book){status.textContent='등록된 월별 순번표가 없습니다.';return;}
