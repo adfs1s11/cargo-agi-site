@@ -3,7 +3,7 @@ import {equipmentStructure} from './equipment-policy.js';
 import {availabilityOn} from './schedule.js';
 import {metroRoster,metroOperation,rosterMonth,rosterDate} from './metro-fixed.js';
 
-export const types=['풀트레일러','세미트레일러','파비스','대형트럭','중형트럭','세이프티로더','차종 확인'];
+export const types=['대형트럭','풀트레일러','세미트레일러','파비스','중형트럭','세이프티로더','차종 확인'];
 export const leaveTypes=['개인 신청 휴무','강제 휴무','정비'];
 export function fleetPairs(drivers,equipment){
  const pairs=new Map();
@@ -50,10 +50,10 @@ export function eligibility(entry,pairs,date,equipment,sourceLeave){
  return [entry.off,sourceLeave.get(entry.driver),!schedule.available?schedule.reason:'',entry.type==='차종 확인'?'차종 확인':'']
    .filter(Boolean).filter((v,i,a)=>a.indexOf(v)===i).join(' · ');
 }
-export function place(entries,previous,entry,rank){
+export function place(entries,previous,entry,rank,classOf=()=>null){
  const rest=entries.filter(r=>r.vehicle!==previous);
  if(rest.some(r=>r.driver===entry.driver||r.vehicle===entry.vehicle))throw Error('이미 순번에 등록된 기사 또는 차량입니다.');
- const same=rest.filter(r=>r.type===entry.type);
+ const same=rest.filter(r=>r.type===entry.type&&classOf(r)===classOf(entry));
  if(!Number.isInteger(rank)||rank<1||rank>same.length+1)throw Error('해당 차종의 순번은 1~'+(same.length+1)+'입니다.');
  const pos=rank<=same.length?rest.indexOf(same[rank-1]):same.length?rest.indexOf(same.at(-1))+1:rest.length;
  return [...rest.slice(0,pos),entry,...rest.slice(pos)];
