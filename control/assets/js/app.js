@@ -42,7 +42,7 @@ import renderBoard,{mountBoardTabs} from './ui/board-views.js';
 
 
 import renderLogin from './ui/login.js';
-import {supabaseMode,workspaceProfile,workspaceSession} from './core/supabase-session.js';
+import {supabaseMode,workspaceProfile,workspaceSession,canRemember,rememberThisBrowser,deviceLoginEnabled} from './core/supabase-session.js';
 import {canOpenPage,firstPage,cacheScope} from './core/workspace-access.js';
 import { initAccount, isAuthenticated, logout } from './core/auth.js';
 import { renderMobileHub, renderDriverMobile, renderAgentMobile, renderCustomerMobile } from './ui/mobile.js';
@@ -134,10 +134,20 @@ function topbarFor(id) {
     <span class="badge blue" title="모든 입력·표시 금액은 공급가이며 부가세는 별도입니다">금액: 부가세 별도</span>
     <button class="btn btn-sm btn-ghost" id="available-popup">가용 기사</button>
     <a class="btn btn-sm btn-ghost" href="#/admin" data-link>관리자</a>
+    ${supabaseMode()&&canRemember()?'<button class="btn btn-sm btn-ghost" id="remember-browser" title="개인 업무용 브라우저에서만 사용하세요. 로그아웃하면 해제됩니다.">'+(deviceLoginEnabled()?'이 PC 로그인 유지 중':'이 PC 로그인 유지')+'</button>':''}
     <button class="btn btn-sm btn-ghost" id="auth-logout">로그아웃</button>
     <a class="btn btn-sm btn-ghost" href="#/mobile" data-link title="현장 모바일">${icon('mobile')} 모바일</a>
   `);
   $('[data-sync]')?.addEventListener('click', () => { location.hash = '#/settings'; });
+  const remember=$('#remember-browser');
+  if(remember){
+    remember.disabled=deviceLoginEnabled();
+    remember.onclick=async()=>{
+      remember.disabled=true;
+      try{await rememberThisBrowser();remember.textContent='이 PC 로그인 유지 중';toast('이 브라우저에 로그인을 유지합니다. 로그아웃하면 해제됩니다.');}
+      catch(error){remember.disabled=false;toast(error.message,'error');}
+    };
+  }
   $('#auth-logout')?.addEventListener('click', logout);
   $('#available-popup')?.addEventListener('click',()=>{location.hash='#/fleet?date='+encodeURIComponent(state.workdate||todayStr());});
   if($('#available-popup'))$('#available-popup').textContent='통합 가용 차량';

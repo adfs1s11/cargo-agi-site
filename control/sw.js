@@ -1,7 +1,10 @@
 /* M&M 통합 운송 관제 — 오프라인 앱 셸 */
 const CACHE_PREFIX = 'mmtc-control-';
-const CACHE = CACHE_PREFIX + 'v206-workspace-review';
+const CACHE = CACHE_PREFIX + 'v207-device-login';
 const ASSETS = [
+  "./assets/js/core/staff-device.js?v=20261202-device-login",
+  "./assets/js/core/supabase-session.js?v=20261202-device-login",
+  "./assets/js/app.js?v=20261202-device-login",
   "./assets/js/core/cloud-model.js?v=20261201-review",
   "./assets/js/ui/pages/equipment.js?v=20261201-review",
   "./assets/js/core/db.js?v=20261201-review",
@@ -47,7 +50,6 @@ const ASSETS = [
   "./assets/js/ui/board-trip-groups.js?v=20261129-fleet-order",
   "./assets/css/workspace-navigation.css?v=20261128-workspace",
   "./assets/js/ui/login.js?v=20261128-staff-ux",
-  "./assets/js/core/supabase-session.js?v=20261128-staff-ux",
   "./assets/js/core/shared-auth.js?v=20261128-staff-ux",
   "./assets/js/ui/route-packing.js?v=20261128-board-views",
   "./assets/js/ui/pages/drivers.js?v=20261201-rotation",
@@ -186,13 +188,11 @@ const ASSETS = [
   "./assets/icon-192.png",
   "./assets/icon-512.png",
   "./vendor/xlsx.full.min.js",
-  "./assets/js/app.js",
   "./assets/js/ui/pages/commercial-trucks.js?v=20261130-stage-views",
   "./assets/js/ui/pages/commercial-trucks.js",
   "./assets/js/ui/pages/server-dashboard.js",
   "./assets/js/core/auth.js",
   "./assets/js/core/shared-auth.js",
-  "./assets/js/core/supabase-session.js",
   "./assets/js/core/test-account-identity.js",
   "./assets/js/core/dashboard-ledger.js",
   "./assets/js/core/password-recovery.js",
@@ -269,7 +269,6 @@ const ASSETS = [
   "./assets/js/core/workspace-lazy.js?v=20261130-audit-preview",
   "./assets/js/ui/pages/customer-share.js?v=20261124-range",
   "./assets/js/ui/board-views.js?v=20261130-audit-preview",
-  "./assets/js/app.js?v=20261130-audit-preview",
   "./assets/js/ui/mobile.js?v=20261130-audit-preview",
   "./assets/js/core/confirmed-finance.js?v=20261130-confirmed-finance-2",
   "./assets/js/ui/confirmed-export.js?v=20261130-confirmed-finance-2",
