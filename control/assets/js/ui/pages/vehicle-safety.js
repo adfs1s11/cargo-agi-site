@@ -35,7 +35,18 @@ export default function renderVehicleSafety(view,{params}={}){
   const refresh=async()=>{[template,docs]=await Promise.all([safetyTemplate(),safetyDocuments()]);};
   const onSync=()=>{if(view.__vehicleSafetyInstance!==instance||!view.querySelector('.vs-workspace'))return;if(screen==='list')refresh().then(list).catch(e=>toast(e.message,'error'));};window.addEventListener('vehicle-safety-sync',onSync);
   const back=async()=>{if(dirty&&!window.confirm('저장하지 않은 내용이 있습니다. 목록으로 돌아갈까요?'))return;dirty=false;screen='list';await refresh();list();};
+  function actionLabelsByDocument(records){
+    const counts=new Map();
+    for(const event of records){
+      if(!event.targetId||!['review','correction','release'].includes(event.kind))continue;
+      const entry=counts.get(event.targetId)||{review:0,correction:0,release:0};
+      entry[event.kind]++;
+      counts.set(event.targetId,entry);
+    }
+    return counts;
+  }
   function list(){
+    const actionCounts=actionLabelsByDocument(docs);
     const eq=state.equipment.find(e=>e.id===vehicle),rows=latestDocuments(docs).filter(r=>(!vehicle||r.vehicleId===vehicle)&&(!kind||r.kind===kind)&&(!date||r.date===date)).sort((a,b)=>b.createdAt.localeCompare(a.createdAt));
     shell(`${!template?`<div class="vs-alert">안전 표준양식을 공용 원장에 먼저 등록하세요. 아래에서 제공하신 두 원본 엑셀을 함께 선택하면 점검 항목만 등록합니다. 작성예시의 사람·차량·점검결과는 등록하지 않습니다.</div>`:''}
       <details class="vs-card" ${!template?'open':''}><summary><b>표준양식·원본 관리</b></summary><p class="vs-hint">${template?esc(template.label)+' · 일일 '+template.daily.length+'개 / 정기 '+template.periodic.length+'개 / 위험성평가 '+template.hazards.length+'개':'등록된 표준양식 없음'}<br>원본과 점검 항목은 로그인한 직원의 공용 원장에 저장합니다. 기존 작성 기록의 항목은 변경하지 않습니다.</p><div class="vs-actions"><input id="vs-templates" type="file" multiple accept=".xlsx" aria-label="표준양식 두 파일"><button class="btn btn-ghost" id="vs-install">표준양식 등록</button>${template?'<button class="btn btn-ghost" id="vs-originals">빈 표준양식 다운로드 (차량별 작성내용 없음)</button>':''}</div></details>
@@ -44,7 +55,7 @@ export default function renderVehicleSafety(view,{params}={}){
       ${eq?countPanel(eq,canManageEquipment()):''}
       <div class="vs-actions"><button class="btn btn-ghost" id="vs-refresh">목록 새로고침</button>${['daily','periodic','plan'].map(k=>`<button class="btn ${k==='daily'?'btn-primary':'btn-ghost'}" data-new="${k}" ${!template?'disabled':''}>${KIND[k]} 작성</button>`).join('')}</div>
       <p class="vs-hint">★ 핵심항목 X는 작업 중지 대상입니다. 기록 없음은 양호로 간주하지 않습니다. 현재 공용 계정 단계에서는 실제 작성·확인자 이름을 입력하며, 직원별 전자서명·권한 분리는 추후 적용합니다.</p><p data-error class="vs-error" role="alert"></p>
-      ${rows.length?rows.map(r=>{const events=docs.filter(d=>d.kind==='review'&&d.targetId===r.id);return `<article class="vs-card"><div><span class="vs-badge">${KIND[r.kind]}</span><span class="vs-badge">${r.status==='draft'?'초안':events.length?'확인 기록 '+events.length+'건':'제출 · 검토 대기'}</span></div><h3>${esc(r.plateNo)} · ${esc(r.date)}</h3><p>${esc(r.inspector)} · ${esc(r.kind==='plan'?r.plan.workplace:SAFETY_OUTCOMES[r.result?.outcome]||'미확인')}</p>${r.validUntil?`<p class="vs-hint">유효기한 ${esc(r.validUntil)}${r.conditionDue?' · 조치기한 '+esc(r.conditionDue):''}</p>`:''}<button class="btn btn-ghost" data-open="${esc(r.id)}">기록·조치 이력 열기</button></article>`;}).join(''):'<div class="vs-card">조건에 해당하는 실제 작성 기록이 없습니다.</div>'}`);
+      ${rows.length?rows.map(r=>{const action=actionCounts.get(r.id);return `<article class="vs-card"><div><span class="vs-badge">${KIND[r.kind]}</span><span class="vs-badge">${r.status==='draft'?'초안':action?.review?'확인 기록 '+action.review+'건':'제출 · 검토 대기'}</span>${action?.correction?`<span class="vs-badge">시정조치 ${action.correction}건</span>`:''}${action?.release?`<span class="vs-badge">제한 해제 확인 ${action.release}건</span>`:''}</div><h3>${esc(r.plateNo)} · ${esc(r.date)}</h3><p>${esc(r.inspector)} · ${esc(r.kind==='plan'?r.plan.workplace:SAFETY_OUTCOMES[r.result?.outcome]||'미확인')}</p>${r.validUntil?`<p class="vs-hint">유효기한 ${esc(r.validUntil)}${r.conditionDue?' · 조치기한 '+esc(r.conditionDue):''}</p>`:''}<button class="btn btn-ghost" data-open="${esc(r.id)}">기록·조치 이력 열기</button></article>`;}).join(''):'<div class="vs-card">조건에 해당하는 실제 작성 기록이 없습니다.</div>'}`);
     view.querySelector('[data-edit-counts]')?.addEventListener('click',run(()=>openEquipmentCard(eq,{focusCounts:true,onSafetySaved:list})));
     view.querySelector('#vs-refresh').onclick=run(async()=>{await refresh();list();});
     view.querySelector('#vs-vehicle').onchange=e=>{vehicle=e.target.value;list();};view.querySelector('#vs-kind').onchange=e=>{kind=e.target.value;list();};view.querySelector('[name=filterDate]').onchange=e=>{date=e.target.value;list();};

@@ -6,10 +6,14 @@ import {state} from '../core/data.js';
 import {validDate} from '../core/schedule.js';
 
 const workflows=[
+ ['당일 오더 대조·재배차','dispatch',[
+   ['board','자료 확인 대기','assign=review'],['board','미배차','assign=unassigned'],
+   ['board','날짜 변경·이연','change=dateChanged'],['board','배정 해제','change=assignmentCleared'],
+   ['board','운송 취소','change=cancelled'],['customer-share','고객 안내 내역']]],
  ['배차 준비·확정','dispatch',[
    ['board','배차 리스트'],['board','편성 묶음','view=groups'],['formation','가용 기사·장비','view=available','board'],
    ['formation','동선으로 편성','tab=packing'],['formation','초안 검토·확정','tab=review'],['customer-share','거래처 안내']]],
- ['차량·안전관리','safety',[['drivers','기사 정보'],['equipment','운송차량'],['vehicle-safety','차량 안전계획서'],['safety','안전점검']]],
+ ['차량·안전관리','safety',[['drivers','기사 정보'],['equipment','운송차량'],['safety','차량별 안전점검 현황'],['vehicle-safety','점검 기록·시정조치·제한 해제'],['vehicle-safety','차량 안전작업계획서','plans=1'],['driver-safety','기사 제출 점검 검토'],['incidents','사고·클레임 처리']]],
  ['KGM 배차','kgm',[['kgm-import','엑셀 업로드'],['kgm-resources','가용 기사·차량'],['kgm','전용 배차판'],['kgm-notify','고객 안내']]],
  ['포워딩·컨테이너','forwarding',[['forwarding-orders','오더 관리'],['forwarding-containers','컨테이너 운송'],['forwarding-advances','대납금'],['forwarding-settlement','매출·매입 정산']]],
  ['정산·마감','rates',[['sale-rates','매출 단가'],['purchase-rates','매입 단가'],['sale-closing','매출 마감'],['purchase-closing','매입 마감'],['settlement','정산 자료']]]
