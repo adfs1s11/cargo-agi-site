@@ -50,6 +50,7 @@ export default function renderEquipment(view,ctx={}) {
   view.innerHTML = `
     ${pageHead('장비 관리', '차량번호를 누르면 관리 카드와 정비 이력을 확인할 수 있습니다.', `
 
+      ${editable?'<button class="btn btn-ghost" id="btn-master-workbook">표준 엑셀 일괄 등록</button>':''}
       <button class="btn btn-primary" id="btn-add">${icon('plus')} 차량 추가</button>
       <button class="btn btn-ghost" id="btn-ocr-vehicles">등록증 OCR · 장비정보</button>
       ${editable?'<button class="btn btn-ghost" id="btn-directory">기사·차량 통합 검색 및 조직도</button>':''}
@@ -278,6 +279,7 @@ export default function renderEquipment(view,ctx={}) {
       },
     });
   };
+  view.querySelector('#btn-master-workbook')?.addEventListener('click',()=>import('../master-workbook.js').then(m=>m.openMasterWorkbook('equipment',()=>renderEquipment(view,ctx))).catch(e=>toast(e.message,'error')));
   $('#btn-add').onclick = () => openEditor();
   $('#btn-export').onclick = () => {
     const rows = [['차량번호', '장비 구조·용도', '모델 / 원본 참고', '적재량 구분', '실제 적재 가능 대수', '기사', '보험만료', '검사만료', '상태', '메모', ...SAFETY_COUNTS.map(([,label])=>label)]];
