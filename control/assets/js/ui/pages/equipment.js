@@ -53,6 +53,7 @@ export default function renderEquipment(view,ctx={}) {
       ${editable?'<button class="btn btn-ghost" id="btn-master-workbook">표준 엑셀 일괄 등록</button>':''}
       <button class="btn btn-primary" id="btn-add">${icon('plus')} 차량 추가</button>
       <button class="btn btn-ghost" id="btn-ocr-vehicles">등록증 OCR · 장비정보</button>
+      ${editable?'<button class="btn btn-ghost" id="btn-registry">등록원부 PDF로 등록</button>':''}
       ${editable?'<button class="btn btn-ghost" id="btn-directory">기사·차량 통합 검색 및 조직도</button>':''}
       <details class="ops-tools"><summary class="btn btn-ghost">안전·명단·엑셀</summary><div class="ops-tools-list">
       ${editable?'<button class="btn btn-primary" id="btn-fleet-integrity">기사·차량 연계 점검</button>':''}
@@ -100,6 +101,7 @@ export default function renderEquipment(view,ctx={}) {
   view.querySelector('#btn-directory')?.addEventListener('click',()=>import('./fleet-directory.js').then(m=>m.openFleetDirectory()).catch(e=>toast(e.message,'error')));
   view.querySelector('#btn-fleet-integrity')?.addEventListener('click',()=>openFleetIntegrity().catch(e=>toast(e.message,'error')));
   view.querySelector('#btn-tesla-pool')?.addEventListener('click',()=>import('../tesla-pool-export.js').then(m=>m.openTeslaPoolExport()).catch(e=>toast(e.message,'error')));
+  view.querySelector('#btn-registry')?.addEventListener('click',()=>openOcrVehicles({documentType:'registry',onSaved:()=>renderEquipment(view)}).catch(e=>toast(e.message,'error')));
   $('#btn-ocr-vehicles').onclick = () => {if(editable)openOcrVehicles({onSaved:()=>renderEquipment(view)}).catch(e=>toast(e.message,'error'));};
   const renderRows = () => {
     const q = ui.q.trim().toLowerCase();
@@ -123,7 +125,7 @@ export default function renderEquipment(view,ctx={}) {
       const roster=fleetClass(e,[],state.settings.fleet).source||e.sourceRoster;
       return `<tr class="clickable" data-id="${e.id}">
         <td><button class="btn btn-sm btn-ghost" data-card="${esc(e.id)}" aria-label="${esc(e.plateNo)} 관리 카드">${esc(e.plateNo)}</button><div style="margin:5px 0">${operationBadge(e)}</div><div class="tiny muted">${esc(e.memo || '')}</div>${editable?equipmentAlerts(e,todayStr()).map(a=>`<div class="tiny ${a.level==='overdue'?'text-danger':'muted'}">${esc(a.label)}</div>`).join(''):''}</td>
-        <td><div class="small">${esc(equipmentStructure(e)||'구조 확인 필요')}</div><div class="tiny muted">원본 참고: ${esc(e.model || '-')}</div>${roster?.vehicleYear?`<div class="tiny muted">년식 ${esc(roster.vehicleYear)}</div>`:''}<div class="small strong">${esc(fleetClass(e,[],state.settings.fleet).label)}</div></td>
+        <td><div class="small">${esc(equipmentStructure(e)||'구조 확인 필요')}</div><div class="tiny muted">원본 참고: ${esc(e.model || '-')}</div>${(e.year||roster?.vehicleYear)?`<div class="tiny muted">연식 ${esc(e.year||roster.vehicleYear)}</div>`:''}<div class="small strong">${esc(fleetClass(e,[],state.settings.fleet).label)}</div></td>
         <td class="num">${esc(capacityLabel(e.capacity))}${capacityCategory(e.capacity)==='7plus'?`<div class="tiny muted">실제 한도 ${nf(e.capacity)}대</div>`:''}</td>
         <td>${linked.name?`<a data-fleet-link class="link" href="#/drivers?q=${encodeURIComponent(linked.name)}">${esc(linked.name)}</a>`:'<span class="muted small">미배정</span>'}${linked.issues.map(message=>`<div class="op-link-warning">${esc(message)}</div>`).join('')}</td>
         <td>${ins === null ? '<span class="muted small">-</span>' : `<span class="badge ${ins < 0 ? 'red' : ins <= 30 ? 'amber' : 'gray'}">${ins < 0 ? `${Math.abs(ins)}일 경과` : `${ins}일 남음`}</span><div class="tiny muted">${esc(e.insuranceExpiry)}</div>`}</td>

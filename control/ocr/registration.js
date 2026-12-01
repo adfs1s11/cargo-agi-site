@@ -24,6 +24,11 @@ export async function registrationImage(file, forCloud = false) {
 
 export async function paddleRegistration(file, progress, signal) {
   const image = await registrationImage(file);
+  const items = await readPaddleItems(image, progress, signal);
+  return parseRegistrationText(items.map(item => item.text).join('\n'));
+}
+
+export async function readPaddleItems(image, progress, signal) {
   progress('한국어 인식 모델 준비 중 · 첫 사용 시 시간이 걸릴 수 있습니다.');
   const {PaddleOCR} = await import('./vendor/paddle.mjs');
   const base = new URL('./vendor/', import.meta.url).href;
@@ -43,7 +48,7 @@ export async function paddleRegistration(file, progress, signal) {
     }), stopped]);
     progress('등록증 글자와 차량 제원 인식 중…');
     const [result] = await Promise.race([model.predict(image), stopped]);
-    return parseRegistrationText(result.items.map(item => item.text).join('\n'));
+    return result.items;
   } finally {
     clearTimeout(timer);
     signal?.removeEventListener('abort', stop);
