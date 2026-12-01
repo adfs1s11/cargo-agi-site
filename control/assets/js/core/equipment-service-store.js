@@ -6,7 +6,7 @@ const PREFIX='equipmentService:';
 export function canManageEquipment(){return !supabaseMode()||workspaceProfile()?.role==='admin';}
 export async function equipmentServiceRecords(equipmentId){
  if(!canManageEquipment())return null;
- return (await db.getAll('meta')).filter(r=>r.key.startsWith(PREFIX)&&r.value?.equipmentId===equipmentId).map(r=>r.value).sort((a,b)=>b.date.localeCompare(a.date)||b.createdAt.localeCompare(a.createdAt));
+ return (await db.getAll('meta',db.metaFamilyRange(PREFIX))).filter(r=>r.value?.equipmentId===equipmentId).map(r=>r.value).sort((a,b)=>b.date.localeCompare(a.date)||b.createdAt.localeCompare(a.createdAt));
 }
 export async function addEquipmentService(equipmentId,input){
  if(!canManageEquipment())throw Error('정비 이력 등록은 관리자 권한이 필요합니다.');
