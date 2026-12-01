@@ -1,7 +1,11 @@
 /* M&M 통합 운송 관제 — 오프라인 앱 셸 */
 const CACHE_PREFIX = 'mmtc-control-';
-const CACHE = CACHE_PREFIX + 'v202-load-efficiency';
+const CACHE = CACHE_PREFIX + 'v203-master-workbook';
 const ASSETS = [
+  "./assets/js/core/master-workbook.js?v=20261201-masterbook",
+  "./assets/js/ui/master-workbook.js?v=20261201-masterbook",
+  "./assets/js/ui/pages/drivers.js?v=20261201-masterbook",
+  "./assets/js/ui/pages/equipment.js?v=20261201-masterbook",
   "./assets/js/ui/pages/drivers.js?v=20261201-groups",
   "./assets/js/ui/fixed-rotation-board.js?v=20261201-groups",
   "./assets/js/core/fixed-rotation.js?v=20261201-groups",
