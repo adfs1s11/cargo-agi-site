@@ -1,3 +1,4 @@
+import {deviceId,canRemember,withDeviceLock,readDevice,writeDevice,activateDevice,forgetDevice,onDeviceChange,reserveWorkspaceSlot,releaseWorkspaceSlot} from './staff-device.js';
 import {knownRole} from './workspace-access.js';
 import {requestPasswordRecovery} from './password-recovery.js';
 import {loginIdentity} from './test-account-identity.js';
@@ -9,12 +10,34 @@ export const workspaceProfile=()=>profile;
 export const workspaceSession=()=>session;
 export const supabaseAuthenticated=()=>!!(session?.access_token&&profile&&session.expiresAt>Date.now());
 function persist(){sessionStorage.setItem(KEY,JSON.stringify(session));}
-export function clearSupabaseSession(){generation++;session=null;profile=null;refreshing=null;sessionStorage.removeItem(KEY);}
+export const deviceLoginEnabled=()=>!!session?.device&&deviceId()===session.device;
+export {canRemember};
+export async function rememberThisBrowser(){
+ if(!canRemember()||!session||!profile)throw Error('로그인 후 이 브라우저에서 다시 시도하세요.');
+ await ensureToken();
+ await withDeviceLock(async()=>{
+   const epoch=generation,current=session;
+   if(!current||!profile)throw Error('다시 로그인하세요.');
+   const old=deviceId();
+   if(old&&old!==current.device)throw Error('이 브라우저에 저장된 다른 로그인부터 해제하세요.');
+   if(current.device&&old===current.device)return;
+   const id=crypto.randomUUID();
+   await writeDevice(id,current);
+   if(epoch!==generation||session!==current){forgetDevice(id);throw Error('로그인이 변경됐습니다. 다시 확인하세요.');}
+   const nonce=await reserveWorkspaceSlot(current.nonce);
+   if(epoch!==generation||session!==current){releaseWorkspaceSlot();forgetDevice(id);throw Error('로그인이 변경되었습니다.');}
+   activateDevice(id);session.device=id;session.deviceWorkspace=current.nonce;session.nonce=nonce;persist();
+ });
+}
+export function clearSupabaseSession(){releaseWorkspaceSlot();forgetDevice(session?.device);generation++;session=null;profile=null;refreshing=null;sessionStorage.removeItem(KEY);}
 function expireSession(){
  const notify=!!profile;
  clearSupabaseSession();
  if(notify)window.dispatchEvent(new Event('workspace-auth-expired'));
 }
+onDeviceChange(()=>{
+ if(session?.device&&!deviceLoginEnabled())expireSession();
+});
 function rejectedCredential(error){
  return error.status===401||['refresh_token_not_found','refresh_token_already_used','invalid_grant','session_not_found','user_banned'].includes(error.code);
 }
@@ -38,18 +61,26 @@ async function fetchJson(path,body,{auth=true,method='POST',timeoutMs=60000}={})
 }
 async function ensureToken(){
  if(!session)throw Error('개인 이메일로 로그인하세요.');
+ if(session.device&&!deviceLoginEnabled()){expireSession();throw Error('이 브라우저의 로그인 유지가 해제되었습니다.');}
  if(session.expiresAt>Date.now()+60000)return;
  if(!refreshing){
    const current=session,epoch=generation;
-   refreshing=(async()=>{
-     try{
-       const next=await fetchJson('/auth/v1/token?grant_type=refresh_token',{refresh_token:current.refresh_token},{auth:false,timeoutMs:15000});
-       if(epoch!==generation)throw Error('로그인 계정이 변경되었습니다.');
-       if(!next.access_token||!next.refresh_token||!(next.expires_in>0)||next.user?.id!==current.user?.id)throw Error('로그인 갱신 응답을 확인할 수 없습니다.');
-       session={...next,expiresAt:Date.now()+next.expires_in*1000,nonce:current.nonce};persist();
-     }catch(e){if(epoch===generation&&rejectedCredential(e))expireSession();throw e;}
-     finally{if(epoch===generation)refreshing=null;}
-   })();
+   const renew=async()=>{
+     const id=current.device;
+     const saved=id?await readDevice(id):null;
+     if(epoch!==generation)throw Error('로그인 계정이 변경되었습니다.');
+     if(id&&(!saved||saved.userId!==current.user?.id))throw Object.assign(Error('다시 로그인하세요.'),{code:'session_not_found'});
+     const next=await fetchJson('/auth/v1/token?grant_type=refresh_token',{refresh_token:saved?.refresh||current.refresh_token},{auth:false,timeoutMs:15000});
+     if(epoch!==generation||(id&&deviceId()!==id))throw Error('로그인 계정이 변경되었습니다.');
+     if(!next.access_token||!next.refresh_token||!(next.expires_in>0)||next.user?.id!==current.user?.id)throw Error('로그인 갱신 응답을 확인할 수 없습니다.');
+     const renewed={...next,expiresAt:Date.now()+next.expires_in*1000,nonce:current.nonce,...(id?{device:id,deviceWorkspace:saved.first}:{})};
+     if(id)await writeDevice(id,renewed);
+     if(epoch!==generation||(id&&deviceId()!==id)){if(id)forgetDevice(id);throw Error('로그인이 변경되었습니다.');}
+     session=renewed;persist();
+   };
+   refreshing=(current.device?withDeviceLock(renew):renew())
+    .catch(error=>{if(epoch===generation&&rejectedCredential(error))expireSession();throw error;})
+    .finally(()=>{if(epoch===generation)refreshing=null;});
  }
  await refreshing;
 }
@@ -60,8 +91,18 @@ export async function initSupabaseSession(settings){
  if(settings.supabase?.url!==PROJECT||typeof settings.supabase.publishableKey!=='string')throw Error('운영 DB 연결 설정 오류');
  config=settings.supabase;
  try{session=JSON.parse(sessionStorage.getItem(KEY)||'null');}catch{session=null;}
+ if(session?.device&&session.device!==deviceId()){clearSupabaseSession();return true;}
+ if(!session&&canRemember()){
+   const id=deviceId();
+   if(id){
+     const saved=await readDevice(id);
+     if(!saved?.userId||!saved.refresh){forgetDevice(id);return true;}
+     session={user:{id:saved.userId},nonce:saved.first,deviceWorkspace:saved.first,device:id,expiresAt:0};
+   }
+ }
  if(session){
-   if(!session.refresh_token||!session.access_token||!session.nonce){clearSupabaseSession();return true;}
+   if(session.device)session.nonce=await reserveWorkspaceSlot(session.deviceWorkspace,session.nonce);
+   if((!session.device&&(!session.refresh_token||!session.access_token))||!session.nonce){clearSupabaseSession();return true;}
    try{await loadProfile();}catch(e){
      profile=null;
      if(rejectedCredential(e)||e.status===403||e.code==='42501'){clearSupabaseSession();sessionStorage.setItem('mmtc.login.notice',e.status===403||e.code==='42501'?'denied':'expired');}
