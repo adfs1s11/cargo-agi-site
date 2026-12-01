@@ -60,6 +60,7 @@ export default function renderEquipment(view,ctx={}) {
     ${pageHead('장비 관리', '차량번호를 누르면 관리 카드와 정비 이력을 확인할 수 있습니다.', `
 
       ${editable?'<button class="btn btn-ghost" id="btn-master-workbook">표준 엑셀 일괄 등록</button>':''}
+      ${supabaseMode()&&['admin','safety','dispatch'].includes(workspaceProfile()?.role)?'<button class="btn btn-primary" id="district-contracts">구청 점검 · 운수종사자 계약 현황</button>':''}
       <button class="btn btn-primary" id="btn-add">${icon('plus')} 차량 추가</button>
       <button class="btn btn-ghost" id="btn-ocr-vehicles">등록증 OCR · 장비정보</button>
       ${editable?'<button class="btn btn-ghost" id="btn-registry">등록원부 PDF로 등록</button>':''}
@@ -107,6 +108,7 @@ export default function renderEquipment(view,ctx={}) {
 
   if(!editable){for(const id of ['btn-ocr-vehicles','btn-fleet-import','btn-safety-import','btn-add'])view.querySelector('#'+id)?.setAttribute('hidden','');}
   if(!editable){view.querySelectorAll('.kpi')[2]?.setAttribute('hidden','');}
+  view.querySelector('#district-contracts')?.addEventListener('click',()=>import('./district-contract-view.js').then(m=>m.openDistrictContracts()).catch(e=>toast(e.message,'error')));
   view.querySelector('#btn-directory')?.addEventListener('click',()=>import('./fleet-directory.js').then(m=>m.openFleetDirectory()).catch(e=>toast(e.message,'error')));
   view.querySelector('#btn-fleet-integrity')?.addEventListener('click',()=>openFleetIntegrity().catch(e=>toast(e.message,'error')));
   view.querySelector('#btn-tesla-pool')?.addEventListener('click',()=>import('../tesla-pool-export.js').then(m=>m.openTeslaPoolExport()).catch(e=>toast(e.message,'error')));
