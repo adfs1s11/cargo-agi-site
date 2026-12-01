@@ -14,7 +14,7 @@ export function safetyFleet(equipment=[],records=[],drivers=[],year=new Date().g
  const rows=equipment.map((e,index)=>{
   const p=safetyPlate(e.plateNo), matches=byPlate.get(p)||[], linked=counts.get(p)===1&&matches.length===1?matches[0]:null;
   if(linked)used.add(linked);
-  const reg=registrationValues(e),y=[reg.manufacturedAt,e.year,e.sourceRoster?.vehicleYear,linked?.year].map(v=>safetyVehicleYear(v,year)).find(Boolean)||'',age=y?year-y:null;
+  const reg=registrationValues(e),y=safetyVehicleYear(reg.year,year+1)||[reg.manufacturedAt,e.year,e.sourceRoster?.vehicleYear,linked?.year].map(v=>safetyVehicleYear(v,year)).find(Boolean)||'',age=y?year-y:null;
   const kg=Number(reg.maxLoadKg),hasWeight=Object.hasOwn(e,'maxLoadKg')||Object.hasOwn(e.registration?.fields||{},'maxLoadKg');
   const tonnage=Number.isFinite(kg)&&kg>0?kg/1000:hasWeight?'':linked?.tonnage||'';
   const safety=equipmentSafetyValues(e,linked);

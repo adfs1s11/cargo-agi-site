@@ -1,4 +1,4 @@
-export const REGISTRATION_FIELDS=[['plateNo','차량번호','text'],['vin','차대번호 (VIN)','text'],['manufacturer','제작사명','text'],['model','차명','text'],['registeredType','등록 차종','text'],['manufacturedAt','제작연월 (YYYY-MM)','text'],['firstRegisteredAt','최초등록일','date'],['grossWeightKg','총중량 (kg)','number'],['maxLoadKg','최대적재량 (kg)','number'],['lengthMm','길이 (mm)','number'],['widthMm','너비 (mm)','number'],['heightMm','높이 (mm)','number'],['inspectionExpiry','검사 유효기간 종료일','date']];
+export const REGISTRATION_FIELDS=[['plateNo','차량번호','text'],['vin','차대번호 (VIN)','text'],['manufacturer','제작사명','text'],['model','차명','text'],['registeredType','등록 차종','text'],['manufacturedAt','제작연월 (YYYY-MM)','text'],['year','연식 (모델연도)','text'],['firstRegisteredAt','최초등록일','date'],['newRegisteredAt','신규등록일 (사항란)','date'],['inspectionStart','검사 유효기간 시작일','date'],['grossWeightKg','총중량 (kg)','number'],['maxLoadKg','최대적재량 (kg)','number'],['lengthMm','길이 (mm)','number'],['widthMm','너비 (mm)','number'],['heightMm','높이 (mm)','number'],['inspectionExpiry','검사 유효기간 종료일','date']];
 export const registrationPlate=v=>String(v||'').normalize('NFC').replace(/\s/g,'');
 const validDate=v=>/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v))&&new Date(v).toISOString().slice(0,10)===v;
 export function cleanRegistrationFields(input,{requirePlate=false}={}){
@@ -7,6 +7,7 @@ export function cleanRegistrationFields(input,{requirePlate=false}={}){
  if(key==='vin'){v=v.replace(/\s/g,'').toUpperCase();if(!/^[A-HJ-NPR-Z0-9]{17}$/.test(v))throw Error('차대번호는 I·O·Q를 제외한 영문·숫자 17자리입니다.');}
  if(type==='number'){v=v.replace(/,/g,'');if(!/^\d+(?:\.\d+)?$/.test(v)||Number(v)<=0||Number(v)>200000)throw Error(label+'은 단위를 확인한 양수로 입력하세요.');v=Number(v);}
  if(type==='date'&&!validDate(v))throw Error(label+'의 날짜를 확인하세요.');
+ if(key==='year'&&!/^(19|20)\d{2}$/.test(v))throw Error('연식은 모델연도 네 자리로 입력하세요.');
  if(key==='manufacturedAt'&&!/^\d{4}-(?:0[1-9]|1[0-2])$/.test(v))throw Error('제작연월은 YYYY-MM 형식으로 입력하세요.');fields[key]=v;
  }if(requirePlate&&!fields.plateNo)throw Error('차량번호를 입력하세요.');return fields;
 }
@@ -27,6 +28,8 @@ export function prepareRegistrationUpdate(input,equipment,selectedKeys,{id,actor
  if(!equipment&&!keys.has('vin'))throw Error('신규 차량의 차대번호를 반영 항목으로 선택하세요.');
  if(equipment&&!Object.keys(applied).length)throw Error('반영할 변경 항목을 선택하세요.');
  const row={...(equipment||{id,plateNo:fields.plateNo,type:'카캐리어',structure:'',capacity:0,driverId:'',driverName:'',status:'pending',insuranceExpiry:'',createdAt:now}),...applied,updatedAt:now};
+ const finalValues=registrationValues(row);
+ if((Object.hasOwn(applied,'inspectionStart')||Object.hasOwn(applied,'inspectionExpiry'))&&finalValues.inspectionStart&&finalValues.inspectionExpiry&&finalValues.inspectionStart>finalValues.inspectionExpiry)throw Error('검사 시작일이 종료일보다 늦습니다. 반영할 두 날짜를 확인하세요.');
  row.registration={...(equipment?.registration||{}),fields:{...(equipment?.registration?.fields||{}),plateNo:fields.plateNo,...applied},confirmedAt:now,confirmedBy:actor,provider};
  return {row,applied};
 }
