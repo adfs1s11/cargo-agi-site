@@ -1,12 +1,14 @@
 /* M&M 통합 운송 관제 — 오프라인 앱 셸 */
 const CACHE_PREFIX = 'mmtc-control-';
-const CACHE = CACHE_PREFIX + 'v207-device-login';
+const CACHE = CACHE_PREFIX + 'v208-district-contract';
 const ASSETS = [
+  "./assets/js/ui/pages/equipment.js?v=20261202-district-form",
+  "./assets/js/core/district-contract.js?v=20261202-district-form",
+  "./assets/js/ui/pages/district-contract-view.js?v=20261202-district-form",
   "./assets/js/core/staff-device.js?v=20261202-device-login",
   "./assets/js/core/supabase-session.js?v=20261202-device-login",
   "./assets/js/app.js?v=20261202-device-login",
   "./assets/js/core/cloud-model.js?v=20261201-review",
-  "./assets/js/ui/pages/equipment.js?v=20261201-review",
   "./assets/js/core/db.js?v=20261201-review",
   "./assets/js/core/equipment-service-store.js?v=20261201-review",
   "./assets/js/ui/pages/registration-editor.js?v=20261201-review",
