@@ -1,6 +1,6 @@
 /* M&M 통합 운송 관제 — 오프라인 앱 셸 */
 const CACHE_PREFIX = 'mmtc-control-';
-const CACHE = CACHE_PREFIX + 'v203-master-workbook';
+const CACHE = CACHE_PREFIX + 'v204-sop-work-menu';
 const ASSETS = [
   "./assets/js/core/master-workbook.js?v=20261201-masterbook",
   "./assets/js/ui/master-workbook.js?v=20261201-masterbook",
@@ -24,7 +24,7 @@ const ASSETS = [
   "./assets/js/ui/directory-photo-field.js",
   "./assets/js/ui/directory-thumbnails.js",
   "./assets/js/core/workspace-access.js?v=20261129-order-close",
-  "./assets/js/ui/work-menu.js?v=20261129-order-close",
+  "./assets/js/ui/work-menu.js?v=20261201-sop-menu",
   "./assets/js/ui/shell.js?v=20261129-order-close",
   "./assets/js/ui/closing-queue.js?v=20261129-order-close",
   "./assets/js/ui/pages/settlement.js?v=20261129-order-close",
@@ -244,7 +244,7 @@ const ASSETS = [
   "./assets/js/core/safety.js",
   "./assets/js/core/vehicle-safety-policy.js",
   "./assets/js/core/vehicle-safety.js",
-  "./assets/js/ui/pages/vehicle-safety.js",
+  "./assets/js/ui/pages/vehicle-safety.js?v=20261201-sop-menu",
   "./assets/js/core/safety-seed.js",
   "./assets/js/ui/shell.js",
   "./assets/js/ui/components.js",
