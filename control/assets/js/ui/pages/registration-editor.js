@@ -16,7 +16,7 @@ const legacyMap={'제작사명':'manufacturer','차량번호':'plateNo',VIN:'vin
 export async function openOcrVehicles(options={}){
  if(!canManageEquipment())return toast('등록증 반영은 관리자에게 요청하세요.','warn');
  const registry=options.documentType==='registry';
- const legacy=registry?[]:(await db.getAll('meta')).filter(r=>String(r.key).startsWith(OCR_PREFIX)&&r.documentType==='자동차 등록증');
+ const legacy=registry?[]:(await db.getAll('meta',db.metaFamilyRange(OCR_PREFIX))).filter(r=>r.documentType==='자동차 등록증');
  let file=null,previewUrl='',worker=null,closed=false,busy=false,ready=false,matched=false,expected=null,saved=null,provider='manual';
  const hancom=hancomJob(staffHancom),ocrController=new AbortController();
  const dispose=()=>{closed=true;ocrController.abort();worker?.terminate();if(previewUrl)URL.revokeObjectURL(previewUrl);};

@@ -26,7 +26,7 @@ export async function downloadDeliveries({endpoint,query,version,expected,curren
     let result;
     try{
       const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},
-        body:JSON.stringify({action:'customer.read',payload}),cache:'no-store',referrerPolicy:'no-referrer',signal:controller.signal});
+        body:JSON.stringify({action:'customer.read',payload}),cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',signal:controller.signal});
       result=await response.json();
       if(!response.ok||!result.ok){
         const error=Error(result.error||'배송 목록을 확인하지 못했습니다. 잠시 후 다시 조회하세요.');

@@ -64,8 +64,14 @@ const wrap = (req) => new Promise((resolve, reject) => {
   req.onerror = () => reject(req.error);
 });
 
-export async function getAll(store) {
-  return wrap((await tx(store)).getAll());
+// Metadata families end in ':'; ';' is its immediate UTF-16 successor.
+export function metaFamilyRange(prefix) {
+  if (!prefix.endsWith(':')) throw Error('Invalid metadata prefix');
+  return IDBKeyRange.bound(prefix, prefix.slice(0,-1) + ';', false, true);
+}
+
+export async function getAll(store, range) {
+  return wrap((await tx(store)).getAll(range));
 }
 export async function get(store, key) {
   return wrap((await tx(store)).get(key));

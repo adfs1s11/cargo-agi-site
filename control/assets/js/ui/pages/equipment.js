@@ -21,7 +21,7 @@ import { fleetClass } from '../../core/fleet.js';
 import {
   $, esc, icon, nf, num, normalizePlate, openModal, confirmBox, toast, exportXlsx, debounce, todayStr, diffDays, ddayLabel, dday, addDays,
 } from '../../core/utils.js';
-import { state, saveEquipment, deleteEquipment, safetyForPlate, importEquipmentFromSafety } from '../../core/data.js';
+import { state, saveEquipment, deleteEquipment, safetyByPlateMap, importEquipmentFromSafety } from '../../core/data.js';
 import { safetySummary } from '../../core/safety.js';
 import { pageHead, searchInput, kpi, sectionHead, banner, field } from '../components.js';
 import { optionList } from '../../core/utils.js';
@@ -34,9 +34,18 @@ export default function renderEquipment(view,ctx={}) {
   const editable=canManageEquipment(), planAccess=!supabaseMode()||canOpenPage(workspaceProfile()?.role,'vehicle-safety');
   let filteredRows=[];
   const ui = { q: ctx.params?.get('q')||new URLSearchParams(location.hash.split('?')[1]).get('q')||'', status: '', structure:'', capacity:'', attention:'',operation:'' };
+  let safetyRows, byPlate;
+  const summaries = new Map();
   const safetyFor = (e) => {
-    const rows = safetyForPlate(e.plateNo);
-    return rows.length ? { row: rows[0], sum: safetySummary(rows[0]) } : null;
+    if (safetyRows !== state.safety) {
+      byPlate = safetyByPlateMap();
+      safetyRows = state.safety;
+      summaries.clear();
+    }
+    const row = byPlate.get(normalizePlate(e.plateNo))?.[0];
+    if (!row) return null;
+    if (!summaries.has(row)) summaries.set(row, {row, sum:safetySummary(row)});
+    return summaries.get(row);
   };
   const safetyAttention = state.equipment.filter((e) => {
     const s = safetyFor(e);
@@ -122,17 +131,18 @@ export default function renderEquipment(view,ctx={}) {
     tbody.innerHTML = rows.map((e) => {
       const ins = dday(e.insuranceExpiry), insp = dday(e.inspectionExpiry);
       const saf = safetyFor(e),linked=fleetLinks.vehicle(e);
-      const roster=fleetClass(e,[],state.settings.fleet).source||e.sourceRoster;
-      return `<tr class="clickable" data-id="${e.id}">
+      const fleet=fleetClass(e,[],state.settings.fleet);
+      const roster=fleet.source||e.sourceRoster;
+      return `<tr class="clickable" data-id="${esc(e.id)}">
         <td><button class="btn btn-sm btn-ghost" data-card="${esc(e.id)}" aria-label="${esc(e.plateNo)} 관리 카드">${esc(e.plateNo)}</button><div style="margin:5px 0">${operationBadge(e)}</div><div class="tiny muted">${esc(e.memo || '')}</div>${editable?equipmentAlerts(e,todayStr()).map(a=>`<div class="tiny ${a.level==='overdue'?'text-danger':'muted'}">${esc(a.label)}</div>`).join(''):''}</td>
-        <td><div class="small">${esc(equipmentStructure(e)||'구조 확인 필요')}</div><div class="tiny muted">원본 참고: ${esc(e.model || '-')}</div>${(e.year||roster?.vehicleYear)?`<div class="tiny muted">연식 ${esc(e.year||roster.vehicleYear)}</div>`:''}<div class="small strong">${esc(fleetClass(e,[],state.settings.fleet).label)}</div></td>
+        <td><div class="small">${esc(equipmentStructure(e)||'구조 확인 필요')}</div><div class="tiny muted">원본 참고: ${esc(e.model || '-')}</div>${(e.year||roster?.vehicleYear)?`<div class="tiny muted">연식 ${esc(e.year||roster.vehicleYear)}</div>`:''}<div class="small strong">${esc(fleet.label)}</div></td>
         <td class="num">${esc(capacityLabel(e.capacity))}${capacityCategory(e.capacity)==='7plus'?`<div class="tiny muted">실제 한도 ${nf(e.capacity)}대</div>`:''}</td>
         <td>${linked.name?`<a data-fleet-link class="link" href="#/drivers?q=${encodeURIComponent(linked.name)}">${esc(linked.name)}</a>`:'<span class="muted small">미배정</span>'}${linked.issues.map(message=>`<div class="op-link-warning">${esc(message)}</div>`).join('')}</td>
         <td>${ins === null ? '<span class="muted small">-</span>' : `<span class="badge ${ins < 0 ? 'red' : ins <= 30 ? 'amber' : 'gray'}">${ins < 0 ? `${Math.abs(ins)}일 경과` : `${ins}일 남음`}</span><div class="tiny muted">${esc(e.insuranceExpiry)}</div>`}</td>
         <td>${insp === null ? '<span class="muted small">-</span>' : `<span class="badge ${insp < 0 ? 'red' : insp <= 30 ? 'amber' : 'gray'}">${insp < 0 ? `${Math.abs(insp)}일 경과` : `${insp}일 남음`}</span><div class="tiny muted">${esc(e.inspectionExpiry)}</div>`}</td>
         <td>${saf ? `<span class="badge ${saf.sum.status === 'risk' ? 'red' : saf.sum.status === 'ok' ? 'green' : 'amber'}" title="${esc(saf.row.company || '')}">${esc(saf.sum.label)}</span><div class="tiny muted">${saf.sum.completion}% 완료</div>` : '<span class="muted small">미등록</span>'}</td>
         <td><span class="badge ${e.status === 'active' ? 'green' : e.status === 'maintenance' ? 'amber' : 'gray'}">${e.status === 'active' ? '가동' : e.status === 'maintenance' ? '정비' : e.status === 'pending' ? '확인 필요' : '휴차'}</span></td>
-        <td>${planAccess?`<a class="btn btn-sm btn-ghost" data-vehicle-safety href="#/vehicle-safety?plans=1&vehicle=${encodeURIComponent(e.id)}" data-link>계획서 확인·다운로드</a>`:''}${vehicleSafetyBlock(e,todayStr())?`<span class="badge red" title="${esc(vehicleSafetyBlock(e,todayStr()))}">안전 확인 필요</span>`:''}<button class="icon-btn" data-edit="${e.id}">${icon('edit')}</button></td>
+        <td>${planAccess?`<a class="btn btn-sm btn-ghost" data-vehicle-safety href="#/vehicle-safety?plans=1&vehicle=${encodeURIComponent(e.id)}" data-link>계획서 확인·다운로드</a>`:''}${vehicleSafetyBlock(e,todayStr())?`<span class="badge red" title="${esc(vehicleSafetyBlock(e,todayStr()))}">안전 확인 필요</span>`:''}<button class="icon-btn" data-edit="${esc(e.id)}">${icon('edit')}</button></td>
       </tr>`;
     }).join('');
     tbody.querySelectorAll('[data-fleet-link]').forEach(a=>a.addEventListener('click',e=>e.stopPropagation()));

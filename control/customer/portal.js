@@ -5,7 +5,7 @@ const $=id=>document.getElementById(id),esc=v=>String(v??'').replace(/[&<>"']/g,
 let token=new URLSearchParams(location.hash.slice(1)).get('key')||'',endpoint='',revision=null,next=null,busy=false;
 window.addEventListener('hashchange',()=>{
   if((new URLSearchParams(location.hash.slice(1)).get('key')||'')!==token){
-    clear();
+    clear(true);
     location.reload();
   }
 });
@@ -16,7 +16,7 @@ function checkExpiry(){
  clearTimeout(expiryTimer);
  if(!Number.isFinite(validUntil))return;
  const remaining=validUntil-Date.now();
- if(remaining<=0){clear();$('status').className='error';$('status').textContent='링크가 만료되었습니다. 담당자에게 새 링크를 요청하세요.';$('entry').hidden=false;return;}
+ if(remaining<=0){clear(true);$('status').className='error';$('status').textContent='링크가 만료되었습니다. 담당자에게 새 링크를 요청하세요.';$('entry').hidden=false;return;}
  expiryTimer=setTimeout(checkExpiry,Math.min(remaining,2147483647));
 }
 function checkPage(data,request,more){
@@ -31,7 +31,7 @@ function checkPage(data,request,more){
 const selected={day:'',model:'',destination:'',status:''};
 const filterIds={model:'model',destination:'destination',status:'delivery-status'};
 function resetFacets(){for(const k of Object.keys(selected))selected[k]='';}
-function setFacet(key,value){if(busy)return;selected[key]=value;query(false);}
+function setFacet(key,value){if(busy||selected[key]===value)return;selected[key]=value;query(false);}
 function renderFacets(facets){
  if(!facets)throw Error('조건별 조회 업데이트 중입니다. 잠시 후 다시 조회하세요.');
  const options=(items,value)=>value&&!items.some(x=>x.label===value)?[{label:value,rows:0,units:0},...items]:items;
@@ -64,11 +64,17 @@ for(const [key,id] of Object.entries(filterIds)){
  if(key!=='status')$(key+'-summary').onclick=e=>{const b=e.target.closest('[data-value]');if(b)setFacet(key,b.dataset.value);};
 }
 function keyFromLink(value){try{const u=new URL(value);if(u.origin!==location.origin||!/^\/control\/customer\/(?:index\.html)?$/.test(u.pathname))throw Error();return new URLSearchParams(u.hash.slice(1)).get('key')||'';}catch{return '';}}
-function clear(){clearTimeout(expiryTimer);validUntil=Infinity;shownIds.clear();$('scope').textContent='담당자가 허용한 거래처와 운송일만 조회할 수 있습니다.';lastQuery=null;totalRows=0;$('export-excel').disabled=true;$('export-note').textContent='';$('results').hidden=true;$('rows').innerHTML='';revision=null;next=null;}
+function clear(discardFilters=false){clearTimeout(expiryTimer);validUntil=Infinity;shownIds.clear();$('scope').textContent='담당자가 허용한 거래처와 운송일만 조회할 수 있습니다.';lastQuery=null;totalRows=0;$('export-excel').disabled=true;$('export-note').textContent='';$('results').hidden=true;for(const id of ['rows','stats','overview-period','progress-chart','daily-chart','region-chart','model-summary','destination-summary','day-tabs','list-status','updated'])$(id).replaceChildren();
+ if(discardFilters){
+   resetFacets();
+   for(const id of ['brand','model','destination','delivery-status'])$(id).replaceChildren(new Option('전체',''));
+   for(const id of ['from','to','q']){$(id).value='';$(id).removeAttribute('min');$(id).removeAttribute('max');}
+ }
+ revision=null;next=null;}
 async function query(more=false){if(busy||!endpoint)return;busy=true;$('open').disabled=true;$('export-excel').disabled=true;$('query').disabled=true;$('load-more').disabled=true;$('status').className='muted';if(!more)clear();
  const progress=showQueryProgress($('status'),more?'다음 배송 목록 · 서버 응답 대기 중…':'배차 조회 · 서버 응답 대기 중…');
  try{if(!token)throw Error('운송 담당자에게 받은 고객 전용 링크가 필요합니다.');const p={...selected,token,limit:200,offset:more?next||0:0};if($('from').value)p.from=$('from').value;if($('to').value)p.to=$('to').value;p.q=$('q').value;p.brand=$('brand').value;if(more)Object.assign(p,lastQuery,{offset:next,revision});
-  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),60000);let result;try{const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'customer.read',payload:p}),cache:'no-store',referrerPolicy:'no-referrer',signal:controller.signal});progress.stage('배차 조회 결과를 받는 중…');result=await response.json();if(!response.ok)throw Error(response.status===429?'조회 요청이 많습니다. 잠시 후 다시 조회하세요.':response.status>=500?'조회 서버 응답이 지연됩니다. 잠시 후 다시 조회하세요.':result.error||'링크가 만료되거나 해제되었을 수 있습니다. 운송 담당자에게 확인하세요.');}finally{clearTimeout(timer);}if(!result.ok)throw Error(result.error||'조회에 실패했습니다.');const data=result.data;
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),60000);let result;try{const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'customer.read',payload:p}),cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',signal:controller.signal});progress.stage('배차 조회 결과를 받는 중…');result=await response.json();if(!response.ok){const error=Error(response.status===429?'조회 요청이 많습니다. 잠시 후 다시 조회하세요.':response.status>=500?'조회 서버 응답이 지연됩니다. 잠시 후 다시 조회하세요.':result.error||'링크가 만료되거나 해제되었을 수 있습니다. 운송 담당자에게 확인하세요.');error.accessDenied=[401,403].includes(response.status);throw error;}}finally{clearTimeout(timer);}if(!result.ok)throw Error(result.error||'조회에 실패했습니다.');const data=result.data;
   progress.stage(`배송 목록 ${nf(data.rows.length)}건을 화면에 표시하는 중…`);
   await new Promise(resolve=>setTimeout(resolve,0));
   checkPage(data,p,more);
@@ -86,7 +92,7 @@ async function query(more=false){if(busy||!endpoint)return;busy=true;$('open').d
   if(!more&&!data.rows.length)$('rows').innerHTML='<tr><td colspan="7">'+(selected.status==='배송 완료'?'선택한 조건에 배송완료로 확인된 운송이 없습니다. 기사 앱의 배송완료 확인 기능은 추후 연동 예정입니다.':'조건에 맞는 배차 정보가 없습니다.')+'</td></tr>';
   totalRows=data.total;if(!more)lastQuery={...p,from:data.from,to:data.to};lastRead=Date.now();
   revision=data.revision;next=data.nextOffset;$('load-more').hidden=next===null;$('results').hidden=false;$('entry').hidden=true;$('updated').textContent=`공용 원장 조회: ${new Date(data.queriedAt).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})} · 조회 결과 ${nf(data.total)}행 · 현재 표시 ${nf(shownIds.size)}행`; $('status').textContent='허용된 거래처의 공용 원장 정보를 표시합니다.';
- }catch(e){clear();$('status').className='error';$('status').textContent=e.name==='AbortError'?'응답이 지연됩니다. 잠시 후 다시 조회하세요.':e.message;$('entry').hidden=false;}finally{progress.stop();busy=false;$('open').disabled=false;updateExport();$('query').disabled=false;$('load-more').disabled=false;}}
+ }catch(e){clear(e.accessDenied===true);$('status').className='error';$('status').textContent=e.name==='AbortError'?'응답이 지연됩니다. 잠시 후 다시 조회하세요.':e.message;$('entry').hidden=false;}finally{progress.stop();busy=false;$('open').disabled=false;updateExport();$('query').disabled=false;$('load-more').disabled=false;}}
 
 function renderDashboard(data){
  const s=data.summary,d=data.dashboard,percent=s.units?Math.round(s.assigned/s.units*1000)/10:0;
@@ -111,15 +117,15 @@ for(const id of ['from','to','q','brand'])$(id).addEventListener('input',updateE
 $('export-excel').onclick=async()=>{
  if(exporting||busy||!matchesScreen()||!totalRows)return;
  const query=lastQuery,version=revision,expected=totalRows,note=$('export-note');
- const current=()=>lastQuery===query&&revision===version&&matchesScreen()&&!busy;
+ const current=()=>Date.now()<validUntil&&lastQuery===query&&revision===version&&matchesScreen()&&!busy;
  exporting=true;updateExport();note.textContent='엑셀 준비 중…';
  try{
-   const {downloadDeliveries}=await import('./delivery-export.js?v=20261130-dashboard');
+   const {downloadDeliveries}=await import('./delivery-export.js?v=20261201-review');
    await downloadDeliveries({endpoint,query,version,expected,current,onProgress:n=>{
      if(current())note.textContent='배송 리스트 준비 중 · '+nf(n)+' / '+nf(expected)+'행';
    }});
    note.textContent=nf(expected)+'행의 엑셀 다운로드를 시작했습니다.';
- }catch(e){if(lastQuery===query&&e.closeResults){clear();$('entry').hidden=false;$('status').className='error';$('status').textContent=e.message;}
+ }catch(e){if(lastQuery===query&&e.closeResults){clear(true);$('entry').hidden=false;$('status').className='error';$('status').textContent=e.message;}
  else if(lastQuery===query)note.textContent=e.name==='TimeoutError'||e.name==='AbortError'?'응답이 지연됩니다. 잠시 후 다시 시도하세요.':e.message;}
  finally{exporting=false;updateExport();}
 };
