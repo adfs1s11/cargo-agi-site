@@ -1,3 +1,5 @@
+import {allowedGroups,activeTask} from './menu-catalog.js';
+import {validDate} from '../core/schedule.js';
 import {dispatchWorkflow,workflowHash} from './dispatch-workflow.js';
 import {workspaceStoresReady} from '../core/supabase-cloud.js';
 import {createDispatchLedger} from '../core/dispatch-metrics.js';
@@ -8,72 +10,7 @@ import { state, setWorkdate, subscribe } from '../core/data.js';
 import * as db from '../core/db.js';
 import { safetySnapshot } from '../core/safety.js';
 
-export const NAV = [
-  {
-    group: '수입차 운영', workspace: 'import',
-    items: [
-      { id: 'dashboard', label: '대시보드', icon: 'dashboard', hash: '#/dashboard' },
-      {id:'customer-share',label:'거래처 배차 안내',icon:'link',hash:'#/customer-share'},
-      { id: 'board', label: '배차판', icon: 'board', hash: '#/board' },
-      {id:'dispatch-reference',label:'배차 참고자료',icon:'board',hash:'#/dispatch-reference'},
-      {id:'monthly-history',label:'월별 운송이력',icon:'calendar',hash:'#/monthly-history'},
-      {id:'load-efficiency',label:'적재 대수별 운영 효율',icon:'chart',hash:'#/load-efficiency'},
-      
-      { id:'formation',label:'배차 편성',icon:'route',hash:'#/formation?tab=packing' },
-      { id: 'settlement', label: '정산·마감', icon: 'chart', hash: '#/settlement' },
-      { id: 'evaluation', label: '기사 평가', icon: 'chart', hash: '#/evaluation' },
-    ],
-  },
-  {
-    group: '상용트럭 운영',workspace:'commercial', items: [
-      {id:'commercial-volvo',label:'Volvo 트럭',icon:'truck',hash:'#/commercial-volvo'},
-      {id:'commercial-trucks',label:'Mercedes-Benz 트럭',icon:'truck',hash:'#/commercial-trucks'},
-    ],
-  },
-  {group:'KGM 운영',workspace:'kgm',items:[['kgm','KGM 전용 배차판','board'],['kgm-import','엑셀 업로드','upload'],['kgm-resources','가용 기사·차량','truck'],['kgm-notify','고객 안내','board']].map(([id,label,icon])=>({id,label,icon,hash:'#/'+id}))},
-  {group:'GM 운영',workspace:'gm',planned:'추가 예정',items:[]},
- {group:'포워딩 운영',workspace:'forwarding',items:[['forwarding','업무현황','dashboard'],['forwarding-orders','오더 관리','board'],['forwarding-containers','컨테이너 운송 주선','truck'],['forwarding-settlement','매출·매입 정산','chart'],['forwarding-advances','대납금 관리','chart']].map(([id,label,icon])=>({id,label,icon,hash:'#/'+id}))},
-  {
-    group: '정산·마감', workspace:'rates', items: [
-      {id:'sale-closing',label:'매출 마감',icon:'chart',hash:'#/sale-closing'},
-      {id:'purchase-closing',label:'매입 마감',icon:'chart',hash:'#/purchase-closing'},
-      {id:'sale-rates',label:'매출 단가표',icon:'chart',hash:'#/sale-rates'},
-      {id:'purchase-rates',label:'매입 단가표',icon:'chart',hash:'#/purchase-rates'},
-    ],
-  },
-  {
-    group: '공통 차량·기사 관리', workspace:'fleet',
-    items: [
-      {id:'fleet',label:'통합 가용 차량 선택',icon:'truck',hash:'#/fleet'},
-      { id: 'drivers', label: '기사 관리', icon: 'users', hash: '#/drivers' },
-      { id: 'equipment', label: '운송차량', icon: 'truck', hash: '#/equipment' },
-      {id:'schedule',label:'기사 스케줄',icon:'calendar',hash:'#/schedule'},
-      {id:'destination-regions',label:'도착지·권역 전환표',icon:'route',hash:'#/destination-regions'},
-      { id: 'products', label: '상품차량', icon: 'car', hash: '#/products' },
-    ],
-  },
-  {
-    group: '공통 안전관리', workspace:'safety',
-    items: [
-      {id:'vehicle-safety',label:'차량 안전계획서·점검표',icon:'shield',hash:'#/vehicle-safety'},
-      {id:'driver-safety',label:'기사 모바일 장비점검',icon:'truck',hash:'#/driver-safety'},
-      { id: 'safety', label: '안전점검', icon: 'shield', hash: '#/safety' },
-      {id:'safety-training',label:'안전교육·자료',icon:'calendar',hash:'#/safety-training'},
-      { id: 'incidents', label: '사고·클레임', icon: 'alert', hash: '#/incidents' },
-    ],
-  },
-  {
-    group: '공지·시스템 관리', workspace:'office',
-    items: [
-      {id:'driver-notices',label:'공지 관리',icon:'mobile',hash:'#/driver-notices'},
-      {id:'driver-app-admin',label:'기사 앱 관리',icon:'mobile',hash:'#/driver-app-admin'},
-      { id: 'mobile', label: '현장 모바일', icon: 'mobile', hash: '#/mobile' },
-      { id: 'settings', label: '설정·연동', icon: 'settings', hash: '#/settings' },
-      { id: 'admin', label: '관리자 페이지', icon: 'lock', hash: '#/admin' },
-    ],
-  },
-];
-
+export const NAV = allowedGroups(() => true, true);
 export function parseHash() {
   const raw = location.hash.replace(/^#\/?/, '');
   const [pathPart, queryPart] = raw.split('?');
@@ -104,13 +41,41 @@ export function navBadges() {
 const addDaysLocal = (s, n) => { const d = new Date(s); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
 
 export function visibleMenuGroups(){
-  return supabaseMode()?NAV.map(g=>({...g,items:g.items.filter(i=>canOpenPage(workspaceProfile()?.role,i.id))})).filter(g=>g.items.length||(g.planned&&['admin','dispatch','settlement'].includes(workspaceProfile()?.role))):NAV;
+  const role = workspaceProfile()?.role;
+  return supabaseMode() ? allowedGroups(id => canOpenPage(role,id), ['admin','dispatch','settlement'].includes(role)) : NAV;
+}
+
+// Preserve the selected dispatch day when switching between the board and planning.
+function taskHash(item, current) {
+  if (!['board','formation'].includes(item.id) || !['board','formation','assign','engine'].includes(current.path)) return item.hash;
+  const day = current.params.get('date') || state.workdate;
+  if (!validDate(day)) return item.hash;
+  return item.hash + (item.hash.includes('?') ? '&' : '?') + 'date=' + day;
+}
+export function relatedMenu(view, id) {
+  const context = activeTask(visibleMenuGroups(), id);
+  if (!context) return;
+  const {group,task,item} = context;
+  if (task.items.length > 1 && !['kgm','forwarding'].includes(group.workspace)) {
+    const nav = document.createElement('nav');
+    nav.id = 'related-work-menu';
+    nav.className = 'wm-related no-print';
+    nav.dataset.area = group.workspace;
+    nav.setAttribute('aria-label',task.label);
+    const current = parseHash();
+    nav.innerHTML = task.items.map(entry => `<a data-link href="${esc(taskHash(entry,current))}" title="${esc(entry.description)}" ${entry.id===id?'aria-current="page"':''}>${esc(entry.label)}</a>`).join('');
+    const boardTabs = document.getElementById('board-view-switch');
+    (boardTabs || view).before(nav);
+  }
+  return item.description;
 }
 const foldedGroups=new Set();
 export function renderSidebar(active) {
+  if (['engine','assign'].includes(active)) active = 'formation';
   const badges = navBadges();
   const nav = $('#nav');
   const groups=visibleMenuGroups();
+  const current = parseHash();
   const area=groups.find(g=>g.items.some(i=>i.id===active));
   const top=document.querySelector('.topbar-title');
   if(top){
@@ -121,10 +86,13 @@ export function renderSidebar(active) {
   nav.innerHTML = '<a class="wm-directory-link'+(active==='work-menu'?' active':'')+'" href="#/work-menu" data-link '+(active==='work-menu'?'aria-current="page"':'')+'>'+icon('menu')+' 업무 메뉴 찾기</a>'+groups.map((group) => `
     <section class="nav-section ${group.workspace?'nav-operations':''} ${group.planned?'is-planned':''}" data-workspace="${esc(group.workspace||'')}" aria-label="${esc(group.group)}">
     ${group.planned?'<div class="nav-group">':'<button type="button" class="nav-group" data-fold aria-expanded="'+(!foldedGroups.has(group.workspace))+'">'}${esc(group.group)}${group.planned?`<span class="nav-stage">${esc(group.planned)}</span>`:''}${group.planned?'</div>':'<span aria-hidden="true" class="wm-fold"></span></button>'}
-    <div data-items ${foldedGroups.has(group.workspace)?'hidden':''}>${group.items.map((item) => {
-      const n = badges[item.id];
-      const badge = n ? `<span class="nav-badge ${item.id === 'incidents' || item.id === 'safety' ? 'warn' : ''}">${n}</span>` : '';
-      return `<a class="nav-item ${active === item.id ? 'active' : ''}" href="${item.hash}" ${active===item.id?'aria-current="page"':''} data-link>${icon(item.icon)}<span>${item.label}</span>${badge}</a>`;
+    <div data-items ${foldedGroups.has(group.workspace)?'hidden':''}>${group.tasks.map(task => {
+      const item = task.items[0];
+      const selected = task.items.some(entry => entry.id === active);
+      const label = task.items.length === 1 ? item.label : task.label;
+      const badgeItem = task.items.find(entry => badges[entry.id]);
+      const badge = badgeItem ? `<span class="nav-badge" title="${esc(badgeItem.label)}">${badges[badgeItem.id]}</span>` : '';
+      return `<a class="nav-item ${selected?'active':''}" href="${esc(taskHash(item,current))}" ${selected?'aria-current="location"':''} title="${esc(task.items.map(entry=>entry.label).join(' · '))}" data-link>${icon(item.icon)}<span>${esc(label)}</span>${badge}</a>`;
     }).join('')}
     </div></section>
   `).join('');
@@ -136,15 +104,23 @@ export function renderSidebar(active) {
   const brandLogo = $('#brand-logo');
   if (brandLogo && state.settings.logo) brandLogo.src = state.settings.logo;
 
-  $('#mobile-nav').innerHTML = [
-    { id: 'dashboard', label: '홈', icon: 'dashboard' },
-    { id: 'board', label: '배차판', icon: 'board' },
-    { id: 'schedule', label: '기사 스케줄', icon: 'calendar', hash: '#/schedule' },
-      { id:'formation',label:'배차 편성',icon:'route',hash:'#/formation?tab=packing' },
-    { id: 'incidents', label: '이슈', icon: 'alert' },
-    { id: 'work-menu', label: '전체 메뉴', icon: 'menu' },
-  ].filter(item=>!supabaseMode()||canOpenPage(workspaceProfile()?.role,item.id)).map((item) => `<a href="${item.hash || `#/${item.id}`}" data-link class="${active === item.id ? 'active' : ''}">${icon(item.icon)}<span>${item.label}</span></a>`).join('');
-  if(forwardingOnly)$('#mobile-nav').innerHTML=[...groups.find(g=>g.workspace==='forwarding')?.items||[],{id:'work-menu',label:'전체',hash:'#/work-menu',icon:'menu'}].map(item=>`<a href="${item.hash}" data-link class="${active===item.id?'active':''}">${icon(item.icon)}<span>${item.label}</span></a>`).join('');
+  const mobileItems = forwardingOnly ? [
+    {id:'forwarding',label:'업무현황',icon:'dashboard'},
+    {id:'forwarding-orders',label:'오더',icon:'board'},
+    {id:'fleet',label:'가용 차량',icon:'truck'}
+  ] : [
+    {id:'dashboard',label:'홈',icon:'dashboard'},
+    {id:'board',label:'배차판',icon:'board'},
+    {id:'schedule',label:'스케줄',icon:'calendar'},
+    {id:'incidents',label:'사고·클레임',icon:'alert'}
+  ];
+  const accessible = new Set(groups.flatMap(group => group.items.map(item => item.id)));
+  const mobile = mobileItems.filter(item => accessible.has(item.id));
+  mobile.push({id:'work-menu',label:'전체 메뉴',icon:'menu'});
+  $('#mobile-nav').innerHTML = mobile.map(item => {
+    const selected = item.id===active || (item.id==='board' && active==='formation');
+    return `<a href="${esc(taskHash({...item,hash:'#/'+item.id},current))}" data-link class="${selected?'active':''}" ${selected?'aria-current="location"':''}>${icon(item.icon)}<span>${esc(item.label)}</span></a>`;
+  }).join('');
 }
 
 let lastTitle = '';
