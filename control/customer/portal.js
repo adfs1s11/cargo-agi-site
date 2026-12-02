@@ -1,5 +1,5 @@
 import {showQueryProgress} from '../assets/js/core/query-progress.js';
-import {customerEndpoint} from '../assets/js/core/customer-endpoint.js';
+import {customerEndpoint} from '../assets/js/core/customer-endpoint.js?v=20261203-portal';
 // Deliberately independent of the staff application, staff sessions, IndexedDB and cloud bootstrap.
 const $=id=>document.getElementById(id),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),nf=n=>Number(n||0).toLocaleString('ko-KR');
 let token=new URLSearchParams(location.hash.slice(1)).get('key')||'',endpoint='',revision=null,next=null,busy=false;

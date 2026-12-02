@@ -226,8 +226,9 @@ function route({ path, segments, params }) {
       <div class="icon">${icon('warning')}</div>
       <h4>화면을 표시하지 못했습니다</h4>
       <p>${esc(err.message)}</p>
-      <button class="btn btn-primary" onclick="location.reload()">새로고침</button>
+      <button class="btn btn-primary" id="route-reload">새로고침</button>
     </div>`;
+    view.querySelector('#route-reload').onclick = () => location.reload();
   }
   window.scrollTo(0, 0);
 }
