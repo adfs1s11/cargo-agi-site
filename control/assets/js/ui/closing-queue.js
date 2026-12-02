@@ -1,6 +1,6 @@
-import {esc,nf} from '../core/utils.js';
+import {esc,nf,exportXlsx} from '../core/utils.js';
 
-const states={open:'미마감 전체',ready:'마감 가능',hold:'별도 확인',closed:'마감 완료'};
+const states={all:'기간 전체',open:'미마감 전체',ready:'마감 가능',hold:'별도 확인',closed:'마감 완료'};
 const filters={customer:'오더 거래처',model:'차종',driver:'기사'};
 const limit=80;
 function classify(row,entry,original,side){
@@ -16,16 +16,16 @@ function classify(row,entry,original,side){
   return {status:reasons.length?'hold':'ready',amount:quote.issues.length?null:quote.amount,vat:quote.issues.length?null:quote.vat,
     reason:reasons.join(' · ')||'단가표 적용',source:'rate',rateIds};
 }
-export function renderClosingQueue(host,{rows,calculated,dispatchById,side,admin,save}){
+export function renderClosingQueue(host,{rows,calculated,dispatchById,side,admin,save,subject,from,to}){
   const items=rows.map(row=>({...row,...classify(row,calculated.get(row.id),dispatchById.get(row.id),side)}));
   const selected=new Set();
-  let stage='open',page=0,locked=false,visible=[];
+  let stage=side==='purchase'?'all':'open',page=0,locked=false,visible=[],filtered=[];
   const label=side==='sale'?'매출':'매입';
   const option=v=>'<option value="'+esc(v)+'">'+esc(v)+'</option>';
   host.innerHTML='<div class="form-grid">'+Object.entries(filters).map(([key,title])=>{
     const values=[...new Set(items.map(r=>r[key]).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ko'));
     return '<label>'+title+'<select class="select" data-filter="'+key+'"><option value="">전체</option>'+values.map(option).join('')+'</select></label>';
-  }).join('')+'</div><div class="tabs" data-stages></div><div data-orders></div><p><button class="btn" data-prev>이전</button> <span data-page></span> <button class="btn" data-next>다음</button></p>'+
+  }).join('')+'</div><div class="tabs" data-stages></div><p><button type="button" class="btn" data-list-export>조회 목록 엑셀</button></p><div data-orders></div><p><button class="btn" data-prev>이전</button> <span data-page></span> <button class="btn" data-next>다음</button></p>'+
     (admin?'<p data-total aria-live="polite"></p><button class="btn btn-primary" data-confirm>선택한 '+label+' 마감 확정</button>':'<p>관리자가 선택한 건의 마감을 확정합니다.</p>')+'<p role="status" data-notice></p>';
   const el=k=>host.querySelector('[data-'+k+']');
   const queueTable=el('orders');
@@ -42,8 +42,10 @@ export function renderClosingQueue(host,{rows,calculated,dispatchById,side,admin
   }
   function draw(){
     const matches=items.map((_,i)=>i).filter(i=>selectors.every(s=>!s.value||items[i][s.dataset.filter]===s.value));
-    const inStage=(i,k)=>k==='open'?items[i].status!=='closed':items[i].status===k;
-    const filtered=matches.filter(i=>inStage(i,stage));
+    const inStage=(i,k)=>k==='all'||(k==='open'?items[i].status!=='closed':items[i].status===k);
+    filtered=matches.filter(i=>inStage(i,stage));
+    el('list-export').disabled=!filtered.length;
+    el('list-export').textContent='조회 목록 엑셀 · '+nf(filtered.length)+'건';
     page=Math.min(page,Math.max(0,Math.ceil(filtered.length/limit)-1));
     visible=filtered.slice(page*limit,(page+1)*limit);
     el('stages').innerHTML=Object.entries(states).map(([k,title])=>'<button type="button" aria-pressed="'+(stage===k)+'" class="'+(stage===k?'active':'')+'" data-stage="'+k+'">'+title+' '+nf(matches.filter(i=>inStage(i,k)).length)+'</button>').join('');
@@ -56,6 +58,14 @@ export function renderClosingQueue(host,{rows,calculated,dispatchById,side,admin
     el('prev').disabled=!page;el('next').disabled=(page+1)*limit>=filtered.length;totals();
   }
   function reset(){page=0;selected.clear();el('notice').textContent='';draw();}
+  el('list-export').onclick=()=>{
+    const lines=filtered.map(i=>{
+      const r=items[i],d=dispatchById.get(r.id)||{};
+      return [r.day,r.customer,r.driver,r.vin,r.model,d.origin||'',r.destination,d.count??'',states[r.status],r.amount??'',r.vat??'',r.amount!=null&&r.vat!=null?r.amount+r.vat:'',r.reason,r.id];
+    });
+    const file=[label,subject,from,to].join('_').replace(/[\\/:*?"<>|]/g,'_')+'.xlsx';
+    exportXlsx({'조회 조건':[['구분','대상','시작일','종료일','상태','건수'],[label,subject,from,to,states[stage],lines.length]],'운송 내역':[['운송일','오더 거래처','기사','차대번호','차종','출발지','도착지','운송 대수','마감 상태','공급가','부가세','합계','금액 근거','운송 ID'],...lines]},file);
+  };
   selectors.forEach(s=>s.onchange=reset);
   el('stages').onclick=e=>{const b=e.target.closest('[data-stage]');if(b){stage=b.dataset.stage;reset();}};
   for(const [key,step] of [['prev',-1],['next',1]])el(key).onclick=()=>{page+=step;selected.clear();draw();};
