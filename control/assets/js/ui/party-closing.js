@@ -1,3 +1,4 @@
+import {bindFreight} from './freight-statement.js';
 import {state} from '../core/data.js';
 import {calculateSettlement,loadSettlementData} from '../core/settlement.js';
 import {workspaceRpc,workspaceProfile} from '../core/supabase-session.js';
@@ -27,7 +28,7 @@ export async function renderPartyClosing(body,{month,side='sale'}){
  <label>전화<input class="input" data-telephone maxlength="60"></label><label>이메일<input type="email" class="input" data-email maxlength="254"></label>
  <button type="button" class="btn" data-contact-save>선택 거래처 수신처 저장</button></fieldset><p role="status" data-contact-msg></p></details>
  <button class="btn" data-confirmed-export>${esc(month)} 전체 매출·매입 확정 엑셀</button><p role="status" data-export-msg></p>
- <p role="status" data-msg></p><div data-result></div>
+ <section class="card card-pad" data-freight></section><p role="status" data-msg></p><div data-result></div>
  <details><summary><b>매출처·매입처 등록</b></summary><div class="form-grid">
  <label>거래처 구분<select class="select" data-kind><option value="sale">매출처</option><option value="company">매입처 · 기사 소속회사</option></select></label>
  <label>등록할 거래처명<input class="input" maxlength="160" data-name></label>
@@ -135,6 +136,7 @@ export async function renderPartyClosing(body,{month,side='sale'}){
      }});
    }catch(e){if(ticket===version)msg.textContent=e.message;}
  }
+ bindFreight(panel,drivers,{side,period,refresh:async()=>{invalidate();await registry();}});
  el('preview').onclick=preview;
  resetRecipient();try{await registry();}catch(e){msg.textContent='거래처 조회 실패 · '+e.message;}
 }

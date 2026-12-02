@@ -29,6 +29,11 @@ export function registryFields(items) {
   cell('registeredType','차종','용도',null,/^(?=.*(?:특수|승합|승용|화물))[가-힣 ]+$/);
   cell('year','연식(모델연도)','최초등록일','색상',/^(?:19|20)\d{2}$/);
   cell('firstRegisteredAt','최초등록일','최종소유자','세부유형(사업용자동차만해당합니다.)',/^\d{4}-\d{2}-\d{2}$/);
+  const ownerLabel=label('최종소유자'), addressLabel=words.find(w=>w.key.startsWith('사용본거지'));
+  if(ownerLabel && addressLabel){
+    const owner=words.filter(w=>w.y>ownerLabel.y+ownerLabel.h*.55 && w.y<addressLabel.y-addressLabel.h*.45 && /(?:주식회사|\(주\)|㈜)/.test(w.value));
+    if(owner.length===1) fields.ownerName=owner[0].value;
+  }
   const made = label('제작연월일');
   if (made) {
     const values = words.filter(w => w.left>made.right && Math.abs(w.y-made.y)<made.h*.65 && validDate(w.key));
@@ -56,11 +61,23 @@ export function registryFields(items) {
 }
 
 export async function readVehicleRegistry(file,progress,signal) {
-  if(file.size>12*1024*1024) throw Error('등록원부 PDF는 12MB 이하로 선택하세요.');
+  if(!file.size || signal?.aborted) throw Error('읽을 수 있는 PDF를 선택하세요.');
   progress('원부 첫 페이지를 이 기기에서 여는 중…');
   const pdfjs=await import('./vendor/pdfjs/pdf.min.mjs');
   pdfjs.GlobalWorkerOptions.workerSrc=new URL('./vendor/pdfjs/pdf.worker.min.mjs',import.meta.url).href;
-  const task=pdfjs.getDocument({data:new Uint8Array(await file.arrayBuffer()),isEvalSupported:false,enableXfa:false,useSystemFonts:true});
+  const chunk=256*1024;
+  const first=new Uint8Array(await file.slice(0,chunk).arrayBuffer());
+  const range=new pdfjs.PDFDataRangeTransport(file.size,first);
+  let task,aborted=false;
+  range.requestDataRange=async(begin,end)=>{
+    try{const bytes=new Uint8Array(await file.slice(begin,end).arrayBuffer());if(!aborted)range.onDataRange(begin,bytes);}
+    catch{if(!aborted)await task.destroy();}
+  };
+  range.abort=()=>{aborted=true;};
+  task=pdfjs.getDocument({range,length:file.size,rangeChunkSize:chunk,disableStream:true,disableAutoFetch:true,isEvalSupported:false,enableXfa:false,useSystemFonts:true});
+  const cancel=()=>{aborted=true;void task.destroy();};
+  signal?.addEventListener('abort',cancel,{once:true});
+  if(signal?.aborted)cancel();
   try {
     const pdf=await task.promise, page=await pdf.getPage(1);
     const unit=page.getViewport({scale:1}), viewport=page.getViewport({scale:Math.min(1785/unit.width,2526/unit.height)});
@@ -72,5 +89,5 @@ export async function readVehicleRegistry(file,progress,signal) {
     if(!image || signal?.aborted) throw Error('등록원부 읽기를 중단했습니다.');
     const fields=registryFields(await readPaddleItems(image,progress,signal));
     return {fields,pages:pdf.numPages};
-  } finally {await task.destroy();}
+  } finally {signal?.removeEventListener('abort',cancel);await task.destroy();}
 }
