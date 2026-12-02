@@ -5,13 +5,19 @@ import {sharedCall,sharedOnlineMode} from '../../core/shared-auth.js';
 import {customerEndpoint} from '../../core/customer-endpoint.js';
 import {productHistoryBrand} from '../../core/brand-policy.js';
 import {pageHead,field} from '../components.js';
+import {renderDeliverySms} from '../delivery-sms.js';
 import renderTruckShare from './truck-share.js';
 const key=v=>String(v||'').trim(),brandText=g=>g.brands?.length?g.brands.join(' / '):'허용 거래처 전체 브랜드';
 export default function renderCustomerShare(view){
- view.innerHTML='<div class="card card-pad" style="margin-bottom:16px"><div class="row" role="group" aria-label="고객 안내 종류" style="gap:12px"><button class="btn btn-primary" id="share-passenger" aria-pressed="true">승용차 배차 안내</button><button class="btn" id="share-truck" aria-pressed="false">상용트럭 운송 안내</button></div></div><section id="share-passenger-panel"></section><section id="share-truck-panel" hidden></section>';
- const passenger=view.querySelector('#share-passenger-panel'),truck=view.querySelector('#share-truck-panel');let truckLoaded=false;
- renderPassengerShare(passenger);
- for(const kind of ['passenger','truck'])view.querySelector('#share-'+kind).onclick=()=>{passenger.hidden=kind!=='passenger';truck.hidden=kind!=='truck';for(const name of ['passenger','truck']){const button=view.querySelector('#share-'+name);button.setAttribute('aria-pressed',String(name===kind));button.classList.toggle('btn-primary',name===kind);}if(kind==='truck'&&!truckLoaded){truckLoaded=true;renderTruckShare(truck);}};
+ const tabs={passenger:'승용차 조회 링크',truck:'상용트럭 조회 링크',sms:'배송 문자 안내'};
+ view.innerHTML='<div class="card card-pad" style="margin-bottom:16px"><div class="row" role="group" aria-label="고객 안내 종류" style="gap:12px;flex-wrap:wrap">'+Object.entries(tabs).map(([key,label])=>'<button class="btn" data-kind="'+key+'">'+label+'</button>').join('')+'</div></div>'+Object.keys(tabs).map(key=>'<section data-content="'+key+'" hidden></section>').join('');
+ const loaded=new Set(),renderers={truck:renderTruckShare,sms:renderDeliverySms,passenger:renderPassengerShare};
+ function select(key){
+   for(const button of view.querySelectorAll('[data-kind]')){const active=button.dataset.kind===key;button.setAttribute('aria-pressed',String(active));button.classList.toggle('btn-primary',active);}
+   for(const panel of view.querySelectorAll('[data-content]')){panel.hidden=panel.dataset.content!==key;if(!panel.hidden&&!loaded.has(key)){renderers[key](panel);loaded.add(key);}}
+ }
+ view.querySelectorAll('[data-kind]').forEach(button=>button.onclick=()=>select(button.dataset.kind));
+ select(new URLSearchParams(location.hash.split('?')[1]).get('tab')==='sms'?'sms':'passenger');
 }
 function renderPassengerShare(view){
  let favorites=[],grants=[],showArchived=false,loadNumber=0;const selected=new Set();const $=s=>view.querySelector(s);
