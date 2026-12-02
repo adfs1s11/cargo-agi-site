@@ -1,0 +1,14 @@
+# Cloudflare Pages header rules. NOTE: inert while cargo-agi.com is served by GitHub Pages
+# (DNS-only records to 185.199.108-111.153). Takes effect only behind Cloudflare Pages,
+# or as the spec for an equivalent Cloudflare Transform Rule on a proxied record.
+/*
+  Strict-Transport-Security: max-age=31536000; includeSubDomains
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: no-referrer
+  Permissions-Policy: camera=(self), clipboard-write=(self), geolocation=(), microphone=(), usb=(), serial=(), bluetooth=(), payment=(), interest-cohort=()
+  Content-Security-Policy: frame-ancestors 'none'; base-uri 'self'; object-src 'none'
+  X-Robots-Tag: noindex, nofollow
+
+/control/sw.js
+  Cache-Control: no-cache
