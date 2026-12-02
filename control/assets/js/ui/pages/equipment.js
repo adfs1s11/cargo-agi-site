@@ -63,7 +63,7 @@ export default function renderEquipment(view,ctx={}) {
       ${supabaseMode()&&['admin','safety','dispatch'].includes(workspaceProfile()?.role)?'<button class="btn btn-primary" id="district-contracts">구청 점검 · 운수종사자 계약 현황</button>':''}
       <button class="btn btn-primary" id="btn-add">${icon('plus')} 차량 추가</button>
       <button class="btn btn-ghost" id="btn-ocr-vehicles">등록증 OCR · 장비정보</button>
-      ${editable?'<button class="btn btn-ghost" id="btn-registry">등록원부 PDF로 등록</button>':''}
+      ${editable?'<button class="btn btn-ghost" id="btn-registry">등록원부 한 대 확인</button> <button class="btn btn-ghost" id="btn-registry-batch">등록원부 PDF 일괄 대조</button>':''}
       ${editable?'<button class="btn btn-ghost" id="btn-directory">기사·차량 통합 검색 및 조직도</button>':''}
       <details class="ops-tools"><summary class="btn btn-ghost">안전·명단·엑셀</summary><div class="ops-tools-list">
       ${editable?'<button class="btn btn-primary" id="btn-fleet-integrity">기사·차량 연계 점검</button>':''}
@@ -112,6 +112,7 @@ export default function renderEquipment(view,ctx={}) {
   view.querySelector('#btn-directory')?.addEventListener('click',()=>import('./fleet-directory.js').then(m=>m.openFleetDirectory()).catch(e=>toast(e.message,'error')));
   view.querySelector('#btn-fleet-integrity')?.addEventListener('click',()=>openFleetIntegrity().catch(e=>toast(e.message,'error')));
   view.querySelector('#btn-tesla-pool')?.addEventListener('click',()=>import('../tesla-pool-export.js').then(m=>m.openTeslaPoolExport()).catch(e=>toast(e.message,'error')));
+  view.querySelector('#btn-registry-batch')?.addEventListener('click',()=>import('../registry-batch.js').then(m=>m.openRegistryBatch(()=>renderEquipment(view))).catch(e=>toast(e.message,'error')));
   view.querySelector('#btn-registry')?.addEventListener('click',()=>openOcrVehicles({documentType:'registry',onSaved:()=>renderEquipment(view)}).catch(e=>toast(e.message,'error')));
   $('#btn-ocr-vehicles').onclick = () => {if(editable)openOcrVehicles({onSaved:()=>renderEquipment(view)}).catch(e=>toast(e.message,'error'));};
   const renderRows = () => {
