@@ -271,7 +271,7 @@ export default function renderSettings(view, ctx = {}) {
               <li>배포 → 웹앱 (실행: 나, 액세스: 모든 사용자) 후 /exec URL 복사.</li>
               <li>위 URL·토큰을 입력하고 연결 테스트 → 전체 업로드.</li>
             </ol>
-            <button class="btn btn-sm btn-ghost" id="g-guide" style="margin-top:10px">${icon('file')} 설치 안내·코드 보기</button>
+            <button class="btn btn-sm btn-ghost" id="g-guide" style="margin-top:10px">${icon('file')} 설치 안내 보기</button>
           </div>
           <div class="insight warn">${icon('warning')}<div>웹앱을 <b>모든 사용자</b>로 배포하면 URL과 토큰을 아는 사람이 접근할 수 있습니다. 토큰을 길게 만들고 외부 공유를 피하세요.</div></div>
         </div>
@@ -312,31 +312,12 @@ export default function renderSettings(view, ctx = {}) {
     $('#g-guide').onclick = openGuide;
   }
 
-  async function openGuide() {
-    let code = '';
-    try { code = await (await fetch('apps-script/Code.gs')).text(); } catch { code = '파일을 불러오지 못했습니다. 프로젝트의 apps-script/Code.gs를 여세요.'; }
+  function openGuide() {
     openModal({
       title: 'Google Sheets 연동 설치',
-      sub: '5분이면 설정할 수 있습니다.',
-      size: 'xwide',
-      body: `
-        <ol class="small" style="line-height:1.9;padding-left:18px">
-          <li>Google Drive에서 새 스프레드시트를 만들고 이름을 <b>M&M 통합관제 원장</b>으로 지정합니다.</li>
-          <li>URL에서 <code>/d/</code>와 <code>/edit</code> 사이의 ID를 복사합니다.</li>
-          <li>확장 프로그램 → Apps Script → 아래 코드를 붙여넣고, <code>TOKEN</code>과 <code>SPREADSHEET_ID</code>를 수정합니다.</li>
-          <li>배포 → 새 배포 → 유형 <b>웹앱</b>, 실행 <b>나</b>, 액세스 <b>모든 사용자</b>로 배포합니다.</li>
-          <li>나오는 <b>/exec</b> URL과 TOKEN을 이 화면에 입력합니다.</li>
-          <li>[연결 테스트] → [전체 업로드]를 누르면 시트가 자동 생성됩니다.</li>
-        </ol>
-        <div class="insight warn" style="margin:12px 0">${icon('warning')}<div>토큰은 32자 이상의 임의 문자열로 만드세요. 웹앱 URL과 토큰을 아는 사람은 데이터에 접근할 수 있습니다.</div></div>
-        <div class="row" style="margin-bottom:6px"><span class="small strong">Code.gs</span><button class="btn btn-xs btn-ghost" id="copy-code" style="margin-left:auto">${icon('copy')} 복사</button></div>
-        <pre style="max-height:320px;overflow:auto;background:#0b1e33;color:#cfe3f7;padding:12px;border-radius:10px;font-size:10.5px;line-height:1.55">${esc(code)}</pre>`,
-      foot: `<button class="btn btn-ghost" data-close>닫기</button>`,
-      onMount(el) {
-        el.querySelector('#copy-code').onclick = async () => {
-          try { await navigator.clipboard.writeText(code); toast('Code.gs를 복사했습니다.', 'success'); } catch { toast('복사에 실패했습니다. 직접 선택해 복사하세요.', 'warn'); }
-        };
-      },
+      sub: '기존 전체 원장 연동용 관리자 안내',
+      body: '<p>새로 설치할 때는 회사 관리자가 보관한 <code>apps-script/Code.gs</code>를 사용하세요. 기존 연결은 이 화면에서 테스트할 수 있습니다.</p><p>일상적인 배차 불러오기는 대시보드의 <b>구글시트 배정 갱신</b>을 사용하세요.</p>',
+      foot: '<button class="btn btn-ghost" data-close>닫기</button>',
     });
   }
 

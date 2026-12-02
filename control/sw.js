@@ -1,6 +1,6 @@
 /* M&M 통합 운송 관제 — 오프라인 앱 셸 */
 const CACHE_PREFIX = 'mmtc-control-';
-const CACHE = CACHE_PREFIX + 'v213-menu-actions';
+const CACHE = CACHE_PREFIX + 'v214-public-assets';
 const ASSETS = [
   "./assets/js/ui/pages/drivers.js?v=20261203-menu-actions",
   "./assets/js/ui/pages/evaluation.js?v=20261203-menu-actions",
