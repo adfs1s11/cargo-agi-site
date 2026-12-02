@@ -54,6 +54,9 @@ for (const file of files) {
   }
   if (!file.endsWith('.html')) continue;
   const html = (await text(file)).replace(/<!--[\s\S]*?-->/g,'');
+  if (!/<meta\s+name=["']referrer["']\s+content=["']no-referrer["']/i.test(html)
+      || !/<meta\s+name=["']robots["']\s+content=["'][^"']*\bnoindex\b/i.test(html))
+    throw Error('Missing privacy metadata in '+file);
   for (const tag of html.matchAll(/<(?:script|img|link|a)\b[^>]*>/gi)) {
     for (const attr of tag[0].matchAll(/\s(?:href|src)=["']([^"']+)["']/gi)) checkRef(attr[1],file);
   }
