@@ -13,7 +13,7 @@ export const catalog = [
       item('formation','배차 편성','route','가배차와 기사 추천을 검토하고 회전별 편성을 확정합니다.','?tab=packing')),
     task('배차 참고자료',item('dispatch-reference','배차 참고자료','board','고정차량 순번표와 권역별 배정 조건을 확인합니다.')),
     task('고객 안내·도착 권역',
-      item('customer-share','거래처 배차 안내','link','고객사·딜러 전용 조회 링크를 발급하고 발급 내역을 관리합니다.'),
+      item('customer-share','거래처 배차 안내','link','고객사·딜러 조회 링크를 관리하고 브랜드별 배송 문자 대상과 문안을 검토합니다.'),
       item('destination-regions','도착지·권역 전환표','route','도착지의 권역을 지정해 배차판과 고객 조회에 반영합니다.')),
     task('운송이력·분석',
       item('monthly-history','월별 운송이력','calendar','과거 배차판 엑셀을 대조하고 누락된 운송을 등록합니다.'),
