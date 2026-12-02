@@ -24,7 +24,7 @@ import {workspaceStoresReady,ensureWorkspaceStores,enableFastWorkspaceStart} fro
 import {bootSharedWorkspace,startSharedWorkspace} from './core/cloud.js';
 import { $, esc, icon, todayStr, toast } from './core/utils.js';
 import { state, initData } from './core/data.js';
-import { initShell, parseHash, renderRoute, setRouteHandler, setPageMeta, renderSidebar, updateWorkdateLabel, setTopbarActions, applyWorkdate } from './ui/shell.js';
+import { initShell, parseHash, renderRoute, setRouteHandler, setPageMeta, relatedMenu, renderSidebar, updateWorkdateLabel, setTopbarActions, applyWorkdate } from './ui/shell.js';
 
 import renderBoard,{mountBoardTabs} from './ui/board-views.js';
 
@@ -78,7 +78,7 @@ const renderSchedule=loadPage(()=>import('./ui/pages/schedule.js'));
 const renderEngine=loadPage(()=>import('./ui/pages/engine.js'));
 
 const PAGES = {
- 'work-menu':{render:renderWorkMenu,title:'업무 메뉴 찾기',sub:'업무 순서와 부서별로 필요한 메뉴를 선택하세요.'},
+ 'work-menu':{render:renderWorkMenu,title:'업무 메뉴 찾기',sub:'업무명이나 예전 메뉴 이름으로 검색해 바로 이동하세요.'},
  'load-efficiency':{render:renderLoadEfficiency,title:'적재 대수별 운영 효율',sub:'장비 정원·상품차종별 배차 실적과 2대 장비 전환 검토'},
  'safety-training':{render:renderTraining,title:'안전교육·자료',sub:'일정·교육내용·참석 확인·자료·사진·계획서 연결'},
  'monthly-history':{render:renderMonthlyHistory,title:'월별 운송이력',sub:'과거 배차판 대조 · 누락분 등록 · 기사별 검토'},
@@ -175,6 +175,7 @@ function route({ path, segments, params }) {
   if (flow) params = new URLSearchParams(flow.hash.split('?')[1]);
   document.getElementById('dispatch-workflow')?.remove();
   document.getElementById('board-view-switch')?.remove();
+  document.getElementById('related-work-menu')?.remove();
   // A distinct host makes stale asynchronous responses unable to overwrite the next page.
   const previous=$('#view'),view=previous.cloneNode(false);
   view.classList.remove('notice-center','nc-admin','forwarding-workspace','kgm-workspace');view.dataset.kgmDirty='false';delete view.dataset.kgmHash;view.dataset.forwardingDirty='false';delete view.dataset.forwardingHash;view.dataset.regionDirty='false';previous.replaceWith(view);
@@ -205,8 +206,10 @@ function route({ path, segments, params }) {
 
   const id = flow?.page || (PAGES[segments[0]] ? segments[0] : 'dashboard');
   const page = PAGES[id];
-  renderSidebar(flow ? 'formation' : id==='vehicle-safety'?'equipment':id);
-  setPageMeta(flow ? '배차 편성' : page.title, flow ? '편성을 만들고 저장한 초안을 회전별로 검토·확정합니다.' : page.sub);
+  const menuId = flow ? 'formation' : id;
+  renderSidebar(menuId);
+  const menuDescription = relatedMenu(view,menuId);
+  setPageMeta(flow ? '배차 편성' : page.title, flow ? '편성을 만들고 저장한 초안을 회전별로 검토·확정합니다.' : (menuDescription || page.sub));
   updateWorkdateLabel();
   topbarFor(id);
   if (flow) mountDispatchNav(view,flow,applyWorkdate);

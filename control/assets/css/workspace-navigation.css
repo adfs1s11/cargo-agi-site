@@ -32,3 +32,15 @@ button.nav-group{cursor:pointer}.wm-fold{width:8px;height:8px;border-right:2px s
 .wm-login-links{padding-top:13px}.login-intro{background:#123349}.login-card .login-note{line-height:1.5}
 body.auth-pending #mobile-nav,body.auth-pending #modal-root,body.auth-pending #supabase-workspace-status,body.auth-mode #supabase-workspace-status{display:none}
 @media(max-width:700px){.wm-dept,.wm-flow{padding:12px}.wm-grid{gap:9px}.wm-search input,.wm-flow a,.wm-dept a{min-height:40px}.wm-breadcrumb{font-size:11px}.wm-home h2{margin-top:16px}}
+.wm-task h4{margin:12px 0 3px;color:var(--wm-ink);font-size:.85rem}
+.wm-task a{align-items:flex-start}
+.wm-task a svg{flex:none;margin-top:3px}
+.wm-task a small{display:block;color:#465c6d;font-size:.82rem;line-height:1.5;margin-top:2px}
+.wm-related,.wm-shortcuts>div{display:flex;flex-wrap:wrap;gap:6px}
+.wm-related{margin:10px clamp(12px,2vw,30px) 0;border-bottom:1px solid #cedbe3;padding-bottom:8px}
+.wm-related a,.wm-shortcuts a{display:inline-flex;align-items:center;min-height:38px;padding:6px 12px;color:#274251;border:1px solid #c3d1dc;border-radius:6px;background:white;text-decoration:none}
+.wm-related a[aria-current="page"]{font-weight:750;background:var(--wm-soft);border-color:var(--wm-ink);color:var(--wm-ink)}
+.wm-shortcuts{margin:14px 0}.wm-shortcuts summary{cursor:pointer;font-weight:650;padding:8px 0}
+.wm-dept .wm-task a:hover,.wm-related a:hover{background:var(--wm-soft)}
+@media(max-width:700px){.wm-related a,.wm-shortcuts a{min-height:44px}}
+@media print{.wm-related{display:none!important}}
