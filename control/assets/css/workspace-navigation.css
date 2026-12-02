@@ -44,3 +44,27 @@ body.auth-pending #mobile-nav,body.auth-pending #modal-root,body.auth-pending #s
 .wm-dept .wm-task a:hover,.wm-related a:hover{background:var(--wm-soft)}
 @media(max-width:700px){.wm-related a,.wm-shortcuts a{min-height:44px}}
 @media print{.wm-related{display:none!important}}
+
+
+/* Action cues are attached only to operable elements. Status colours remain meaningful. */
+@media screen {
+  :is(#view,#modal-root,#drawer-root) .row-detail {
+    display:inline-flex; align-items:center; gap:.35em; max-width:100%;
+    padding:2px 7px; min-height:26px; border:1px solid #6894b4; border-radius:5px;
+    color:#14517a; background:#f1f8fc; font:inherit; font-weight:650; cursor:pointer;
+  }
+  .row-detail::after { content:""; flex:none; width:.38em; height:.38em; border:solid currentColor; border-width:1.5px 1.5px 0 0; transform:rotate(45deg); }
+  :is(#view,#modal-root,#drawer-root) a[href]:not(.btn):not(.op-tile):not([aria-current]) {
+    text-decoration-line:underline; text-underline-offset:.2em; text-decoration-thickness:1px;
+  }
+  :is(#view,#modal-root,#drawer-root) :is(.btn-ghost,button:not([class])):not(:disabled):not([aria-disabled="true"]) {
+    border:1px solid #7999af; border-radius:5px; color:#164f76; background-color:#f5faff; cursor:pointer;
+  }
+  :is(#view,#modal-root,#drawer-root) details > summary { cursor:pointer; text-decoration:underline; text-underline-offset:.2em; }
+  :is(#view,#modal-root,#drawer-root) :is(button,a[href],summary):focus-visible { outline:3px solid #1168a1; outline-offset:2px; }
+  :is(#view,#modal-root,#drawer-root) :is(.row-detail,.btn-ghost):enabled:hover { background-color:#dfedf7; }
+  #view .op-tile .tile-action { justify-self:start; align-self:start; width:fit-content; padding:2px 6px; margin-top:3px; border:1px solid currentColor; border-radius:4px; color:inherit; font-size:12px; font-weight:650; }
+  #view .op-tile[href]:hover .tile-action { text-decoration:underline; }
+  .sidebar a.nav-item[href]::after { content:"›"; margin-inline-start:auto; color:#c7dce8; }
+}
+@media print { .row-detail { background:none; border:0; color:inherit; padding:0; font:inherit; } [data-order-detail], .tile-action { display:none; } }

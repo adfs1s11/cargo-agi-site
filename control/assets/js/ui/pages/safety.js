@@ -150,7 +150,7 @@ export default function renderSafety(view, ctx = {}) {
       return `<tr class="clickable ${ui.selectedId === r.id ? 'selected' : ''}" data-id="${esc(r.id)}">
         <td class="num muted">${esc(r.no || '-')}</td>
         <td class="small">${esc(r.company || '-')}</td>
-        <td><div class="t-title mono">${esc(r.plateNo)}</div><div class="tiny muted">${esc(r.driverName || r.ownership || '기사 미연결')}${r.linkIssue ? ' · '+esc(r.linkIssue) : ''}</div></td>
+        <td><button class="row-detail" type="button" title="안전점검 상세">${esc(r.plateNo)}</button><div class="tiny muted">${esc(r.driverName || r.ownership || '기사 미연결')}${r.linkIssue ? ' · '+esc(r.linkIssue) : ''}</div></td>
         <td><div class="small">${esc(r.bodyType || '-')}</div><div class="tiny muted">${esc(r.year || '-')}년 · ${esc(r.ageBand || '-')}</div></td>
         <td class="num">${r.tonnage ? `${nf(r.tonnage)}t` : '-'}<div class="tiny muted">${r.capacity?nf(r.capacity)+'대':'미설정'}</div></td>
         <td>${item('deckFall')}</td>
