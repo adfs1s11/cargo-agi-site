@@ -80,14 +80,14 @@ export default function renderProducts(view) {
     }
     tbody.innerHTML = rows.map((p) => {
       const isStale = !p.updatedAt || p.updatedAt < addDays(todayStr(), -31);
-      return `<tr class="clickable" data-id="${p.id}">
-        <td><div class="t-title">${esc(p.brand)}</div>${BRAND_SITES[p.brand] ? `<a href="${BRAND_SITES[p.brand]}" target="_blank" rel="noopener" class="tiny link" onclick="event.stopPropagation()">공식 사이트 ↗</a>` : ''}</td>
+      return `<tr class="clickable" data-id="${esc(p.id)}">
+        <td><div class="t-title">${esc(p.brand)}</div>${BRAND_SITES[p.brand] ? `<a href="${BRAND_SITES[p.brand]}" target="_blank" rel="noopener" class="tiny link">공식 사이트 ↗</a>` : ''}</td>
         <td><div class="small strong">${esc(p.model)}</div><div class="tiny muted">${esc(p.trim || '-')}</div></td>
         <td class="num">${esc(rangeLabel(p,'weightKg'))}</td><td>${esc([rangeLabel(p,'lengthMm'),rangeLabel(p,'widthMm'),rangeLabel(p,'heightMm')].join(' × '))}<div class="tiny muted">${p.specStatus==='reference'?'공식 대표 검토 범위 · 실제 차량 대조':p.specStatus==='partial'?'일부 제원 확인 필요':'제원·출처 확인 필요'}</div></td><td class="small">접음 ${esc(rangeLabel(p,'widthFoldedMm'))}<br>펼침 ${esc(rangeLabel(p,'widthWithMirrorsMm'))}<br>${sourceLinks(p.specSources||[])}<div class="tiny muted">${esc(p.specVerifiedAt||'')}</div></td>
         <td class="small">${p.recordType==='representative'?(p.registered?'공통 대표 모델':'대표 연결 전'):'세부 출고명'}</td>
-        <td><span class="tag">${p.sourceMembers?.length??'원본'}</span></td>
-        <td><span class="badge ${isStale ? 'amber' : 'gray'}">${p.specVerifiedAt||'미확인'}</span>${!specComplete(p) ? '<div class="tiny" style="color:#a86a10">제원 확인 필요</div>' : ''}</td>
-        <td><button class="icon-btn" aria-label="상품차량 수정" data-edit="${p.id}">${icon('edit')}</button></td>
+        <td><span class="tag">${esc(p.sourceMembers?.length??'원본')}</span></td>
+        <td><span class="badge ${isStale ? 'amber' : 'gray'}">${esc(p.specVerifiedAt||'미확인')}</span>${!specComplete(p) ? '<div class="tiny" style="color:#a86a10">제원 확인 필요</div>' : ''}</td>
+        <td><button class="icon-btn" aria-label="상품차량 수정" data-edit="${esc(p.id)}">${icon('edit')}</button></td>
       </tr>`;
     }).join('');
     tbody.querySelectorAll('tr[data-id]').forEach((tr) => tr.onclick = (ev) => {
@@ -113,9 +113,9 @@ export default function renderProducts(view) {
         ${field('모델', `<input class="input" id="p-model" ${d.recordType==='representative'?'readonly':''} value="${esc(d.model)}" placeholder="Model Y">`, { req: true })}
         ${field('상품차량 분류', `<input class="input" id="p-class" value="${esc(d.cargoClass || '')}" placeholder="세단 / SUV / 대형SUV 등">`)}
         ${field('필요 장비 유형', `<input class="input" id="p-required-eq" value="${esc(d.requiredEquipment || '')}" placeholder="미입력은 제한 없음, 예: 세이프티로더">`)}
-        ${field('최소 숙련도 (1~5)', `<input class="input" type="number" min="1" max="5" id="p-min-skill" value="${d.minSkill || 1}">`)}
-        ${field('상품차량 중량 (kg)', `<input class="input" type="number" min="0" id="p-weightkg" value="${d.weightKg || ''}">`)}
-        ${SPEC_FIELDS.filter(k=>k!=='weightKg').map(k=>field(({lengthMm:'전장 (mm)',widthMm:'차체 전폭 · 미러 제외 (mm)',heightMm:'전고 (mm)',widthFoldedMm:'미러 접은 전체 폭 (mm)',widthWithMirrorsMm:'미러 펼친 전체 폭 (mm)',wheelbaseMm:'축거 (mm)'})[k],`<input class="input" type="number" min="0" id="p-${k}" value="${d[k]||''}">`)).join('')}<label class="field full check"><input type="checkbox" id="p-spec-lock" ${d.specLock?'checked':''}>수동 제원 우선 · 공식 자료 일괄 갱신 시 유지</label>${field('트림', `<input class="input" id="p-trim" value="${esc(d.trim)}" placeholder="Long Range AWD">`)}
+        ${field('최소 숙련도 (1~5)', `<input class="input" type="number" min="1" max="5" id="p-min-skill" value="${esc(d.minSkill || 1)}">`)}
+        ${field('상품차량 중량 (kg)', `<input class="input" type="number" min="0" id="p-weightkg" value="${esc(d.weightKg ?? '')}">`)}
+        ${SPEC_FIELDS.filter(k=>k!=='weightKg').map(k=>field(({lengthMm:'전장 (mm)',widthMm:'차체 전폭 · 미러 제외 (mm)',heightMm:'전고 (mm)',widthFoldedMm:'미러 접은 전체 폭 (mm)',widthWithMirrorsMm:'미러 펼친 전체 폭 (mm)',wheelbaseMm:'축거 (mm)'})[k],`<input class="input" type="number" min="0" id="p-${k}" value="${esc(d[k]??'')}">`)).join('')}<label class="field full check"><input type="checkbox" id="p-spec-lock" ${d.specLock?'checked':''}>수동 제원 우선 · 공식 자료 일괄 갱신 시 유지</label>${field('트림', `<input class="input" id="p-trim" value="${esc(d.trim)}" placeholder="Long Range AWD">`)}
         ${field('시세 (만원)', `<input class="input" type="number" id="p-price" value="${d.price==null?'':num(d.price)}" placeholder="5599">`)}
         ${field('판매처', `<input class="input" id="p-dealer" value="${esc(d.dealer)}" placeholder="테슬라 코리아">`)}
         ${field('지역', `<input class="input" id="p-region" value="${esc(d.region)}" placeholder="전국 / 서울 / 경기">`)}
@@ -164,9 +164,9 @@ export default function renderProducts(view) {
         <div class="insight" style="margin-bottom:12px">${icon('info')}<div>브랜드 공식 사이트에서 가격·프로모션을 확인한 뒤, 실제로 확인한 모델만 체크하면 됩니다. 가격이 바뀐 모델은 <b>수정</b>에서 값을 갱신하세요.</div></div>
         <div class="stack" style="gap:6px;max-height:360px;overflow:auto">
           ${list.map((p) => `<label class="file-card" style="cursor:pointer">
-            <input type="checkbox" data-id="${p.id}" checked style="width:15px;height:15px;accent-color:#1487c9">
+            <input type="checkbox" data-id="${esc(p.id)}" checked style="width:15px;height:15px;accent-color:#1487c9">
             <span class="meta"><strong>${esc(p.brand)} ${esc(p.model)} ${esc(p.trim || '')}</strong><small>${nf(p.price)}만원 · ${p.recordType==='representative'?(p.registered?'공통 대표 모델':'대표 연결 전'):'세부 출고명'} · 마지막 ${esc(p.updatedAt || '-')}</small></span>
-            ${BRAND_SITES[p.brand] ? `<a class="btn btn-xs btn-ghost" href="${BRAND_SITES[p.brand]}" target="_blank" rel="noopener" onclick="event.stopPropagation()">${icon('external')} 확인</a>` : ''}
+            ${BRAND_SITES[p.brand] ? `<a class="btn btn-xs btn-ghost" href="${BRAND_SITES[p.brand]}" target="_blank" rel="noopener">${icon('external')} 확인</a>` : ''}
           </label>`).join('') || '<div class="muted small">최신화할 모델이 없습니다.</div>'}
         </div>`,
       foot: `<button class="btn btn-ghost" data-close>닫기</button><button class="btn btn-primary" id="mo-ok">${icon('check')} 선택 최신화</button>`,

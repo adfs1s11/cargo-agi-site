@@ -1,4 +1,4 @@
-import {customerEndpoint} from '../assets/js/core/customer-endpoint.js';
+import {customerEndpoint} from '../assets/js/core/customer-endpoint.js?v=20261203-portal';
 import {dashboard,table,filterRows,stageOptions,printReport} from './view.js?v=20261130-dashboard';
 const $=id=>document.getElementById(id);
 let key=new URLSearchParams(location.hash.slice(1)),endpoint='',rows=[],busy=false,loaded=false,label='',expiresAt='',loadedAt='';
