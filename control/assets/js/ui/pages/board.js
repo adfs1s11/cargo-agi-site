@@ -387,7 +387,7 @@ export default function renderBoard(view, ctx = {}) {
       case 'formation':return `<td>${group?`<b>${group.turn}회전 · 1배차</b><div class="tiny muted">전체 묶음 ${nf(group.units)}대 · ${esc(stopSummary(group.orders))} · ${group.confirmed?'편성 확정':'기록 기준 검토'}</div>${group.utilization==null?'<span class="tiny muted">과거 한도 기록 없음</span>':`<span class="tiny muted">적재 ${group.units}/${group.capacity}대 (${group.utilization}%)</span>`}`:'<span class="badge amber">편성 정보 미확인</span>'}</td>`;
       case 'count': return `<td class="num"><b>${dispatchUnits(r)?nf(dispatchUnits(r)):(esc(r.count??'')||'미입력')}</b></td>`;
       case 'turn': return `<td class="num">${Number.isInteger(Number(r.turn))&&Number(r.turn)>0?nf(r.turn):'미확인'}</td>`;
-      case 'status': return `<td class="sticky-col op-status-cell" style="left:${sl[k]}px">${operatingBadges(record,closingFlags.get(r.id),closingReady)}${!['normal','cancelled','notshipped','support',undefined].includes(r.status)?statusBadge(r.status):''}${changeBadges(r)}</td>`;
+      case 'status': return `<td class="sticky-col op-status-cell" style="left:${sl[k]}px">${operatingBadges(record,closingFlags.get(r.id),closingReady)}${!['normal','cancelled','notshipped','support',undefined].includes(r.status)?statusBadge(r.status):''}${changeBadges(r)}<button class="row-detail" type="button" data-order-detail>배차 상세</button></td>`;
       case 'region': return `<td><span class="tag">${esc(destinationRegion(r))}</span></td>`;
       case 'billed': return `<td class="num">${r.billed ? nf(r.billed) : '-'}</td>`;
       case 'note': return `<td class="small ellipsis" style="max-width:126px" title="${esc(r.note || '')}">${esc(r.note || '-')}</td>`;
@@ -746,7 +746,7 @@ export default function renderBoard(view, ctx = {}) {
       updateSelected();
       return;
     }
-    if(e.target.closest('details,a,button'))return;
+    if(e.target.closest('details,a,button') && !e.target.closest('[data-order-detail]'))return;
     const tr = e.target.closest('tr[data-id]');
     if (!tr) return;
     const r = state.dispatch.find((x) => x.id === tr.dataset.id);

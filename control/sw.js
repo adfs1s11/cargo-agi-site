@@ -1,7 +1,14 @@
 /* M&M 통합 운송 관제 — 오프라인 앱 셸 */
 const CACHE_PREFIX = 'mmtc-control-';
-const CACHE = CACHE_PREFIX + 'v212-portal-security';
+const CACHE = CACHE_PREFIX + 'v213-menu-actions';
 const ASSETS = [
+  "./assets/js/ui/pages/drivers.js?v=20261203-menu-actions",
+  "./assets/js/ui/pages/evaluation.js?v=20261203-menu-actions",
+  "./assets/js/ui/pages/safety.js?v=20261203-menu-actions",
+  "./assets/js/ui/pages/incidents.js?v=20261203-menu-actions",
+  "./assets/js/ui/pages/products.js?v=20261203-menu-actions",
+  "./assets/js/ui/pages/board.js?v=20261203-menu-actions",
+  "./assets/js/ui/operating-status-view.js?v=20261203-menu-actions",
   "./assets/js/ui/pages/products.js?v=20261203-portal",
   "./assets/js/app.js?v=20261203-portal",
   "./assets/js/ui/party-closing.js?v=20261202-reg-freight",
@@ -19,7 +26,7 @@ const ASSETS = [
   "./assets/js/ui/work-menu.js?v=20261202-menu-guide",
   "./assets/js/ui/menu-catalog.js?v=20261202-menu-guide",
   "./assets/js/ui/pages/kgm.js?v=20261202-menu-guide",
-  "./assets/css/workspace-navigation.css?v=20261202-menu-guide",
+  "./assets/css/workspace-navigation.css?v=20261203-menu-actions",
   "./assets/js/ui/pages/equipment.js?v=20261202-district-form",
   "./assets/js/core/district-contract.js?v=20261202-district-form",
   "./assets/js/ui/pages/district-contract-view.js?v=20261202-district-form",

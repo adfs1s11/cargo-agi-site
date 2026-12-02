@@ -82,7 +82,7 @@ export default function renderProducts(view) {
       const isStale = !p.updatedAt || p.updatedAt < addDays(todayStr(), -31);
       return `<tr class="clickable" data-id="${esc(p.id)}">
         <td><div class="t-title">${esc(p.brand)}</div>${BRAND_SITES[p.brand] ? `<a href="${BRAND_SITES[p.brand]}" target="_blank" rel="noopener" class="tiny link">공식 사이트 ↗</a>` : ''}</td>
-        <td><div class="small strong">${esc(p.model)}</div><div class="tiny muted">${esc(p.trim || '-')}</div></td>
+        <td><button class="row-detail" type="button" title="차종 정보 열기">${esc(p.model)}</button><div class="tiny muted">${esc(p.trim || '-')}</div></td>
         <td class="num">${esc(rangeLabel(p,'weightKg'))}</td><td>${esc([rangeLabel(p,'lengthMm'),rangeLabel(p,'widthMm'),rangeLabel(p,'heightMm')].join(' × '))}<div class="tiny muted">${p.specStatus==='reference'?'공식 대표 검토 범위 · 실제 차량 대조':p.specStatus==='partial'?'일부 제원 확인 필요':'제원·출처 확인 필요'}</div></td><td class="small">접음 ${esc(rangeLabel(p,'widthFoldedMm'))}<br>펼침 ${esc(rangeLabel(p,'widthWithMirrorsMm'))}<br>${sourceLinks(p.specSources||[])}<div class="tiny muted">${esc(p.specVerifiedAt||'')}</div></td>
         <td class="small">${p.recordType==='representative'?(p.registered?'공통 대표 모델':'대표 연결 전'):'세부 출고명'}</td>
         <td><span class="tag">${esc(p.sourceMembers?.length??'원본')}</span></td>

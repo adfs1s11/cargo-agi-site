@@ -135,7 +135,7 @@ export default function renderEvaluation(view,options={}) {
       const pctWidth = Math.min(100, r.total);
       return `<tr class="clickable ${rank === 1 ? 'rank-1' : rank === 2 ? 'rank-2' : rank === 3 ? 'rank-3' : ''}" data-driver-key="${esc(r.driverKey)}">
         <td class="num"><b>${rank}</b></td>
-        <td><div class="row" style="gap:7px"><span class="grade ${r.grade}">${r.count||r.usage.checked?r.grade:'—'}</span><div><div class="t-title">${esc(r.name)}</div><div class="tiny muted">${esc(r.vehicleNo || '-')} · ${esc(r.type)}</div></div></div></td>
+        <td><div class="row" style="gap:7px"><span class="grade ${r.grade}">${r.count||r.usage.checked?r.grade:'—'}</span><div><button class="row-detail" type="button" title="평가 상세">${esc(r.name)}</button><div class="tiny muted">${esc(r.vehicleNo || '-')} · ${esc(r.type)}</div></div></div></td>
         <td><span class="badge ${r.grade === 'S' ? 'amber' : r.grade === 'A' ? 'blue' : r.grade === 'B' ? 'green' : r.grade === 'F' ? 'gray' : 'gray'}">${r.count||r.usage.checked?r.grade:'—'}</span></td>
         <td class="num"><b style="font-size:13.5px">${r.count||r.usage.checked?r.total:'—'}</b></td>
         <td class="num">${nf(r.count)}<span class="tiny muted">대</span></td>

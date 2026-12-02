@@ -69,7 +69,7 @@ export default function renderIncidents(view) {
     }
     tbody.innerHTML = rows.map((i) => `
       <tr class="clickable" data-id="${i.id}">
-        <td class="num nowrap">${shortDate(i.date)}</td>
+        <td class="num nowrap"><button class="row-detail" type="button" title="사고·클레임 상세">${shortDate(i.date)}</button></td>
         <td><span class="badge ${i.type === '사고' ? 'red' : i.type === '지연' ? 'amber' : i.type === '미출고' ? 'red' : 'purple'}">${esc(i.type)}</span><div class="tiny"><span class="badge ${SEV[i.severity]}">${esc(i.severity)}</span></div></td>
         <td><div class="t-title">${esc(i.driverName || '-')}</div><div class="tiny muted">${esc(i.vehicleNo || '-')}</div></td>
         <td><div style="max-width:320px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(i.description)}</div><div class="tiny muted">${esc(i.customer || '')} ${i.vin ? `· ${esc(i.vin)}` : ''}</div></td>
