@@ -28,11 +28,35 @@ function checkRef(ref, source) {
   const name = decodeURIComponent(url.pathname).slice(1);
   requireFile(!name || name.endsWith('/') ? name+'index.html' : name,source);
 }
-for (const file of ['CNAME','.nojekyll','index.html','control/index.html','control/customer/index.html','control/truck-customer/index.html','control/driver/index.html','control/driver-app/index.html','control/review/index.html','control/shared-access.json','control/sw.js','control/gov24-helper.zip','control/templates/district-contract-v1.xlsx','control/apps-script/Code.gs','control/driver-app/config.json','control/driver/config.json','control/supabase-pilot/config.json','control/driver-app/manifest.json','control/manifest.webmanifest']) requireFile(file,'Pages');
+for (const file of ['CNAME','.nojekyll','robots.txt','index.html','control/index.html','control/customer/index.html','control/truck-customer/index.html','control/driver/index.html','control/driver-app/index.html','control/review/index.html','control/shared-access.json','control/sw.js','control/gov24-helper.zip','control/templates/district-contract-v1.xlsx','control/apps-script/MainBoardReadOnly.gs','control/driver-app/config.json','control/driver/config.json','control/supabase-pilot/config.json','control/driver-app/manifest.json','control/manifest.webmanifest']) requireFile(file,'Pages');
+for (const name of ['accept','reset','staff','migration','auxiliary','import','workspace'])
+  requireFile('control/supabase-pilot/'+name+'.html','Account and migration pages');
+for (const name of ['AGENTS.md','control/apps-script/Code.gs','control/supabase-pilot/index.html','control/supabase-pilot/hancom-registration.js'])
+  if (files.has(name)) throw Error('Internal file published: '+name);
+for (const name of [
+  'driver/vendor/worker.min.js','driver/vendor/tesseract-core-simd-lstm.wasm.js',
+  'driver/vendor/kor.traineddata.gz','driver/vendor/eng.traineddata.gz',
+  'ocr/vendor/assets/worker-entry-C9UNuyOJ.js','ocr/vendor/PP-OCRv5_mobile_det.tar',
+  'ocr/vendor/korean_PP-OCRv5_mobile_rec.tar','ocr/vendor/ort-wasm-simd-threaded.jsep.wasm',
+  'ocr/vendor/ort-wasm-simd-threaded.jsep.mjs','ocr/vendor/pdfjs/pdf.worker.min.mjs',
+]) requireFile('control/'+name,'Document recognition');
 if ((await text('CNAME')).trim() !== 'cargo-agi.com') throw Error('Unexpected custom domain.');
 for (const file of files) {
+  if (file.endsWith('.js') && !file.includes('/vendor/')) {
+    const js = await text(file);
+    for (const ref of js.matchAll(/(?:\bfrom\s*|\bimport\s*(?:\(\s*)?)['"](\.{1,2}\/[^'"]+)['"]/g)) checkRef(ref[1],file);
+    for (const [,ref] of js.matchAll(/new URL\(\s*['"](\.{1,2}\/[^'"]+)['"]\s*,\s*import\.meta\.url/g)) {
+      if (ref.endsWith('/')) {
+        const prefix = path.posix.join(path.posix.dirname(file),ref);
+        if (![...files].some(name=>name.startsWith(prefix))) throw Error(file+' requires directory '+ref);
+      } else checkRef(ref,file);
+    }
+  }
   if (!file.endsWith('.html')) continue;
   const html = (await text(file)).replace(/<!--[\s\S]*?-->/g,'');
+  if (!/<meta\s+name=["']referrer["']\s+content=["']no-referrer["']/i.test(html)
+      || !/<meta\s+name=["']robots["']\s+content=["'][^"']*\bnoindex\b/i.test(html))
+    throw Error('Missing privacy metadata in '+file);
   for (const tag of html.matchAll(/<(?:script|img|link|a)\b[^>]*>/gi)) {
     for (const attr of tag[0].matchAll(/\s(?:href|src)=["']([^"']+)["']/gi)) checkRef(attr[1],file);
   }

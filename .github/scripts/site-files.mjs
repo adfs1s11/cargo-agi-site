@@ -1,22 +1,30 @@
 // Only browser resources and specific files offered by the portal belong in Pages.
 const files = new Set([
-  'CNAME', 'index.html', 'styles.css', 'script.js',
+  'CNAME', 'index.html', 'robots.txt',
   'control/index.html', 'control/manifest.webmanifest', 'control/sw.js',
   'control/shared-access.json', 'control/gov24-helper.zip',
   'control/templates/district-contract-v1.xlsx',
-  'control/apps-script/Code.gs', 'control/apps-script/MainBoardReadOnly.gs',
+  'control/apps-script/MainBoardReadOnly.gs',
   'control/driver/config.json', 'control/driver-app/config.json',
   'control/driver-app/manifest.json', 'control/supabase-pilot/config.json',
   'control/ocr/vendor/PP-OCRv5_mobile_det.tar',
   'control/ocr/vendor/korean_PP-OCRv5_mobile_rec.tar',
 ]);
+// Account pages and existing administrator migration workflows have direct links.
+// The pilot login test and server-side function sources are not web assets.
+for (const name of [
+  'pilot.css', 'staff.html', 'staff.js', 'staff-named.css', 'staff-named-account-ui.js',
+  'staff-test-account-ui.js', 'reset.html', 'reset.js', 'accept.html', 'accept.js',
+  'migration.html', 'migration.js', 'auxiliary.html', 'auxiliary.js', 'import.html',
+  'import.js', 'workspace.html', 'workspace.js', 'migration-core.js', 'resume-core.js',
+  'delta-plan.js', 'import-file.js',
+]) files.add('control/supabase-pilot/' + name);
 
 export function isPublic(file) {
   if (file.split('/').some(part => !part || part.startsWith('.'))) return false;
   return files.has(file)
-    || /^assets\/[\w.-]+\.(?:png|jpg)$/.test(file)
     || /^control\/assets\/(?:js\/[\w/-]+\.js|css\/[\w-]+\.css|icon-(?:192|512)\.png|logo(?:-mark)?\.png|NotoSansKR\.ttf|OFL\.txt)$/.test(file)
-    || /^control\/(?:customer|driver|driver-app|review|truck-customer|supabase-pilot)\/[\w-]+\.(?:html|css|js)$/.test(file)
+    || /^control\/(?:customer|driver|driver-app|review|truck-customer)\/[\w-]+\.(?:html|css|js)$/.test(file)
     || /^control\/ocr\/[\w-]+\.js$/.test(file)
     || /^control\/(?:ocr\/vendor|driver\/vendor|vendor)\/(?:[\w-]+\/)*[\w.-]+\.(?:js|mjs|wasm|traineddata\.gz)$/.test(file)
     || /^control\/(?:ocr\/vendor|driver\/vendor|vendor)\/(?:[\w-]+\/)*(?:[\w.-]*LICENSE[\w.-]*|NOTICE\.txt)$/.test(file);
