@@ -80,6 +80,7 @@ export function renderPeriodReport(view,date){
     <label>도착지 검색<input class="input" type="search" data-search placeholder="예: 용산전시장, 마포전시장"></label>
     <button class="btn" data-reset>조건 초기화</button><button class="btn btn-primary" data-download>조회 결과 엑셀 다운로드</button></div>
     <p class="small muted">도착지의 일부 이름으로 검색하거나 쉼표로 여러 곳을 비교하세요. 집계표에서 이름을 누르면 해당 목록을 볼 수 있습니다.</p>
+    <div data-widen hidden><button class="btn btn-sm" type="button" data-place-names></button> <span class="small muted">약칭·주소도 표시합니다. 브랜드와 도착지명을 확인하세요.</span></div>
     <div data-focus></div><div class="bo-stats" data-stats></div>
     <div class="bo-tools"><h3>운송량 집계</h3><label>집계 기준<select class="select" data-dimension><option value="destination">도착지별</option><option value="region">권역별</option><option value="brand">브랜드별</option></select></label></div>
     <div data-summary></div><h3>배차 전체 목록</h3><div data-detail></div>
@@ -88,6 +89,7 @@ export function renderPeriodReport(view,date){
   const el=s=>view.querySelector(s),form=el('[data-dates]'),from=form.elements.from,to=form.elements.to;
   const results=el('[data-results]'),progress=el('[data-progress]'),search=el('[data-search]'),dimension=el('[data-dimension]');
   const region=el('[data-filter="region"]'),brand=el('[data-filter="brand"]'),download=el('[data-download]');
+  const widen=el('[data-widen]'),placeNames=el('[data-place-names]');
   from.value=date.slice(0,7)+'-01';to.value=date;
   let items=[],result=null,summaryPage=0,detailPage=0,exact='',period=null,request=0;
   function drawPages(){
@@ -100,6 +102,11 @@ export function renderPeriodReport(view,date){
   function filter(){
     if(!period)return;
     result=summarizeReport(items,{region:region.value,brand:brand.value,search:search.value,exact});
+    const terms=search.value.split(/[,，\n]/).map(s=>s.trim()).filter(Boolean);
+    const names=terms.map(s=>s.replace(/\s*전시장$/,'').trim()||s);
+    widen.hidden=!terms.some((t,i)=>t!==names[i]);
+    placeNames.textContent='지역명으로 넓혀 보기 · '+names.join(', ');
+    placeNames.onclick=()=>{search.value=names.join(', ');exact='';filter();};
     summaryPage=0;detailPage=0;download.disabled=!result.rows.length;
     el('[data-focus]').innerHTML=exact?'<button class="btn btn-sm" data-clear>도착지 선택 해제 · '+esc(result.rows[0]?.destination||exact)+'</button>':'';
     el('[data-stats]').innerHTML=summaryValues(result.total).map((n,i)=>'<div>'+summaryHeaders[i]+'<strong>'+nf(n)+'</strong></div>').join('');
