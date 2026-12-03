@@ -1,0 +1,4 @@
+body { margin:0; min-height:100vh; display:grid; place-items:center; background:#f3f6fb; color:#16202f; font:16px/1.7 "Malgun Gothic",sans-serif; }
+main { padding:32px; text-align:center; }
+h1 { font-size:26px; }
+a { display:inline-block; padding:12px 24px; border-radius:10px; background:#0f6fae; color:white; text-decoration:none; font-weight:700; }

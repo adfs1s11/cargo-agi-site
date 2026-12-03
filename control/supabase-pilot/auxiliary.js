@@ -1,3 +1,4 @@
+import {migrationSource} from './migration-source.js';
 import {canonical,sha,checkManifest} from './migration-core.js';
 import {readImport} from './import-file.js';
 import {reconcileResume} from './resume-core.js';
@@ -9,7 +10,7 @@ async function request(path,body,auth=true){if(auth&&(!session||session.until<=D
 const rpc=(name,body={})=>request('/rest/v1/rpc/'+name,body);
 function buttons(){document.querySelectorAll('button').forEach(b=>b.disabled=busy);$('check').disabled=busy||!sourceSession||!session;$('upload').disabled=busy||!plan;$('core-check').disabled=busy||!sourceSession||!session;$('core-upload').disabled=busy||!core;}
 async function work(fn){if(busy)return;busy=true;buttons();$('error').textContent='';try{await fn();}catch(e){$('error').textContent=e.message;}finally{busy=false;buttons();}}
-$('source-login').onsubmit=e=>{e.preventDefault();const f=e.currentTarget;work(async()=>{try{sourceSession=await source('auth.login',{username:f.elements.username.value.trim(),password:f.elements.password.value});checkManifest(await source('cloud.snapshot'));$('source-status').textContent='기존 원본 연결 확인 완료';plan=null;}finally{f.elements.password.value='';}});};
+$('source-login').onsubmit=e=>{e.preventDefault();const f=e.currentTarget;work(async()=>{try{endpoint=await migrationSource(f.elements.sourceUrl.value);sourceSession=null;plan=null;core=null;sourceSession=await source('auth.login',{username:f.elements.username.value.trim(),password:f.elements.password.value});checkManifest(await source('cloud.snapshot'));$('source-status').textContent='기존 원본 연결 확인 완료';plan=null;}finally{f.elements.password.value='';}});};
 $('admin-login').onsubmit=e=>{e.preventDefault();const f=e.currentTarget;work(async()=>{try{session=null;const d=await request('/auth/v1/token?grant_type=password',{email:f.elements.email.value.trim(),password:f.elements.password.value},false);session={token:d.access_token,until:Date.now()+d.expires_in*1000};const p=await rpc('tms_pilot_profile');if(p.role!=='admin'){session=null;throw Error('관리자만 이전할 수 있습니다.');}$('admin-status').textContent='새 DB 관리자 확인 완료';}finally{f.elements.password.value='';}});};
 $('resume-file').onchange=()=>{resume=null;core=null;buttons();};
 $('core-check').onclick=()=>work(async()=>{
@@ -64,4 +65,4 @@ $('upload').onclick=()=>work(async()=>{
 });
 window.addEventListener('beforeunload',e=>{if(busy){e.preventDefault();e.returnValue='';}});
 window.addEventListener('pagehide',()=>{sourceSession=null;session=null;plan=null;});
-try{config=await(await fetch('./config.json',{cache:'no-store'})).json();const sourceConfig=await(await fetch('../shared-access.json',{cache:'no-store'})).json();if(config.url!=='https://wlrtwatqcspdroraeuni.supabase.co'||!/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(sourceConfig.endpoint||''))throw Error('서버 연결 설정 확인 필요');endpoint=sourceConfig.endpoint;}catch(e){$('error').textContent=e.message;document.querySelectorAll('button').forEach(b=>b.disabled=true);}
+try{config=await(await fetch('./config.json',{cache:'no-store'})).json();if(config.url!=='https://wlrtwatqcspdroraeuni.supabase.co')throw Error('서버 연결 설정 확인 필요');}catch(e){$('error').textContent=e.message;document.querySelectorAll('button').forEach(b=>b.disabled=true);}

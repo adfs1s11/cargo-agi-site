@@ -19,11 +19,19 @@ async function makeAccount(username, password) {
 }
 export async function initAccount() {
   if(await initSharedAccess()) return sharedSession();
-  if (!localStorage.getItem(ACCOUNT_KEY)) localStorage.setItem(ACCOUNT_KEY, JSON.stringify(await makeAccount('ADMIN', '1234')));
   return getAccount();
 }
 function read(key, storage) {
   try { return JSON.parse(storage.getItem(key)); } catch { return null; }
+}
+export function needsLocalSetup(){return !sharedMode()&&['localhost','127.0.0.1','[::1]',''].includes(location.hostname)&&!getAccount();}
+export async function createLocalAccount(username,password){
+  if(await initSharedAccess()||!needsLocalSetup())throw Error('로컬 체험 계정을 설정할 수 없습니다.');
+  username=username.trim();
+  if(!/^[A-Za-z0-9_-]{3,40}$/.test(username)||password.length<10||password.length>128)throw Error('아이디는 영문·숫자·밑줄·하이픈 3~40자, 비밀번호는 10~128자로 입력하세요.');
+  const account=await makeAccount(username,password);
+  if(!needsLocalSetup())throw Error('이미 계정이 설정되었습니다. 다시 로그인하세요.');
+  localStorage.setItem(ACCOUNT_KEY,JSON.stringify(account));
 }
 function getAccount() { return read(ACCOUNT_KEY, localStorage); }
 export function accountName() { return sharedMode() ? sharedSession()?.username || '회사 공용 계정' : getAccount()?.username || 'ADMIN'; }
@@ -36,7 +44,7 @@ export function isAuthenticated() {
 export async function login(username, password) {
   if(sharedMode())return sharedLogin(username,password);
   const account = await initAccount();
-  if (username.trim() !== account.username || await derive(password, account.salt) !== account.hash) return false;
+  if (!account || username.trim() !== account.username || await derive(password, account.salt) !== account.hash) return false;
   sessionStorage.setItem(SESSION_KEY, JSON.stringify({ revision: account.revision, expires: Date.now() + MAX_AGE }));
   return true;
 }

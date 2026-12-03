@@ -1,6 +1,6 @@
 // Only browser resources and specific files offered by the portal belong in Pages.
 const files = new Set([
-  'CNAME', 'index.html', 'robots.txt',
+  'CNAME', 'index.html', '404.html', 'robots.txt',
   'control/index.html', 'control/manifest.webmanifest', 'control/sw.js',
   'control/shared-access.json', 'control/gov24-helper.zip',
   'control/templates/district-contract-v1.xlsx',
@@ -17,7 +17,7 @@ for (const name of [
   'staff-test-account-ui.js', 'reset.html', 'reset.js', 'accept.html', 'accept.js',
   'migration.html', 'migration.js', 'auxiliary.html', 'auxiliary.js', 'import.html',
   'import.js', 'workspace.html', 'workspace.js', 'migration-core.js', 'resume-core.js',
-  'delta-plan.js', 'import-file.js',
+  'delta-plan.js', 'import-file.js', 'migration-source.js',
 ]) files.add('control/supabase-pilot/' + name);
 
 export function isPublic(file) {

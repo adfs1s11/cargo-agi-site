@@ -1,5 +1,5 @@
 import { sharedOnlineMode } from '../core/shared-auth.js';
-import { login, sharedMode } from '../core/auth.js';
+import { login, sharedMode, needsLocalSetup, createLocalAccount } from '../core/auth.js';
 import {supabaseMode,resetWorkspacePassword} from '../core/supabase-session.js';
 
 export default function renderLogin(view) {
@@ -20,7 +20,7 @@ export default function renderLogin(view) {
     view.querySelector('h2 + p').textContent='회사 이메일 또는 관리자가 발급한 직원 아이디로 로그인하세요.';
     view.querySelector('label[for="login-id"]').textContent='회사 이메일 / 직원 아이디';
     const input=view.querySelector('#login-id');input.type='text';input.maxLength=254;input.placeholder='회사 이메일 또는 발급받은 아이디';input.autocapitalize='none';input.spellcheck=false;
-    view.querySelector('.login-note').textContent='직원 아이디의 비밀번호는 발급 관리자에게 문의하세요.';
+    view.querySelector('.login-note').textContent='공용 PC에서는 사용 후 로그아웃하세요. 비밀번호 재설정은 발급 관리자에게 문의하세요.';
     const notice=sessionStorage.getItem('mmtc.login.notice');sessionStorage.removeItem('mmtc.login.notice');
     if(notice)view.querySelector('#login-error').textContent=notice==='denied'?'직원 접근 권한을 확인해 주세요. 관리자에게 문의하세요.':'로그인 유효기간이 끝났습니다. 다시 로그인하면 선택한 메뉴로 돌아갑니다.';
     const recovery=document.createElement('button');recovery.type='button';recovery.id='login-recovery';recovery.className='btn btn-ghost';recovery.textContent='비밀번호 재설정 메일 받기';
@@ -32,6 +32,14 @@ export default function renderLogin(view) {
       finally{recovery.disabled=false;}
     };
   }
+  const setup=needsLocalSetup();
+  if(setup){
+    view.querySelector('h2').textContent='로컬 체험 계정 설정';
+    view.querySelector('h2 + p').textContent='이 브라우저에서 사용할 아이디와 비밀번호(10자 이상)를 정하세요.';
+    view.querySelector('#login-password').autocomplete='new-password';
+    view.querySelector('#login-submit').textContent='계정 설정 후 로그인';
+    view.querySelector('.login-note').textContent='이 계정은 현재 브라우저의 로컬 체험 화면에서 사용합니다.';
+  }
   view.querySelector('#login-form').onsubmit = async (event) => {
     event.preventDefault();
     const button = view.querySelector('#login-submit');
@@ -39,6 +47,7 @@ export default function renderLogin(view) {
     if(button.disabled)return;
     button.disabled = true;button.textContent='계정과 권한 확인 중…'; error.textContent = '';
     try {
+      if (setup && needsLocalSetup()) await createLocalAccount(view.querySelector('#login-id').value,view.querySelector('#login-password').value);
       if (!await login(view.querySelector('#login-id').value, view.querySelector('#login-password').value)) {
         error.textContent = '아이디 또는 비밀번호가 일치하지 않습니다.';
         view.querySelector('#login-password').value = '';
@@ -46,6 +55,6 @@ export default function renderLogin(view) {
       }
       location.reload();
     } catch (e) { error.textContent = e.message || '로그인에 실패했습니다. 연결 상태를 확인하세요.'; }
-    finally { button.disabled = false;button.textContent='로그인'; }
+    finally { button.disabled = false;button.textContent=needsLocalSetup()?'계정 설정 후 로그인':'로그인'; }
   };
 }

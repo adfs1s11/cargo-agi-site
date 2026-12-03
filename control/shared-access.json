@@ -1,6 +1,5 @@
 {
   "enabled": true,
-  "endpoint": "https://script.google.com/macros/s/AKfycbxfYiSjIASl4Q9LE942cjl5USRWKrd7m6LLPi-WsQEFUr9dCuVrWcIQ5s15lFYpSSXJ/exec",
   "phase": "supabase-main-workspace",
   "businessUnits": [
     "MBK",

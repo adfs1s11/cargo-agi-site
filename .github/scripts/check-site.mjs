@@ -63,6 +63,14 @@ for (const file of files) {
   for (const map of html.matchAll(/<script\b[^>]*type=["']importmap["'][^>]*>([\s\S]*?)<\/script>/gi))
     for (const ref of Object.values(JSON.parse(map[1]).imports)) checkRef(ref,file);
 }
+const access = JSON.parse(await text('control/shared-access.json'));
+if (access.provider !== 'supabase' || access.enabled !== true || access.cloud !== true || 'endpoint' in access)
+  throw Error('Staff configuration must use the production provider exclusively.');
+for (const name of ['index.html','404.html','control/index.html','control/customer/index.html','control/driver-app/index.html']) {
+  const html = await text(name);
+  if (!/<meta[^>]+http-equiv=["']Content-Security-Policy["'][^>]+content=["'][^">]*default-src\s/i.test(html))
+    throw Error('Missing default content policy in '+name);
+}
 const worker = 'control/sw.js';
 const cacheList = (await text(worker)).match(/const ASSETS = (\[[\s\S]*?\]);/);
 if (!cacheList) throw Error('Could not validate service worker files.');
