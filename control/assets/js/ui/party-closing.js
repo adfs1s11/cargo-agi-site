@@ -36,7 +36,7 @@ export async function renderPartyClosing(body,{month,side='sale'}){
  <label>등록할 거래처명<input class="input" maxlength="160" data-name></label>
  <div data-source-label><label>배차판 거래처에서 추가<select class="select" data-source-choice></select></label><label>연결할 오더 거래처명 (한 줄에 하나)<textarea class="input" rows="3" data-sources></textarea></label></div>
  <div data-member-label hidden><label>소속 기사 (여러 명 선택 가능)<select class="select" size="8" multiple data-members></select></label><button class="btn" data-match>명부에서 같은 소속 기사 선택</button></div></div>
- <p class="small">같은 거래처명으로 추가 등록하면 연결 대상이 늘어납니다. 기사 개인 마감은 기사 명부에서 바로 선택할 수 있습니다.</p>
+ ${admin?'<p><a class="btn btn-ghost" href="#/customer-share?tab=sms">배송 안내 거래처 등록·방식 설정</a></p>':''}<p class="small">같은 거래처명으로 추가 등록하면 연결 대상이 늘어납니다. 기사 개인 마감은 기사 명부에서 바로 선택할 수 있습니다.</p>
  <button class="btn" data-register>거래처 등록</button><p role="status" data-party-msg></p><div data-registry></div></details>`;
  const el=key=>panel.querySelector('[data-'+key+']'),result=el('result'),msg=el('msg');
  let parties=[],version=0;

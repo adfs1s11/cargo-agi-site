@@ -139,6 +139,7 @@ export default function renderIncidents(view) {
         ${field('발생일', `<input class="input" type="date" id="i-date" value="${esc(d.date)}">`, { req: true })}
         ${field('유형', `<select class="select" id="i-type">${TYPES.map((t) => `<option ${t === d.type ? 'selected' : ''}>${t}</option>`).join('')}</select>`)}
         ${field('기사', `<select class="select" id="i-driver">${optionList(state.drivers.map((x) => x.name), d.driverName, '기사 선택')}</select>`)}
+        ${field('구조 중점 점검 대상 장비',`<select class="select" id="i-structure">${optionList(state.equipment.map(v=>({value:v.id,label:[v.plateNo,v.model].filter(Boolean).join(' · ')})),d.structureEquipmentId,'해당 없음')}</select>`)}
         ${field('차량번호', `<input class="input" id="i-vehicle" value="${esc(d.vehicleNo)}" placeholder="경기12가3456">`)}
         ${field('차대번호', `<input class="input" id="i-vin" value="${esc(d.vin)}" placeholder="17자리 (선택)">`)}
         ${field('거래처', `<input class="input" id="i-customer" value="${esc(d.customer)}" placeholder="예: 삼성SDS">`)}
@@ -189,6 +190,10 @@ export default function renderIncidents(view) {
           const drv = driverByName(ev.target.value);
           if (drv && !_el.querySelector('#i-vehicle').value) _el.querySelector('#i-vehicle').value = drv.vehicleNo || '';
         };
+        _el.querySelector('#i-structure').onchange = (ev) => {
+          const equipment = state.equipment.find(row => row.id === ev.target.value);
+          if (equipment) _el.querySelector('#i-vehicle').value = equipment.plateNo;
+        };
         _el.querySelector('#i-save').onclick = async () => {
           const desc = _el.querySelector('#i-desc').value.trim();
           const driverName = _el.querySelector('#i-driver').value;
@@ -211,6 +216,7 @@ export default function renderIncidents(view) {
               severity: _el.querySelector('#i-sev').value,
               driverName,
               driverId: driverByName(driverName)?.id || '',
+              structureEquipmentId:_el.querySelector('#i-structure').value,
               vehicleNo: _el.querySelector('#i-vehicle').value.trim(),
               vin: _el.querySelector('#i-vin').value.trim(),
               customer: _el.querySelector('#i-customer').value.trim(),

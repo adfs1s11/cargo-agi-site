@@ -1,3 +1,4 @@
+import {bindTripDesk,channelNames} from './driver-trips-desk.js';
 import {state} from '../core/data.js';
 import {periodView} from '../core/operating-status.js';
 import {productHistoryBrand} from '../core/brand-policy.js';
@@ -15,7 +16,7 @@ const policies={
 };
 const options=(pairs)=>Object.entries(pairs).map(([v,k])=>'<option value="'+esc(v)+'">'+esc(k)+'</option>').join('');
 const mobile=v=>/^01[016789]\d{7,8}$/.test(String(v||'').replace(/[- ()]/g,''));
-export function reviewNotice(group,stage,audience){
+export function reviewNotice(group,stage,audience,departed=false){
   const r=group.row,status=dispatchStatus(r),changes=dispatchChanges(r);
   let reason='';
   if(r.archivedAt||r.duplicateOf||['support','notshipped'].includes(status))return null;
@@ -26,7 +27,7 @@ export function reviewNotice(group,stage,audience){
   else if(stage==='assigned'||stage==='departed'){
     if(changes.dateChanged||r.manualAssignmentClearedAt||String(r.note||'').trim().startsWith('[배차 연기]'))reason='변경 후 배정 재확인';
     else if(group.kind!=='assigned'||!assignedDriver(r))reason=group.reason||'실기사 배정 확인';
-    else if(stage==='departed')reason='실제 출발 확인 필요';
+    else if(stage==='departed'&&!departed)reason='실제 출발 확인 필요';
   }
   const phone=audience==='customer'?r.customerPhone:audience==='sales'?r.salespersonPhone:r.salesOfficePhone;
   if(!reason&&!mobile(phone))reason=audiences[audience]+' 휴대폰 확인 필요';
@@ -37,11 +38,12 @@ export function reviewNotice(group,stage,audience){
 }
 
 export function renderDeliverySms(view){
-  view.innerHTML='<div class="card card-pad"><h3>배송 문자 안내</h3><p>수입차 배차 원장에서 안내 대상과 보류 사유를 확인하고 문안을 미리 봅니다. KGM은 전용 배차판의 실제 운송 상태와 등록 수신처를 사용합니다.</p><div class="row" style="gap:12px;flex-wrap:wrap"><a class="btn btn-ghost" href="#/kgm-notify">KGM 배차·출발 안내 열기</a></div><div class="form-grid" style="margin:16px 0"><label>운송일<input class="input" type="date" data-day></label><label>브랜드<select class="select" data-brand></select></label><label>운송 환경<select class="select" data-env>'+options(Object.fromEntries(Object.entries(policies).map(([k,v])=>[k,v[0]])))+'</select></label><label>수신 대상<select class="select" data-role>'+options(audiences)+'</select></label><label>안내 시점<select class="select" data-stage>'+options(stages)+'</select></label><label>조회 구분<select class="select" data-filter>'+options({all:'전체',ready:'문안 검토 가능',held:'확인 필요'})+'</select></label></div><p data-guide class="small muted"></p><p data-count role="status"></p><div class="table-wrap" data-results></div><div class="row" style="gap:12px"><button class="btn btn-ghost" data-prev>이전</button><span data-page></span><button class="btn btn-ghost" data-next>다음</button></div></div>';
+  view.innerHTML='<div class="card card-pad"><section data-trip-desk></section><h3>배송 문자 안내</h3><p>수입차 배차 원장에서 안내 대상과 보류 사유를 확인하고 문안을 미리 봅니다. KGM은 전용 배차판의 실제 운송 상태와 등록 수신처를 사용합니다.</p><div class="row" style="gap:12px;flex-wrap:wrap"><a class="btn btn-ghost" href="#/kgm-notify">KGM 배차·출발 안내 열기</a></div><div class="form-grid" style="margin:16px 0"><label>운송일<input class="input" type="date" data-day></label><label>브랜드<select class="select" data-brand></select></label><label>운송 환경<select class="select" data-env>'+options(Object.fromEntries(Object.entries(policies).map(([k,v])=>[k,v[0]])))+'</select></label><label>수신 대상<select class="select" data-role>'+options(audiences)+'</select></label><label>안내 시점<select class="select" data-stage>'+options(stages)+'</select></label><label>조회 구분<select class="select" data-filter>'+options({all:'전체',ready:'문안 검토 가능',held:'확인 필요'})+'</select></label></div><p data-guide class="small muted"></p><p data-count role="status"></p><div class="table-wrap" data-results></div><div class="row" style="gap:12px"><button class="btn btn-ghost" data-prev>이전</button><span data-page></span><button class="btn btn-ghost" data-next>다음</button></div></div>';
   const el=k=>view.querySelector('[data-'+k+']');
   let groups=[],page=0;
   el('day').value=state.workdate||todayStr();
-  function loadDay(){
+  const desk=bindTripDesk(el('trip-desk'),{state,day:()=>el('day').value,redraw:()=>draw()});
+  function loadDay(){desk.reset();
     const day=el('day').value;
     groups=day?[...periodView(state,day,day).ledger.groups.values()]:[];
     const previous=el('brand').value,brands=[...new Set(groups.map(g=>productHistoryBrand(g.row)))].sort((a,b)=>a.localeCompare(b,'ko'));
@@ -51,7 +53,7 @@ export function renderDeliverySms(view){
   }
   function draw(){
     const role=el('role').value,stage=el('stage').value,brand=el('brand').value;
-    const all=groups.filter(g=>!brand||productHistoryBrand(g.row)===brand).map(g=>reviewNotice(g,stage,role)).filter(Boolean);
+    const all=groups.filter(g=>!brand||productHistoryBrand(g.row)===brand).map(g=>reviewNotice(g,stage,role,desk.departed(g.row))).filter(Boolean).map(x=>{const channel=desk.channel(x.row);return channel==='sms'?x:{...x,reason:channelNames[channel]+' · 문자 안내 대상 제외'};});
     const ready=all.filter(x=>!x.reason).length,filter=el('filter').value;
     const rows=all.filter(x=>filter==='all'||(filter==='held')===Boolean(x.reason));
     const pages=Math.max(1,Math.ceil(rows.length/40)); page=Math.min(page,pages-1);

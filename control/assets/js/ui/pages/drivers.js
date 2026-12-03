@@ -3,6 +3,8 @@ import {canManageEquipment} from '../../core/equipment-service-store.js';
 import {evaluationMonthRange} from '../../core/evaluation-period.js';
 import {OPERATIONS,departmentMatch} from '../../core/operation-profile.js';
 import {driverQualificationFields,collectDriverQualifications,driverQualificationSummary} from '../driver-qualification-fields.js';
+import {openChangeHistory} from '../fleet-change-view.js';
+import {affiliation} from '../../core/fleet-lifecycle.js';
 import {crewHistoryView} from '../crew-history-view.js';
 import {operationProfileFields,readOperationProfile,operationBadge} from '../operation-profile-fields.js';
 import {canImportContacts} from '../../core/driver-contact-store.js';
@@ -47,7 +49,7 @@ export default function renderDrivers(view,ctx={}) {
 
       ${canManageEquipment()?'<button class="btn btn-ghost" id="btn-master-workbook">표준 엑셀 일괄 등록</button>':''}
       <button class="btn btn-primary" id="btn-add">${icon('plus')} 기사 추가</button>
-      <a class="btn btn-ghost" href="#/schedule" data-link>기사 스케줄 · 가용 현황</a>
+      <button class="btn btn-ghost" id="driver-changes">기사 변경 이력</button><a class="btn btn-ghost" href="#/schedule" data-link>기사 스케줄 · 가용 현황</a>
       ${canManageEquipment()?'<button class="btn btn-ghost" id="btn-directory">기사·차량 통합 검색 및 조직도</button>':''}
       <details class="ops-tools"><summary class="btn btn-ghost">명단·평가·엑셀</summary><div class="ops-tools-list"><button class="btn btn-primary" id="btn-period-review">실적·정기 평가</button><button class="btn btn-primary" id="btn-fleet">용차 분류·명단 관리</button>
       <button class="btn btn-ghost" id="btn-auto">${icon('refresh')} 배차판에서 자동 등록</button>
@@ -94,7 +96,7 @@ export default function renderDrivers(view,ctx={}) {
     let rows = state.drivers.filter((d) => (!ui.status || d.status === ui.status) && (!ui.fleet || fleetClass(d,state.equipment,state.settings.fleet).code===ui.fleet));
     if(ui.metro)rows=rows.filter(d=>metroIds.has(d.id));
     if(ui.department)rows=rows.filter(d=>departmentMatch(d,ui.department)||fleetLinks.driver(d).vehicles.some(e=>departmentMatch(e,ui.department)));
-    if (q) rows = rows.filter((d) => `${d.name} ${d.phone} ${d.vehicleNo} ${d.type} ${(d.aliases || []).join(' ')}`.toLowerCase().includes(q));
+    if (q) rows = rows.filter((d) => `${d.name} ${affiliation(d)} ${d.phone} ${d.vehicleNo} ${d.type} ${(d.aliases || []).join(' ')}`.toLowerCase().includes(q));
     rows.sort((a, b) => {
       const sa = scoreMap.get(a.id)?.total || 0;
       const sb = scoreMap.get(b.id)?.total || 0;
@@ -196,6 +198,7 @@ export default function renderDrivers(view,ctx={}) {
       body: `
         <div class="form-grid">
           ${field('기사 이름', `<input class="input" id="d-name" value="${esc(data.name)}" placeholder="예: 김민준">`, { req: true })}
+          ${field('소속회사',`<input class="input" id="d-company" maxlength="160" value="${esc(affiliation(data))}">`)}
           ${field('연락처', `<input class="input" id="d-phone" value="${esc(data.phone)}" placeholder="010-0000-0000">`)}
           ${d?'<p class="field full small muted">승무 변경: 장비 관리 → 차량 수정 → 배정 기사에서 변경일·사유를 입력하세요.</p>':''}${crewHistoryView(data.vehicleHistory,'driver')}${field('차량번호', `<input class="input" id="d-vehicle" ${d?'readonly title="승무 변경은 장비 관리에서 변경일·사유와 함께 기록합니다."':''} value="${esc(data.vehicleNo)}" placeholder="경기12가3456">`)}
           ${field('고용 유형', `<select class="select" id="d-type">${['개별', '협력', '직영', '용차'].map((t) => `<option ${t === data.type ? 'selected' : ''}>${t}</option>`).join('')}</select>`)}
@@ -204,6 +207,7 @@ export default function renderDrivers(view,ctx={}) {
           ${!d&&canManageEquipment()?'<label class="field full"><span><input type="checkbox" id="d-link-after"> 저장 후 이 차량의 승무 연결 열기</span></label>':''}
           ${operationProfileFields(data)}
           <details class="full ops-fields" ${d?'open':''}><summary>배차 선호·운행 조건 및 추가 정보</summary><div class="form-grid">
+          ${d&&closingContactAccess()?field('기사 앱 정산 공개',`<a class="btn btn-ghost" href="#/purchase-closing?freightDriver=${encodeURIComponent(d.id)}" data-link data-close>소속회사별 내역·금액 공개 설정</a>`):''}
           ${closingContactAccess()?field('매입 마감 이메일',d?'<button class="btn" type="button" id="d-closing-email">이메일 입력·수정</button>':'<span class="small muted">기사 등록 후 입력할 수 있습니다.</span>'):''}
           ${field('하차지 선호', `<select class="select" id="d-stop-pref"><option value="">미등록</option><option value="single" ${data.stopPreference==='single'?'selected':''}>단일 하차 선호</option><option value="multi" ${data.stopPreference==='multi'?'selected':''}>복수 하차 가능</option><option value="either" ${data.stopPreference==='either'?'selected':''}>무관</option></select>`)}
           ${field('차량 용차 구분', editFleet?`<select class="select" id="d-fleet-class">${Object.entries(FLEET_LABELS).map(([code,label])=>`<option value="${code}" ${currentFleet.code===code?'selected':''}>${esc(label)}</option>`).join('')}</select>`:`<strong>${esc(currentFleet.label)}</strong>`,{help:d?(editFleet?'연결 차량의 운영 명단에 반영됩니다.':currentFleet.code?'관리자가 변경할 수 있습니다.':'기사와 운송차량 연결을 확인하세요.'):'기사 등록·차량 연결 후 변경할 수 있습니다.'})}
@@ -248,11 +252,10 @@ export default function renderDrivers(view,ctx={}) {
           if(_el.querySelector('#d-link-after')?.checked&&!_el.querySelector('#d-vehicle').value.trim())throw Error('연결할 차량번호를 입력하세요.');
           const name = _el.querySelector('#d-name').value.trim();
           if (!name) throw Error('기사 이름을 입력하세요.');
-          const dup = state.drivers.find((x) => norm(x.name) === norm(name) && x.id !== d?.id);
-          if (dup) throw Error('같은 이름의 기사가 이미 있습니다. 별칭을 사용하세요.');
+
           savedDriver=await saveDriver({
             ...(d || {}),
-            name,
+            name,company:_el.querySelector('#d-company').value.trim(),
             skillLevel: num(_el.querySelector('#d-skill').value), baseOrigin: _el.querySelector('#d-base').value.trim(), supportedClasses: _el.querySelector('#d-classes').value.split(',').map(s=>s.trim()).filter(Boolean), availableFrom: _el.querySelector('#d-from').value, availableTo: _el.querySelector('#d-to').value,
             operationProfile: readOperationProfile(_el),
             qualifications: collectDriverQualifications(_el),
@@ -320,6 +323,7 @@ export default function renderDrivers(view,ctx={}) {
   view.querySelector('#btn-directory')?.addEventListener('click',()=>import('./fleet-directory.js').then(m=>m.openFleetDirectory()).catch(e=>toast(e.message,'error')));
   $('#btn-contact-import')?.addEventListener('click',()=>openContactImport(()=>renderDrivers(view,ctx)));
   view.querySelector('#btn-master-workbook')?.addEventListener('click',()=>import('../master-workbook.js').then(m=>m.openMasterWorkbook('drivers',()=>renderDrivers(view,ctx))).catch(e=>toast(e.message,'error')));
+  $('#driver-changes').onclick=()=>openChangeHistory(state.drivers,'driver');
   $('#btn-add').onclick = () => openEditor();
   $('#btn-auto').onclick = openAutoRegister;
   $('#btn-export').onclick = () => {

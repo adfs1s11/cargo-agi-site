@@ -1,7 +1,23 @@
 /* M&M 통합 운송 관제 — 오프라인 앱 셸 */
 const CACHE_PREFIX = 'mmtc-control-';
-const CACHE = CACHE_PREFIX + 'v216-line-selection';
+const CACHE = CACHE_PREFIX + 'v217-fleet';
 const ASSETS = [
+  "./assets/js/core/crew-history.js?v=20261203-fleet",
+  "./assets/js/core/data.js?v=20261203-fleet",
+  "./assets/js/core/equipment-management.js?v=20261203-fleet",
+  "./assets/js/core/equipment-safety.js?v=20261203-fleet",
+  "./assets/js/core/workspace-lazy.js?v=20261203-fleet",
+  "./assets/js/ui/delivery-sms.js?v=20261203-fleet",
+  "./assets/js/ui/equipment-safety-fields.js?v=20261203-fleet",
+  "./assets/js/ui/freight-statement.js?v=20261203-fleet",
+  "./assets/js/ui/pages/drivers.js?v=20261203-fleet",
+  "./assets/js/ui/pages/equipment-card.js?v=20261203-fleet",
+  "./assets/js/ui/pages/equipment.js?v=20261203-fleet",
+  "./assets/js/ui/pages/incidents.js?v=20261203-fleet",
+  "./assets/js/ui/party-closing.js?v=20261203-fleet",
+  "./assets/js/core/fleet-lifecycle.js?v=20261203-fleet",
+  "./assets/js/ui/driver-trips-desk.js?v=20261203-fleet",
+  "./assets/js/ui/fleet-change-view.js?v=20261203-fleet",
   "./assets/js/ui/closing-overview.js",
   "./assets/js/ui/pages/drivers.js?v=20261203-menu-actions",
   "./assets/js/ui/pages/evaluation.js?v=20261203-menu-actions",

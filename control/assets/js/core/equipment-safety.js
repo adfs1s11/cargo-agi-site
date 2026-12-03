@@ -6,7 +6,7 @@ export function safetyCountText(value){
 export function safetyCountSummary(values){
  return SAFETY_COUNTS.map(([key,label])=>label.split(/[ (]/)[0]+' '+safetyCountText(values?.[key])).join(' / ');
 }
-export const EQUIPMENT_SAFETY_FIELDS=[['deckLift','2층 인양장치명'],['deckFall','2층 낙하방지 장치명'],['fallProtect','추락방지 시설유무'],['fallProtectionNote','추락방지 시설 상세'],...SAFETY_COUNTS,['specialInspection','장비 점검일'],['specialInspectionResult','장비 점검 결과']];
+export const EQUIPMENT_SAFETY_FIELDS=[['deckLift','2층 인양장치명'],['deckFall','2층 낙하방지 장치명'],['fallProtect','추락방지 시설유무'],['fallProtectionNote','추락방지 시설 상세'],...SAFETY_COUNTS,['structureWatch','사고 후 구조 중점 점검'],['structureNote','점검 부위·사고 또는 해제 근거'],['specialInspection','장비 점검일'],['specialInspectionResult','장비 점검 결과']];
 export function equipmentSafetyValues(e={},legacy={}){return Object.fromEntries(EQUIPMENT_SAFETY_FIELDS.map(([k])=>[k,String(e.equipmentSafety?.[k]??e[k]??legacy?.[k]??'').trim()]));}
 export function cleanEquipmentSafety(value,today){
  if(!value||typeof value!=='object'||Array.isArray(value))throw Error('안전장치 입력 형식을 확인하세요.');
@@ -23,6 +23,8 @@ export function cleanEquipmentSafety(value,today){
  }
  if(!['','있음','없음','해당없음','확인중'].includes(out.fallProtect))throw Error('추락방지 시설유무를 선택하세요.');
  if(!['','양호','보완 필요','부적합','확인중'].includes(out.specialInspectionResult))throw Error('장비 점검 결과를 선택하세요.');
+ if(!['','중점 관리','조치 확인'].includes(out.structureWatch))throw Error('구조 점검 상태를 선택하세요.');
+ if(out.structureWatch&&!out.structureNote)throw Error('구조 점검 부위와 사고 또는 조치 확인 근거를 입력하세요.');
  const date=out.specialInspection;if(date&&(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(Date.parse(date))||new Date(date).toISOString().slice(0,10)!==date||date>today))throw Error('장비 점검일은 실제 점검한 날짜로 입력하세요. 미래 날짜는 입력할 수 없습니다.');
  if(['양호','보완 필요','부적합'].includes(out.specialInspectionResult)&&!date)throw Error('점검 결과를 입력할 때는 실제 장비 점검일도 입력하세요.');return out;
 }

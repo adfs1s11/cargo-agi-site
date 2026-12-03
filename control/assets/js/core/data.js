@@ -3,6 +3,7 @@ import {cleanDriverQualifications} from './driver-qualification.js';
 import {validDriverName,reviseFleetClass} from './driver-master.js';
 import {productFamily} from './product-family.js';
 import {SPEC_FIELDS} from './product-spec-model.js';
+import {affiliation,recordChanges,validateIdentity,prepareEquipmentChange} from './fleet-lifecycle.js';
 import {planCrewChange} from './crew-history.js';
 import {workspaceProfile} from './supabase-session.js';
 import {operationProfile} from './operation-profile.js';
@@ -129,14 +130,15 @@ export async function setWorkdate(date) {
 export function driverByName(name) {
   const n = norm(name);
   if (!validDriverName(name)) return null;
-  return state.drivers.find((d) => norm(d.name) === n || (d.aliases || []).some((a) => norm(a) === n)) || null;
+  const matches=state.drivers.filter(d=>norm(d.name)===n||(d.aliases||[]).some(a=>norm(a)===n));
+  return matches.length===1?matches[0]:null;
 }
 export function driverById(id) {
   return state.drivers.find((d) => d.id === id) || null;
 }
 export async function saveDriver(driver,fleetChange=null,photo=null) {
   const previous=driver.id?await db.get('drivers',driver.id):null;
-  if(photo&&driver.id&&(!previous||driver.updatedAt!==previous.updatedAt))throw Error('기사 정보가 변경되었습니다. 다시 열어 사진을 저장하세요.');
+  if(driver.id&&Object.hasOwn(driver,'updatedAt')&&(!previous||driver.updatedAt!==previous.updatedAt))throw Error('기사 정보가 변경되었습니다. 다시 열어 변경 내용을 확인하세요.');
   const row = {
     ...(previous||{}),
     ...directoryPhotoFields(previous,photo),
@@ -144,6 +146,7 @@ export async function saveDriver(driver,fleetChange=null,photo=null) {
     schedule: validateSchedule((driver.id ? (await db.get('drivers', driver.id))?.schedule : driver.schedule)),
     ...(Object.hasOwn(driver,'qualifications')?{qualifications:cleanDriverQualifications(driver.qualifications,{today:todayStr()})}:{}),
     ...(Object.hasOwn(driver,'operationProfile')?{operationProfile:operationProfile(driver.operationProfile)}:{}),
+    company:str(driver.company??affiliation(previous)),
     name: str(driver.name),
     phone: str(driver.phone),
     vehicleNo: normalizePlate(driver.vehicleNo),
@@ -159,6 +162,7 @@ export async function saveDriver(driver,fleetChange=null,photo=null) {
     createdAt: driver.createdAt || new Date().toISOString(),
     updatedAt: new Date().toISOString(),
   };
+  recordChanges(previous,row,[['기사명',previous?.name,row.name],['소속회사',affiliation(previous),row.company],['활동 상태',previous?.status,row.status]],{actor:workspaceProfile()?.name,effectiveDate:todayStr()});
   if(previous&&normalizePlate(previous.vehicleNo)!==row.vehicleNo)throw Error('승무 변경은 장비 관리 → 차량 수정 → 배정 기사에서 변경일·사유와 함께 저장하세요.');
   if (!validDriverName(row.name)) throw new Error('기호·숫자·소속 표기 대신 실제 기사 이름을 입력하세요.');
   if(row.aliases.some(a=>!validDriverName(a)))throw Error('기사 별칭에 기호·숫자·소속 표기만 입력할 수 없습니다.');
@@ -172,6 +176,7 @@ export async function saveDriver(driver,fleetChange=null,photo=null) {
       d.onsuccess=e.onsuccess=s.onsuccess=()=>{
         if(--pending)return;
         try{
+          validateIdentity(row,d.result);
           const current=d.result.find(item=>item.id===row.id);
           if(!current||JSON.stringify(current)!==JSON.stringify(previous))throw Error('기사 정보가 변경되었습니다. 다시 열어주세요.');
           if(!s.result?.value)throw Error('운영 설정을 다시 조회하세요.');
@@ -187,8 +192,10 @@ export async function saveDriver(driver,fleetChange=null,photo=null) {
     const database=await db.openDb();
     await new Promise((resolve,reject)=>{
       const tx=database.transaction('drivers','readwrite'),store=tx.objectStore('drivers');let conflict;
-      store.get(row.id).onsuccess=event=>{
-        if(JSON.stringify(event.target.result??null)!==JSON.stringify(previous??null)){
+      store.getAll().onsuccess=event=>{
+        const drivers=event.target.result;
+        try{validateIdentity(row,drivers);}catch(e){conflict=e;tx.abort();return;}
+        if(JSON.stringify(drivers.find(d=>d.id===row.id)??null)!==JSON.stringify(previous??null)){
           conflict=Error('다른 화면에서 기사 정보가 변경되었습니다. 최신 자료를 다시 조회하세요.');tx.abort();return;
         }
         store.put(row);
@@ -200,7 +207,7 @@ export async function saveDriver(driver,fleetChange=null,photo=null) {
   return row;
 }
 export async function deleteDriver(id) {
-  const d=await db.get('drivers',id);if(d?.vehicleHistory?.length||(await db.getAll('equipment')).some(e=>e.driverId===id||e.crewHistory?.some(h=>h.driverId===id||h.previousDriverId===id)))throw Error('차량·승무 이력이 있는 기사는 삭제 대신 비활동으로 변경하세요.');
+  const d=await db.get('drivers',id);if(d?.changeHistory?.length||d?.vehicleHistory?.length||(await db.getAll('equipment')).some(e=>e.driverId===id||e.crewHistory?.some(h=>h.driverId===id||h.previousDriverId===id)))throw Error('차량·승무 이력이 있는 기사는 삭제 대신 비활동으로 변경하세요.');
   await db.del('drivers', id);
   await reloadAll();
 }
@@ -294,6 +301,7 @@ export async function saveEquipment(item,photo=null) {
     ...(Object.hasOwn(item,'operationProfile')?{operationProfile:operationProfile(item.operationProfile)}:{}),
     ...(Object.hasOwn(item,'equipmentSafety')?{equipmentSafety:cleanEquipmentSafety(item.equipmentSafety,todayStr())}:{}),
     id: item.id || uid('eqp'),
+    retiredKind:item.retiredKind??previous?.retiredKind??'',replacesEquipmentId:item.replacesEquipmentId??previous?.replacesEquipmentId??'',
     manufacturer:str(item.manufacturer??previous?.manufacturer??previous?.registration?.fields?.manufacturer??previous?.sourceRoster?.manufacturer??''),
     supportedClasses: item.supportedClasses || [], maxLoadKg: num(item.maxLoadKg),
     plateNo: normalizePlate(item.plateNo),
@@ -317,13 +325,14 @@ export async function saveEquipment(item,photo=null) {
   if(!Number.isInteger(row.capacity)||row.capacity<0||row.capacity>50)throw Error('적재 대수는 0(미설정)~50대 정수로 입력하세요.');
   validateEquipmentDetails(row,await db.getAll('equipment'));
   const database=await db.openDb();
-  await new Promise((resolve,reject)=>{const tx=database.transaction(['drivers','equipment'],'readwrite'),values={};let left=2,failure;for(const store of ['drivers','equipment'])tx.objectStore(store).getAll().onsuccess=event=>{values[store]=event.target.result;if(--left)return;try{const actual=values.equipment.find(e=>e.id===row.id);if((actual?.updatedAt||'')!==(previous?.updatedAt||''))throw Error('다른 화면에서 차량이 변경되었습니다. 다시 열어 확인하세요.');const changes=planCrewChange(actual,row,values,{...(item.crewChange||{}),actor:workspaceProfile()?.name||'관리자'});for(const c of changes)tx.objectStore(c.store).put(c.after);}catch(e){failure=e;tx.abort();}};tx.oncomplete=resolve;tx.onabort=()=>reject(failure||tx.error||Error('승무 변경 저장 취소'));tx.onerror=()=>reject(failure||tx.error);});
+  await new Promise((resolve,reject)=>{const tx=database.transaction(['drivers','equipment'],'readwrite'),values={};let left=2,failure;for(const store of ['drivers','equipment'])tx.objectStore(store).getAll().onsuccess=event=>{values[store]=event.target.result;if(--left)return;try{const actual=values.equipment.find(e=>e.id===row.id);if((actual?.updatedAt||'')!==(previous?.updatedAt||''))throw Error('다른 화면에서 차량이 변경되었습니다. 다시 열어 확인하세요.');const meta={...(item.crewChange||{}),actor:workspaceProfile()?.name||'관리자'};prepareEquipmentChange(actual,row,values,meta);const changes=planCrewChange(actual,row,values,meta);for(const c of changes)tx.objectStore(c.store).put(c.after);}catch(e){failure=e;tx.abort();}};tx.oncomplete=resolve;tx.onabort=()=>reject(failure||tx.error||Error('승무 변경 저장 취소'));tx.onerror=()=>reject(failure||tx.error);});
   await reloadStores(['equipment','drivers']);
   return row;
 }
 export async function deleteEquipment(id) {
   const equipment=await db.get('equipment',id);
   if(!equipment)return;
+  if(equipment.changeHistory?.length||equipment.crewHistory?.length||equipment.retiredKind)throw Error('변경 이력이 있는 장비는 휴차 또는 운영 종료로 보존하세요.');
   const stores=['dispatch','assignments','drivers','safety','meta'];
   const linked=(await Promise.all(stores.map(store=>db.getAll(store)))).flat().some(row=>row.equipmentId===id||row.vehicleId===id||row.value?.equipmentId===id||row.driverId&&row.driverId===equipment.driverId||[row.vehicleNo,row.plateNo].some(value=>value&&normalizePlate(value)===normalizePlate(equipment.plateNo)));
   if(linked)throw Error('배차·기사·점검·정비와 연결된 차량은 삭제할 수 없습니다. 휴차 상태로 변경해 이력을 보존하세요.');
@@ -474,11 +483,13 @@ export const staleProducts = (days = 31) => {
 
 /* ---------------- Incidents ---------------- */
 export async function saveIncident(item) {
+  if(item.structureEquipmentId&&!state.equipment.some(e=>e.id===item.structureEquipmentId))throw Error('구조 점검 대상 장비를 다시 선택하세요.');
   const row = {
     id: item.id || uid('inc'),
     date: item.date || todayStr(),
     type: item.type || '클레임',
     severity: item.severity || '중',
+    structureEquipmentId:item.structureEquipmentId||'',
     driverId: item.driverId || '',
     driverName: str(item.driverName),
     vehicleNo: str(item.vehicleNo),

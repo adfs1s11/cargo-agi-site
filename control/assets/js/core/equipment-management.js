@@ -9,6 +9,7 @@ export function calendarDay(value){
 export function equipmentAlerts(item,today){
  const now=calendarDay(today);if(now===null)throw Error('조회 기준일을 확인하세요.');
  const alerts=[];
+ if(item.equipmentSafety?.structureWatch==='중점 관리')alerts.push({key:'structure',level:'structure',label:'구조 중점 점검 · '+(item.equipmentSafety.structureNote||'부위 확인 필요')});
  for(const [key,label] of [['insuranceExpiry','보험'],['inspectionExpiry','검사']]){
   const date=calendarDay(item[key]);
   if(date===null){alerts.push({key,level:'unknown',label:label+' 만료일 확인 필요',days:null});continue;}
