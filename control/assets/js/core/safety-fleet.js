@@ -43,6 +43,8 @@ export function safetyFleet(equipment=[],records=[],drivers=[],year=new Date().g
   const savedPlan=plans.get(e.id);
   return {...linked,...safety,savedPlan,workPlan:savedPlan?savedPlanDescription(savedPlan):linked?.workPlan||'',legacyWorkPlan:linked?.workPlan||'',id:'fleet:'+e.id,equipmentId:e.id,safetyRecordId:linked?.id||'',no:index+1,plateNo:e.plateNo||'',
    company:e.company??linked?.company??'',ownership:e.ownership??linked?.ownership??'',bodyType:e.structure||linked?.bodyType||'',year:y,
+   upfitter:e.upfitter??linked?.upfitter??'',replacePlan:e.replacePlan??linked?.replacePlan??'',
+   modelYear:reg.year||(!Object.hasOwn(e,'year')?(e.sourceRoster?.vehicleYear||linked?.year||''):''),
    ageBand:age===null||age<0?'':age<=5?'5년 이내':age<=10?'6년~10년':age<=15?'11년~15년':'16년 이상',
    tonnage,maxLoadKg:Number.isFinite(kg)&&kg>0?kg:'',manufacturedAt:reg.manufacturedAt||'',model:reg.model||'',capacity:e.capacity??0,active:e.status==='active',operating:e.status==='active'?'○':'',fleetStatus:({active:'운행',idle:'휴차',maintenance:'정비',pending:'확인 필요'})[e.status]||'확인 필요',
    driverName:byDriver.get(e.driverId)?.name||e.driverName||'',regularInspection:reg.inspectionExpiry||linked?.regularInspection||'',inspectionExpiry:reg.inspectionExpiry||'',insuranceExpiry:e.insuranceExpiry||'',

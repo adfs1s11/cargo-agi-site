@@ -1,3 +1,4 @@
+import {cleanRegistrationFields,registrationValues} from '../../core/vehicle-registration.js';
 import {directoryPhotoField,bindDirectoryPhoto} from '../directory-photo-field.js';
 import {openFleetIntegrity} from '../fleet-integrity-view.js';
 import {openChangeHistory} from '../fleet-change-view.js';
@@ -55,7 +56,7 @@ export default function renderEquipment(view,ctx={}) {
   });
 
   view.innerHTML = `
-    ${pageHead('장비 관리', '차량번호를 누르면 관리 카드와 정비 이력을 확인할 수 있습니다.', `
+    ${pageHead('장비 관리', '차량번호로 관리 카드를 열고, 차량 정보 수정에서 소속·적재·검사·운행 정보를 입력합니다.', `
 
       ${editable?'<button class="btn btn-ghost" id="btn-master-workbook">표준 엑셀 일괄 등록</button>':''}
       ${supabaseMode()&&['admin','safety','dispatch'].includes(workspaceProfile()?.role)?'<button class="btn btn-primary" id="district-contracts">구청 점검 · 운수종사자 계약 현황</button>':''}
@@ -144,7 +145,7 @@ export default function renderEquipment(view,ctx={}) {
         <td>${insp === null ? '<span class="muted small">-</span>' : `<span class="badge ${insp < 0 ? 'red' : insp <= 30 ? 'amber' : 'gray'}">${insp < 0 ? `${Math.abs(insp)}일 경과` : `${insp}일 남음`}</span><div class="tiny muted">${esc(e.inspectionExpiry)}</div>`}</td>
         <td>${saf ? `<span class="badge ${saf.sum.status === 'risk' ? 'red' : saf.sum.status === 'ok' ? 'green' : 'amber'}" title="${esc(saf.row.company || '')}">${esc(saf.sum.label)}</span><div class="tiny muted">${saf.sum.completion}% 완료</div>` : '<span class="muted small">점검 미입력</span>'}</td>
         <td><span class="badge ${e.status === 'active' ? 'green' : e.status === 'maintenance' ? 'amber' : 'gray'}">${e.status === 'active' ? '가동' : e.status === 'maintenance' ? '정비' : e.status === 'pending' ? '확인 필요' : '휴차'}</span></td>
-        <td>${planAccess?`<a class="btn btn-sm btn-ghost" data-vehicle-safety href="#/vehicle-safety?plans=1&vehicle=${encodeURIComponent(e.id)}" data-link>계획서 확인·다운로드</a><div class="tiny muted">${esc(planLabels.get(e.id)||'저장된 계획서 없음')}</div>`:''}${vehicleSafetyBlock(e,todayStr())?`<span class="badge red" title="${esc(vehicleSafetyBlock(e,todayStr()))}">안전 확인 필요</span>`:''}<button class="icon-btn" data-edit="${esc(e.id)}">${icon('edit')}</button></td>
+        <td>${planAccess?`<a class="btn btn-sm btn-ghost" data-vehicle-safety href="#/vehicle-safety?plans=1&vehicle=${encodeURIComponent(e.id)}" data-link>계획서 확인·다운로드</a><div class="tiny muted">${esc(planLabels.get(e.id)||'저장된 계획서 없음')}</div>`:''}${vehicleSafetyBlock(e,todayStr())?`<span class="badge red" title="${esc(vehicleSafetyBlock(e,todayStr()))}">안전 확인 필요</span>`:''}<button type="button" class="btn btn-sm btn-ghost" data-edit="${esc(e.id)}" aria-label="${esc(e.plateNo)} 차량 정보 수정">차량 정보 수정</button></td>
       </tr>`;
     }).join('');
     tbody.querySelectorAll('[data-fleet-link]').forEach(a=>a.addEventListener('click',e=>e.stopPropagation()));
@@ -161,6 +162,13 @@ export default function renderEquipment(view,ctx={}) {
     if(!editable)return toast('장비 정보 변경은 관리자에게 요청하세요.','warn');
     const d = e || { plateNo: incoming?.vehicleNo || '', type: '', structure:'', model: '', capacity: 0, driverId: '', driverName: '', insuranceExpiry: '', inspectionExpiry: '', status: 'pending', memo: '' };
     const saf = e ? safetyFor(e) : null;
+    const registration=registrationValues(d);
+    const fleetFields=[['company','운송사'],['ownership','소속 구분'],['upfitter','특장업체'],['replacePlan','교체 예정']];
+    const initial=Object.fromEntries(fleetFields.map(([key])=>[key,String(d[key]??saf?.survey?.[key]??'')]));
+    const modelYear=String(registration.year||(!Object.hasOwn(d,'year')?(d.sourceRoster?.vehicleYear||saf?.survey?.year||''):''));
+    const surveyTonnes=Number(saf?.survey?.tonnage);
+    const loadKg=registration.maxLoadKg||(!Object.hasOwn(d,'maxLoadKg')&&!Object.hasOwn(d.registration?.fields||{},'maxLoadKg')&&surveyTonnes>0?surveyTonnes*1000:'');
+    const made=String(registration.manufacturedAt??'');
     let preparing=false,editor;
     openModal({canDismiss:()=>{
       if(!preparing)return true;
@@ -173,22 +181,25 @@ export default function renderEquipment(view,ctx={}) {
       size: 'wide',
       body: `${saf ? `<div class="insight" style="margin-bottom:12px">${icon('shield')}<div><b>안전점검 연동</b> · ${esc(saf.row.company || '')} · ${esc(saf.sum.label)} · 완료율 ${saf.sum.completion}% <a class="link" href="#/safety?plate=${encodeURIComponent(d.plateNo)}" data-link>상세 →</a></div></div>` : ''}<div class="form-grid">
         ${field('차량번호', `<input class="input" id="e-plate" value="${esc(d.plateNo)}" placeholder="경기12가3456">`, { req: true })}
+        ${fleetFields.map(([key,label])=>field(label,`<input class="input" id="e-${key}" maxlength="200" value="${esc(initial[key])}">`)).join('')}
         ${field('장비 구조·용도', `<select class="select" id="e-type"><option value="">확인 필요</option>${TYPES.map((t) => `<option ${t === equipmentStructure(d) ? 'selected' : ''}>${t}</option>`).join('')}</select>`)}
-        ${field('적재량 구분', `<select class="select" id="e-capacity-category"><option value="unset">미설정</option>${CAPACITY_CATEGORIES.map(([v,l])=>`<option value="${v}" ${v===capacityCategory(d.capacity)?'selected':''}>${l}</option>`).join('')}${capacityCategory(d.capacity)==='review'?'<option value="review" selected>기존 적재량 유지 · 분류 확인 필요</option>':''}</select>`)}
+        ${field('상품차 적재 가능 대수', `<select class="select" id="e-capacity-category"><option value="unset">미설정</option>${CAPACITY_CATEGORIES.map(([v,l])=>`<option value="${v}" ${v===capacityCategory(d.capacity)?'selected':''}>${l}</option>`).join('')}${capacityCategory(d.capacity)==='review'?'<option value="review" selected>기존 적재량 유지 · 분류 확인 필요</option>':''}</select>`)}
         <div id="e-capacity-actual-wrap" ${capacityCategory(d.capacity)==='7plus'?'':'hidden'}>${field('실제 적재 가능 대수 (7대 이상)', `<input class="input" type="number" id="e-cap" min="7" max="50" step="1" value="${Number(d.capacity)>=7?d.capacity:''}" placeholder="예: 8">`)}<p class="small muted">배차 한도는 실제 대수로 적용합니다.</p></div>
         ${field('배정 기사', `<input class="input" id="e-driver-search" type="search" aria-label="배정 기사 검색" placeholder="기사 이름 또는 차량번호 검색" autocomplete="off" aria-controls="e-driver"><p class="tiny muted" style="margin:6px 0">이름순 정렬 · 한글 가나다 / 영문 ABC</p><select class="select" id="e-driver" size="5" style="height:auto;width:100%" aria-label="배정 기사 선택" aria-describedby="e-driver-count"></select><p class="tiny muted" id="e-driver-count" role="status" style="margin:6px 0"></p>`)}
         ${field('운영 종료',`<select class="select" id="e-retire">${optionList(['매각','대폐차'].map(v=>({value:v,label:v})),d.retiredKind,'운영 중')}</select>`)}
         ${field('대체 전 장비',`<select class="select" id="e-replaces">${optionList(state.equipment.filter(v=>v.retiredKind==='대폐차'&&v.id!==d.id).map(v=>({value:v.id,label:v.plateNo+' · '+(v.model||'')})),d.replacesEquipmentId,'해당 없음')}</select>`)}
-        ${field('상태', `<select class="select" id="e-status"><option value="pending" ${d.status === 'pending' ? 'selected' : ''}>확인 필요</option><option value="active" ${d.status === 'active' ? 'selected' : ''}>가동</option><option value="maintenance" ${d.status === 'maintenance' ? 'selected' : ''}>정비</option><option value="idle" ${d.status === 'idle' ? 'selected' : ''}>휴차</option></select>`)}
+        ${field('운행 상태', `<select class="select" id="e-status"><option value="pending" ${d.status === 'pending' ? 'selected' : ''}>확인 필요</option><option value="active" ${d.status === 'active' ? 'selected' : ''}>가동</option><option value="maintenance" ${d.status === 'maintenance' ? 'selected' : ''}>정비</option><option value="idle" ${d.status === 'idle' ? 'selected' : ''}>휴차</option></select>`)}
         ${directoryPhotoField('차량 사진')}
       <div class="field full"><details id="e-crew-details"><summary><b>기사·번호·운영 종료 변경일과 사유</b></summary><label>승무 변경일<input class="input" id="e-crew-date" type="date" value="${todayStr()}" max="${todayStr()}"></label><label>변경 사유<input class="input" id="e-crew-reason" maxlength="500" placeholder="차량 교체, 매입, 대체 승무 등"></label><p class="small muted">선택한 기사의 기존 차량 연결도 함께 정리하고 이력을 보존합니다. 과거 배차와 제출한 계획서는 유지됩니다.</p></details></div>${operationProfileFields(d)}</div>${crewHistoryView(d.crewHistory)}
       <details class="ops-fields" ${e?'open':''}><summary>차량 제원·보험·검사</summary><div class="form-grid">
+        ${field('제작연월', `<input class="input" id="e-made" value="${esc(made)}" placeholder="YYYY-MM" maxlength="10">`)}
+        ${field('연식 (모델연도)', `<input class="input" id="e-year" value="${esc(modelYear)}" placeholder="YYYY" maxlength="10">`)}
         ${field('제작사명', `<input class="input" id="e-manufacturer" aria-label="제작사명" maxlength="120" value="${esc(d.manufacturer??d.registration?.fields?.manufacturer??d.sourceRoster?.manufacturer??'')}" placeholder="예: 현대자동차, 타타대우, 볼보">`)}
         ${field('모델 / 원본 참고 제원', `<input class="input" id="e-model" value="${esc(d.model)}" placeholder="현대 파비스 등 원본 모델·제원">`)}
         ${field('가능 상품분류 (쉼표 구분)', `<input class="input" id="e-classes" value="${esc((d.supportedClasses || []).join(', '))}" placeholder="세단, SUV">`)}
-        ${field('허용 적재중량 (kg, 미입력 시 제한 없음)', `<input class="input" type="number" id="e-loadkg" min="0" value="${d.maxLoadKg || ''}">`)}
+        ${field('최대 적재중량 (kg)', `<input class="input" type="number" id="e-loadkg" min="0" step="any" value="${esc(loadKg)}">`)}
         ${field('보험 만료일', `<input class="input" type="date" id="e-ins" value="${esc(d.insuranceExpiry)}">`)}
-        ${field('검사 만료일', `<input class="input" type="date" id="e-insp" value="${esc(d.inspectionExpiry)}">`)}
+        ${field('검사 만료일', `<input class="input" type="date" id="e-insp" value="${esc(registration.inspectionExpiry)}">`)}
         ${field('메모', `<textarea class="textarea" id="e-memo" placeholder="정비 이력, 특이사항">${esc(d.memo)}</textarea>`, { full: true })}
 </div></details>
       <details class="ops-fields" ${e?'open':''}><summary>안전장치·정비 점검 입력</summary>${equipmentSafetyFields(d,saf?.survey)}</details><p id="e-save-status" role="status" aria-live="polite" style="white-space:pre-wrap"></p>`,
@@ -226,20 +237,34 @@ export default function renderEquipment(view,ctx={}) {
           let capacity;try{capacity=capacityFromSelection(el.querySelector('#e-capacity-category').value,el.querySelector('#e-cap').value,d.capacity);}catch(error){throw error;}
           const driverId = el.querySelector('#e-driver').value;
           const driver = state.drivers.find((x) => x.id === driverId);
+          const changed={};
+          for(const [key] of fleetFields){
+            const value=el.querySelector('#e-'+key).value.trim();
+            if(value!==initial[key])changed[key]=value;
+          }
+          for(const [key,id,old] of [['manufacturedAt','e-made',made],['year','e-year',modelYear]]){
+            const value=el.querySelector('#'+id).value.trim();
+            if(value!==old)changed[key]=value?cleanRegistrationFields({[key]:value})[key]:'';
+          }
+          const weight=el.querySelector('#e-loadkg');
+          if(!weight.validity.valid)throw Error('최대 적재중량을 kg 단위로 확인하세요.');
+          if(weight.value!==String(loadKg))changed.maxLoadKg=Number(weight.value)===0?0:cleanRegistrationFields({maxLoadKg:weight.value}).maxLoadKg;
+          const expiry=el.querySelector('#e-insp').value;
+          if(expiry!==registration.inspectionExpiry&&expiry&&registration.inspectionStart&&expiry<registration.inspectionStart)throw Error('검사 만료일은 검사 시작일 이후여야 합니다.');
           await saveEquipment({
-            ...(e || {}),
+            ...(e || {}), ...changed,
             equipmentSafety:readEquipmentSafety(el),operationProfile:readOperationProfile(el),
             plateNo,
             structure, type:structure==='세이프티로더'?'세이프티로더':'카캐리어',
             manufacturer:el.querySelector('#e-manufacturer').value.trim(),
             model: el.querySelector('#e-model').value.trim(),
             capacity,
-            supportedClasses: el.querySelector('#e-classes').value.split(',').map(s=>s.trim()).filter(Boolean), maxLoadKg: Math.max(0,num(el.querySelector('#e-loadkg').value)),
+            supportedClasses: el.querySelector('#e-classes').value.split(',').map(s=>s.trim()).filter(Boolean),
             retiredKind:el.querySelector('#e-retire').value,replacesEquipmentId:el.querySelector('#e-replaces').value,driverId,crewChange:{effectiveDate:el.querySelector('#e-crew-date').value,reason:el.querySelector('#e-crew-reason').value.trim()},
             driverName: driver?.name || (driverId===(d.driverId||'')?d.driverName||'':''),
             status: el.querySelector('#e-status').value,
             insuranceExpiry: el.querySelector('#e-ins').value,
-            inspectionExpiry: el.querySelector('#e-insp').value,
+            inspectionExpiry: expiry,
             memo: el.querySelector('#e-memo').value.trim(),
           },await selectedPhoto());
           applied=true;preparing=false;
@@ -316,6 +341,15 @@ export default function renderEquipment(view,ctx={}) {
   view.querySelector('#f-attention')?.addEventListener('change',event=>{ui.attention=event.target.value;renderRows();});
   renderRows();
 
+  const editId=ctx.params?.get('editVehicle');
+  if(editId){
+    const equipment=state.equipment.find(item=>item.id===editId);
+    history.replaceState(null,'','#/equipment?q='+encodeURIComponent(ui.q));
+    if(!editable)return toast('차량 정보 수정은 관리자에게 요청하세요.','warn');
+    if(!equipment)return toast('해당 차량을 찾을 수 없습니다. 차량번호를 확인하세요.','warn');
+    openEditor(equipment);
+    return;
+  }
   const incomingId=ctx.params?.get('linkDriver');
   if(editable&&incomingId){
     const driver=state.drivers.find(item=>item.id===incomingId);

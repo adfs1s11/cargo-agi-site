@@ -61,14 +61,14 @@ export function poolRegistrationRows(records,asOf){
     if(correction.test(v.specialInspectionResult))fix.push('점검 '+v.specialInspectionResult);
     else if(v.specialInspectionResult!=='양호')missing.push('장비 점검 결과');
     if(e.vehicleSafetyHold?.active)fix.push('차량 안전 보류');
-    const reg=e.registration?.fields||{},modelYear=[e.manufacturedAt,reg.manufacturedAt,e.year,e.sourceRoster?.vehicleYear,s.year].map(x=>safetyVehicleYear(x,year)).find(Boolean);
+    const reg=e.registration?.fields||{},modelYear=[e.year??reg.year,e.manufacturedAt??reg.manufacturedAt,e.sourceRoster?.vehicleYear,s.year].map(x=>safetyVehicleYear(x,year)).find(Boolean);
     const approved=safetyVehicleYear(s.approvalYear,year),age=approved?year-approved:null;
     const status=fix.length?'보완 필요':missing.length?'확인 필요':'등록 완료';
     const period=value(e.inspectionExpiry||reg.inspectionExpiry);
     const plan=planStatus(e,records.vehicleSafetyDocuments||[],String(year))||s.workPlan||'확인 필요';
-    const columns=['',e.company||s.company||records.settings?.company||'',e.ownership||s.ownership||'',equipmentStructure(e)||s.bodyType||'',modelYear||'',approved||'',
+    const columns=['',e.company??s.company??records.settings?.company??'',e.ownership??s.ownership??'',equipmentStructure(e)||s.bodyType||'',modelYear||'',approved||'',
       age===null?'':age<=5?'5년 이내':age<=10?'6년~10년':age<=15?'11년~15년':'16년 이상',Number(s.tonnage)>0?Number(s.tonnage):'',
-      Number(e.capacity||s.capacity)>0?Number(e.capacity||s.capacity):'',e.plateNo,driver,'',s.upfitter||'',s.replacePlan||'',
+      Number(e.capacity||s.capacity)>0?Number(e.capacity||s.capacity):'',e.plateNo,driver,'',e.upfitter??s.upfitter??'',e.replacePlan??s.replacePlan??'',
       v.deckLift,v.deckFall,combine([v.fallProtect,v.fallProtectionNote]),plan,
       combine([s.specialInspection?'외부업체 조사: '+s.specialInspection:'외부업체 점검 확인 필요',v.specialInspection||v.specialInspectionResult?'장비 원장: '+combine([v.specialInspection,v.specialInspectionResult]):'']),
       combine([s.regularInspection,period?'검사 유효기간 종료 '+period:'']),'Cello 대사 필요'];
@@ -160,9 +160,10 @@ export function buildTeslaPoolReport(input,records,{asOf,source='차량·안전 
         notes.push(col+' 차량 원장 미입력');
       }
     };
-    put('C',e?.company||s.company);put('D',e?.ownership||s.ownership);
+    const putFleet=(col,name)=>{if(e&&Object.hasOwn(e,name)&&e[name]==='')write(col,'미입력');else put(col,e?.[name]??s[name]);};
+    putFleet('C','company');putFleet('D','ownership');
     put('E',equipmentStructure(e)||s.bodyType);
-    const modelYear=[e?.manufacturedAt,reg.manufacturedAt,e?.year,e?.sourceRoster?.vehicleYear,s.year].map(v=>safetyVehicleYear(v,Number(asOf.slice(0,4)))).find(Boolean);
+    const modelYear=[e?.year??reg.year,e?.manufacturedAt??reg.manufacturedAt,e?.sourceRoster?.vehicleYear,s.year].map(v=>safetyVehicleYear(v,Number(asOf.slice(0,4)))).find(Boolean);
     if(modelYear)put('F',modelYear);
     if(/^\d{4}$/.test(value(s.approvalYear)))put('G',Number(s.approvalYear));
     const approval=Number(s.approvalYear||read('G'+i));
@@ -174,7 +175,7 @@ export function buildTeslaPoolReport(input,records,{asOf,source='차량·안전 
     if(Number(e?.capacity||s.capacity)>0)put('J',Number(e?.capacity||s.capacity));
     const person=crewName(e,drivers);
     if(person){put('L',person);result.drivers++;if(!e.driverId)notes.push('차량에 기재된 기사명 · 기사 연결 확인');}else{write('L','기사 확인 필요');notes.push('현재 승무 기사 확인');}
-    put('N',s.upfitter);put('O',s.replacePlan);
+    putFleet('N','upfitter');putFleet('O','replacePlan');
     applySafety('P','deckLift');applySafety('Q','deckFall');applySafety('R','fallProtect','fallProtectionNote');
     put('S',planStatus(e,documents,year)||s.workPlan);
     const date=current('specialInspection',''),outcome=current('specialInspectionResult','');

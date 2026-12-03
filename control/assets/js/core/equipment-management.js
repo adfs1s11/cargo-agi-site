@@ -25,7 +25,7 @@ export function validateEquipmentDetails(item,otherEquipment=[]){
  if(otherEquipment.some(e=>e.id!==item.id&&plate(e.plateNo)===normalized))throw Error('이미 등록된 차량번호입니다. 기존 차량을 수정하세요.');
  if(!Object.hasOwn(EQUIPMENT_STATUS,item.status))throw Error('차량 상태를 확인하세요.');
  for(const [key,label] of [['insuranceExpiry','보험'],['inspectionExpiry','검사']])if(item[key]&&calendarDay(item[key])===null)throw Error(label+' 만료일을 확인하세요.');
- if(!Number.isFinite(Number(item.maxLoadKg))||Number(item.maxLoadKg)<0)throw Error('허용 적재중량은 0 이상의 숫자로 입력하세요.');
+ if(!Number.isFinite(Number(item.maxLoadKg??0))||Number(item.maxLoadKg)<0)throw Error('허용 적재중량은 0 이상의 숫자로 입력하세요.');
 }
 export const SERVICE_TYPES={inspection:'점검',repair:'수리',consumable:'소모품 교환',other:'기타'};
 export function makeServiceRecord(input,{equipment,today,actor,id,createdAt}){

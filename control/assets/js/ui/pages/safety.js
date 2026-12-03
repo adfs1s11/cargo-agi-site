@@ -244,19 +244,21 @@ export default function renderSafety(view, ctx = {}, previousFilters = {}) {
         </div>
         <div class="side-section">
           <div class="side-title">차량 정보</div>
+          ${eq&&canManageEquipment()?`<a class="btn btn-sm btn-primary" href="#/equipment?editVehicle=${encodeURIComponent(eq.id)}&q=${encodeURIComponent(eq.plateNo)}" data-link>차량 정보 입력·수정</a>`:eq?'<p class="small muted">차량 정보는 관리자가 장비 관리에서 수정합니다.</p>':record.safetyRecordId?'<p class="small muted">운송차량 미연결 · 아래 ‘기존 점검표 수정’에서 조사 내용을 입력합니다.</p>':''}
           ${eq?countPanel(eq,canManageEquipment()):''}
-          <div class="kv"><span>운송사 / 소속</span><b>${esc(record.company || '-')} · ${esc(record.ownership || '-')}</b></div>
-          <div class="kv"><span>적재중량 / 적재</span><b>${record.tonnage ? `${nf(record.tonnage)}t` : '-'} · ${record.capacity?nf(record.capacity)+'대':'미설정'}</b></div>
-          <div class="kv"><span>제작연월 / 연식</span><b>${esc(record.manufacturedAt||record.year||'미입력')}</b></div>
-          <div class="kv"><span>검사 만료일</span><b>${esc(record.inspectionExpiry || '미입력')}</b></div><div class="kv"><span>특장업체</span><b>${esc(record.upfitter || '-')}</b></div>
-          <div class="kv"><span>교체 예정</span><b>${esc(record.replacePlan || '-')}</b></div>
+          <div class="kv"><span>운송사 / 소속</span><b>${esc(record.company || '미입력')} · ${esc(record.ownership || '미입력')}</b></div>
+          <div class="kv"><span>적재중량 / 적재 가능 대수</span><b>${record.tonnage ? `${nf(record.tonnage)}t` : '미입력'} · ${record.capacity?nf(record.capacity)+'대':'미설정'}</b></div>
+          <div class="kv"><span>제작연월</span><b>${esc(record.manufacturedAt||'미입력')}</b></div>
+          <div class="kv"><span>연식 (모델연도)</span><b>${esc((eq?record.modelYear:record.year)||'미입력')}</b></div>
+          <div class="kv"><span>검사 만료일</span><b>${esc(record.inspectionExpiry || '미입력')}</b></div><div class="kv"><span>특장업체</span><b>${esc(record.upfitter || '미입력')}</b></div>
+          <div class="kv"><span>교체 예정</span><b>${esc(record.replacePlan || '미입력')}</b></div>
           <div class="kv"><span>운행</span><b>${esc(record.fleetStatus||(record.active?'운행 중':'미운행·확인불가'))}</b></div>
-          <div class="kv"><span>원본</span><b class="tiny" style="max-width:190px;text-align:right;word-break:break-all">${esc(record.sourceFile || '-')}</b></div>
+          <div class="kv"><span>자료 출처 (자동 표시)</span><b class="tiny" style="max-width:190px;text-align:right;word-break:break-all">${esc(record.sourceFile || '-')}</b></div>
         </div>
         <div class="side-section">
           <div class="side-title">운송차량 연결</div>
           ${eq ? `<div class="insight" style="padding:9px 10px">${icon('truck')}<div><b>${esc(eq.plateNo)}</b> · ${esc(eq.type)} ${esc(eq.model || '')}<br><span class="tiny">${driverName ? `배정 기사 ${esc(driverName)}` : '기사 미배정'} · 보험 ${esc(eq.insuranceExpiry || '-')}</span></div></div>` : `<div class="small muted" style="margin-bottom:8px">운송차량에 아직 등록되지 않았습니다.</div>`}
-          <a class="btn btn-sm btn-ghost w-full" href="#/equipment?q=${encodeURIComponent(record.plateNo)}" data-link>운송차량 정보 확인·수정</a>
+          <a class="btn btn-sm btn-ghost w-full" href="#/equipment?q=${encodeURIComponent(record.plateNo)}" data-link>운송차량 목록에서 보기</a>
         </div>
         <div class="side-actions">
           ${record.safetyRecordId?'<button class="btn btn-primary" id="edit-safety">기존 점검표 수정</button>':''}
