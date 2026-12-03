@@ -1,6 +1,6 @@
 /* M&M 통합 운송 관제 — 오프라인 앱 셸 */
 const CACHE_PREFIX = 'mmtc-control-';
-const CACHE = CACHE_PREFIX + 'v224-style-policy';
+const CACHE = CACHE_PREFIX + 'v225-import-policy';
 const ASSETS = [
   "./assets/js/ui/inspection-report.js",
   "./assets/js/core/crew-history.js?v=20261203-fleet",

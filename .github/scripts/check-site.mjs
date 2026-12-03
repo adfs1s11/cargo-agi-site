@@ -75,6 +75,27 @@ for (const name of ['index.html','404.html','control/index.html','control/custom
 // Hash only static style blocks shipped in the staff UI. Keep the policy and
 // displayed layouts in sync across LF and CRLF checkouts.
 const staffPage = await text('control/index.html');
+const normalizedPage = staffPage.replace(/\r\n?/g, '\n');
+const importMap = normalizedPage.match(/<script type="importmap">([\s\S]*?)<\/script>/);
+const contentPolicy = normalizedPage.match(/<meta http-equiv="Content-Security-Policy" content="([^"]+)">/);
+if (!importMap || !contentPolicy || contentPolicy.index > normalizedPage.search(/<script\b/i))
+  throw Error('The staff content policy must precede every script, including the import map.');
+const expectedHash = "'sha256-"+createHash('sha256').update(importMap[1]).digest('base64')+"'";
+const scriptSources = contentPolicy[1].split(';').map(s=>s.trim().split(/\s+/)).find(d=>d[0]==='script-src') || [];
+if (!scriptSources.includes(expectedHash) || scriptSources.includes("'unsafe-inline'"))
+  throw Error('Update the approved staff import map hash before publishing.');
+// Reject high-confidence private credential formats in deployable text.
+for (const file of files) {
+  if (!/\.(?:m?js|gs|html|json|css|webmanifest|txt|xml)$/i.test(file)) continue;
+  const contents = await text(file);
+  if (/-----BEGIN (?:RSA |EC |OPENSSH |DSA |ENCRYPTED )?PRIVATE KEY-----|\bsb_secret_[A-Za-z0-9_-]{12,}/.test(contents))
+    throw Error('Private credential in public artifact: '+file);
+  for (const token of contents.matchAll(/\beyJ[\w-]+\.(eyJ[\w-]+)\.[\w-]+/g)) {
+    let payload;
+    try { payload=JSON.parse(Buffer.from(token[1],'base64url').toString()); } catch { continue; }
+    if (payload.role==='service_role') throw Error('Privileged server credential in public artifact: '+file);
+  }
+}
 const inlineStylePolicy = staffPage.match(/style-src-elem ([^;"]+)/)?.[1] || '';
 const approvedStyles = new Set(inlineStylePolicy.split(/\s+/));
 const requiredStyles = new Set(["'self'"]);
