@@ -1,8 +1,37 @@
+import {touchFields} from './touch-controls.js';
 import * as api from './api.js';
-import {draftOperation} from './equipment-reports.js';
+import {draftOperation} from './equipment-reports.js?v=20261203-touch';
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const today=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul'}).format(new Date());
 const demoItems=[{id:'d1',label:'지면·주차',criterion:'정차·고임목 설치 상태 확인',critical:true},{id:'d2',label:'위험구역 통제',criterion:'상판 하부 진입 통제 확인',critical:true}];
+function pageQuestions(form, inputs, notes, model, submit){
+ const cards=inputs.map(el=>el.closest('section')), confirmation=form.elements.confirmed.closest('label');
+ if(!cards.length)return;
+ let index=Math.max(0,inputs.findIndex((el,i)=>!el.value||(el.value!=='O'&&!notes[i].value.trim())));
+ const pager=document.createElement('div');
+ pager.className='check-pager';
+ pager.innerHTML='<button type="button" class="secondary" data-prev>‹ 이전</button><span aria-live="polite"></span><button type="button" data-next>다음 ›</button>';
+ cards.at(-1).after(pager);
+ const prev=pager.querySelector('[data-prev]'),next=pager.querySelector('[data-next]');
+ function show(n,focus=false){
+   index=n;cards.forEach((card,i)=>card.hidden=i!==index);
+   prev.disabled=index===0;next.disabled=index===cards.length-1;
+   const last=index===cards.length-1;confirmation.hidden=!last;
+   if(!model.locked)submit.hidden=!last;
+   pager.querySelector('span').textContent=(index+1)+' / '+cards.length;
+   if(focus){const heading=cards[index].querySelector('h2');heading.tabIndex=-1;heading.focus({preventScroll:true});heading.scrollIntoView({block:'nearest'});}
+ }
+ prev.onclick=()=>show(index-1,true);
+ next.onclick=()=>{
+   if(!inputs[index].value){cards[index].querySelector('.choice-tile')?.focus();form.querySelector('p[role=status]').textContent='점검 결과를 먼저 선택하세요.';return;}
+   if(inputs[index].value!=='O'&&!notes[index].value.trim()){notes[index].required=true;notes[index].focus();notes[index].reportValidity();return;}
+   show(index+1,true);
+ };
+ form.addEventListener('invalid',e=>{const i=cards.indexOf(e.target.closest('section'));if(i>=0)show(i);},true);
+ // A pending receipt stays accessible even when its fieldset is read-only.
+ if(model.locked){cards.forEach(card=>card.hidden=false);pager.hidden=true;return;}
+ show(index);
+}
 export async function renderDailyCheck(view,{data,demo,onDirty}){
  const owner=api.sessionOwner(),key='sds-daily:'+owner;
  view.innerHTML='<section><h1>작업 전 일일 셀프점검</h1><p role="status">점검 양식을 불러오는 중…</p></section>';
@@ -21,11 +50,34 @@ export async function renderDailyCheck(view,{data,demo,onDirty}){
   const progress=()=>{const stops=items.some(i=>i.critical&&model.answers[i.id]?.value==='X');message.textContent=(stops?'작업 중지 · 관리감독자 보고 / ':'')+'확인 '+inputs.filter(e=>e.value).length+' / '+items.length;};
   const mismatch=model.version!==sheet.version;
   form.elements.day.min=new Date(Date.parse(today())-7*86400000).toISOString().slice(0,10);
+  touchFields(form);
+  const identity=document.createElement('details');
+  identity.className='check-identity';
+  const identify=document.createElement('summary');
+  const vehicle=form.elements.vehicle,day=form.elements.day;
+  const describe=()=>identify.textContent=(vehicle.selectedOptions[0]?.textContent||'차량 연결 필요')+' · '+day.value+(model.locked?'':' 변경');
+  const vehicleField=vehicle.closest('.touch-field'),dayField=day.closest('.touch-field');
+  vehicleField.before(identity);identity.append(identify,vehicleField,dayField);
+  identity.open=data.vehicles.length!==1;describe();
+  for(const control of [vehicle,day])control.addEventListener('change',describe);
+  const stopWarning=document.createElement('p');
+  stopWarning.className='stop-warning';stopWarning.setAttribute('role','alert');
+  function showStopWarning(){
+    const stop=items.find((item,n)=>item.critical&&inputs[n].value==='X');
+    stopWarning.hidden=!stop;
+    const warning=stop?'작업 중지 · '+stop.label+' 불량. 관리감독자에게 알리세요.':'';
+    if(stopWarning.textContent!==warning)stopWarning.textContent=warning;
+  }
+  identity.after(stopWarning);showStopWarning();
+  form.addEventListener('input',showStopWarning);
+  pageQuestions(form,inputs,notes,model,button);
+  notes.forEach((note,i)=>{note.required=['△','X'].includes(inputs[i].value);note.closest('label').hidden=inputs[i].value==='O'&&!note.value;});
   reset.onclick=async()=>{if(!confirm('기존 작성 내용을 확인하셨나요? 새 점검을 시작합니다.'))return;await draftOperation(key,undefined,true);onDirty(false);await renderDailyCheck(view,{data,demo,onDirty});};
   form.elements[0].disabled=model.locked||mismatch;
   if(mismatch&&!model.locked){button.disabled=true;reset.hidden=false;message.textContent='표준양식이 변경되었습니다. 작성 내용을 확인한 후 새 양식으로 작성하세요.';}
   else if(model.locked){button.textContent='같은 접수번호로 전송 확인';message.textContent='미확인 전송 건이 있습니다.';}else progress();
-  form.oninput=()=>{model.vehicle=form.elements.vehicle.value;model.day=form.elements.day.value;model.confirmed=form.elements.confirmed.checked;model.answers=Object.fromEntries(inputs.map((el,n)=>[el.dataset.answer,{value:el.value,note:notes[n].value.trim()}]));notes.forEach((el,n)=>{el.required=['△','X'].includes(inputs[n].value);});onDirty(true);progress();persist().catch(()=>{message.textContent='휴대폰 임시 저장 실패 · 화면을 유지하세요.';});};
+  form.oninput=()=>{model.vehicle=form.elements.vehicle.value;model.day=form.elements.day.value;model.confirmed=form.elements.confirmed.checked;model.answers=Object.fromEntries(inputs.map((el,n)=>[el.dataset.answer,{value:el.value,note:notes[n].value.trim()}]));notes.forEach((el,n)=>{el.required=['△','X'].includes(inputs[n].value);});for(let n=0;n<inputs.length;n++){notes[n].closest('label').hidden=inputs[n].value==='O'&&!notes[n].value;}
+    onDirty(true);progress();persist().catch(()=>{message.textContent='휴대폰 임시 저장 실패 · 화면을 유지하세요.';});};
   form.onsubmit=async e=>{e.preventDefault();if(button.disabled)return;button.disabled=true;
    try{
     if(!model.locked){if(!model.confirmed||!data.vehicles.some(v=>v.id===model.vehicle)||items.some(i=>!statusText[model.answers[i.id]?.value]||(model.answers[i.id].value!=='O'&&!model.answers[i.id].note)))throw Error('차량·점검 결과와 이상 조치 내용을 확인하세요.');

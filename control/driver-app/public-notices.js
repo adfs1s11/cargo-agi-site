@@ -1,3 +1,4 @@
+import {touchFields} from './touch-controls.js';
 import {NOTICE_CATEGORIES,noticeCategory} from './notice-model.js';
 const root=document.querySelector('#app');
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -13,6 +14,7 @@ function draw(){
   root.querySelector('#back').onclick=showList;root.querySelector('#refresh').onclick=refresh;return;
  }
  root.innerHTML=`<section class="nc-hero"><span class="nc-eyebrow">M&M 기사 공지함</span><h1>출발 전, 꼭 확인해 주세요</h1><p>로그인 없이 바로 보는 공지입니다.<br>상단 고정과 필독 안내를 먼저 확인해 주세요.</p><div class="nc-stats"><div><strong>${notices.length}</strong><span>게시 중</span></div><div><strong>${notices.filter(n=>n.important).length}</strong><span>필독 공지</span></div><div><strong>${notices.filter(n=>n.pinned).length}</strong><span>상단 고정</span></div></div></section><section><div class="nc-toolbar"><h2>공지 찾아보기</h2><button id="refresh" class="secondary" ${busy?'disabled':''}>${busy?'불러오는 중…':'새로고침'}</button></div><p role="status" class="${error?'nc-error':'muted'}">${esc(error||(busy?'최신 공지를 불러오고 있습니다.':selectedId()?'게시가 종료되었거나 볼 수 없는 공지입니다.':'사고 전파 · 브랜드별 출고 주의사항 · 기타 공지'))}</p><div class="nc-tabs" role="group" aria-label="공지 분류">${['전체',...NOTICE_CATEGORIES].map((c,i)=>`<button type="button" data-category="${i?esc(c):''}" aria-pressed="${category===(i?c:'')}">${esc(c)}</button>`).join('')}</div><div class="nc-filters"><label>검색<input id="search" type="search" placeholder="제목·내용·브랜드 검색" value="${esc(query)}"></label><label>브랜드<select id="brand"><option value="">모든 브랜드</option>${[...new Set(notices.map(n=>n.brand).filter(Boolean))].sort().map(b=>`<option value="${esc(b)}" ${brand===b?'selected':''}>${esc(b)}</option>`).join('')}</select></label></div><div id="list"></div></section><p class="muted">이 링크는 누구나 열 수 있습니다. 개인별 확인 여부는 기록하지 않습니다.</p>`;
+ touchFields(root);
  root.querySelector('#refresh').onclick=refresh;
  root.querySelectorAll('[data-category]').forEach(b=>b.onclick=()=>{category=b.dataset.category;brand='';draw();});
  root.querySelector('#search').oninput=e=>{query=e.target.value;list();};

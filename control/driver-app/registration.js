@@ -1,3 +1,4 @@
+import {touchFields} from './touch-controls.js';
 import {REGISTRATION_FIELDS, cleanRegistrationFields} from '../assets/js/core/vehicle-registration.js';
 import {paddleRegistration, registrationImage} from '../ocr/registration.js';
 import {hancomJob} from '../ocr/hancom.js';
@@ -22,6 +23,7 @@ export function renderRegistration(host, {vehicles, onDirty, signal}) {
   const hancom=hancomJob(body=>recognizeRegistration({...body,vehicleId:car.value}));
   let busy=false, hasResult=false;
   function controls(){
+    for(const b of host.querySelectorAll('.choice-tile'))b.disabled=busy;
     car.disabled=photo.disabled=provider.disabled=consent.disabled=busy;
     q('#ocr-consent-label').hidden=provider.value==='paddle';
     q('#ocr-recipient').textContent=provider.value==='hancom'?'한글과컴퓨터(한컴 OCR)':'OCR.space';
@@ -52,6 +54,7 @@ export function renderRegistration(host, {vehicles, onDirty, signal}) {
       }else result=await paddleRegistration(photo.files[0],status,signal);
       if(signal.aborted)return;
       for(const input of host.querySelectorAll('[data-key]')) input.value=result.fields[input.dataset.key]??'';
+      for(const field of host.querySelectorAll('input[type=date]'))field.dispatchEvent(new Event('touch-date-sync'));
       hasResult=true;q('#ocr-result').hidden=false;onDirty(true);status('인식 완료 · 차량번호, 차대번호와 빈 항목을 확인하세요.');
     }catch(e){status(e.message||'인식에 실패했습니다.');}finally{busy=false;if(!signal.aborted)controls();}
   };
@@ -68,6 +71,7 @@ export function renderRegistration(host, {vehicles, onDirty, signal}) {
       onDirty(false);status('파일 다운로드를 요청했습니다. 담당자에게 전달하세요.');
     }catch(e){status(e.message);}
   };
+  touchFields(host);
   controls();if(!vehicles.length)status('연결된 운송차량이 없습니다. 담당자에게 차량 연결을 요청하세요.');
 }
 

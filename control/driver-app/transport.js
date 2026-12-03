@@ -1,3 +1,4 @@
+import {touchFields} from './touch-controls.js';
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const channels={sms:'회사 문자 안내',external:'고객사 자체 프로그램',internal:'사내 처리',unset:'안내 방식 확인 필요'};
 export function tripControls(row){
@@ -18,5 +19,6 @@ export function renderFreight(view,{rpc,demo,today}){
  return rows.length>0;
  }catch(e){if(seq===ticket)list.textContent='조회 실패 · '+e.message;}}
  download.onclick=async()=>{if(!await load())return;const monetary=rows.some(r=>Object.hasOwn(r,'amount'));const sheet=XLSX.utils.aoa_to_sheet([['운송일','차대번호','도착지',...(monetary?['공급가','부가세','합계']:[])],...rows.map(r=>[r.date,r.vin,r.destination,...(Object.hasOwn(r,'amount')?[Number(r.amount),Number(r.vat),Number(r.amount)+Number(r.vat)]:[])])]);const book=XLSX.utils.book_new();XLSX.utils.book_append_sheet(book,sheet,'내 정산');XLSX.writeFile(book,'기사_매입정산_'+month.value+'.xlsx');};
+ touchFields(view);
  month.onchange=load;load();
 }

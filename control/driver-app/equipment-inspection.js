@@ -1,6 +1,7 @@
+import {touchFields} from './touch-controls.js';
 import {renderInspectionHistory} from './inspection-history.js';
 import * as api from './api.js';
-import {draftOperation} from './equipment-reports.js';
+import {draftOperation} from './equipment-reports.js?v=20261203-touch';
 import {BASE_TEMPLATE,STATUSES,validateInspection} from '../driver/policy.js';
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const today=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul'}).format(new Date());
@@ -10,6 +11,7 @@ export async function renderEquipmentInspection(content,{data,demo=false,onDirty
  let saved=demo?null:await draftOperation(key);if(!content.isConnected)return;
  saved||={requestId:crypto.randomUUID(),vehicle:data.vehicles[0]?.id||'',inspection:{date:today(),answers:{},confirmed:false},locked:false};
  content.innerHTML=`<section><h1>차량 점검</h1><p>직접 확인한 상태를 선택하세요. 이상이나 확인할 수 없는 항목은 사유를 입력하세요.</p><p class="notice">${demo?'체험 화면 · 회사에 제출하지 않습니다.':saved.locked?'전송 결과를 다시 확인합니다. 입력은 변경하지 않고 같은 접수번호로 제출합니다.':'작성 중인 점검은 이 휴대폰에 임시 저장됩니다.'}</p><p id="inspection-progress" role="status"></p></section><form id="equipment-inspection"><fieldset ${saved.locked?'disabled':''}><section><label>내 차량<select name="vehicle" aria-label="점검 차량">${data.vehicles.map(v=>`<option value="${esc(v.id)}" ${saved.vehicle===v.id?'selected':''}>${esc(v.plateNo)}</option>`).join('')}</select></label><label>점검일<input name="date" type="date" value="${esc(saved.inspection.date)}" max="${today()}"></label></section>${template.items.map((item,index)=>`<section><h2>${index+1}. ${esc(item.label)}</h2><p>${esc(item.hint||'')}</p><label>확인 결과<select data-status="${esc(item.id)}" aria-label="${esc(item.label)} 결과"><option value="">선택하세요</option>${Object.entries(STATUSES).map(([k,v])=>`<option value="${k}" ${saved.inspection.answers[item.id]?.status===k?'selected':''}>${v}</option>`).join('')}</select></label><label>확인 내용·이상 조치<textarea data-note="${esc(item.id)}" maxlength="500" aria-label="${esc(item.label)} 메모">${esc(saved.inspection.answers[item.id]?.note||'')}</textarea></label></section>`).join('')}<section><label class="check"><input name="confirmed" type="checkbox" ${saved.inspection.confirmed?'checked':''}>직접 확인했으며 이상이 있으면 운행 전 담당자에게 알리겠습니다.</label></section></fieldset><section><button type="submit" id="inspection-submit" ${data.vehicles.length?'':'disabled'}>${demo?'입력 검토 (전송 없음)':saved.locked?'같은 점검 다시 제출':'점검 제출'}</button><p id="inspection-result" role="alert"></p><p class="muted">자가 점검은 법정 검사나 회사의 운행 승인을 대신하지 않습니다.</p></section></form>`;
+ touchFields(content);
  const historyView=document.createElement('section');content.appendChild(historyView);const refreshHistory=renderInspectionHistory(historyView,{data,demo});
  const form=content.querySelector('#equipment-inspection'),result=content.querySelector('#inspection-result'),button=content.querySelector('#inspection-submit');let busy=false;
  function progress(){content.querySelector('#inspection-progress').textContent=`상태 선택 ${template.items.filter(i=>saved.inspection.answers[i.id]?.status).length} / ${template.items.length}개`;}

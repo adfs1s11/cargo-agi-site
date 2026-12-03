@@ -1,3 +1,4 @@
+import {touchFields} from './touch-controls.js';
 import {rpc} from './api.js';
 import {NOTICE_CATEGORIES,noticeCategory,noticeList} from './notice-model.js';
 import {loadDemoNotices,acknowledgeDemoNotice} from './notice-demo.js';
@@ -9,6 +10,7 @@ export async function renderNoticeCenter(view,{data,demo=false,onChange=()=>{},o
  function draw(){if(!view.isConnected)return;const count=counts();view.classList.add('notice-center');
   if(selected){detail(selected);return;}
   view.innerHTML=`<section class="nc-hero"><span class="nc-eyebrow">기사 공지함</span><h1>출발 전, 꼭 확인해 주세요</h1><p>중요한 안내는 위에 고정하고, 확인하지 않은 공지는 따로 모았습니다.</p><div class="nc-stats"><div><strong>${count.required}</strong><span>미확인 필독</span></div><div><strong>${count.unread}</strong><span>전체 미확인</span></div><div><strong>${data.notices.length}</strong><span>게시 중인 공지</span></div></div></section><section><div class="nc-toolbar"><h2>공지 찾아보기</h2><button class="secondary" id="nc-refresh">새로고침</button></div><p class="muted" role="status" id="nc-status">${esc(loadError||checkedAt)}</p><div class="nc-tabs" role="group" aria-label="공지 분류">${['전체',...NOTICE_CATEGORIES].map((c,i)=>`<button type="button" data-category="${i?esc(c):''}" aria-pressed="${filters.category===(i?c:'')}">${esc(c)} <span>${data.notices.filter(n=>!i||noticeCategory(n)===c).length}</span></button>`).join('')}</div><div class="nc-filters"><label>검색<input type="search" id="nc-search" placeholder="제목·내용·브랜드 검색" value="${esc(filters.query)}"></label><label>브랜드<select id="nc-brand"><option value="">모든 브랜드</option>${[...new Set(data.notices.map(n=>n.brand).filter(Boolean))].sort().map(b=>`<option ${b===filters.brand?'selected':''}>${esc(b)}</option>`).join('')}</select></label></div><label class="check"><input type="checkbox" id="nc-unread" ${filters.unread?'checked':''}>미확인 공지만 보기</label><div id="nc-list"></div></section>`;
+  touchFields(view);
   view.querySelector('#nc-refresh').onclick=()=>refresh();view.querySelectorAll('[data-category]').forEach(b=>b.onclick=()=>{filters.category=b.dataset.category;filters.brand='';draw();});
   view.querySelector('#nc-search').oninput=e=>{filters.query=e.target.value;list();};view.querySelector('#nc-brand').onchange=e=>{filters.brand=e.target.value;list();};view.querySelector('#nc-unread').onchange=e=>{filters.unread=e.target.checked;list();};list();
  }
