@@ -1,6 +1,6 @@
 /* M&M 통합 운송 관제 — 오프라인 앱 셸 */
 const CACHE_PREFIX = 'mmtc-control-';
-const CACHE = CACHE_PREFIX + 'v215-closing-list';
+const CACHE = CACHE_PREFIX + 'v216-line-selection';
 const ASSETS = [
   "./assets/js/ui/closing-overview.js",
   "./assets/js/ui/pages/drivers.js?v=20261203-menu-actions",
@@ -13,7 +13,7 @@ const ASSETS = [
   "./assets/js/ui/pages/products.js?v=20261203-portal",
   "./assets/js/app.js?v=20261203-portal",
   "./assets/js/ui/party-closing.js?v=20261203-closing-list",
-  "./assets/js/ui/closing-queue.js?v=20261203-closing-list",
+  "./assets/js/ui/closing-queue.js?v=20261203-line-selection",
   "./assets/js/ui/pages/equipment.js?v=20261202-reg-freight",
   "./assets/js/ui/pages/registration-editor.js?v=20261202-reg-freight",
   "./assets/js/core/vehicle-registration.js?v=20261202-reg-freight",

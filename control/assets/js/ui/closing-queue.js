@@ -19,26 +19,32 @@ function classify(row,entry,original,side){
 export function renderClosingQueue(host,{rows,calculated,dispatchById,side,admin,save,subject,from,to}){
   const items=rows.map(row=>({...row,...classify(row,calculated.get(row.id),dispatchById.get(row.id),side)}));
   const selected=new Set();
+  const purchase=side==='purchase';
+  const selectable=row=>purchase?row.status!=='closed':admin&&row.status==='ready';
   let stage=side==='purchase'?'all':'open',page=0,locked=false,visible=[],filtered=[];
   const label=side==='sale'?'매출':'매입';
   const option=v=>'<option value="'+esc(v)+'">'+esc(v)+'</option>';
   host.innerHTML='<div class="form-grid">'+Object.entries(filters).map(([key,title])=>{
     const values=[...new Set(items.map(r=>r[key]).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ko'));
     return '<label>'+title+'<select class="select" data-filter="'+key+'"><option value="">전체</option>'+values.map(option).join('')+'</select></label>';
-  }).join('')+'</div><div class="tabs" data-stages></div><p><button type="button" class="btn" data-list-export>조회 목록 엑셀</button></p><div data-orders></div><p><button class="btn" data-prev>이전</button> <span data-page></span> <button class="btn" data-next>다음</button></p>'+
-    (admin?'<p data-total aria-live="polite"></p><button class="btn btn-primary" data-confirm>선택한 '+label+' 마감 확정</button>':'<p>관리자가 선택한 건의 마감을 확정합니다.</p>')+'<p role="status" data-notice></p>';
+  }).join('')+'</div><div class="tabs" data-stages></div><p><button type="button" class="btn" data-list-export>조회 목록 엑셀</button> '+
+    (purchase?'<button type="button" class="btn" data-picked-export>선택 건 엑셀</button>':'')+'</p>'+
+    '<div data-selection><p data-total aria-live="polite"></p>'+(admin?'<button class="btn btn-primary" data-confirm>선택한 '+label+' 마감 확정</button>':'<p>마감 확정은 관리자가 진행합니다.</p>')+'</div>'+
+    '<div data-orders></div><p><button class="btn" data-prev>이전</button> <span data-page></span> <button class="btn" data-next>다음</button></p><p role="status" data-notice></p>';
   const el=k=>host.querySelector('[data-'+k+']');
   const queueTable=el('orders');
   const selectors=Array.from(host.querySelectorAll('[data-filter]'));
-  const selectedLines=()=>visible.filter(i=>selected.has(i)&&items[i].status==='ready').map(i=>items[i]);
+  const selectedLines=()=>Array.from(selected,i=>items[i]);
   const sum=(lines,key)=>lines.reduce((n,l)=>n+l[key],0);
   function totals(){
-    if(!admin)return;
+    if(!admin&&!purchase)return;
     const lines=selectedLines();
-    el('total').textContent='선택 '+nf(lines.length)+'건 · 공급가 '+nf(sum(lines,'amount'))+'원 · 부가세 '+nf(sum(lines,'vat'))+'원';
-    el('confirm').disabled=locked||!lines.length;
-    const all=el('all'),eligible=visible.filter(i=>items[i].status==='ready');
-    all.disabled=!eligible.length;all.checked=eligible.length>0&&eligible.every(i=>selected.has(i));all.indeterminate=!!lines.length&&!all.checked;
+    const ready=lines.filter(r=>r.status==='ready'),held=lines.length-ready.length;
+    el('total').textContent='선택 '+nf(lines.length)+'건 · 마감 가능 '+nf(ready.length)+'건 (공급가 '+nf(sum(ready,'amount'))+'원 · 부가세 '+nf(sum(ready,'vat'))+'원)'+(held?' · 별도 확인 '+nf(held)+'건의 사유를 확인하거나 선택을 해제하세요.':'');
+    if(admin)el('confirm').disabled=locked||!lines.length||held>0;
+    if(purchase)el('picked-export').disabled=!lines.length;
+    const all=el('all'),eligible=visible.filter(i=>selectable(items[i]));
+    all.disabled=!eligible.length;all.checked=eligible.length>0&&eligible.every(i=>selected.has(i));all.indeterminate=!all.checked&&eligible.some(i=>selected.has(i));
   }
   function draw(){
     const matches=items.map((_,i)=>i).filter(i=>selectors.every(s=>!s.value||items[i][s.dataset.filter]===s.value));
@@ -49,29 +55,32 @@ export function renderClosingQueue(host,{rows,calculated,dispatchById,side,admin
     page=Math.min(page,Math.max(0,Math.ceil(filtered.length/limit)-1));
     visible=filtered.slice(page*limit,(page+1)*limit);
     el('stages').innerHTML=Object.entries(states).map(([k,title])=>'<button type="button" aria-pressed="'+(stage===k)+'" class="'+(stage===k?'active':'')+'" data-stage="'+k+'">'+title+' '+nf(matches.filter(i=>inStage(i,k)).length)+'</button>').join('');
-    el('orders').innerHTML='<div class="scroll-x"><table class="data"><thead><tr><th>'+(admin?'<input type="checkbox" data-all aria-label="이 페이지 마감 가능 건 전체 선택">':'')+'</th><th>운송일 / VIN</th><th>거래처 / 기사</th><th>차종 / 도착지</th><th>공급가 / 부가세</th><th>상태 · 근거</th></tr></thead><tbody>'+visible.map(i=>{
-      const r=items[i],ready=r.status==='ready';
+    el('orders').innerHTML='<div class="scroll-x"><table class="data"><thead><tr><th>'+(admin||purchase?'<label class="check"><input type="checkbox" data-all aria-label="이 페이지 선택 가능한 건 전체 선택"> 페이지 선택</label>':'')+'</th><th>운송일 / VIN</th><th>거래처 / 기사</th><th>차종 / 도착지</th><th>공급가 / 부가세</th><th>상태 · 근거</th></tr></thead><tbody>'+visible.map(i=>{
+      const r=items[i];
+      const pick=selectable(r)?'<label class="check"><input type="checkbox" aria-label="'+esc((r.vin||r.id)+' 선택')+'" data-pick="'+i+'" '+(selected.has(i)?'checked':'')+'> 선택</label>':purchase?'마감 완료':'';
       const pair=(a,b)=>esc(a||'—')+'<div class="small muted">'+esc(b||'—')+'</div>';
-      return '<tr><td>'+(admin&&ready?'<input type="checkbox" aria-label="'+esc((r.vin||r.id)+' 선택')+'" data-pick="'+i+'" '+(selected.has(i)?'checked':'')+'>':'')+'</td><td>'+pair(r.day,r.vin)+'</td><td>'+pair(r.customer,r.driver)+'</td><td>'+pair(r.model,r.destination)+'</td><td>'+pair(r.amount==null?'—':nf(r.amount),r.vat==null?'—':nf(r.vat))+'</td><td><span class="badge '+(r.status==='closed'?'green':r.status==='hold'?'amber':'blue')+'">'+states[r.status]+'</span> '+esc(r.reason)+(admin&&r.status==='hold'&&!r.blocked?' <button class="btn btn-sm" data-review="'+i+'">금액·사유 검토</button>':'')+'</td></tr>';
+      return '<tr><td>'+pick+'</td><td>'+pair(r.day,r.vin)+'</td><td>'+pair(r.customer,r.driver)+'</td><td>'+pair(r.model,r.destination)+'</td><td>'+pair(r.amount==null?'—':nf(r.amount),r.vat==null?'—':nf(r.vat))+'</td><td><span class="badge '+(r.status==='closed'?'green':r.status==='hold'?'amber':'blue')+'">'+states[r.status]+'</span> '+esc(r.reason)+(admin&&r.status==='hold'&&!r.blocked?' <button class="btn btn-sm" data-review="'+i+'">금액·사유 검토</button>':'')+'</td></tr>';
     }).join('')+(visible.length?'':'<tr><td colspan="6">해당 조건의 운송 건이 없습니다.</td></tr>')+'</tbody></table></div>';
     el('page').textContent=(filtered.length?page+1:0)+' / '+Math.ceil(filtered.length/limit)+'쪽';
     el('prev').disabled=!page;el('next').disabled=(page+1)*limit>=filtered.length;totals();
   }
   function reset(){page=0;selected.clear();el('notice').textContent='';draw();}
-  el('list-export').onclick=()=>{
-    const lines=filtered.map(i=>{
+  function download(indices,scope){
+    const lines=indices.map(i=>{
       const r=items[i],d=dispatchById.get(r.id)||{};
       return [r.day,r.customer,r.driver,r.vin,r.model,d.origin||'',r.destination,d.count??'',states[r.status],r.amount??'',r.vat??'',r.amount!=null&&r.vat!=null?r.amount+r.vat:'',r.reason,r.id];
     });
-    const file=[label,subject,from,to].join('_').replace(/[\\/:*?"<>|]/g,'_')+'.xlsx';
+    const file=[label,subject,from,to,scope].join('_').replace(/[\\/:*?"<>|]/g,'_')+'.xlsx';
     exportXlsx({'조회 조건':[['구분','대상','시작일','종료일','상태','건수'],[label,subject,from,to,states[stage],lines.length]],'운송 내역':[['운송일','오더 거래처','기사','차대번호','차종','출발지','도착지','운송 대수','마감 상태','공급가','부가세','합계','금액 근거','운송 ID'],...lines]},file);
-  };
+  }
+  el('list-export').onclick=()=>download(filtered,'조회목록');
+  if(purchase)el('picked-export').onclick=()=>download(filtered.filter(i=>selected.has(i)),'선택건');
   selectors.forEach(s=>s.onchange=reset);
   el('stages').onclick=e=>{const b=e.target.closest('[data-stage]');if(b){stage=b.dataset.stage;reset();}};
-  for(const [key,step] of [['prev',-1],['next',1]])el(key).onclick=()=>{page+=step;selected.clear();draw();};
+  for(const [key,step] of [['prev',-1],['next',1]])el(key).onclick=()=>{page+=step;if(!purchase)selected.clear();draw();};
   el('orders').onchange=e=>{
     if(e.target.hasAttribute('data-all')){
-      for(const i of visible)if(items[i].status==='ready'){if(e.target.checked)selected.add(i);else selected.delete(i);} draw();
+      for(const i of visible)if(selectable(items[i])){if(e.target.checked)selected.add(i);else selected.delete(i);} draw();
     }else if(e.target.hasAttribute('data-pick')){
       const i=Number(e.target.dataset.pick);if(e.target.checked)selected.add(i);else selected.delete(i);totals();
     }
@@ -87,13 +96,18 @@ export function renderClosingQueue(host,{rows,calculated,dispatchById,side,admin
       event.preventDefault();
       const amount=form.querySelector('[data-amount]').valueAsNumber,vat=form.querySelector('[data-vat]').valueAsNumber,reason=form.querySelector('[data-reason]').value.trim();
       if(!reason||![amount,vat].every(n=>Number.isSafeInteger(n)&&n>=0&&n<=999999999999999)){el('notice').textContent='금액과 확인 근거를 입력하세요.';return;}
-      Object.assign(r,{status:'ready',source:'review',reason,amount,vat});selected.clear();draw();
-      el('notice').textContent=(r.vin||r.id)+' 검토값 적용 · 마감 가능 목록에서 선택해 확정해야 저장됩니다.';
+      Object.assign(r,{status:'ready',source:'review',reason,amount,vat});
+      if(!purchase)selected.clear();
+      else if(stage==='hold'&&selected.has(Number(button.dataset.review))){stage='open';page=0;}
+      draw();
+      el('notice').textContent=(r.vin||r.id)+' 검토값 적용 · '+(selected.has(Number(button.dataset.review))?'선택한 건의 마감을 확정하면 저장됩니다.':'마감 가능 목록에서 선택한 뒤 확정하세요.');
     };
   };
   if(admin)el('confirm').onclick=async()=>{
     if(locked)return;
-    const lines=selectedLines().map(({id,amount,vat,source,reason,rateIds})=>source==='review'?{id,amount,vat,source,reason}:{id,amount,vat,source,rateIds});
+    const picks=selectedLines();
+    if(picks.some(r=>r.status!=='ready'))return;
+    const lines=picks.map(({id,amount,vat,source,reason,rateIds})=>source==='review'?{id,amount,vat,source,reason}:{id,amount,vat,source,rateIds});
     if(!lines.length)return;
     locked=true;host.inert=true;totals();
     try{await save(lines,sum(lines,'amount'),sum(lines,'vat'));}
