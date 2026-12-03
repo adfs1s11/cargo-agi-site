@@ -24,7 +24,7 @@ import {
   $, esc, icon, nf, num, normalizePlate, openModal, confirmBox, toast, exportXlsx, debounce, todayStr, diffDays, ddayLabel, dday, addDays,
 } from '../../core/utils.js';
 import { state, saveEquipment, deleteEquipment, importEquipmentFromSafety } from '../../core/data.js';
-import {safetyFleet} from '../../core/safety-fleet.js';
+import {safetyFleet,savedPlanDescription} from '../../core/safety-fleet.js';
 import { safetySummary } from '../../core/safety.js';
 import { pageHead, searchInput, kpi, sectionHead, banner, field } from '../components.js';
 import { optionList } from '../../core/utils.js';
@@ -39,7 +39,9 @@ export default function renderEquipment(view,ctx={}) {
   const ui = { q: ctx.params?.get('q')||new URLSearchParams(location.hash.split('?')[1]).get('q')||'', status: '', structure:'', capacity:'', attention:'',operation:'' };
   const surveys = new Map(state.safety.filter(r=>r.recordType!=='vehicleSafety').map(r=>[r.id,r]));
   const summaries = new Map();
-  for(const row of safetyFleet(state.equipment,state.safety,state.drivers)){
+  const planLabels=new Map();
+  for(const row of safetyFleet(state.equipment,state.safety,state.drivers,undefined,planAccess?state.vehicleSafetyDocuments:[])){
+    if(row.savedPlan)planLabels.set(row.equipmentId,savedPlanDescription(row.savedPlan));
     if(row.equipmentId&&!row.noSafetyRecord) summaries.set(row.equipmentId,{row,sum:safetySummary(row),survey:surveys.get(row.safetyRecordId)});
   }
   const safetyFor = e => summaries.get(e.id);
@@ -140,9 +142,9 @@ export default function renderEquipment(view,ctx={}) {
         <td>${linked.name?`<a data-fleet-link class="link" href="#/drivers?q=${encodeURIComponent(linked.name)}">${esc(linked.name)}</a>`:'<span class="muted small">미배정</span>'}${linked.issues.map(message=>`<div class="op-link-warning">${esc(message)}</div>`).join('')}</td>
         <td>${ins === null ? '<span class="muted small">-</span>' : `<span class="badge ${ins < 0 ? 'red' : ins <= 30 ? 'amber' : 'gray'}">${ins < 0 ? `${Math.abs(ins)}일 경과` : `${ins}일 남음`}</span><div class="tiny muted">${esc(e.insuranceExpiry)}</div>`}</td>
         <td>${insp === null ? '<span class="muted small">-</span>' : `<span class="badge ${insp < 0 ? 'red' : insp <= 30 ? 'amber' : 'gray'}">${insp < 0 ? `${Math.abs(insp)}일 경과` : `${insp}일 남음`}</span><div class="tiny muted">${esc(e.inspectionExpiry)}</div>`}</td>
-        <td>${saf ? `<span class="badge ${saf.sum.status === 'risk' ? 'red' : saf.sum.status === 'ok' ? 'green' : 'amber'}" title="${esc(saf.row.company || '')}">${esc(saf.sum.label)}</span><div class="tiny muted">${saf.sum.completion}% 완료</div>` : '<span class="muted small">미등록</span>'}</td>
+        <td>${saf ? `<span class="badge ${saf.sum.status === 'risk' ? 'red' : saf.sum.status === 'ok' ? 'green' : 'amber'}" title="${esc(saf.row.company || '')}">${esc(saf.sum.label)}</span><div class="tiny muted">${saf.sum.completion}% 완료</div>` : '<span class="muted small">점검 미입력</span>'}</td>
         <td><span class="badge ${e.status === 'active' ? 'green' : e.status === 'maintenance' ? 'amber' : 'gray'}">${e.status === 'active' ? '가동' : e.status === 'maintenance' ? '정비' : e.status === 'pending' ? '확인 필요' : '휴차'}</span></td>
-        <td>${planAccess?`<a class="btn btn-sm btn-ghost" data-vehicle-safety href="#/vehicle-safety?plans=1&vehicle=${encodeURIComponent(e.id)}" data-link>계획서 확인·다운로드</a>`:''}${vehicleSafetyBlock(e,todayStr())?`<span class="badge red" title="${esc(vehicleSafetyBlock(e,todayStr()))}">안전 확인 필요</span>`:''}<button class="icon-btn" data-edit="${esc(e.id)}">${icon('edit')}</button></td>
+        <td>${planAccess?`<a class="btn btn-sm btn-ghost" data-vehicle-safety href="#/vehicle-safety?plans=1&vehicle=${encodeURIComponent(e.id)}" data-link>계획서 확인·다운로드</a><div class="tiny muted">${esc(planLabels.get(e.id)||'저장된 계획서 없음')}</div>`:''}${vehicleSafetyBlock(e,todayStr())?`<span class="badge red" title="${esc(vehicleSafetyBlock(e,todayStr()))}">안전 확인 필요</span>`:''}<button class="icon-btn" data-edit="${esc(e.id)}">${icon('edit')}</button></td>
       </tr>`;
     }).join('');
     tbody.querySelectorAll('[data-fleet-link]').forEach(a=>a.addEventListener('click',e=>e.stopPropagation()));

@@ -28,8 +28,8 @@ export default function renderSafety(view, ctx = {}, previousFilters = {}) {
     plate: params.get('plate') || '',
     ...previousFilters,
   };
-  const fleet = safetyFleet(state.equipment,state.safety,state.drivers);
   const planAccess=!supabaseMode()||canOpenPage(workspaceProfile()?.role,'vehicle-safety');
+  const fleet = safetyFleet(state.equipment,state.safety,state.drivers,undefined,planAccess?state.vehicleSafetyDocuments:[]);
   const snapshot = safetySnapshot(fleet.map(r=>({...r,active:true})));
   snapshot.active=fleet.filter(r=>r.active).length;
   snapshot.inactive=fleet.length-snapshot.active;
@@ -98,7 +98,7 @@ export default function renderSafety(view, ctx = {}, previousFilters = {}) {
     </div>
     <div class="section">
       <div class="section-head"><h3>차량 연동 안내</h3><a class="link" href="#/equipment" data-link>운송차량 관리 →</a></div>
-      <div class="insight">${icon('info')}<div>운송차량을 등록·수정하면 이 목록에도 반영됩니다. 기존 점검표는 전체 차량번호가 일치하는 경우에만 연결합니다. <b>미점검</b>은 기존 점검표가 없다는 뜻이며 안전 적합 판정이 아닙니다. 차량별 상세에서 <b>점검 작성·이력</b>과 <b>안전작업계획서</b>를 별도로 확인하세요. 검사 만료일은 실제 점검 결과와 구분합니다.</div></div>
+      <div class="insight">${icon('info')}<div>운송차량을 등록·수정하면 이 목록에도 반영됩니다. 기존 점검표는 전체 차량번호가 일치하는 경우에만 연결합니다. <b>미점검</b>은 기존 점검표가 없다는 뜻이며 안전 적합 판정이 아닙니다. 작업계획서 열에는 차량에 저장된 최신 초안 또는 제출 기록이 표시됩니다. 엑셀 다운로드는 점검 완료나 제출로 처리되지 않습니다. 검사 만료일은 실제 점검 결과와 구분합니다.</div></div>
     </div>
   `;
 
@@ -156,7 +156,7 @@ export default function renderSafety(view, ctx = {}, previousFilters = {}) {
         <td class="num">${r.tonnage ? `${nf(r.tonnage)}t` : '-'}<div class="tiny muted">${r.capacity?nf(r.capacity)+'대':'미설정'}</div></td>
         <td>${item('deckFall')}</td>
         <td>${item('fallProtect')}</td>
-        <td>${item('workPlan')}</td>
+        <td>${item('workPlan')}${r.savedPlan?'<div class="tiny muted">'+esc(r.savedPlan.plan?.documentNumber||r.savedPlan.plan?.workbookFields?.C5||'')+'</div>':''}</td>
         <td>${item('specialInspection')}</td>
         <td>${item('regularInspection')}</td>
         <td><span class="badge ${r.active?'green':'gray'}">${esc(r.fleetStatus||(r.active?'운행':'미운행'))}</span></td>
@@ -230,7 +230,7 @@ export default function renderSafety(view, ctx = {}, previousFilters = {}) {
             const core = SAFETY_SCORE_CHECKS.includes(key);
             return `<div class="safety-row ${core ? '' : 'sub'}">
               <div class="safety-name">${esc(SAFETY_CHECK_LABELS[key])}${core ? '' : '<span class="tiny muted"> · 참고</span>'}</div>
-              <div class="safety-val">${statusBadge(it)}<small title="${esc(it.raw)}">${esc(it.raw || '미입력')}</small></div>
+              <div class="safety-val">${statusBadge(it)}<small title="${esc(it.raw)}">${esc(it.raw || '미입력')}</small>${key==='workPlan'&&record.savedPlan&&record.legacyWorkPlan?'<small>기존 점검표 · '+esc(record.legacyWorkPlan)+'</small>':''}</div>
             </div>`;
           }).join('')}
         </div>

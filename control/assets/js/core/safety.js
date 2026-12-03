@@ -66,6 +66,10 @@ function dateStatus(value, kind) {
 export function safetyItem(record, key) {
   const raw = str(record?.[key]);
   const base = { key, label: SAFETY_CHECK_LABELS[key], raw };
+  if(key==='workPlan'&&record?.savedPlan){
+    const submitted=record.savedPlan.status==='submitted';
+    return {...base,code:submitted?'ok':'pending',tone:submitted?'green':'amber',label:submitted?'제출 기록 있음':'초안 저장',detail:raw};
+  }
   if (!raw) return { ...base, code: 'missing', tone: 'amber', label: '미입력', detail: '자료 없음' };
 
   if (key === 'specialInspection' || key === 'regularInspection') {
