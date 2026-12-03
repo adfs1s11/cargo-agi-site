@@ -23,7 +23,8 @@ import { fleetClass } from '../../core/fleet.js';
 import {
   $, esc, icon, nf, num, normalizePlate, openModal, confirmBox, toast, exportXlsx, debounce, todayStr, diffDays, ddayLabel, dday, addDays,
 } from '../../core/utils.js';
-import { state, saveEquipment, deleteEquipment, safetyByPlateMap, importEquipmentFromSafety } from '../../core/data.js';
+import { state, saveEquipment, deleteEquipment, importEquipmentFromSafety } from '../../core/data.js';
+import {safetyFleet} from '../../core/safety-fleet.js';
 import { safetySummary } from '../../core/safety.js';
 import { pageHead, searchInput, kpi, sectionHead, banner, field } from '../components.js';
 import { optionList } from '../../core/utils.js';
@@ -36,19 +37,12 @@ export default function renderEquipment(view,ctx={}) {
   const editable=canManageEquipment(), planAccess=!supabaseMode()||canOpenPage(workspaceProfile()?.role,'vehicle-safety');
   let filteredRows=[];
   const ui = { q: ctx.params?.get('q')||new URLSearchParams(location.hash.split('?')[1]).get('q')||'', status: '', structure:'', capacity:'', attention:'',operation:'' };
-  let safetyRows, byPlate;
+  const surveys = new Map(state.safety.filter(r=>r.recordType!=='vehicleSafety').map(r=>[r.id,r]));
   const summaries = new Map();
-  const safetyFor = (e) => {
-    if (safetyRows !== state.safety) {
-      byPlate = safetyByPlateMap();
-      safetyRows = state.safety;
-      summaries.clear();
-    }
-    const row = byPlate.get(normalizePlate(e.plateNo))?.[0];
-    if (!row) return null;
-    if (!summaries.has(row)) summaries.set(row, {row, sum:safetySummary(row)});
-    return summaries.get(row);
-  };
+  for(const row of safetyFleet(state.equipment,state.safety,state.drivers)){
+    if(row.equipmentId&&!row.noSafetyRecord) summaries.set(row.equipmentId,{row,sum:safetySummary(row),survey:surveys.get(row.safetyRecordId)});
+  }
+  const safetyFor = e => summaries.get(e.id);
   const safetyAttention = state.equipment.filter((e) => {
     const s = safetyFor(e);
     return s && s.sum.attention > 0;
@@ -153,7 +147,7 @@ export default function renderEquipment(view,ctx={}) {
     }).join('');
     tbody.querySelectorAll('[data-fleet-link]').forEach(a=>a.addEventListener('click',e=>e.stopPropagation()));
     tbody.querySelectorAll('[data-vehicle-safety]').forEach(a=>a.addEventListener('click',e=>e.stopPropagation()));
-    tbody.querySelectorAll('[data-card]').forEach(button=>button.onclick=async event=>{event.stopPropagation();try{await openEquipmentCard(state.equipment.find(e=>e.id===button.dataset.card));}catch(e){toast(e.message,'error');}});
+    tbody.querySelectorAll('[data-card]').forEach(button=>button.onclick=async event=>{event.stopPropagation();try{await openEquipmentCard(state.equipment.find(e=>e.id===button.dataset.card),{onSafetySaved:()=>{if(view.querySelector('#btn-ocr-vehicles'))renderEquipment(view,ctx);}});}catch(e){toast(e.message,'error');}});
     if(!editable)tbody.querySelectorAll('[data-edit]').forEach(button=>button.hidden=true);
     tbody.querySelectorAll('tr[data-id]').forEach((tr) => tr.onclick = () => {
       const e = state.equipment.find((x) => x.id === tr.dataset.id);
@@ -195,7 +189,7 @@ export default function renderEquipment(view,ctx={}) {
         ${field('검사 만료일', `<input class="input" type="date" id="e-insp" value="${esc(d.inspectionExpiry)}">`)}
         ${field('메모', `<textarea class="textarea" id="e-memo" placeholder="정비 이력, 특이사항">${esc(d.memo)}</textarea>`, { full: true })}
 </div></details>
-      <details class="ops-fields" ${e?'open':''}><summary>안전장치·정비 점검 입력</summary>${equipmentSafetyFields(d,saf?.row)}</details><p id="e-save-status" role="status" aria-live="polite" style="white-space:pre-wrap"></p>`,
+      <details class="ops-fields" ${e?'open':''}><summary>안전장치·정비 점검 입력</summary>${equipmentSafetyFields(d,saf?.survey)}</details><p id="e-save-status" role="status" aria-live="polite" style="white-space:pre-wrap"></p>`,
       foot: `${e ? '<button class="btn btn-danger" id="e-del" style="margin-right:auto">삭제</button>' : ''}<button class="btn btn-ghost" data-close>취소</button><button class="btn btn-primary" id="e-save">저장</button>`,
       onMount(el, close) {
         editor=el;

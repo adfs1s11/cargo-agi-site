@@ -16,7 +16,7 @@ export async function confirmEquipmentSync(){
 }
 export async function openEquipmentCard(equipment,{focusCounts=false,onSafetySaved}={}){
  const editable=canManageEquipment(),records=await equipmentServiceRecords(equipment.id);
- const matching=safetyForPlate(equipment.plateNo),legacy=matching.length===1?matching[0]:null,safetyValues=equipmentSafetyValues(equipment,legacy);
+ const matching=safetyForPlate(equipment.plateNo).filter(r=>r.recordType!=='vehicleSafety'),legacy=matching.length===1?matching[0]:null,safetyValues=equipmentSafetyValues(equipment,legacy);
  const alerts=editable?equipmentAlerts(equipment,todayStr()):[];
  const input=(name,label,type='text',extra='')=>`<label class="field">${label}<input class="input" name="${name}" type="${type}" ${extra}></label>`;
  openModal({title:equipment.plateNo+' · 장비 관리 카드',size:'wide',sub:'차량 정보와 정비 기록을 함께 확인합니다.',body:`

@@ -15,7 +15,7 @@ import {
 } from '../../core/safety.js';
 import { pageHead, searchInput, kpi, banner, field, sectionHead } from '../components.js';
 
-export default function renderSafety(view, ctx = {}) {
+export default function renderSafety(view, ctx = {}, previousFilters = {}) {
   const params = ctx.params || new URLSearchParams();
   const ui = {
     q: '',
@@ -26,6 +26,7 @@ export default function renderSafety(view, ctx = {}) {
     split: window.innerWidth >= 1500,
     selectedId: null,
     plate: params.get('plate') || '',
+    ...previousFilters,
   };
   const fleet = safetyFleet(state.equipment,state.safety,state.drivers);
   const planAccess=!supabaseMode()||canOpenPage(workspaceProfile()?.role,'vehicle-safety');
@@ -256,7 +257,7 @@ export default function renderSafety(view, ctx = {}) {
         </div>
       </div>`;
     $('#side-close').onclick = () => { ui.split = false; $('#safety-work').classList.remove('with-side'); $('#btn-split').classList.remove('active'); side.innerHTML = ''; };
-    side.querySelector('[data-edit-counts]')?.addEventListener('click',()=>openEquipmentCard(eq,{focusCounts:true,onSafetySaved:()=>renderSide(record)}).catch(e=>toast(e.message,'error')));
+    side.querySelector('[data-edit-counts]')?.addEventListener('click',()=>openEquipmentCard(eq,{focusCounts:true,onSafetySaved:()=>{if(view.contains(side)) renderSafety(view,ctx,ui);}}).catch(e=>toast(e.message,'error')));
     if($('#edit-safety')) $('#edit-safety').onclick = () => openEditor(state.safety.find(r=>r.id===record.safetyRecordId));
 
     $('#goto-board').onclick = () => { location.hash = `#/board?q=${encodeURIComponent(record.plateNo)}`; };
@@ -331,6 +332,9 @@ export default function renderSafety(view, ctx = {}) {
     renderSide(fleet.find((r) => r.id === ui.selectedId));
     renderRows();
   };
+  for(const [id,key] of [['s-q','q'],['s-company','company'],['s-bodytype','body'],['s-age','age'],['s-status','status']]){
+    $('#'+id).value=ui[key];
+  }
   $('#s-q').addEventListener('input', debounce((e) => { ui.q = e.target.value; renderRows(); }, 180));
   $('#s-company').onchange = (e) => { ui.company = e.target.value; renderRows(); };
   $('#s-bodytype').onchange = (e) => { ui.body = e.target.value; renderRows(); };
