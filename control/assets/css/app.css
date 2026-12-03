@@ -795,3 +795,5 @@ body.auth-mode .main{min-height:100vh}
 .dw-links a[aria-current="page"]{background:#15517b;border-color:#15517b;color:white}
 .dw-extra{margin-left:auto}
 @media(max-width:700px){#dispatch-workflow{padding:10px 12px 0}.dw-inner{padding:10px}.dw-steps{gap:10px}.dw-extra{margin-left:0}.dw-links{gap:4px}.dw-links a{padding:5px 8px}}
+
+.ops-tools summary,.ops-fields summary{cursor:pointer;font-weight:650}.ops-tools-list,.ops-date-list{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.page-actions:has(.ops-tools[open]){flex-wrap:wrap}.ops-tools-list{max-width:42rem}.ops-fields{border:1px solid var(--border,#cbd5df);border-radius:8px;padding:10px 12px;margin:8px 0}.ops-fields>summary{color:var(--text,#24384c)}.ops-fields[open]>summary{margin-bottom:12px}.ops-date-list{max-height:55vh;overflow:auto}

@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto';
 import {readdir, readFile} from 'node:fs/promises';
 import path from 'node:path';
 import {isPublic} from './site-files.mjs';
@@ -71,6 +72,23 @@ for (const name of ['index.html','404.html','control/index.html','control/custom
   if (!/<meta[^>]+http-equiv=["']Content-Security-Policy["'][^>]+content=["'][^">]*default-src\s/i.test(html))
     throw Error('Missing default content policy in '+name);
 }
+// Hash only static style blocks shipped in the staff UI. Keep the policy and
+// displayed layouts in sync across LF and CRLF checkouts.
+const staffPage = await text('control/index.html');
+const inlineStylePolicy = staffPage.match(/style-src-elem ([^;"]+)/)?.[1] || '';
+const approvedStyles = new Set(inlineStylePolicy.split(/\s+/));
+const requiredStyles = new Set(["'self'"]);
+for (const file of files) {
+  if (!file.startsWith('control/assets/js/') || !file.endsWith('.js')) continue;
+  const js = (await text(file)).replace(/\r\n?/g, '\n');
+  for (const [,css] of js.matchAll(/<style>([\s\S]*?)<\/style>/gi)) {
+    if (css.includes('${') || css.includes('\\')) throw Error('Move dynamic styles to a stylesheet: '+file);
+    requiredStyles.add("'sha256-"+createHash('sha256').update(css).digest('base64')+"'");
+  }
+}
+if (approvedStyles.size !== requiredStyles.size || [...requiredStyles].some(value=>!approvedStyles.has(value))
+    || !staffPage.includes("style-src 'self';") || /<style\b/i.test(staffPage))
+  throw Error('Staff portal style policy and shipped styles differ. Use an external stylesheet or update the reviewed hashes.');
 const worker = 'control/sw.js';
 const cacheList = (await text(worker)).match(/const ASSETS = (\[[\s\S]*?\]);/);
 if (!cacheList) throw Error('Could not validate service worker files.');
