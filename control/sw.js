@@ -1,6 +1,6 @@
 /* M&M 통합 운송 관제 — 오프라인 앱 셸 */
 const CACHE_PREFIX = 'mmtc-control-';
-const CACHE = CACHE_PREFIX + 'v220-sds-check';
+const CACHE = CACHE_PREFIX + 'v221-dashboard-ci';
 const ASSETS = [
   "./assets/js/ui/inspection-report.js",
   "./assets/js/core/crew-history.js?v=20261203-fleet",
@@ -73,7 +73,7 @@ const ASSETS = [
   "./assets/js/core/fixed-rotation.js?v=20261201-rotation",
   "./assets/js/ui/fixed-rotation-board.js?v=20261201-rotation",
   "./assets/js/ui/pages/dispatch-reference.js?v=20261201-rotation",
-  "./assets/js/ui/pages/dashboard.js?v=20261201-dashboard",
+  "./assets/js/ui/pages/dashboard.js?v=20261203-dashboard-ci",
   "./assets/js/core/sheet-import.js?v=20261201-dashboard",
   "./assets/js/core/supabase-cloud.js?v=20261201-vehicle-save",
   "./assets/js/core/workspace-retry.js?v=20261201-vehicle-save",
@@ -229,6 +229,9 @@ const ASSETS = [
   "./vendor/xlsx.full.min.js",
   "./assets/js/ui/pages/commercial-trucks.js?v=20261130-stage-views",
   "./assets/js/ui/pages/commercial-trucks.js",
+  "./assets/js/ui/pages/server-dashboard.js?v=20261203-dashboard-ci",
+  "./assets/js/ui/dashboard-performance.js",
+  "./assets/css/dashboard-ci.css?v=20261203-dashboard-ci",
   "./assets/js/ui/pages/server-dashboard.js",
   "./assets/js/core/auth.js",
   "./assets/js/core/shared-auth.js",

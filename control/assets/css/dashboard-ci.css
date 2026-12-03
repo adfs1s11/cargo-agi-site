@@ -1,0 +1,25 @@
+@font-face {font-family:"MNM Dashboard Noto";src:local("Noto Sans KR"),url("../NotoSansKR.ttf") format("truetype");font-weight:100 900;font-display:swap;}
+.dash-ci { --dash-blue:#07558b; --dash-sky:#00a2eb; --dash-yellow:#f4c62a; color:#1a1a1a; font-family:"MNM Dashboard Noto","Noto Sans KR","Malgun Gothic",sans-serif; font-variant-numeric:tabular-nums; }
+.dash-ci .page-head h2,.dash-ci h3 { color:var(--dash-blue); }
+.dash-ci .dash-numbers {display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;margin:12px 0 16px;}
+.dash-ci .dash-numbers>* {background:white;border-top:3px solid var(--dash-sky);min-width:0;}
+.dash-ci .dash-numbers>:nth-child(3) {border-top-color:var(--dash-yellow);}
+.dash-reports {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr));align-items:start;gap:16px;margin:16px 0;}
+.dash-ci .dash-report {min-width:0;background:white;overflow:hidden;}
+.dash-report header {padding:16px 18px;display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap;}
+.dash-report header h3 {font-size:18px;margin:0;}
+.dash-report header span,.dash-report p,.dash-report small,.dash-empty {color:#536476;font-size:12px;}
+.dash-report p {padding:12px 18px;margin:0;}
+.dash-ci .dash-table {width:100%;border-collapse:collapse;font-size:14px;white-space:nowrap;font-variant-numeric:tabular-nums;}
+.dash-ci .dash-table :is(td,th) {padding:8px 12px;border-bottom:1px solid #dfebf2;text-align:right;}
+.dash-ci .dash-table tr>:first-child {text-align:left;}
+.dash-ci .dash-table thead th {background:#07558b;color:white;font-weight:650;}
+.dash-ci .dash-table tbody tr:nth-child(even) {background:#f5faff;}
+.dash-ci .dash-table tfoot {background:#e5f4fc;color:#064b79;font-weight:750;}
+.dash-ci .dash-table td.needs-assignment {background:#fff4cc;color:#624b00;font-weight:750;}
+.dash-report small {display:block;line-height:1.5;font-weight:400;}
+.dash-track {height:4px;background:#eaf0f5;border-radius:4px;margin:4px 0 1px;overflow:hidden;}
+.dash-track i {display:block;height:100%;margin-left:auto;background:var(--dash-sky);}
+.dash-track i.purchase {background:var(--dash-yellow);}
+.dash-ci #dashboard-brand-regions :is(th,td):first-child {position:sticky;left:0;background:#fff;z-index:1;}
+@media(max-width:650px){.dash-ci .dash-numbers{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;}.dash-ci .dash-table :is(th,td){padding:8px 6px;}.dash-report header{padding:13px 10px;}}

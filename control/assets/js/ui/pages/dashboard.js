@@ -1,3 +1,4 @@
+import {brandTable,financePanel,loadFinanceTrend} from '../dashboard-performance.js';
 import {periodView} from '../../core/operating-status.js';
 import {loadClosingStatus} from '../../core/closing-status.js';
 import {operatingSummary,operatingLegend} from '../operating-status-view.js';
@@ -26,8 +27,9 @@ async function attachSheetControls(view,date,staffView){
       import('../server-sheet-status.js'),import('../sheet-sync-panel.js'),import('../sheet-import-modal.js')
     ]);
     if(!button.isConnected)return;
-    const panel=mountServerSheetStatus(view);
-    mountSheetSync(view,date);
+    const sources=view.querySelector('#dashboard-sources');
+    const panel=mountServerSheetStatus(sources);
+    mountSheetSync(sources,date);
     const sync=view.querySelector('[data-sheet-sync]');
     if(sync){
       const details=document.createElement('details');details.className='op-source-details';
@@ -61,10 +63,10 @@ export const dashboardBrand=transportBrand;
 
 export const DASHBOARD_REGIONS=REGIONS;
 export const dashboardRegion=destinationRegion;
-export function dashboardBrandRegions(rows,overlay=new Map()){
+export function dashboardBrandRegions(rows,overlay=new Map(),assignedIds=null){
  const brands=['MBK','TESLA','VOLVO','POLSTAR','BYD','KGM','GM','기타'].map(name=>({name,regions:Object.fromEntries(DASHBOARD_REGIONS.map(region=>[region,{total:0,allocated:0,pending:0}]))}));
  const totals=Object.fromEntries(DASHBOARD_REGIONS.map(region=>[region,{total:0,allocated:0,pending:0}]));
- for(const r of rows.filter(isCounted)){const units=num(r.count)||1,region=dashboardRegion(r),b=brands.find(b=>b.name===dashboardBrand(r)),allocated=hasDriver(r)||carrierAssigned(r)||overlay.has(r.id);for(const cell of [b.regions[region],totals[region]]){cell.total+=units;cell[allocated?'allocated':'pending']+=units;}}
+ for(const r of rows.filter(isCounted)){const units=num(r.count)||1,region=dashboardRegion(r),b=brands.find(b=>b.name===dashboardBrand(r)),allocated=assignedIds?assignedIds.has(r.id):hasDriver(r)||carrierAssigned(r)||overlay.has(r.id);for(const cell of [b.regions[region],totals[region]]){cell.total+=units;cell[allocated?'allocated':'pending']+=units;}}
  return {brands,totals};
 }
 
@@ -166,14 +168,15 @@ export default async function renderDashboard(view,{refreshSummary=false}={}) {
     count: metrics.excluded.filter(r=>r.status===status).length,
   }));
   const coverage = orders ? (assigned / orders) * 100 : 0;
+  const assignedIds=new Set(assignedRows.map(r=>r.id));
   const brands=['MBK','TESLA','VOLVO','POLSTAR','BYD','KGM','GM','기타'].map(name=>{
     const entries=counted.filter(r=>dashboardBrand(r)===name);
     const total=entries.reduce((n,r)=>n+(num(r.count)||1),0);
-    const allocated=entries.filter(r=>hasDriver(r)||carrierAssigned(r)||overlay.has(r.id)).reduce((n,r)=>n+(num(r.count)||1),0);
+    const allocated=entries.filter(r=>assignedIds.has(r.id)).reduce((n,r)=>n+(num(r.count)||1),0);
     return {name,total,allocated,pending:total-allocated};
   });
 
-  const brandRegions=dashboardBrandRegions(counted,overlay);
+  const brandRegions=dashboardBrandRegions(counted,overlay,assignedIds);
   const regionCell=c=>`<b>${nf(c.total)}대</b>${c.total?`<div class="tiny muted">배정 ${nf(c.allocated)} · <span class="${c.pending?'text-amber':''}">미배차 ${nf(c.pending)}</span></div>`:''}`;
 
   const recentDays = Array.from({ length: 14 }, (_, i) => addDays(date, i - 13));
@@ -181,7 +184,7 @@ export default async function renderDashboard(view,{refreshSummary=false}={}) {
     const rs = state.dispatch.filter((r) => r.date === d && isCounted(r));
     return { label: shortDate(d), value:createDispatchLedger(rs,{assignments:state.assignments,drivers:state.drivers}).summary.units, dim:d!==date };
   });
-  const maxTrend = Math.max(1, ...trend.map((t) => t.value));
+  const maxTrend = Math.max(0, ...trend.map((t) => t.value));
 
   const regions=DASHBOARD_REGIONS.map(name=>[name,brandRegions.totals[name].total]).filter(([,n])=>n>0);
   const maxRegion = Math.max(1, ...regions.map((r) => r[1]));
@@ -195,8 +198,8 @@ export default async function renderDashboard(view,{refreshSummary=false}={}) {
   if (plannedCount) alerts.push({ tone: 'amber', text: `확정 가배차 ${nf(plannedCount)}대가 배정 현황에 포함되어 있습니다.`, hash: `#/board?date=${date}&assign=unassigned` });
 
   view.innerHTML = `
-    <div class="dispatch-dashboard">${dayOnly?`<p class="small muted" role="status">빠른 조회 · 선택일 ${data.dispatch.length.toLocaleString()}건 · 최근 14일 집계 · ${( (performance.now()-started)/1000).toFixed(1)}초. 다른 날짜는 날짜 선택으로 조회하세요.</p>`:''}${regionLoadError?`<p class="badge amber">${esc(regionLoadError)} · 권역 집계는 최신 전환표 확인이 필요합니다.</p>`:''}
-    ${pageHead(`배차 현황`, `${dateLabel(date, true)} 기준 · 배정 현황과 확인할 배차를 한눈에 확인하세요.`, `
+    <div class="dispatch-dashboard dash-ci">
+    ${pageHead(`배차 현황`, '', `
       <a class="btn btn-ghost" href="#/destination-regions">도착지·권역 전환표</a><button class="btn btn-ghost" id="dashboard-source-refresh" ${staffView?'disabled title="원본 시트 연결·가져오기는 관리자가 진행합니다."':''}>구글시트 배정 갱신</button>
       <a class="btn btn-ghost" href="#/board" data-link>${icon('upload')} 배차판 업로드</a>
       <a class="btn btn-primary" href="#/formation?tab=packing&date=${date}" data-link>${icon('route')} 배차 편성</a>`)}
@@ -209,36 +212,26 @@ export default async function renderDashboard(view,{refreshSummary=false}={}) {
         <button type="button" class="btn btn-ghost" id="dashboard-today">오늘</button>
         <select class="input" id="dashboard-data-date" aria-label="배차 데이터가 있는 날짜" style="width:210px"><option value="">${dayOnly?'최근 14일 배차 날짜':'배차 데이터가 있는 날짜'}</option>${availableDates.map(d=>`<option value="${esc(d)}" ${d===date?'selected':''}>${esc(dateLabel(d))}</option>`).join('')}</select>
       </div>
-      <p class="small muted" style="margin-top:10px">선택한 날짜의 배차·브랜드·기사 현황을 표시합니다. 배차 추이는 선택한 날짜까지 최근 14일입니다.</p>
-      <p class="small muted" style="margin-top:6px">운송일 ${esc(date)} · 해당 일자 배차에 남은 최근 구글시트 대조·가져오기 기록 ${esc(koreaTime(sourceChecked))} (한국시간)</p>
     </div>
-    <section class="card card-pad" style="margin-bottom:16px"><h2>업무 진행 한눈에 보기</h2>${operatingLegend()}<div id="dashboard-operating">${operatingSummary(dailyView.ledger,date)}</div><p id="dashboard-closing-note" class="small muted" role="status">마감 상태 확인 중 · 금액은 표시하지 않습니다.</p></section>
-    <div class="card card-pad" style="margin-bottom:16px"><b>날짜 변경 · 수정 · 취소</b>${dashboardChangeLinks(date,changes)}</div>
     ${!staffView&&state.settings.demo ? `<div class="row" style="margin-bottom:14px;gap:8px"><span class="badge amber">샘플 데이터</span><span class="small muted">${state.imports.length ? '샘플이 실제 배차·평가에 함께 집계되고 있습니다.' : '실제 운영 전 샘플을 지우고 배차판을 업로드하세요.'}</span><button class="btn btn-xs btn-ghost" id="quick-clear-demo" style="margin-left:auto">샘플 삭제</button></div>` : ''}
-    ${alerts.length ? `<div class="grid" style="gap:8px;margin-bottom:16px">${alerts.slice(0, 4).map((a) => `
-      <a href="${a.hash}" data-link class="row" style="gap:8px;padding:9px 12px;border-radius:10px;background:${a.tone === 'red' ? '#fff5f5' : '#fffaf2'};border:1px solid ${a.tone === 'red' ? '#f6dada' : '#f3e4cd'};font-size:14px;color:${a.tone === 'red' ? '#a92d32' : '#8a5a12'}">
-        ${icon(a.tone === 'red' ? 'warning' : 'bell')} <span style="flex:1">${esc(a.text)}</span>${icon('chevronRight')}
-      </a>`).join('')}</div>` : ''}
-
-    <div class="grid grid-4">
+    <div class="dash-numbers">
       ${kpi({ label: '유효 운송 대수', value: nf(orders), unit: '대', iconName: 'board', foot: `<b>${nf(counted.length)}</b>건 · 취소·미출고·지원 제외`, tone: '' })}
       ${kpi({ label: '배정 완료', value: nf(assigned), unit: '대', iconName: 'users', tone: 'good', foot: `배정률 <b>${round(coverage, 1)}%</b> · ${assignedRows.length}건${plannedCount ? ` · 가배차 확정 ${nf(plannedCount)}` : ''}` })}
       ${kpi({ label: '미배차', value: nf(unassigned), unit: '대', iconName: 'alert', tone: unassigned ? 'warn' : '', foot: unassigned ? `날짜 변경 ${nf(changes.pendingDateChangedUnits)} · 수정 ${nf(changes.pendingModifiedUnits)} · 배정 해제 ${nf(changes.pendingAssignmentClearedUnits)}대 (중복 포함)` : metrics.heldRecords?'자료 확인 대상 별도 보류':'유효 운송의 미배차 없음' })}
       ${kpi({ label: '투입 기사', value: nf(drivers.length), unit: '명', iconName: 'users', foot: `배정 ${nf(assignedRows.length)}건 · 확정 가배차 포함` })}
     </div>
-
-    <div class="card card-pad section" id="dashboard-count-basis" style="margin-top:14px"><b>같은 날짜 · 같은 집계 기준</b><p class="small" style="margin-top:8px">원장 ${nf(rows.length)}행 → 유효 운송 ${nf(counted.length)}건 / ${nf(orders)}대 = 배정 ${nf(assigned)}대 + 미배차 ${nf(unassigned)}대</p><p class="small muted" style="margin-top:6px">취소·미출고·지원 제외 ${nf(metrics.excludedRecords)}행 · 동일 내용 중복 제외 ${nf(metrics.duplicateRecords)}행 · 상충·VIN/구간/대수 등 자료 확인 ${nf(metrics.heldRecords)}행. 확인이 필요한 자료는 미배차 대수와 별도로 보류합니다. 원본은 보존합니다.</p><p class="small muted" style="margin-top:6px">운송일·VIN·거래처·차종·출발지·도착지·도착일자가 같은 동일 기록은 1건입니다. 구간이 다른 동일 VIN은 별도 운송입니다. 회전별 배차 건수는 운송 대수와 별도입니다.</p><a class="btn btn-sm btn-ghost" href="#/board?date=${esc(date)}" data-link>같은 날짜 배차판 대조</a> ${carrierUnits?`<a class="btn btn-sm" href="#/board?date=${esc(date)}&assign=carrier" data-link>업체 의뢰 · 실기사 입력 대기 ${nf(carrierUnits)}대</a>`:''}</div>
-
-    <div class="card section" id="dashboard-brands">
-      <div class="card-tight row-between"><h3>브랜드별 운송 현황</h3><span class="small muted">${dateLabel(date)} · 대수 기준</span></div>
-      <div class="scroll-x"><table class="data"><thead><tr><th>브랜드</th><th class="num">전체</th><th class="num">배정</th><th class="num">미배차</th><th class="num">배정률</th></tr></thead>
-      <tbody>${brands.map(b=>`<tr><td class="t-title">${b.name}</td><td class="num">${nf(b.total)}대</td><td class="num">${nf(b.allocated)}대</td><td class="num">${nf(b.pending)}대</td><td class="num">${b.total?round(b.allocated/b.total*100,1):0}%</td></tr>`).join('')}</tbody>
-      <tfoot><tr><th>합계</th><th class="num">${nf(orders)}대</th><th class="num">${nf(assigned)}대</th><th class="num">${nf(unassigned)}대</th><th class="num">${round(coverage,1)}%</th></tr></tfoot></table></div>
+    <div class="dash-reports">${brandTable(brands,date)}${financePanel(role)}</div>
+    ${alerts.length ? `<div class="grid" style="gap:8px;margin-bottom:16px">${alerts.slice(0, 4).map((a) => `
+      <a href="${a.hash}" data-link class="row" style="gap:8px;padding:9px 12px;border-radius:10px;background:${a.tone === 'red' ? '#fff5f5' : '#fffaf2'};border:1px solid ${a.tone === 'red' ? '#f6dada' : '#f3e4cd'};font-size:14px;color:${a.tone === 'red' ? '#a92d32' : '#8a5a12'}">
+        ${icon(a.tone === 'red' ? 'warning' : 'bell')} <span style="flex:1">${esc(a.text)}</span>${icon('chevronRight')}
+      </a>`).join('')}</div>` : ''}
+<section class="card section">
       <div class="card-tight row-between" style="border-top:1px solid var(--line-2)"><h3>브랜드별 · 권역별 배차 현황</h3><span class="small muted">도착지 기준 · 운송 대수</span></div>
       <div class="scroll-x"><table class="data" id="dashboard-brand-regions" aria-label="브랜드별 권역별 배차 현황" style="min-width:1080px"><thead><tr><th>브랜드</th>${DASHBOARD_REGIONS.map(r=>`<th class="num">${r}</th>`).join('')}<th class="num">합계</th></tr></thead><tbody>${brandRegions.brands.map(b=>`<tr><td class="t-title">${b.name}</td>${DASHBOARD_REGIONS.map(r=>`<td class="num">${regionCell(b.regions[r])}</td>`).join('')}<td class="num"><b>${nf(brands.find(x=>x.name===b.name).total)}대</b></td></tr>`).join('')}</tbody><tfoot><tr><th>합계</th>${DASHBOARD_REGIONS.map(r=>`<td class="num">${regionCell(brandRegions.totals[r])}</td>`).join('')}<th class="num">${nf(orders)}대</th></tr></tfoot></table></div>
-      <p class="small muted" style="padding:12px 18px 0">각 칸은 전체 운송 대수와 배정·미배차 대수입니다. 서울·경기·인천 → 수도권 / 부산·대구·울산·경상 → 경상 / 대전·세종·천안·충청 → 충청 / 전주·광주광역시·전라 → 호남. 강원·제주는 별도 표시합니다. 저장된 도착지·권역 전환표가 우선 적용됩니다. 광주·고성 등 시·도 구분이 없거나 여러 권역이 섞인 도착지는 확인 후 전환표에서 지정하세요.</p>
-      <p class="small muted" style="padding:12px 18px">MBK: 메르세데스벤츠코리아 · TESLA: 삼성SDS · GS: 차종에 따라 VOLVO/POLSTAR/BYD. KGM·GM은 해당 거래처명이 명시된 건만 분류합니다. PH선광 등 그 외 거래처와 GS 차종 미확인·중복 판정 건은 기타로 집계합니다. 취소·미출고·지원 제외.</p>
-    </div>
+${regionLoadError?`<p class="badge amber">${esc(regionLoadError)} · 권역 집계는 최신 전환표 확인이 필요합니다.</p>`:''}
+</section>
+    <div class="card card-pad" style="margin-bottom:16px"><b>날짜 변경 · 수정 · 취소</b>${dashboardChangeLinks(date,changes)}</div>
+    <section class="card card-pad" style="margin-bottom:16px"><h2>업무 진행 한눈에 보기</h2><div id="dashboard-operating">${operatingSummary(dailyView.ledger,date)}</div>${operatingLegend()}<p id="dashboard-closing-note" class="small muted" role="status">마감 상태 확인 중 · 금액은 표시하지 않습니다.</p></section>
 
     <div class="split section">
       <div class="stack">
@@ -250,7 +243,7 @@ export default async function renderDashboard(view,{refreshSummary=false}={}) {
             </div>
             <div class="row">
               <span class="pill"><span class="dot" style="background:var(--blue)"></span>일별 배차</span>
-              <span class="badge gray">기준일 ${nf(trend[trend.length - 1].value)}대</span>
+              <span class="badge gray">기준일 ${nf(trend.at(-1)?.value||0)}대</span>
             </div>
           </div>
           <div class="scroll-x" aria-label="최근 14일 배차 추이">${barChart(trend.map((t) => ({ ...t, dim: false, color: t.label === shortDate(date) ? '#0f6fae' : '#639cc2' })), { height: 168 })}</div>
@@ -324,14 +317,23 @@ export default async function renderDashboard(view,{refreshSummary=false}={}) {
       <div class="card-tight row-between"><h3>기사별 배정 현황</h3><a class="link" href="#/formation?tab=packing&date=${date}" data-link>배차 편성 →</a></div>
       ${drivers.length ? `<div class="scroll-x"><table class="data dispatch-driver-table"><thead><tr><th>기사</th><th class="num">배정 건수</th><th class="num">운송 대수</th></tr></thead><tbody>${drivers.slice(0, 10).map((d) => `<tr><td class="t-title">${esc(d.name)}</td><td class="num">${nf(d.trips)}건</td><td class="num"><strong>${nf(d.count)}대</strong></td></tr>`).join('')}</tbody></table></div>${drivers.length > 10 ? `<div class="table-foot"><span class="muted">상위 10명 표시 · 전체 ${nf(drivers.length)}명</span><a class="link" href="#/board" data-link>전체 배차 보기 →</a></div>` : ''}` : '<div class="empty"><h4>배정된 기사가 없습니다</h4><p>가배차에서 담당 기사를 배정하세요.</p></div>'}
     </div>
+    <div class="card card-pad section" id="dashboard-count-basis" style="margin-top:14px"><b>같은 날짜 · 같은 집계 기준</b><p class="small" style="margin-top:8px">원장 ${nf(rows.length)}행 → 유효 운송 ${nf(counted.length)}건 / ${nf(orders)}대 = 배정 ${nf(assigned)}대 + 미배차 ${nf(unassigned)}대</p><p class="small muted" style="margin-top:6px">취소·미출고·지원 제외 ${nf(metrics.excludedRecords)}행 · 동일 내용 중복 제외 ${nf(metrics.duplicateRecords)}행 · 상충·VIN/구간/대수 등 자료 확인 ${nf(metrics.heldRecords)}행. 확인이 필요한 자료는 미배차 대수와 별도로 보류합니다. 원본은 보존합니다.</p><p class="small muted" style="margin-top:6px">운송일·VIN·거래처·차종·출발지·도착지·도착일자가 같은 동일 기록은 1건입니다. 구간이 다른 동일 VIN은 별도 운송입니다. 회전별 배차 건수는 운송 대수와 별도입니다.</p><a class="btn btn-sm btn-ghost" href="#/board?date=${esc(date)}" data-link>같은 날짜 배차판 대조</a> ${carrierUnits?`<a class="btn btn-sm" href="#/board?date=${esc(date)}&assign=carrier" data-link>업체 의뢰 · 실기사 입력 대기 ${nf(carrierUnits)}대</a>`:''}</div>
+<section class="card card-pad section" id="dashboard-sources"><h3>집계 기준과 원본 기록</h3>
+      <p class="small muted" style="margin-top:10px">선택한 날짜의 배차·브랜드·기사 현황을 표시합니다. 배차 추이는 선택한 날짜까지 최근 14일입니다.</p>
+      <p class="small muted" style="margin-top:6px">운송일 ${esc(date)} · 해당 일자 배차에 남은 최근 구글시트 대조·가져오기 기록 ${esc(koreaTime(sourceChecked))} (한국시간)</p>
+${dayOnly?`<p class="small muted" role="status">빠른 조회 · 선택일 ${data.dispatch.length.toLocaleString()}건 · 최근 14일 집계 · ${( (performance.now()-started)/1000).toFixed(1)}초. 다른 날짜는 날짜 선택으로 조회하세요.</p>`:''}
+      <p class="small muted" style="padding:12px 18px 0">각 칸은 전체 운송 대수와 배정·미배차 대수입니다. 서울·경기·인천 → 수도권 / 부산·대구·울산·경상 → 경상 / 대전·세종·천안·충청 → 충청 / 전주·광주광역시·전라 → 호남. 강원·제주는 별도 표시합니다. 저장된 도착지·권역 전환표가 우선 적용됩니다. 광주·고성 등 시·도 구분이 없거나 여러 권역이 섞인 도착지는 확인 후 전환표에서 지정하세요.</p>
+      <p class="small muted" style="padding:12px 18px">MBK: 메르세데스벤츠코리아 · TESLA: 삼성SDS · GS: 차종에 따라 VOLVO/POLSTAR/BYD. KGM·GM은 해당 거래처명이 명시된 건만 분류합니다. PH선광 등 그 외 거래처와 GS 차종 미확인·중복 판정 건은 기타로 집계합니다. 취소·미출고·지원 제외.</p>
+</section>
     </div>
   `;
+  loadFinanceTrend(view,date);
   const stageHost=view.querySelector('#dashboard-operating'),stageNote=view.querySelector('#dashboard-closing-note');
   const updateClosing=()=>{stageNote.textContent='마감 상태 확인 중';loadClosingStatus(date,date).then(flags=>{if(!stageHost.isConnected)return;stageHost.innerHTML=operatingSummary(dailyView.ledger,date,flags,true);stageNote.textContent='서버에서 확인한 매출·매입 마감 상태입니다. 배차 건수와 운송 대수는 구분합니다.';}).catch(e=>{if(!stageHost.isConnected)return;stageHost.querySelector('.op-closed strong').textContent='확인 전';stageNote.textContent=e.code==='PGRST202'?'마감 상태 표시 준비 중 · 서버 조회 기능 적용 대기 ':'마감 상태 확인 필요 · '+e.message+' ';const retry=document.createElement('button');retry.className='btn btn-sm btn-ghost';retry.textContent='다시 확인';retry.onclick=updateClosing;stageNote.appendChild(retry);});};updateClosing();
   const shownBasis=displayedWorkspaceBasis();
   if(shownBasis&&(!canonical||canonical.revision===shownBasis.revision)){
     const basis=document.createElement('p');basis.className='small muted';
-    view.querySelector('.dispatch-dashboard').prepend(basis);showRevisionTime(basis,shownBasis,'대시보드 원장');
+    view.querySelector('#dashboard-sources').append(basis);showRevisionTime(basis,shownBasis,'대시보드 원장');
   }
   void attachSheetControls(view,date,staffView);
   const selectDate=async value=>{
