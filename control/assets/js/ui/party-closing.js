@@ -1,4 +1,5 @@
 import {bindFreight} from './freight-statement.js';
+import {bindClosingOverview} from './closing-overview.js';
 import {state} from '../core/data.js';
 import {calculateSettlement,loadSettlementData} from '../core/settlement.js';
 import {workspaceRpc,workspaceProfile} from '../core/supabase-session.js';
@@ -14,13 +15,15 @@ import {renderClosingQueue} from './closing-queue.js';
 export async function renderPartyClosing(body,{month,side='sale'}){
  const panel=document.createElement('section');panel.className='card card-pad';body.replaceChildren(panel);
  const admin=workspaceProfile()?.role==='admin';
+ const purchase=side==='purchase',partyKind=purchase?'company':'sale',partyLabel=purchase?'매입처':'매출처';
  const last=new Date(Number(month.slice(0,4)),Number(month.slice(5)),0).getDate();
  panel.innerHTML=`<nav class="tabs"><a class="btn" href="#/sale-closing">매출 마감</a> <a class="btn" href="#/purchase-closing">매입 마감</a></nav><h3>${side==='sale'?'매출처별':'기사·소속회사별 매입'} 건별 마감</h3><div class="form-grid">
  <label>마감 구분<select class="select" data-mode>${options(Object.entries(modes).filter(([mode])=>sideOf(mode)===side))}</select></label>
  <label>마감 대상<select class="select" data-target></select></label>
  <label>운송 시작일<input class="input" type="date" data-from value="${esc(month)}-01"></label>
  <label>운송 종료일<input class="input" type="date" data-to value="${esc(month)}-${last}"></label></div>
- <p><button type="button" class="btn btn-primary" data-preview>기간 오더 조회</button> <button type="button" class="btn" data-history>기간 마감 이력</button></p>
+ <p><button type="button" class="btn btn-primary" data-preview>기간 운송 조회</button> <button type="button" class="btn" data-history>기간 마감 이력</button> <button type="button" class="btn" data-register-open>${partyLabel} 등록·관리</button></p>
+ <div class="${purchase?'closing-workspace':''}"><aside class="closing-overview" data-overview></aside><section class="closing-detail"><p role="status" data-msg></p><div data-result></div></section></div>
  <details data-recipient-box><summary>선택한 마감 거래처의 수신처 설정</summary>
  <p>거래처를 선택한 뒤 수신처를 조회하세요. 기사 개인의 이메일은 기사 관리에서 수정합니다. 입력한 수신처는 이후 확정하는 건부터 적용됩니다.</p>
  <button class="btn" data-contact-load>수신처 조회</button>
@@ -28,9 +31,8 @@ export async function renderPartyClosing(body,{month,side='sale'}){
  <label>전화<input class="input" data-telephone maxlength="60"></label><label>이메일<input type="email" class="input" data-email maxlength="254"></label>
  <button type="button" class="btn" data-contact-save>선택 거래처 수신처 저장</button></fieldset><p role="status" data-contact-msg></p></details>
  <button class="btn" data-confirmed-export>${esc(month)} 전체 매출·매입 확정 엑셀</button><p role="status" data-export-msg></p>
- <section class="card card-pad" data-freight></section><p role="status" data-msg></p><div data-result></div>
- <details><summary><b>매출처·매입처 등록</b></summary><div class="form-grid">
- <label>거래처 구분<select class="select" data-kind><option value="sale">매출처</option><option value="company">매입처 · 기사 소속회사</option></select></label>
+ <section class="card card-pad" data-freight></section>
+ <details data-party-box><summary><b>${partyLabel} 등록·관리</b></summary><div class="form-grid">
  <label>등록할 거래처명<input class="input" maxlength="160" data-name></label>
  <div data-source-label><label>배차판 거래처에서 추가<select class="select" data-source-choice></select></label><label>연결할 오더 거래처명 (한 줄에 하나)<textarea class="input" rows="3" data-sources></textarea></label></div>
  <div data-member-label hidden><label>소속 기사 (여러 명 선택 가능)<select class="select" size="8" multiple data-members></select></label><button class="btn" data-match>명부에서 같은 소속 기사 선택</button></div></div>
@@ -39,7 +41,7 @@ export async function renderPartyClosing(body,{month,side='sale'}){
  const el=key=>panel.querySelector('[data-'+key+']'),result=el('result'),msg=el('msg');
  let parties=[],version=0;
  bindConfirmedExport(el('confirmed-export'),el('export-msg'),month);
- el('kind').value=side==='sale'?'sale':'company';
+ el('register-open').onclick=()=>{el('party-box').open=true;el('name').focus();};
  const drivers=state.drivers.filter(d=>d.id&&d.name).slice().sort((a,b)=>a.name.localeCompare(b.name,'ko'));
  const customers=[...new Set(state.dispatch.map(r=>String(r.customer||'').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ko'));
  el('source-choice').innerHTML='<option value="">오더 거래처 선택</option>'+options(customers.map(s=>[s,s]));
@@ -58,9 +60,12 @@ export async function renderPartyClosing(body,{month,side='sale'}){
    el('target').innerHTML='<option value="">대상 선택</option>'+(mode==='driver'?driverOptions:options(parties.filter(p=>p.kind===mode).map(p=>[p.id,p.name])));
  }
  async function registry(){
-   parties=await workspaceRpc('tms_billing_parties');targets();
+   parties=await workspaceRpc('tms_billing_parties');
+   const previous=el('target').value;targets();
+   if([...el('target').options].some(o=>o.value===previous))el('target').value=previous;
    const names=new Map(drivers.map(d=>[d.id,d.name]));
-   el('registry').innerHTML=parties.map(p=>'<p><b>'+esc(p.kind==='sale'?'매출처':'매입처')+' · '+esc(p.name)+'</b> '+esc((p.sources||[]).map(s=>p.kind==='sale'?s:names.get(s)||'명부 확인').join(', '))+'</p>').join('');
+   el('registry').innerHTML=parties.filter(p=>p.kind===partyKind).map(p=>'<p><b>'+esc(p.name)+'</b> '+esc((p.sources||[]).map(s=>p.kind==='sale'?s:names.get(s)||'명부 확인').join(', '))+'</p>').join('')||'<p>등록된 '+partyLabel+'가 없습니다.</p>';
+   overview.setParties(parties);
  }
  function resetRecipient(){el('contact-fields').disabled=true;el('recipient-box').hidden=el('mode').value==='driver';for(const k of ['person','telephone','email'])el(k).value='';el('contact-msg').textContent='';}
  function invalidate(){version++;result.replaceChildren();msg.textContent='';resetRecipient();}
@@ -85,14 +90,16 @@ export async function renderPartyClosing(body,{month,side='sale'}){
    }catch(e){if(ticket===version)el('contact-msg').textContent=e.message;}
    finally{if(ticket===version)el('contact-fields').disabled=false;}
  };
- el('mode').onchange=()=>{invalidate();targets();};
- for(const key of ['target','from','to'])el(key).onchange=invalidate;
- el('kind').onchange=()=>{el('source-label').hidden=el('kind').value!=='sale';el('member-label').hidden=el('kind').value==='sale';};
- el('kind').onchange();
+ const overview=bindClosingOverview(el('overview'),{state,side,period,selected:()=>el('mode').value==='driver'?el('target').value:'',
+   selectDriver(id){if(el('mode').value!=='driver'){el('mode').value='driver';el('mode').dispatchEvent(new Event('change'));}el('target').value=id;el('target').dispatchEvent(new Event('change'));}});
+ el('mode').onchange=()=>{invalidate();targets();overview.draw();};
+ el('target').onchange=()=>{overview.draw();if(el('target').value)preview();else invalidate();};
+ for(const key of ['from','to'])el(key).onchange=()=>{overview.refresh();if(el('target').value)preview();else invalidate();};
+ el('source-label').hidden=purchase;el('member-label').hidden=!purchase;
  el('register').onclick=async()=>{
    const button=el('register'),notice=el('party-msg');button.disabled=true;
    try{
-     const kind=el('kind').value,name=el('name').value.trim();
+     const kind=partyKind,name=el('name').value.trim();
      const sources=kind==='sale'?el('sources').value.split(/\r?\n/).map(s=>s.trim()).filter(Boolean):Array.from(el('members').selectedOptions,o=>o.value);
      if(!name||!sources.length)throw Error('거래처명과 연결할 오더 거래처명 또는 기사를 입력하세요.');
      await workspaceRpc('tms_billing_register',{p_kind:kind,p_name:name,p_sources:sources});
@@ -123,22 +130,35 @@ export async function renderPartyClosing(body,{month,side='sale'}){
      if(supabaseReviewBasis().revision!==args.p_revision)throw Error('단가 또는 배차가 변경됐습니다. 다시 조회하세요.');
      const ids=new Set(rows.filter(r=>!r.closed).map(r=>r.id));
      const calculated=new Map(calculateSettlement(state.dispatch.filter(r=>ids.has(r.id)),data.rates,data.settlements,state.assignments,state.products).map(e=>[e.orderId,e]));
-     const dispatchById=new Map(state.dispatch.filter(r=>ids.has(r.id)).map(r=>[r.id,r]));
+     const listed=new Set(rows.map(r=>r.id));
+     const dispatchById=new Map(state.dispatch.filter(r=>listed.has(r.id)).map(r=>[r.id,r]));
+     const legacy=new Map();
+     for(const c of data.closings||[]){
+       if(c.status!=='closed'||(c.side&&c.side!==side))continue;
+       for(const e of c.entries||[])if(listed.has(e.orderId)&&e[side])legacy.set(e.orderId,e[side]);
+     }
+     const details=rows.map(r=>{
+       if(!r.closed||r.closed_amount!=null||!legacy.has(r.id))return r;
+       const snapshot=legacy.get(r.id);
+       return {...r,closed_amount:snapshot.amount,closed_vat:snapshot.vat};
+     });
      const name=target.selectedOptions[0].text;
      msg.textContent=name+' · '+args.p_from+' ~ '+args.p_to+' · '+nf(rows.length)+'건';
-     renderClosingQueue(result,{rows,calculated,dispatchById,side,admin,async save(lines,amount,vat){
+     renderClosingQueue(result,{rows:details,calculated,dispatchById,side,admin,subject:name,from:args.p_from,to:args.p_to,async save(lines,amount,vat){
        if(!await confirmBox(name+' · '+(side==='sale'?'매출':'매입')+' '+nf(lines.length)+'건 · 공급가 '+nf(amount)+'원, 부가세 '+nf(vat)+'원을 확정할까요?',{title:modes[mode]+' 마감',ok:'선택 건 마감 확정'}))return;
        if(version!==ticket||!panel.isConnected)return;
        if(supabaseReviewBasis().revision!==args.p_revision)throw Error('원장이 변경됐습니다. 기간 오더를 다시 조회하세요.');
        const saved=await workspaceRpc('tms_billing_period',{...args,p_lines:lines});
        if(saved.count!==lines.length)throw Error('저장 건수를 확인하려면 다시 조회하세요.');
+       if(panel.isConnected)overview.refresh();
        if(version===ticket){await preview();if(panel.isConnected)msg.textContent='선택한 '+nf(saved.count)+'건 마감 완료 · '+msg.textContent;}
      }});
    }catch(e){if(ticket===version)msg.textContent=e.message;}
  }
  bindFreight(panel,drivers,{side,period,refresh:async()=>{invalidate();await registry();}});
- el('preview').onclick=preview;
- resetRecipient();try{await registry();}catch(e){msg.textContent='거래처 조회 실패 · '+e.message;}
+ el('preview').onclick=()=>{overview.refresh();return preview();};
+ targets();resetRecipient();overview.refresh();
+ try{await registry();}catch(e){msg.textContent='거래처 조회 실패 · '+e.message;}
 }
 function table(head,rows){
  return '<div class="scroll-x"><table class="data"><thead><tr>'+head.map(s=>'<th>'+esc(s)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(s=>'<td>'+esc(s??'—')+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';

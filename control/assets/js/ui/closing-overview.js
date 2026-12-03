@@ -1,0 +1,114 @@
+import {esc,nf} from '../core/utils.js';
+import {fleetClass,refreshFleetClasses} from '../core/fleet.js';
+import {fleetPairs,types} from '../core/fixed-rotation.js';
+import {dispatchMemo} from '../core/dispatch-metrics.js';
+import {loadClosingStatus} from '../core/closing-status.js';
+
+const text=v=>String(v??'').trim();
+const norm=v=>text(v).replace(/\s/g,'');
+const excluded=new Set(['cancelled','canceled','notshipped','support','postponed','취소','미출고','지원']);
+function eligible(r,from,to){
+  const units=r.count==null||r.count===''?'1':String(r.count);
+  return r.date>=from&&r.date<=to&&!r.archivedAt&&!r.duplicateOf&&!excluded.has(r.status)
+    &&!['취소','미출고','지원','배차 연기'].includes(text(r.driver))&&text(r.vin)!=='지원'&&text(r.model)!=='지원'
+    &&dispatchMemo(r.driver)!=='배차 연기'&&!text(r.note).startsWith('[배차 연기]')&&/^[1-9]\d*$/.test(units);
+}
+
+export function closingGroups(state,flags,from,to,side){
+  const buckets=new Map(),names=new Map(),plans=new Map(),byId=new Map();
+  if(side==='purchase'){
+    for(const d of state.drivers){
+      const keys=new Set([d.name,...(d.aliases||[])].map(norm).filter(Boolean));
+      byId.set(d.id,keys);
+      for(const n of keys)names.set(n,names.has(n)?null:d.id);
+    }
+    for(const p of state.assignments){
+      if(p.status!=='confirmed'||p.date<from||p.date>to)continue;
+      for(const id of p.orderIds||[]){const key=p.date+'|'+id;plans.set(key,plans.has(key)?null:p);}
+    }
+  }
+  for(const r of state.dispatch){
+    if(!eligible(r,from,to))continue;
+    let key;
+    if(side==='purchase'){
+      const planKey=r.date+'|'+r.id,p=plans.get(planKey);
+      if(p===null)continue;
+      const id=p?p.driverId:r.driverId,name=norm(p?p.driverName:r.driver);
+      key=id?byId.has(id)&&(!name||byId.get(id).has(name))&&id:names.get(name);
+      if(!key)continue;
+    }else key=JSON.stringify([r.date,text(r.customer)]);
+    const b=buckets.get(key)||{day:r.date,customer:text(r.customer),total:0,closed:0};
+    b.total++;
+    if(flags.get(r.id)?.[side]){
+      b.closed++;
+      if(side==='sale')(b.orders??=[]).push(r);
+    }
+    buckets.set(key,b);
+  }
+  return buckets;
+}
+
+export function bindClosingOverview(host,{state,side,period,selectDriver,selected}){
+  let epoch=0,counts=null,fixed=[],problem='',onlyOpen=false,companies=new Map(),page=0;
+  host.innerHTML=side==='purchase'?
+    '<div class="row-between"><h3>고정 기사</h3><label><input type="checkbox" data-hide> 마감 완료 숨기기</label></div><p class="small muted">차량 등급순 · 선택 기간 기준</p><div data-summary></div>':
+    '<h3>운송일·거래처별 매출 마감 현황</h3><div class="form-grid"><label>운송일 <select class="select" data-day></select></label><label>오더 거래처 <select class="select" data-customer></select></label></div><div data-summary></div>';
+  const box=host.querySelector('[data-summary]'),customer=host.querySelector('[data-customer]'),day=host.querySelector('[data-day]');
+  if(side==='purchase')host.querySelector('[data-hide]').onchange=e=>{onlyOpen=e.target.checked;draw();};
+  else customer.onchange=day.onchange=()=>{page=0;draw();};
+  box.onclick=e=>{
+    const btn=e.target.closest('button');if(!btn)return;
+    if(btn.hasAttribute('data-driver'))selectDriver(btn.dataset.driver);
+    if(btn.hasAttribute('data-step')){page+=Number(btn.dataset.step);draw();}
+    if(btn.hasAttribute('data-sales')){
+      const b=counts?.get(btn.dataset.sales);if(!b)return;
+      box.querySelector('[data-closed-lines]').innerHTML='<h4>'+esc(b.day)+' · '+esc(b.customer||'거래처 미입력')+' 마감 '+nf(b.closed)+'건</h4><div class="closing-scroll"><table class="data"><thead><tr><th>차대번호</th><th>차종</th><th>기사</th><th>출발지</th><th>도착지</th></tr></thead><tbody>'+b.orders.map(r=>'<tr>'+[r.vin,r.model,r.driver,r.origin,r.destination].map(v=>'<td>'+esc(v||'—')+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
+    }
+  };
+  function draw(){
+    if(side==='sale'){
+      if(!counts){box.textContent=problem||'기간 마감 현황 조회 중…';return;}
+      const rows=[...counts.values()].filter(r=>(!day.value||day.value===r.day)&&(!customer.value||customer.value===JSON.stringify(r.customer)))
+        .sort((a,b)=>b.day.localeCompare(a.day)||a.customer.localeCompare(b.customer,'ko'));
+      const totals=rows.reduce((a,r)=>[a[0]+r.total,a[1]+r.closed],[0,0]);
+      const cells=r=>'<tr><td>'+esc(r.day)+'</td><td>'+esc(r.customer||'거래처 미입력')+'</td><td>'+esc(companies.get(r.customer)||'미등록')+'</td><td>'+nf(r.total)+'</td><td>'+(r.closed?'<button class="btn btn-sm" data-sales="'+esc(JSON.stringify([r.day,r.customer]))+'">'+nf(r.closed)+'건 보기</button>':'0')+'</td><td>'+nf(r.total-r.closed)+'</td></tr>';
+      const pages=Math.ceil(rows.length/50);page=Math.max(0,Math.min(page,pages-1));
+      box.innerHTML='<p>전체 '+nf(totals[0])+'건 · 마감 '+nf(totals[1])+'건 · 미마감 '+nf(totals[0]-totals[1])+'건</p><div class="closing-scroll"><table class="data"><thead><tr><th>운송일</th><th>오더 거래처</th><th>등록 매출처</th><th>전체</th><th>마감</th><th>미마감</th></tr></thead><tbody>'+rows.slice(page*50,(page+1)*50).map(cells).join('')+'</tbody></table></div>'+(rows.length?'':'<p>선택한 기간에 해당 운송이 없습니다.</p>')+(pages>1?'<p><button class="btn" data-step="-1" '+(!page?'disabled':'')+'>이전</button> '+(page+1)+' / '+pages+' <button class="btn" data-step="1" '+(page+1===pages?'disabled':'')+'>다음</button></p>':'')+'<div data-closed-lines></div>';return;
+    }
+    const html=fixed.map(({d,type,classification,plate})=>{
+      const b=counts?.get(d.id)||{total:0,closed:0},done=b.total>0&&b.closed===b.total;
+      if(onlyOpen&&counts&&done)return '';
+      const label=!counts?'상태 확인 중':!b.total?'운송 없음':done?'마감 완료':b.closed?'부분 마감':'미마감';
+      return '<button type="button" class="closing-driver" data-driver="'+esc(d.id)+'" aria-pressed="'+(selected()===d.id)+'"><span><b>'+esc(d.name)+'</b> · '+esc(type)+'<small>'+esc(classification)+' · '+esc(plate||'번호 미등록')+'</small></span><span class="badge '+(counts&&done?'green':counts&&b.total?'amber':'')+'">'+(problem&&!counts?'상태 미확인':label)+(counts&&b.total?' '+nf(b.closed)+'/'+nf(b.total):'')+'</span></button>';
+    }).join('');
+    box.innerHTML=(problem?'<p role="status">'+esc(problem)+'</p>':'')+(html||'<p>표시할 고정 기사가 없습니다.</p>');
+  }
+  async function refresh(){
+    const seq=++epoch;counts=null;problem='';page=0;draw();
+    try{
+      const {p_from,p_to}=period();
+      if(side==='purchase'&&!fixed.length){
+        await refreshFleetClasses();if(seq!==epoch||!host.isConnected)return;
+        const pairs=fleetPairs(state.drivers,state.equipment);
+        fixed=state.drivers.flatMap(d=>{
+          const cl=fleetClass(d,state.equipment,state.settings.fleet),p=pairs.get(d.id);
+          return ['A','B','CF'].includes(cl.code)?[{d,type:p?.type||'차종 확인',classification:cl.label,plate:cl.plate,capacity:Number(p?.eq.capacity)||0}]:[];
+        }).sort((a,b)=>types.indexOf(a.type)-types.indexOf(b.type)||b.capacity-a.capacity||a.classification.localeCompare(b.classification,'ko')||a.d.name.localeCompare(b.d.name,'ko'));
+        draw();
+      }
+      const flags=await loadClosingStatus(p_from,p_to);
+      if(seq!==epoch||!host.isConnected)return;
+      counts=closingGroups(state,flags,p_from,p_to,side);
+      if(customer){
+        const prevDay=day.value;
+        day.innerHTML='<option value="">전체 일자</option>'+[...new Set([...counts.values()].map(r=>r.day))].sort().reverse().map(d=>'<option>'+esc(d)+'</option>').join('');
+        if([...day.options].some(o=>o.value===prevDay))day.value=prevDay;
+        const previous=customer.value;
+        customer.innerHTML='<option value="">전체 거래처</option>'+[...new Set([...counts.values()].map(r=>r.customer))].sort((a,b)=>a.localeCompare(b,'ko')).map(n=>'<option value="'+esc(JSON.stringify(n))+'">'+esc(n||'거래처 미입력')+'</option>').join('');
+        if([...customer.options].some(o=>o.value===previous))customer.value=previous;
+      }
+    }catch(e){if(seq!==epoch)return;problem=e.message;}
+    draw();
+  }
+  return {refresh,draw,setParties(parties){companies=new Map(parties.filter(p=>p.kind==='sale').flatMap(p=>(p.sources||[]).map(s=>[s,p.name])));draw();}};
+}
