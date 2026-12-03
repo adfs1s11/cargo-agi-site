@@ -10,7 +10,7 @@ import {renderNoticeCenter} from './notices.js?v=20261203-touch';
 import {demoNotices} from './notice-demo.js';
 import * as api from './api.js';
 import {renderEquipmentReports} from './equipment-reports.js?v=20261203-touch';
-import {renderDailyCheck} from './daily-check.js?v=20261203-touch';
+import {renderDailyCheck} from './daily-check.js?v=20261203-ci3';
 import {renderEquipmentInspection} from './equipment-inspection.js?v=20261203-touch';
 import {compareVin,vinCandidates,validVin} from './domain.js';
 import {markPhoto,sharePhoto} from './photo.js';
