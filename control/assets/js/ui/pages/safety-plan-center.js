@@ -36,7 +36,7 @@ export default async function renderSafetyPlans(view,{params}={}){
  const leave=e=>{if(active()&&dirty&&e.target.closest('a[href]')&&!confirm('저장하지 않은 내용이 있습니다. 이동할까요?')){e.preventDefault();e.stopImmediatePropagation();}};
  window.addEventListener('beforeunload',unload);document.addEventListener('click',leave,true);
  const observer=new MutationObserver(()=>{if(!active()){window.removeEventListener('beforeunload',unload);document.removeEventListener('click',leave,true);observer.disconnect();}});
- const shell=html=>{view.innerHTML=css+`<div class="sp-center"><h1>차량별 안전작업계획서</h1><p class="sp-muted">테슬라 · 삼성SDS 최초 양식 보고 | 차량 선택 → 내용 확인·수정 → 엑셀 다운로드</p><div class="sp-actions"><a class="btn btn-ghost" href="#/equipment" data-link>장비 관리</a><a class="btn btn-ghost" href="#/vehicle-safety" data-link>점검·검토 이력</a></div>${html}</div>`;};
+ const shell=html=>{view.innerHTML=css+`<div class="sp-center"><h1>관리자 안전작업계획서</h1><p class="sp-muted">차량·기사 원장을 바탕으로 관리자가 작업계획을 작성합니다. 기사 일일점검과 분기 정기점검은 점검 현황에서 확인하세요.</p><div class="sp-actions"><a class="btn btn-ghost" href="#/equipment" data-link>장비 관리</a><a class="btn btn-ghost" href="#/vehicle-safety" data-link>점검·검토 이력</a></div>${html}</div>`;};
  const error=e=>{const box=view.querySelector('[data-error]');if(box){box.textContent=e.message;box.scrollIntoView({block:'center'});}else toast(e.message,'error');};
  const run=fn=>async e=>{e?.preventDefault();if(busy)return;busy=true;try{await fn(e);}catch(e){error(e);}finally{busy=false;}};
  const refresh=async()=>{[docs,template,common]=await Promise.all([safetyDocuments(),safetyTemplate(),planCommon()]);};

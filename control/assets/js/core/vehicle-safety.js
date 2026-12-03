@@ -30,7 +30,7 @@ export async function saveSafetyDocument(input,photos=[]){
   if(input.previousId&&(!previous||previous.vehicleId!==eq.id||previous.kind!==input.kind))throw Error('수정할 이전 기록을 확인하세요.');
   if(previous&&previous.status!=='draft')throw Error('제출된 기록은 수정할 수 없습니다. 재점검 또는 새 개정본으로 작성하세요.');
   if(previous&&latestDocuments(all).find(r=>(r.rootId||r.id)===(previous.rootId||previous.id))?.id!==previous.id)throw Error('다른 직원이 이미 새 초안을 저장했습니다. 목록을 갱신하세요.');
-  const id=uid('vs'),row={...input,id,rootId:previous?.rootId||previous?.id||id,recordType:'vehicleSafety',createdAt:new Date().toISOString(),templateId:template.id,templateVersion:template.version,plateNo:eq.plateNo,vehicleSnapshot:{plateNo:eq.plateNo,structure:eq.structure||'',capacity:eq.capacity||0},photos:photos.map(p=>p.id)};
+  const id=uid('vs'),row={...input,id,rootId:previous?.rootId||previous?.id||id,recordType:'vehicleSafety',createdAt:new Date().toISOString(),templateId:template.id,templateVersion:template.version,plateNo:eq.plateNo,vehicleSnapshot:{plateNo:eq.plateNo,structure:eq.structure||'',capacity:eq.capacity||0,driverName:state.drivers.find(d=>d.id===eq.driverId)?.name||eq.driverName||'',trailerPlateNo:eq.trailerPlateNo||''},photos:photos.map(p=>p.id)};
   row.status=input.status==='submitted'?'submitted':'draft';
   if(row.kind!=='plan'){
     row.items=structuredClone(template[row.kind]);row.result=inspectionResult(row.items,row.answers,{periodic:row.kind==='periodic',compliance:row.compliance});

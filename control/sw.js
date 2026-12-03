@@ -1,7 +1,8 @@
 /* M&M 통합 운송 관제 — 오프라인 앱 셸 */
 const CACHE_PREFIX = 'mmtc-control-';
-const CACHE = CACHE_PREFIX + 'v219-plan-status';
+const CACHE = CACHE_PREFIX + 'v220-sds-check';
 const ASSETS = [
+  "./assets/js/ui/inspection-report.js",
   "./assets/js/core/crew-history.js?v=20261203-fleet",
   "./assets/js/core/data.js?v=20261203-fleet",
   "./assets/js/core/equipment-management.js?v=20261203-fleet",
@@ -21,7 +22,7 @@ const ASSETS = [
   "./assets/js/ui/closing-overview.js",
   "./assets/js/ui/pages/drivers.js?v=20261203-menu-actions",
   "./assets/js/ui/pages/evaluation.js?v=20261203-menu-actions",
-  "./assets/js/ui/pages/safety.js?v=20261203-plan-status",
+  "./assets/js/ui/pages/safety.js?v=20261203-sds-check",
   "./assets/js/ui/pages/incidents.js?v=20261203-menu-actions",
   "./assets/js/ui/pages/products.js?v=20261203-menu-actions",
   "./assets/js/ui/pages/board.js?v=20261203-menu-actions",
@@ -38,8 +39,8 @@ const ASSETS = [
   "./assets/js/ui/registry-batch.js?v=20261202-reg-freight",
   "./assets/js/ui/delivery-sms.js?v=20261202-delivery-sms",
   "./assets/js/ui/pages/customer-share.js?v=20261202-delivery-sms",
-  "./assets/js/ui/menu-catalog.js?v=20261202-delivery-sms",
-  "./assets/js/ui/shell.js?v=20261202-menu-guide",
+  "./assets/js/ui/menu-catalog.js?v=20261203-sds-check",
+  "./assets/js/ui/shell.js?v=20261203-sds-check",
   "./assets/js/ui/work-menu.js?v=20261202-menu-guide",
   "./assets/js/ui/menu-catalog.js?v=20261202-menu-guide",
   "./assets/js/ui/pages/kgm.js?v=20261202-menu-guide",
@@ -201,7 +202,7 @@ const ASSETS = [
   "./assets/js/ui/pages/safety-plan-enhance.js",
   "./vendor/fflate.js",
   "./assets/js/core/safety-plan-workbook.js",
-  "./assets/js/ui/pages/safety-plan-center.js?v=20261203-plan-status",
+  "./assets/js/ui/pages/safety-plan-center.js?v=20261203-sds-check",
   "./assets/css/notice-center.css",
   "./assets/js/ui/pages/driver-notices.js",
   "./driver-app/notice-model.js",
@@ -285,8 +286,8 @@ const ASSETS = [
   "./assets/js/core/photos.js",
   "./assets/js/core/safety.js?v=20261203-plan-status",
   "./assets/js/core/vehicle-safety-policy.js",
-  "./assets/js/core/vehicle-safety.js",
-  "./assets/js/ui/pages/vehicle-safety.js?v=20261201-sop-menu",
+  "./assets/js/core/vehicle-safety.js?v=20261203-sds-check",
+  "./assets/js/ui/pages/vehicle-safety.js?v=20261203-sds-check",
   "./assets/js/core/safety-seed.js",
   "./assets/js/ui/components.js",
   "./assets/js/ui/mobile.js",

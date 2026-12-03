@@ -30,6 +30,12 @@ export default function renderSafety(view, ctx = {}, previousFilters = {}) {
   };
   const planAccess=!supabaseMode()||canOpenPage(workspaceProfile()?.role,'vehicle-safety');
   const fleet = safetyFleet(state.equipment,state.safety,state.drivers,undefined,planAccess?state.vehicleSafetyDocuments:[]);
+  const daily=new Map();
+  if(planAccess)for(const doc of state.vehicleSafetyDocuments){
+    if(doc.kind!=='daily'||doc.status!=='submitted')continue;
+    const prev=daily.get(doc.vehicleId);
+    if(!prev||doc.date>prev.date||(doc.date===prev.date&&doc.createdAt>prev.createdAt))daily.set(doc.vehicleId,doc);
+  }
   const snapshot = safetySnapshot(fleet.map(r=>({...r,active:true})));
   snapshot.active=fleet.filter(r=>r.active).length;
   snapshot.inactive=fleet.length-snapshot.active;
@@ -40,7 +46,7 @@ export default function renderSafety(view, ctx = {}, previousFilters = {}) {
 
   view.innerHTML = `
     ${pageHead('안전점검', '운송차량에 등록된 모든 차량을 자동으로 연결합니다. 차량별 점검 이력과 안전작업계획서를 확인하세요.', `
-      <button class="btn btn-ghost" id="btn-export">${icon('download')} 내보내기</button>
+      ${planAccess?`<a class="btn btn-primary" href="#/vehicle-safety" data-link>기사 일일·분기 점검 결과</a><a class="btn btn-ghost" href="#/vehicle-safety?plans=1" data-link>관리자 안전작업계획서</a>`:''}<button class="btn btn-ghost" id="btn-export">${icon('download')} 내보내기</button>
       <button class="btn btn-primary" id="btn-import">${icon('upload')} 안전점검 업로드</button>`)}
     <div class="grid grid-6" style="margin-bottom:14px">
       ${kpi({ label: '등록 차량', value: nf(state.equipment.length), unit: '대', iconName: 'shield', foot: `전체 점검 대상 ${nf(fleet.length)}대 · 미점검 ${nf(unchecked)}대` })}
@@ -147,11 +153,13 @@ export default function renderSafety(view, ctx = {}, previousFilters = {}) {
     }
     tbody.innerHTML = rows.map((r) => {
       const s = snapshot.summaries.get(r.id) || safetySummary(r);
+      const recent=daily.get(r.equipmentId);
+      const dailyLabel=recent?({stop:'작업 중지',conditional:'조치 필요',pass:'양호'}[recent.result?.outcome]||'결과 확인'):'';
       const item = (key) => statusBadge(s.items.find((i) => i.key === key) || safetyItem(r, key));
       return `<tr class="clickable ${ui.selectedId === r.id ? 'selected' : ''}" data-id="${esc(r.id)}">
         <td class="num muted">${esc(r.no || '-')}</td>
         <td class="small">${esc(r.company || '-')}</td>
-        <td><button class="row-detail" type="button" title="안전점검 상세">${esc(r.plateNo)}</button><div class="tiny muted">${esc(r.driverName || r.ownership || '기사 미연결')}${r.linkIssue ? ' · '+esc(r.linkIssue) : ''}</div></td>
+        <td><button class="row-detail" type="button" title="안전점검 상세">${esc(r.plateNo)}</button><div class="tiny muted">${esc(r.driverName || r.ownership || '기사 미연결')}${r.linkIssue ? ' · '+esc(r.linkIssue) : ''}</div>${recent?`<div class="badge ${recent.result?.outcome==='stop'?'red':recent.result?.outcome==='pass'?'green':'amber'}">일일점검 ${esc(recent.date)} · ${esc(dailyLabel)}</div>`:''}</td>
         <td><div class="small">${esc(r.bodyType || '-')}</div><div class="tiny muted">${esc(r.year || '-')}년 · ${esc(r.ageBand || '-')}</div></td>
         <td class="num">${r.tonnage ? `${nf(r.tonnage)}t` : '-'}<div class="tiny muted">${r.capacity?nf(r.capacity)+'대':'미설정'}</div></td>
         <td>${item('deckFall')}</td>

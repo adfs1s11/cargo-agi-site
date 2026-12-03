@@ -53,7 +53,7 @@ function taskHash(item, current) {
   return item.hash + (item.hash.includes('?') ? '&' : '?') + 'date=' + day;
 }
 export function relatedMenu(view, id) {
-  const context = activeTask(visibleMenuGroups(), id);
+  const context = activeTask(visibleMenuGroups(), id, parseHash().params);
   if (!context) return;
   const {group,task,item} = context;
   if (task.items.length > 1 && !['kgm','forwarding'].includes(group.workspace)) {
@@ -63,7 +63,7 @@ export function relatedMenu(view, id) {
     nav.dataset.area = group.workspace;
     nav.setAttribute('aria-label',task.label);
     const current = parseHash();
-    nav.innerHTML = task.items.map(entry => `<a data-link href="${esc(taskHash(entry,current))}" title="${esc(entry.description)}" ${entry.id===id?'aria-current="page"':''}>${esc(entry.label)}</a>`).join('');
+    nav.innerHTML = task.items.map(entry => `<a data-link href="${esc(taskHash(entry,current))}" title="${esc(entry.description)}" ${entry===item?'aria-current="page"':''}>${esc(entry.label)}</a>`).join('');
     const boardTabs = document.getElementById('board-view-switch');
     (boardTabs || view).before(nav);
   }

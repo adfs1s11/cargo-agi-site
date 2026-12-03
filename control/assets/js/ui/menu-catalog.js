@@ -48,8 +48,9 @@ export const catalog = [
     task('상품차량',item('products','상품차량','car','운송할 상품차의 브랜드·대표 모델과 제원을 확인합니다.'))),
   group('safety','공통 안전관리',
     task('차량 점검·안전계획서',item('safety','안전점검','shield','차량별 점검 현황과 보완이 필요한 장비를 찾습니다.'),
-      item('vehicle-safety','차량 안전계획서·점검표','shield','차량의 점검 기록과 시정조치를 입력하고 안전작업계획서를 내려받습니다.'),
-      item('driver-safety','기사 모바일 장비점검','truck','기사 앱에서 제출한 점검·고장·사진을 검토합니다.')),
+      item('vehicle-safety','일일·분기 점검 결과','shield','기사 셀프점검을 확인하고 장비 담당자가 정기점검을 입력해 분기 결과를 취합합니다.'),
+      item('vehicle-safety','관리자 안전작업계획서','shield','등록된 차량·기사 정보로 계획서를 작성하고 엑셀을 내려받습니다.','?plans=1'),
+      item('driver-safety','기존 고객사 장비조사','truck','기사 앱에서 제출한 점검·고장·사진을 검토합니다.')),
     task('안전교육·자료',item('safety-training','안전교육·자료','calendar','교육 일정, 참석 확인, 사진과 교육 자료를 관리합니다.')),
     task('사고·클레임',item('incidents','사고·클레임','alert','사고와 고객 클레임을 접수하고 처리 경과를 기록합니다.'))),
   group('office','공지·시스템 관리',
@@ -68,10 +69,17 @@ export function allowedGroups(allowed, showPlanned) {
   }).filter(group => group.items.length || (group.planned && showPlanned));
 }
 
-export function activeTask(groups, page) {
+export function activeTask(groups, page, params = new URLSearchParams()) {
   for (const group of groups) {
     const task = group.tasks.find(task => task.items.some(item => item.id === page));
-    if (task) return {group, task, item:task.items.find(item => item.id === page)};
+    if (task) {
+      const candidates = task.items.filter(item => item.id === page);
+      const match = candidates.find(item => {
+        const query = item.hash.split('?')[1];
+        return query && [...new URLSearchParams(query)].every(([key,value]) => params.get(key) === value);
+      });
+      return {group, task, item:match || candidates[0]};
+    }
   }
   return null;
 }
