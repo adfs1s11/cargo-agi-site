@@ -12,7 +12,7 @@ import {mergePerformanceRows} from '../core/transport-performance.js';
 import {refreshFleetClasses,fleetClass} from '../core/fleet.js';
 import {availableVehicles,referenceFor} from './route-packing.js';
 
-const modes={list:'배차 리스트',groups:'편성 묶음',available:'가용 기사·장비'};
+const modes={list:'배차 리스트',period:'기간별 운송현황',groups:'편성 묶음',available:'가용 기사·장비'};
 const link=(key,date)=>'#/board?'+new URLSearchParams({date,...(key==='list'?{}:{view:key})});
 const style=`<style>
 .board-tabs{display:flex;flex-wrap:wrap;gap:5px;padding:5px;background:#eaf0f6;border-radius:12px;margin:0 0 16px}
@@ -103,7 +103,7 @@ function showCrews(host,date,vehicles,reference){
 }
 function boardContext(params){
   const request=params.get('view');
-  const mode=request==='groups'||(request==='available'&&canPlan())?request:'list';
+  const mode=request==='groups'||request==='period'||(request==='available'&&canPlan())?request:'list';
   const date=validDate(params.get('date'))?params.get('date'):state.workdate||todayStr();
   return {mode,date};
 }
@@ -127,6 +127,11 @@ async function readBoardSource(label,fetchSource,panel){
 }
 export default async function renderBoardViews(view,ctx={}){
   const {mode,date}=boardContext(ctx.params||new URLSearchParams());
+  if(mode==='period'){
+    const {renderPeriodReport}=await import('./board-period-report.js');
+    if(view.isConnected)return renderPeriodReport(view,date);
+    return;
+  }
   if(mode==='list'){const {default:renderList}=await import('./pages/board.js');if(view.isConnected)return renderList(view,ctx);return;}
   const body=document.createElement('section');body.className='board-ops card card-pad';view.replaceChildren(body);
   body.innerHTML=`<h2>${modes[mode]}</h2><div class="bo-tools"><label>운송일<input class="input" type="date" value="${date}"></label><button class="btn" data-refresh>최신 조회</button></div><div data-panel role="region" aria-label="${modes[mode]}"></div>`;

@@ -1,0 +1,151 @@
+import {brandOf, esc, exportXlsx, nf, norm} from '../core/utils.js';
+import {state} from '../core/data.js';
+import {createDispatchLedger, dispatchUnits} from '../core/dispatch-metrics.js';
+import {destinationRegion} from '../core/destination-regions.js';
+import {loadRegionMappings} from '../core/destination-regions-store.js';
+import {operatingStage} from '../core/operating-status.js';
+import {validDate} from '../core/schedule.js';
+import {displayedWorkspaceBasis, referencePeriod} from '../core/supabase-cloud.js';
+import {supabaseMode} from '../core/supabase-session.js';
+import {retryWorkspaceRead} from '../core/workspace-read-recovery.js';
+
+const dimensions = {destination:'도착지',region:'권역',brand:'브랜드'};
+const detailHeaders = ['운송일','권역','도착지','브랜드','거래처','출발지','차종','차대번호','기사·업체','운송차량','회전','배차 상태','원장 대수','집계 대수'];
+const summaryHeaders = ['원장 행','배정 대수','미배차 대수','유효 운송 대수'];
+const compare = new Intl.Collator('ko',{numeric:true}).compare;
+
+export function reportRows(dispatch, assignments, drivers) {
+  const ledger = createDispatchLedger(dispatch,{assignments,drivers});
+  return dispatch.map(raw=>{
+    const entry=ledger.byId.get(raw.id), row=entry.row;
+    const kind=entry.duplicate?'duplicate':entry.kind;
+    return {row,kind,region:destinationRegion(row),destination:String(row.destination||'').trim()||'미입력',
+      brand:String(row.brand||'').trim()||brandOf(row),label:entry.duplicate?'동일 중복':operatingStage(entry).label,
+      units:kind==='assigned'||kind==='pending'?dispatchUnits(row):0};
+  }).sort((a,b)=>compare(a.row.date,b.row.date)||compare(a.destination,b.destination)||compare(a.row.vin||'',b.row.vin||'')||compare(a.row.id,b.row.id));
+}
+function totals(){return {rows:0,assigned:0,pending:0,units:0};}
+function count(t,item){
+  t.rows++;t.units+=item.units;
+  if(item.kind==='assigned')t.assigned+=item.units;
+  if(item.kind==='pending')t.pending+=item.units;
+}
+export function summarizeReport(items,filter) {
+  const terms=filter.search.split(/[,，\n]/).map(norm).filter(Boolean);
+  const rows=[],total=totals(),groups={destination:new Map(),region:new Map(),brand:new Map()};
+  for(const item of items){
+    if(filter.region&&item.region!==filter.region||filter.brand&&item.brand!==filter.brand)continue;
+    const place=norm(item.destination);
+    if(terms.length&&!terms.some(term=>place.includes(term)))continue;
+    if(filter.exact&&place!==filter.exact)continue;
+    rows.push(item);count(total,item);
+    for(const dim of Object.keys(dimensions)){
+      const key=dim==='destination'?place:item[dim], map=groups[dim];
+      if(!map.has(key))map.set(key,{key,name:item[dim],...totals()});
+      count(map.get(key),item);
+    }
+  }
+  for(const dim of Object.keys(groups))groups[dim]=[...groups[dim].values()].sort((a,b)=>b.units-a.units||compare(a.name,b.name));
+  return {rows,total,groups};
+}
+const summaryValues=t=>[t.rows,t.assigned,t.pending,t.units];
+function detailValues(item){
+  const r=item.row;
+  return [r.date,item.region,r.destination,item.brand,r.customer,r.origin,r.model,r.vin,r.driver,r.vehicleNo,r.turn,item.label,r.count,item.units];
+}
+export function periodSheets(result,from,to,criteria){
+  const sheets={'배차 전체 목록':[detailHeaders,...result.rows.map(detailValues)]};
+  for(const [key,title] of Object.entries(dimensions)){
+    sheets[title+'별 집계']=[[title,...summaryHeaders],...result.groups[key].map(g=>[g.name,...summaryValues(g)]),['합계',...summaryValues(result.total)]];
+  }
+  sheets['조회 기준']=[['항목','내용'],['운송일 시작',from],['운송일 종료',to],...Object.entries(criteria),
+    ['집계 기준','배정 + 미배차. 취소·미출고·지원·동일 중복·자료 확인 행은 목록에 표시하고 집계 대수는 0으로 계산합니다.']];
+  return sheets;
+}
+const cells=values=>values.map(v=>'<td>'+esc(v??'')+'</td>').join('');
+const headers=values=>values.map(v=>'<th scope="col">'+esc(v)+'</th>').join('');
+function pager(page,length,size,prefix){
+  const pages=Math.ceil(length/size);
+  if(pages<=1)return '';
+  return '<div class="bo-tools"><button class="btn btn-sm" data-page="'+prefix+'-prev" '+(page===0?'disabled':'')+'>이전</button><span>'+nf(page+1)+' / '+nf(pages)+'쪽</span><button class="btn btn-sm" data-page="'+prefix+'-next" '+(page+1>=pages?'disabled':'')+'>다음</button></div>';
+}
+
+export function renderPeriodReport(view,date){
+  view.innerHTML=`<section class="board-ops card card-pad"><h2>기간별 운송현황</h2>
+    <form class="bo-tools" data-dates><label>시작일<input class="input" type="date" name="from" required></label>
+    <label>종료일<input class="input" type="date" name="to" required></label><button class="btn btn-primary">기간 조회</button></form>
+    <p role="status" data-progress></p><div data-results hidden>
+    <div class="bo-tools"><label>권역<select class="select" data-filter="region"></select></label>
+    <label>브랜드<select class="select" data-filter="brand"></select></label>
+    <label>도착지 검색<input class="input" type="search" data-search placeholder="예: 용산전시장, 마포전시장"></label>
+    <button class="btn" data-reset>조건 초기화</button><button class="btn btn-primary" data-download>조회 결과 엑셀 다운로드</button></div>
+    <p class="small muted">도착지의 일부 이름으로 검색하거나 쉼표로 여러 곳을 비교하세요. 집계표에서 이름을 누르면 해당 목록을 볼 수 있습니다.</p>
+    <div data-focus></div><div class="bo-stats" data-stats></div>
+    <div class="bo-tools"><h3>운송량 집계</h3><label>집계 기준<select class="select" data-dimension><option value="destination">도착지별</option><option value="region">권역별</option><option value="brand">브랜드별</option></select></label></div>
+    <div data-summary></div><h3>배차 전체 목록</h3><div data-detail></div>
+    <p class="small muted">운송일 기준 운영 배차 원장입니다. 유효 운송 대수는 배정과 미배차의 합계입니다. 취소·미출고·지원·동일 중복·자료 확인 행은 집계 대수 0으로 표시합니다.</p>
+    </div></section>`;
+  const el=s=>view.querySelector(s),form=el('[data-dates]'),from=form.elements.from,to=form.elements.to;
+  const results=el('[data-results]'),progress=el('[data-progress]'),search=el('[data-search]'),dimension=el('[data-dimension]');
+  const region=el('[data-filter="region"]'),brand=el('[data-filter="brand"]'),download=el('[data-download]');
+  from.value=date.slice(0,7)+'-01';to.value=date;
+  let items=[],result=null,summaryPage=0,detailPage=0,exact='',period=null,request=0;
+  function drawPages(){
+    const dim=dimension.value, groups=result.groups[dim];
+    const summary=groups.slice(summaryPage*25,(summaryPage+1)*25).map((g,i)=>'<tr><td><button class="btn btn-sm btn-ghost" data-group="'+(summaryPage*25+i)+'">'+esc(g.name)+'</button></td>'+cells(summaryValues(g).map(nf))+'</tr>').join('');
+    el('[data-summary]').innerHTML='<div class="bo-table"><table><thead><tr>'+headers([dimensions[dim],...summaryHeaders])+'</tr></thead><tbody>'+(summary||'<tr><td colspan="5">조건에 맞는 운송이 없습니다.</td></tr>')+'</tbody></table></div>'+pager(summaryPage,groups.length,25,'summary');
+    const page=result.rows.slice(detailPage*100,(detailPage+1)*100);
+    el('[data-detail]').innerHTML='<div class="bo-table"><table><thead><tr>'+headers(detailHeaders)+'</tr></thead><tbody>'+page.map(i=>'<tr>'+cells(detailValues(i))+'</tr>').join('')+'</tbody></table></div>'+pager(detailPage,result.rows.length,100,'detail');
+  }
+  function filter(){
+    if(!period)return;
+    result=summarizeReport(items,{region:region.value,brand:brand.value,search:search.value,exact});
+    summaryPage=0;detailPage=0;download.disabled=!result.rows.length;
+    el('[data-focus]').innerHTML=exact?'<button class="btn btn-sm" data-clear>도착지 선택 해제 · '+esc(result.rows[0]?.destination||exact)+'</button>':'';
+    el('[data-stats]').innerHTML=summaryValues(result.total).map((n,i)=>'<div>'+summaryHeaders[i]+'<strong>'+nf(n)+'</strong></div>').join('');
+    drawPages();
+  }
+  const setOptions=(select,title,values)=>{const old=select.value;const choices=[...new Set(values)].sort(compare);select.innerHTML='<option value="">전체 '+title+'</option>'+choices.map(v=>'<option value="'+esc(v)+'">'+esc(v)+'</option>').join('');if(choices.includes(old))select.value=old;};
+  async function load(){
+    const start=from.value,end=to.value,id=++request;
+    period=null;result=null;items=[];results.hidden=true;download.disabled=true;
+    if(!validDate(start)||!validDate(end)||start>end){progress.textContent='시작일과 종료일을 확인하세요.';return;}
+    progress.textContent='기간 내 배차와 도착지·권역 전환표를 확인하고 있습니다…';
+    try{
+      const masters={assignments:state.assignments,drivers:state.drivers},basis=displayedWorkspaceBasis();
+      let rows;
+      if(supabaseMode()){
+        await loadRegionMappings();
+        if(id!==request||!view.isConnected)return;
+        const snapshot=await retryWorkspaceRead(()=>referencePeriod(start,end,p=>{
+          if(id===request)progress.textContent='배차 원장 '+nf(p.loaded)+'행 조회 중…';
+        },['dispatch']),reason=>{if(id===request)progress.textContent=reason+' · 다시 조회 중…';});
+        if(!basis||basis.baseImportId!==snapshot.baseImportId||basis.revision!==snapshot.revision)throw Error('명부와 배차 원장의 갱신 시각이 다릅니다. 최신 자료로 새로고침한 후 다시 조회하세요.');
+        rows=snapshot.records.dispatch;
+      }else rows=state.dispatch.filter(r=>r.date>=start&&r.date<=end);
+      if(id!==request||!view.isConnected)return;
+      items=reportRows(rows,masters.assignments,masters.drivers);
+      period={start,end};exact='';
+      setOptions(region,'권역',items.map(r=>r.region));setOptions(brand,'브랜드',items.map(r=>r.brand));
+      results.hidden=false;progress.textContent=start+' ~ '+end+' · 배차 원장 '+nf(items.length)+'행 조회 완료';filter();
+    }catch(error){if(id===request){results.hidden=true;progress.textContent='조회하지 못했습니다. '+error.message;}}
+  }
+  form.onsubmit=e=>{e.preventDefault();load();};
+  form.oninput=()=>{request++;period=null;result=null;results.hidden=true;progress.textContent='기간 조회를 눌러 변경한 기간을 확인하세요.';};
+  region.onchange=brand.onchange=filter;
+  search.oninput=()=>{exact='';filter();};
+  dimension.onchange=()=>{summaryPage=0;drawPages();};
+  results.onclick=e=>{
+    const b=e.target.closest('button');if(!b||!result)return;
+    if(b.hasAttribute('data-reset')){region.value='';brand.value='';search.value='';exact='';filter();}
+    if(b.hasAttribute('data-clear')){exact='';filter();}
+    if(b.hasAttribute('data-group')){
+      const dim=dimension.value,g=result.groups[dim][Number(b.dataset.group)];
+      if(dim==='destination')exact=g.key;else (dim==='region'?region:brand).value=g.name;
+      filter();
+    }
+    if(b.dataset.page){const [kind,dir]=b.dataset.page.split('-');const step=dir==='next'?1:-1;if(kind==='summary')summaryPage+=step;else detailPage+=step;drawPages();}
+    if(b===download)exportXlsx(periodSheets(result,period.start,period.end,{'권역':region.value||'전체','브랜드':brand.value||'전체','도착지 검색':search.value||'전체','선택 도착지':exact?(result.rows[0]?.destination||exact):'전체'}),'기간별_운송현황_'+period.start+'_'+period.end+'.xlsx');
+  };
+  return load();
+}

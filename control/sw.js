@@ -1,6 +1,6 @@
 /* M&M 통합 운송 관제 — 오프라인 앱 셸 */
 const CACHE_PREFIX = 'mmtc-control-';
-const CACHE = CACHE_PREFIX + 'v225-import-policy';
+const CACHE = CACHE_PREFIX + 'v226-period-report';
 const ASSETS = [
   "./assets/js/ui/inspection-report.js",
   "./assets/js/core/crew-history.js?v=20261203-fleet",
@@ -28,7 +28,7 @@ const ASSETS = [
   "./assets/js/ui/pages/board.js?v=20261203-menu-actions",
   "./assets/js/ui/operating-status-view.js?v=20261203-menu-actions",
   "./assets/js/ui/pages/products.js?v=20261203-portal",
-  "./assets/js/app.js?v=20261203-portal",
+  "./assets/js/app.js?v=20261204-period",
   "./assets/js/ui/party-closing.js?v=20261203-closing-list",
   "./assets/js/ui/closing-queue.js?v=20261203-line-selection",
   "./assets/js/ui/pages/equipment.js?v=20261202-reg-freight",
@@ -300,6 +300,7 @@ const ASSETS = [
   "./assets/js/ui/pages/truck-share.js",
   "./truck-customer/view.js",
   "./truck-customer/view.css",
+  "./assets/js/ui/board-period-report.js",
   "./assets/js/ui/pages/board.js",
   "./assets/js/ui/pages/assign.js",
   "./assets/js/ui/pages/drivers.js",
@@ -310,7 +311,7 @@ const ASSETS = [
   "./assets/js/ui/pages/safety.js",
   "./assets/js/core/workspace-lazy.js?v=20261203-closing-list",
   "./assets/js/ui/pages/customer-share.js?v=20261124-range",
-  "./assets/js/ui/board-views.js?v=20261130-audit-preview",
+  "./assets/js/ui/board-views.js?v=20261204-period",
   "./assets/js/ui/mobile.js?v=20261130-audit-preview",
   "./assets/js/core/confirmed-finance.js?v=20261130-confirmed-finance-2",
   "./assets/js/ui/confirmed-export.js?v=20261130-confirmed-finance-2",
