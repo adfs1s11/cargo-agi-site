@@ -1,6 +1,6 @@
 /* M&M 통합 운송 관제 — 오프라인 앱 셸 */
 const CACHE_PREFIX = 'mmtc-control-';
-const CACHE = CACHE_PREFIX + 'v240-dispatch-routing';
+const CACHE = CACHE_PREFIX + 'v241-closing-review';
 const ASSETS = [
   "./assets/js/core/dispatch-review.js?v=20261204-dispatch-routing",
   "./assets/js/ui/inspection-report.js",
@@ -20,7 +20,7 @@ const ASSETS = [
   "./assets/js/ui/pages/products.js?v=20261203-menu-actions",
   "./assets/js/ui/operating-status-view.js?v=20261203-menu-actions",
   "./assets/js/ui/pages/products.js?v=20261203-portal",
-  "./assets/js/ui/closing-queue.js?v=20261203-line-selection",
+  "./assets/js/ui/closing-queue.js?v=20261204-closing-review",
   "./assets/js/ui/pages/equipment.js?v=20261202-reg-freight",
   "./assets/js/ui/pages/registration-editor.js?v=20261202-reg-freight",
   "./assets/js/core/vehicle-registration.js?v=20261202-reg-freight",
@@ -62,7 +62,7 @@ const ASSETS = [
   "./assets/js/ui/directory-photo-field.js",
   "./assets/js/ui/directory-thumbnails.js",
   "./assets/js/core/workspace-access.js?v=20261129-order-close",
-  "./assets/js/ui/closing-queue.js?v=20261129-order-close",
+  "./assets/js/ui/closing-queue.js?v=20261204-closing-review",
   "./assets/js/ui/pages/settlement.js?v=20261129-order-close",
   "./assets/js/ui/operating-status-view.js?v=20261129-order-close",
   "./assets/js/core/closing-status.js?v=20261129-order-close",
@@ -275,7 +275,7 @@ const ASSETS = [
   "./assets/js/ui/pages/settings.js?v=20261204-daily",
   "./assets/js/ui/pages/shared-fleet.js?v=20261204-daily",
   "./assets/js/ui/pages/vehicle-safety.js?v=20261204-daily",
-  "./assets/js/ui/party-closing.js?v=20261204-daily",
+  "./assets/js/ui/party-closing.js?v=20261204-closing-review",
   "./assets/css/app.css?v=20261204-daily",
   "./assets/css/fonts.css?v=20261204-daily",
   "./assets/css/dashboard-ci.css?v=20261204-zeekr-gate",

@@ -1,3 +1,4 @@
+import {loadDispatchReview,needsReviewBeforeAssignment,pendingReview,reviewLabels} from '../core/dispatch-review.js';
 import {bindFreight} from './freight-statement.js';
 import {bindClosingOverview} from './closing-overview.js';
 import {state} from '../core/data.js';
@@ -139,7 +140,7 @@ export async function renderPartyClosing(body,{month,side='sale'}){
      if(!target.value)throw Error('마감 대상을 선택하세요.');
      const args={...period(),p_mode:mode,p_target:target.value,p_revision:supabaseReviewBasis().revision};
      msg.textContent='선택 기간의 오더와 기존 마감 대조 중…';
-     const [{rows},data]=await Promise.all([workspaceRpc('tms_billing_period',args),loadSettlementData()]);
+     const [{rows},data,reviews]=await Promise.all([workspaceRpc('tms_billing_period',args),loadSettlementData(),loadDispatchReview(args.p_from,args.p_to)]);
      if(version!==ticket||!panel.isConnected)return;
      if(supabaseReviewBasis().revision!==args.p_revision)throw Error('단가 또는 배차가 변경됐습니다. 다시 조회하세요.');
      const ids=new Set(rows.filter(r=>!r.closed).map(r=>r.id));
@@ -151,7 +152,12 @@ export async function renderPartyClosing(body,{month,side='sale'}){
        if(c.status!=='closed'||(c.side&&c.side!==side))continue;
        for(const e of c.entries||[])if(listed.has(e.orderId)&&e[side])legacy.set(e.orderId,e[side]);
      }
+     const reviewFor=(r,evidence)=>{
+       const order={...dispatchById.get(r.id),id:r.id,date:r.day,driver:r.driver};
+       return needsReviewBeforeAssignment(order,evidence)?reviewLabels[pendingReview(order,evidence)]:'';
+     };
      const details=rows.map(r=>{
+       if(!r.closed){const reason=reviewFor(r,reviews);if(reason)return {...r,dispatchReview:reason};}
        if(!r.closed||r.closed_amount!=null||!legacy.has(r.id))return r;
        const snapshot=legacy.get(r.id);
        return {...r,closed_amount:snapshot.amount,closed_vat:snapshot.vat};
@@ -162,6 +168,9 @@ export async function renderPartyClosing(body,{month,side='sale'}){
        if(!await confirmBox(name+' · '+(side==='sale'?'매출':'매입')+' '+nf(lines.length)+'건 · 공급가 '+nf(amount)+'원, 부가세 '+nf(vat)+'원을 확정할까요?',{title:modes[mode]+' 마감',ok:'선택 건 마감 확정'}))return;
        if(version!==ticket||!panel.isConnected)return;
        if(supabaseReviewBasis().revision!==args.p_revision)throw Error('원장이 변경됐습니다. 기간 오더를 다시 조회하세요.');
+       const evidence=await loadDispatchReview(args.p_from,args.p_to);
+       const picked=new Set(lines.map(line=>line.id));
+       if(rows.some(r=>picked.has(r.id)&&reviewFor(r,evidence)))throw Error('배차 대조 결과가 변경됐습니다. 별도 확인 대상 운송을 확인하세요.');
        const saved=await workspaceRpc('tms_billing_period',{...args,p_lines:lines});
        if(saved.count!==lines.length)throw Error('저장 건수를 확인하려면 다시 조회하세요.');
        if(panel.isConnected)overview.refresh();

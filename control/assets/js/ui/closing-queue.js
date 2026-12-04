@@ -5,6 +5,7 @@ const filters={customer:'오더 거래처',model:'차종',driver:'기사'};
 const limit=80;
 function classify(row,entry,original,side){
   if(row.closed)return {status:'closed',amount:row.closed_amount,vat:row.closed_vat,reason:'기마감'};
+  if(row.dispatchReview)return {status:'hold',blocked:true,reason:row.dispatchReview};
   const quote=entry?.[side];
   if(!quote||entry.issues.includes('기사 미배정'))return {status:'hold',blocked:true,reason:quote?'기사 미배정 · 배차 확인 필요':'운송 원장 다시 조회 필요'};
   const reasons=[...quote.issues];
