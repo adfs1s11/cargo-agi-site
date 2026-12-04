@@ -11,7 +11,7 @@ import { norm, num, str, clamp, round, regionOf, isCapital, addDays, todayStr } 
 const statusOk = (r) => !['cancelled', 'notshipped', 'support'].includes(r.status);
 const shareTotals = new WeakMap();
 
-export function buildContext(date, { historyDays = null, includeAssigned = false } = {}) {
+export function buildContext(date, { historyDays = null, includeAssigned = false, excludedIds = new Set() } = {}) {
   historyDays = historyDays || Number(state.settings.assign.historyDays) || 365;
   const from = addDays(date, -historyDays);
   const history = referenceHistory(state.dispatch,state.transportHistory,date,from);
@@ -83,7 +83,7 @@ export function buildContext(date, { historyDays = null, includeAssigned = false
   for (const driver of drivers) driver.peers = drivers.filter((peer) => peer.id !== driver.id && peer.history?.rows).map((peer) => ({ name: peer.name, history: peer.history, similarity: driverSimilarity(driver, peer) })).filter((p) => p.similarity >= 0.65).sort((a, b) => b.similarity - a.similarity).slice(0, 3);
 
   const reserved=new Set(reservedPlans.flatMap(p=>p.orderIds||[]));
-  const orders = todayRows.filter((r) => statusOk(r) && !carrierAssigned(r) && (includeAssigned ? true : (!assignedDriver(r) && !lockedIds.has(r.id)&&!reserved.has(r.id))));
+  const orders = todayRows.filter((r) => !excludedIds.has(r.id) && statusOk(r) && !carrierAssigned(r) && (includeAssigned ? true : (!assignedDriver(r) && !lockedIds.has(r.id)&&!reserved.has(r.id))));
   return { date, drivers, orders, loads, stats, gradeMap, todayRows, includeAssigned, lockedIds, confirmedCount: confirmed.reduce((n, a) => n + (a.totalCount || 0), 0) };
 }
 
@@ -186,8 +186,8 @@ const difficulty = (order, ctx) => {
   return d;
 };
 
-export function autoAssign(date, { includeAssigned = false, pinned = {} } = {}) {
-  const ctx = buildContext(date, { includeAssigned });
+export function autoAssign(date, { includeAssigned = false, pinned = {}, excludedIds = new Set() } = {}) {
+  const ctx = buildContext(date, { includeAssigned, excludedIds });
   const cfg = state.settings.assign;
   const cap = Math.max(1, num(cfg.maxPerDriver) || 14);
   const assignments = new Map(); // driverName -> {driver, orders:[], scoreSum, reasons:Set}

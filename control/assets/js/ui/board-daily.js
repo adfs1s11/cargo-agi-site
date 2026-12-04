@@ -35,6 +35,7 @@ export function renderDailyBoard(view,date,params=new URLSearchParams()){
  const dates=[from,date,to],size=100;
  function draw(){
    el('[data-zeekr]').href='#/customer-share?tab=showrooms&brand=ZEEKR&day='+encodeURIComponent(selected);
+   el('[data-progress]').textContent=from+' ~ '+to+' 조회 완료 '+reviewNotice(reviews[selected]?{[selected]:reviews[selected]}:{});
    const daily=items.filter(i=>i.row.date===selected);
    const units=predicate=>daily.filter(predicate).reduce((n,i)=>n+i.units,0);
    el('[data-queues]').innerHTML=[['','전체',units(()=>true)],['unassigned','기사 섭외 필요',units(i=>i.kind==='pending'&&!i.review)],['followup','별도 확인',units(i=>i.kind==='pending'&&i.review)],['carrier','의뢰 확정 · 실기사 대기',units(i=>i.kind==='assigned'&&carrierAssigned(i.row))]].map(([key,label,n])=>'<a class="btn '+((assign||'')===key?'btn-primary':'')+'" href="#/board?date='+selected+(key?'&assign='+key:'')+'">'+label+' '+nf(n)+'대</a>').join('');
@@ -63,7 +64,7 @@ export function renderDailyBoard(view,date,params=new URLSearchParams()){
      if(assign==='closed')flags=await loadClosingStatus(from,to);
      reviews=await loadDispatchReview(from,to);
      items=reportRows(period.records.dispatch,masters.assignments,masters.drivers,[],reviews);
-     status.textContent=from+' ~ '+to+' 조회 완료 '+reviewNotice(reviews);draw();
+     draw();
    }catch(e){
      status.textContent='배차를 조회하지 못했습니다. '+e.message+' ';
      const retry=document.createElement('button');retry.className='btn';retry.textContent='다시 조회';retry.onclick=load;status.append(retry);

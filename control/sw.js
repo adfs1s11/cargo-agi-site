@@ -1,8 +1,8 @@
 /* M&M 통합 운송 관제 — 오프라인 앱 셸 */
 const CACHE_PREFIX = 'mmtc-control-';
-const CACHE = CACHE_PREFIX + 'v239-dispatch-review';
+const CACHE = CACHE_PREFIX + 'v240-dispatch-routing';
 const ASSETS = [
-  "./assets/js/core/dispatch-review.js?v=20261204-dispatch-review",
+  "./assets/js/core/dispatch-review.js?v=20261204-dispatch-routing",
   "./assets/js/ui/inspection-report.js",
   "./assets/js/core/crew-history.js?v=20261203-fleet",
   "./assets/js/core/equipment-management.js?v=20261203-equipment-input",
@@ -75,8 +75,8 @@ const ASSETS = [
   "./assets/js/core/load-efficiency.js?v=20261127-crew",
   "./assets/js/ui/load-efficiency-report.js?v=20261201-efficiency",
   "./assets/js/ui/dispatch-workflow.js?v=20261130-ops-flow",
-  "./assets/js/ui/pages/formation.js?v=20261127-crew",
-  "./assets/js/core/formation.js?v=20261127-crew",
+  "./assets/js/ui/pages/formation.js?v=20261204-dispatch-routing",
+  "./assets/js/core/formation.js?v=20261204-dispatch-routing",
   "./assets/js/core/formation-policy.js?v=20261127-crew",
   "./assets/js/ui/crew-board.js?v=20261127-crew",
   "./assets/js/core/crew-set.js?v=20261127-crew2",
@@ -234,10 +234,10 @@ const ASSETS = [
   "./assets/js/ui/system-use.js",
   "./assets/js/core/transport-performance.js",
   "./assets/js/ui/performance-summary.js",
-  "./assets/js/core/assign.js",
+  "./assets/js/core/assign.js?v=20261204-dispatch-routing",
   "./assets/js/core/formation-policy.js",
-  "./assets/js/core/formation.js",
-  "./assets/js/ui/pages/formation.js",
+  "./assets/js/core/formation.js?v=20261204-dispatch-routing",
+  "./assets/js/ui/pages/formation.js?v=20261204-dispatch-routing",
   "./assets/js/core/google.js",
   "./assets/js/core/photos.js",
   "./assets/js/core/safety.js?v=20261203-plan-status",
@@ -248,7 +248,7 @@ const ASSETS = [
   "./assets/js/ui/pages/truck-share.js",
   "./truck-customer/view.js",
   "./truck-customer/view.css",
-  "./assets/js/ui/pages/assign.js",
+  "./assets/js/ui/pages/assign.js?v=20261204-dispatch-routing",
   "./assets/js/ui/pages/products.js",
   "./assets/js/ui/pages/evaluation.js",
   "./assets/js/core/workspace-lazy.js?v=20261203-closing-list",
@@ -291,7 +291,7 @@ const ASSETS = [
   "./assets/js/core/utils.js?v=20261204-showrooms",
   "./assets/js/ui/board-period-report.js?v=20261204-dispatch-review",
   "./assets/js/ui/board-views.js?v=20261204-showrooms",
-  "./assets/js/ui/board-daily.js?v=20261204-dispatch-review",
+  "./assets/js/ui/board-daily.js?v=20261204-dispatch-routing",
   "./assets/js/ui/pages/dashboard.js?v=20261204-dispatch-review",
   "./assets/js/ui/menu-catalog.js?v=20261204-sms-stages",
   "./assets/js/ui/pages/customer-share.js?v=20261204-sms-stages",

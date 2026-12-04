@@ -1,3 +1,4 @@
+import {loadDispatchReview,needsReviewBeforeAssignment} from '../../core/dispatch-review.js';
 import {ensureReferenceHistory,referenceHistoryReady} from '../../core/supabase-cloud.js';
 import {supabaseMode} from '../../core/supabase-session.js';
 import {formationInput,saveFormations} from '../../core/formation.js';
@@ -223,7 +224,9 @@ export default function renderAssign(view,{date=state.workdate || todayStr()}={}
       if (!counted.length) return toast('해당 날짜에 배차 데이터가 없습니다.', 'warn');
       if(supabaseMode()&&!referenceHistoryReady()){toast('추천 실행에 필요한 과거 이력을 처음 한 번 준비합니다.','info');await ensureReferenceHistory(p=>{if(view.isConnected)$('#as-notice').textContent=p.store+' · '+nf(p.loaded)+' / '+nf(p.total)+'건';});if(!view.isConnected)return;}
       if (!view.isConnected) return;
-      cached = autoAssign(date, { includeAssigned: scope === 'all' });
+      const reviews=await loadDispatchReview(date,date);
+      const excludedIds=new Set(rowsOn(date).filter(r=>needsReviewBeforeAssignment(r,reviews)).map(r=>r.id));
+      cached = autoAssign(date, { includeAssigned: scope === 'all', excludedIds });
       cached.preset = preset;
       renderSummary();
       renderPlans();

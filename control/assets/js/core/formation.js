@@ -1,3 +1,5 @@
+import {loadDispatchReview,needsReviewBeforeAssignment} from './dispatch-review.js';
+import {loadClosingStatus} from './closing-status.js';
 import {overlapsCrewSlot} from './crew-set.js';
 import {workspaceProfile,supabaseMode} from './supabase-session.js';
 import {confirmSupabaseSaved} from './supabase-cloud.js';
@@ -26,6 +28,8 @@ export async function withdrawPackingDraft(plan){
 }
 export async function saveFormations(plans,{status='draft'}={}){
  if(!plans.length||!['draft','confirmed'].includes(status))throw Error('편성 내용을 확인하세요.');
+ const dates=plans.map(p=>p.date).sort();
+ const [reviews,closed]=await Promise.all([loadDispatchReview(dates[0],dates.at(-1)),loadClosingStatus(dates[0],dates.at(-1))]);
  const staffOnly=supabaseMode()&&workspaceProfile()?.role==='dispatch';
  const names=['dispatch','drivers','equipment','assignments','products','closings','settlements'],database=await db.openDb();
  await new Promise((resolve,reject)=>{const tx=database.transaction(staffOnly?names:[...names,'meta'],'readwrite'),data={};let left=names.length,error;
@@ -37,6 +41,8 @@ export async function saveFormations(plans,{status='draft'}={}){
     if(!before&&status==='draft'&&!row.routeReviewed&&!row.routeNote&&!row.note&&data.assignments.some(p=>p.formation&&p.status==='draft'&&formationKey(p)===formationKey(row)&&p.orderIds?.length===row.orderIds.length&&p.orderIds.every(id=>row.orderIds.includes(id)&&p.orderSnapshots?.[id]===row.orderSnapshots?.[id])))continue;
     if(before?.status==='confirmed'&&status!=='confirmed')throw Error('확정 편성은 초안으로 되돌릴 수 없습니다. 전체 배차 취소 메뉴에서 처리하세요.');
     const orders=data.dispatch.filter(r=>row.orderIds.includes(r.id));if(!data.drivers.some(d=>d.id===row.driverId))throw Error('등록된 기사를 선택하세요.');
+    if(orders.some(r=>needsReviewBeforeAssignment(r,reviews)))throw Error('별도 확인 대상 운송이 포함되어 있습니다. 배차판에서 원본을 확인하세요.');
+    if(orders.some(r=>closed.has(r.id)))throw Error('매출 또는 매입 마감이 확정된 운송이 포함되어 있습니다.');
     if(!row.orderIds.length||new Set(row.orderIds).size!==row.orderIds.length||orders.length!==new Set(row.orderIds).size||orders.some(r=>row.orderSnapshots[r.id]!==orderSnapshot(r)))throw Error('운송 자료가 변경되었습니다. 다시 선택하세요.');
     if(data.closings.some(c=>c.status==='closed'&&c.month===row.date.slice(0,7)))throw Error('마감된 월은 편성할 수 없습니다.');
     if(before?.status==='confirmed'&&(before.orderIds||[]).some(id=>!row.orderIds.includes(id)))throw Error('확정 편성의 운송은 여기서 제외할 수 없습니다. 배차 취소 후 재편성하세요.');
