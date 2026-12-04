@@ -77,3 +77,5 @@ small,.muted,article p,.nc-card p{color:#384754}
 #content[data-screen=daily] section .choice-tile svg{width:19px;height:19px}
 .check-pager{grid-template-columns:minmax(70px,1fr) minmax(150px,2fr);gap:4px 9px}
 .check-pager span{grid-column:1/-1;color:#07558b;font-size:14px}
+
+#gate-panel button[aria-pressed=true]{background:#174b78;color:white}#gate-panel [data-load] fieldset{border:1px solid #bfd0df;border-radius:12px;margin:10px 0;padding:12px}#gate-panel button[aria-pressed=false]{background:white;color:#153a57;border:1px solid #b1c4d4}

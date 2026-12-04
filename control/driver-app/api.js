@@ -35,6 +35,9 @@ async function token(){
  await refreshing;if(!session)throw Error('로그아웃되었습니다.');return session.access_token;
 }
 export async function rpc(name,args={}){if(!config.enabled)throw Error('기사 서비스 연결 준비 중입니다.');const started=generation;try{const accessToken=await token();if(started!==generation)throw Error('로그인이 변경됐습니다. 다시 조회하세요.');return await request('/rest/v1/rpc/'+name,args,accessToken);}catch(e){if(started===generation&&(e.status===401||e.status===403)){clear();}throw e;}}
+export async function gateDeparture(body){
+ return request('/functions/v1/zeekr-gate',body,await token());
+}
 export async function recognizeRegistration(body){
  if(!sessionOwner())throw Error('기사 로그인이 필요합니다.');
  return request('/functions/v1/driver-registration-ocr',body,await token());
