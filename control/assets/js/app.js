@@ -176,7 +176,7 @@ function route({ path, segments, params }) {
   if (flow && location.hash !== flow.hash) history.replaceState(null,'',flow.hash);
   const storePage = flow?.page || (path.startsWith('m/') ? path : segments[0] || 'dashboard');
   const boardView = storePage === 'board' && (params.get('view')!=='available'||!supabaseMode()||canOpenPage(workspaceProfile()?.role,'formation')) ? params.get('view') : '';
-  const dailyList = storePage==='board' && !params.get('view');
+  const dailyList = storePage==='board' && (!params.get('view') || (supabaseMode() && boardView==='manage'));
   const neededStores = (dailyList || (storePage==='customer-share' && params.get('tab')==='showrooms')) ? routeStores('crew-check') : storePage==='work-menu' ? [] : boardView==='period' ? routeStores('crew-check') : ['groups','available'].includes(boardView) ? [...routeStores('crew-check'), 'equipment']
     : routeStores(flow?.tab==='crews'?'crew-check':storePage);
   if (flow) params = new URLSearchParams(flow.hash.split('?')[1]);

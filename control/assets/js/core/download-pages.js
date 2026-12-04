@@ -47,3 +47,18 @@ export async function bufferedPage(api,args,manifest,{cache=true,onRetry=()=>{}}
  }
  return page;
 }
+
+export async function discardInstalledPages(manifest,stores){
+ if(!stores.length||typeof indexedDB==='undefined')return;
+ try{
+   const database=await pageDatabase();
+   const tx=database.transaction('pages','readwrite'),pages=tx.objectStore('pages');
+   for(const store of stores){
+     // Delete only completed full-store download pages for this exact version.
+     // Period queries and unfinished downloads use different key prefixes.
+     const prefix=[store,manifest.baseImportId,manifest.revision,manifest.profile.accessRevision,'',''];
+     pages.delete(IDBKeyRange.bound(prefix,[...prefix,[]]));
+   }
+   await new Promise((resolve,reject)=>{tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error);});
+ }catch{/* Read-cache housekeeping must not interrupt a successful install. */}
+}

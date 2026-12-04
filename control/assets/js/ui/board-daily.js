@@ -9,9 +9,12 @@ import {CHANGE_FILTERS,dispatchChanges} from '../core/dispatch-changes.js';
 import {carrierAssigned} from '../core/dispatch-metrics.js';
 import {loadClosingStatus} from '../core/closing-status.js';
 const states={pendingAll:'배정 미확정 전체',unassigned:'기사 섭외 필요',followup:'별도 확인',assigned:'배정 완료',planned:'가배차 확정',carrier:'업체 의뢰',exception:'취소·미출고·지원',review:'자료 확인',duplicate:'중복',closed:'마감 포함'};
+import {loadWorkbookLibrary} from '../core/utils.js';
+import {workspaceProfile} from '../core/supabase-session.js';
 export function renderDailyBoard(view,date,params=new URLSearchParams()){
  const assign=params.get('assign'),change=CHANGE_FILTERS.find(([key])=>key&&key===params.get('change'));
- const manage=new URLSearchParams(params);manage.set('date',date);manage.set('view','manage');
+ const manage=new URLSearchParams(params);manage.set('date',date);const managing=params.get('view')==='manage';
+ manage.set('view',managing?'full':'manage');
  let flags=new Map();
  function matches(item){
    if(change&&!dispatchChanges(item.row)[change[0]])return false;
@@ -26,14 +29,16 @@ export function renderDailyBoard(view,date,params=new URLSearchParams()){
    }
  }
  const from=addDays(date,-1),to=addDays(date,1);
- view.innerHTML=`<section class="board-ops card card-pad"><h2>일자별 배차 리스트</h2><div class="bo-tools">
+ view.innerHTML=`<section class="board-ops card card-pad"><h2>${managing?'배차 편집 · 업로드':'일자별 배차 리스트'}</h2>${managing?'<p>선택일의 배차를 확인하세요. 전체 기간 중복 점검과 일괄 배정은 전체 원장 편집에서 진행합니다.</p>':''}<div class="bo-tools">
  <label>운송일<input type="date" value="${date}" data-date></label><label>검색<input type="search" data-search placeholder="기사·도착지·차대번호"></label>
- <a class="btn btn-primary" href="#/board?${esc(manage.toString())}">배차 편집 · 업로드</a><a class="btn" href="#/board?view=period&date=${date}">운송 이력 조회</a><a class="btn" data-zeekr href="#/customer-share?tab=showrooms&brand=ZEEKR&day=${date}">지커 배정 문자</a></div>
+ <a class="btn btn-primary" data-manage href="#/board?${esc(manage.toString())}">${managing?'전체 원장 편집 열기':'배차 편집 · 업로드'}</a>${managing&&workspaceProfile()?.role==='admin'?'<button type="button" class="btn" data-sheet>선택일 구글시트 대조</button> <button type="button" class="btn" data-history>과거 배차판 엑셀 업로드</button>':''}<a class="btn" data-zeekr href="#/customer-share?tab=showrooms&brand=ZEEKR&day=${date}">지커 배정 문자</a></div>
  <p>${esc([states[assign],change?.[1]].filter(Boolean).join(' · '))} ${states[assign]||change?'<a href="#/board?date='+date+'">전체 상태 보기</a>':''}</p><nav class="bo-tools" aria-label="배차 업무 구분" data-queues></nav><div class="bo-tools" data-days aria-label="표시 날짜"></div><p role="status" data-progress></p><section data-list></section></section>`;
  const el=s=>view.querySelector(s);
  let reviews={},items=[],selected=date,page=0;
  const dates=[from,date,to],size=100;
  function draw(){
+   manage.set('date',selected);el('[data-manage]').href='#/board?'+manage;
+   el('[data-date]').value=selected;
    el('[data-zeekr]').href='#/customer-share?tab=showrooms&brand=ZEEKR&day='+encodeURIComponent(selected);
    el('[data-progress]').textContent=from+' ~ '+to+' 조회 완료 '+reviewNotice(reviews[selected]?{[selected]:reviews[selected]}:{});
    const daily=items.filter(i=>i.row.date===selected);
@@ -47,10 +52,28 @@ export function renderDailyBoard(view,date,params=new URLSearchParams()){
    <div class="bo-tools"><button class="btn" data-prev ${page===0?'disabled':''}>이전</button> ${page+1} / ${pages}쪽 <button class="btn" data-next ${page+1>=pages?'disabled':''}>다음</button></div>`;
    el('[data-prev]').onclick=()=>{--page;draw();};el('[data-next]').onclick=()=>{++page;draw();};
  }
+ const sheet=view.querySelector('[data-sheet]');
+ if(sheet)sheet.onclick=async()=>{
+   sheet.disabled=true;
+   try{
+     const [,module]=await Promise.all([loadWorkbookLibrary(),import('./sheet-import-modal.js')]);
+     if(view.isConnected)module.openSheetImport({from:selected,to:selected,onImported:()=>{if(view.isConnected)load();}});
+   }catch(e){el('[data-progress]').textContent='구글시트 대조 화면을 열지 못했습니다. '+e.message;}
+   finally{sheet.disabled=false;}
+ };
+ const history=view.querySelector('[data-history]');
+ if(history)history.onclick=async()=>{
+   history.disabled=true;
+   try{
+     const [,module]=await Promise.all([loadWorkbookLibrary(),import('./pages/historical-upload.js')]);
+     if(view.isConnected)module.openHistoricalUpload({onSaved:day=>{location.hash='#/board?date='+encodeURIComponent(day);}});
+   }catch(e){el('[data-progress]').textContent='업로드 도구를 열지 못했습니다. '+e.message;}
+   finally{history.disabled=false;}
+ };
  el('[data-search]').value=params.get('q')||'';
  el('[data-days]').onclick=e=>{if(e.target.dataset.day){selected=e.target.dataset.day;page=0;draw();}};
  el('[data-search]').oninput=()=>{page=0;draw();};
- el('[data-date]').onchange=e=>{if(e.target.validity.valid&&e.target.value)location.hash='#/board?date='+encodeURIComponent(e.target.value);};
+ el('[data-date]').onchange=e=>{if(e.target.validity.valid&&e.target.value)location.hash='#/board?'+new URLSearchParams({...Object.fromEntries(params),date:e.target.value});};
  async function load(){
    const status=el('[data-progress]');
    try{

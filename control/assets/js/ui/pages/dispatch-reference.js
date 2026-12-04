@@ -2,7 +2,7 @@ import {state} from '../../core/data.js';
 import {workspaceProfile} from '../../core/supabase-session.js';
 import {referenceList,referenceSheet,referenceParse,referenceSave} from '../../core/dispatch-reference-store.js';
 import {filterReferenceRows,matchReferenceDriver,refFlags} from '../../core/dispatch-reference-model.js';
-import {esc,openModal,exportXlsx} from '../../core/utils.js';
+import {esc,openModal,exportXlsx,todayStr} from '../../core/utils.js';
 import {metroRoster,rosterSheets} from '../../core/metro-fixed.js';
 import {renderMetroFixed} from '../metro-fixed-reference.js';
 
@@ -33,7 +33,7 @@ export default async function renderDispatchReference(view,{tab}={}){
    bindTabs();renderMetroFixed($('#metro-fixed-view'),{sheet,book,mode});return;
  }
  $('#dr-content').innerHTML=`<div class="dr-metrics"><div class="dr-metric"><strong>${count.toLocaleString()}</strong><span>기재 기사명</span></div><div class="dr-metric"><strong>${sheet.rows.length.toLocaleString()}</strong><span>${sheet.kind==='metro'?'배차 참고 기록':'상·하행 후보 항목'}</span></div><div class="dr-metric"><strong>${sheet.rows.filter(r=>r.flags.some(f=>/제한|휴무|장비|확인/.test(f))).length.toLocaleString()}</strong><span>조건·상태 확인 항목</span></div></div>
- ${sheet.warnings.length?`<div class="dr-warnings">${sheet.warnings.map(w=>`<p>${esc(w)}</p>`).join('')}</div>`:''}
+ ${sheet.warnings.length?`<div class="dr-warnings">${sheet.warnings.map(w=>{const day=sheet.kind==='regional'&&/^원본 기준일:\s*(\d{4}-\d{2}-\d{2})/.exec(w)?.[1];const stale=day&&(Date.parse(todayStr())-Date.parse(day))/86400000>=30;return `<p>${stale?'<strong>갱신 필요 · </strong>':''}${esc(w)}</p>`;}).join('')}</div>`:''}
  ${tabs}
  ${selectedPerson?`<p><strong>${esc(selectedPerson)} 기사 이력</strong> <button class="btn btn-sm" id="dr-clear-person">전체 기사 보기</button></p>`:''}<div class="dr-filters"><input class="input" id="dr-query" aria-label="참고자료 검색" placeholder="기사·도착지·브랜드·업체 검색" value="${esc(query)}"><select class="select" id="dr-sort" aria-label="참고자료 정렬"><option value="source">원본 순서</option><option value="name" ${sort==='name'?'selected':''}>이름 가나다순</option><option value="order" ${sort==='order'?'selected':''}>기재 순번순</option></select>${mode==='records'?`<select class="select" id="dr-flag" aria-label="배차 조건"><option value="">전체 조건</option>${['배차 제한','휴무·휴차','장비 확인','확인 필요','우선·고정','브랜드 조건','월 확인'].map(f=>`<option ${flag===f?'selected':''}>${f}</option>`).join('')}</select>${sheet.kind==='regional'?`<select class="select" id="dr-direction" aria-label="운행 방향"><option value="">상·하행 전체</option><option ${direction==='하행'?'selected':''}>하행</option><option ${direction==='상행'?'selected':''}>상행</option></select>`:`<select class="select" id="dr-date" aria-label="원문 날짜"><option value="">원문 날짜 전체</option>${[...new Set(sheet.rows.map(r=>r.date))].filter(Boolean).map(d=>`<option ${date===d?'selected':''}>${esc(d)}</option>`).join('')}</select>`}`:''}<button class="btn" id="dr-export">조회 목록 엑셀</button></div>
  <div id="dr-results"></div>`;

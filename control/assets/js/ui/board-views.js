@@ -112,7 +112,7 @@ export function mountBoardTabs(view,params){
   nav.id='board-view-switch';nav.className='board-tabs no-print';nav.setAttribute('aria-label','배차판 보기');
   nav.innerHTML=style+Object.entries(modes).filter(([k])=>k!=='available'||canPlan()).map(([k,name])=>`<a data-mode="${k}" href="${esc(link(k,date))}" ${k===mode?'aria-current="page"':''}>${name}</a>`).join('');
   if(mode==='list'){
-    const syncDate=()=>{const day=view.querySelector('#f-to')?.value||date;for(const a of nav.querySelectorAll('a'))a.href=link(a.dataset.mode,validDate(day)?day:date);};
+    const syncDate=()=>{const day=view.querySelector('#f-to')?.value||view.querySelector('[data-date]')?.value||date;for(const a of nav.querySelectorAll('a'))a.href=link(a.dataset.mode,validDate(day)?day:date);};
     nav.addEventListener('click',syncDate,true);nav.addEventListener('focusin',syncDate);nav.addEventListener('pointerover',syncDate);
   }
   view.before(nav);
@@ -132,7 +132,7 @@ export default async function renderBoardViews(view,ctx={}){
     if(view.isConnected)return renderPeriodReport(view,date);
     return;
   }
-  if(mode==='list'&&supabaseMode()&&!ctx.params?.get('view')){
+  if(mode==='list'&&supabaseMode()&&(!ctx.params?.get('view')||ctx.params.get('view')==='manage')){
     const {renderDailyBoard}=await import('./board-daily.js');if(view.isConnected)return renderDailyBoard(view,date,ctx.params);return;
   }
   if(mode==='list'){const {default:renderList}=await import('./pages/board.js');if(view.isConnected)return renderList(view,ctx);return;}

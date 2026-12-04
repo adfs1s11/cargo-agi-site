@@ -1,3 +1,4 @@
+import {discardInstalledPages} from './download-pages.js';
 import {storeCheckpoint,loadCheckpoint} from './startup-parts.js';
 import {readWorkspacePeriod} from './workspace-period.js';
 import {STARTUP_STORES,NORMAL_STORES,storesReady,mergeStoreSnapshots,readDashboardDay} from './workspace-lazy.js';
@@ -262,7 +263,7 @@ export async function ensureWorkspaceStores(stores=NORMAL_STORES,progress=()=>{}
     const changedRevision=latest.manifest.revision!==snapshot.manifest.revision;
     const installed=await installWorkspaceCache(merged.records,{expected:snapshot.records,stores:changedRevision?snapshot.loadedStores:[],replaceStores:[...new Set([...missing,...(changedRevision?snapshot.loadedStores:[])])],localSettings:[{key:SNAPSHOT_KEY,value:{snapshot:merged,nonce},changedStores:changedRevision?null:missing}]});
     if(!installed)throw Error('입력한 작업을 보존했습니다. 저장 후 다시 조회하세요.');
-    snapshot=merged;await reloadDataStores(latest.manifest.revision!==expected.manifest.revision?merged.loadedStores:missing);
+    snapshot=merged;await discardInstalledPages(merged.manifest,missing);await reloadDataStores(latest.manifest.revision!==expected.manifest.revision?merged.loadedStores:missing);
     status('메뉴 자료 확인 완료 · '+snapshot.manifest.revision+'차');return;
    }
   }finally{busy=false;}

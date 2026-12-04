@@ -1,7 +1,7 @@
 import {state} from '../../core/data.js';
 import {todayStr,esc,norm} from '../../core/utils.js';
 import {referencePeriod,displayedWorkspaceBasis} from '../../core/supabase-cloud.js';
-import {supabaseMode,workspaceProfile} from '../../core/supabase-session.js';
+import {workspaceRpc,workspaceSession,supabaseMode,workspaceProfile} from '../../core/supabase-session.js';
 import {monthRange} from '../../core/monthly-history-model.js';
 import {reportingMonths,efficiencyMonth} from '../../core/load-efficiency.js';
 import {renderEfficiencyReport} from '../load-efficiency-report.js';
@@ -10,6 +10,8 @@ import {reviewDemand} from '../../core/two-car-demand.js';
 import {pageHead} from '../components.js';
 import {retryWorkspaceRead} from '../../core/workspace-read-recovery.js';
 
+// Retain monthly summaries only for the same authenticated session and ledger revision.
+let cachedReport=null;
 export default function renderLoadEfficiency(view){
   const now=todayStr();
   const previous=reportingMonths(now.slice(0,7))[1];
@@ -65,7 +67,8 @@ export default function renderLoadEfficiency(view){
   roster.onchange=draw;model.oninput=draw;
   async function load(){
     let reading=true;
-    months=[];draw();form.month.disabled=true;form.querySelector('button').disabled=true;
+    const start=Date.now();
+    form.month.disabled=true;form.querySelector('button').disabled=true;
     try{
       const selected=reportingMonths(form.month.value);
       const basis=supabaseMode()?displayedWorkspaceBasis():null;
@@ -73,6 +76,15 @@ export default function renderLoadEfficiency(view){
       const stores=workspaceProfile()?.stores||['dispatch','transportHistory'];
       const includeHistory=stores.includes('transportHistory');
       view.querySelector('[data-efficiency-refresh]').hidden=true;
+      let cacheKey=null;
+      if(basis){
+        const head=await workspaceRpc('tms_workspace_head');
+        if(!head.profile||head.profile.id!==workspaceProfile()?.id||head.profile.accessRevision!==workspaceProfile()?.accessRevision||head.profile.role!==workspaceProfile()?.role||head.revision!==basis.revision||head.baseImportId!==basis.baseImportId)throw Error('명부와 서버 기준이 달라졌습니다. 최신 자료를 다시 불러온 뒤 조회하세요.');
+        cacheKey=JSON.stringify([workspaceSession()?.nonce,head.profile.id,head.profile.role,head.profile.accessRevision,head.baseImportId,head.revision,selected,includeHistory]);
+        if(cachedReport?.key===cacheKey){
+          months=cachedReport.months;calculate();draw();status.textContent=selected[0]+' ~ '+selected[2]+' · 서버 기준 확인 완료 · 같은 기준의 집계를 다시 표시했습니다.';return;
+        }
+      }
       const completed=[];
       const versions=[];
       for(const [i,month] of selected.entries()){
@@ -89,7 +101,7 @@ export default function renderLoadEfficiency(view){
               status.textContent=month+' 조회 중 ('+(i+1)+'/3) · '+(p.store==='dispatch'?'운영 배차':'참고 이력')+' '+p.loaded.toLocaleString('ko-KR')+'행';
             },includeHistory?['dispatch','transportHistory']:['dispatch']);
           },reason=>{attempt++;status.textContent=month+' · '+reason+' · 해당 월 다시 조회 중';});
-          if(!basis||period.baseImportId!==basis.baseImportId)throw Error('조회 중 기준 원장이 교체됐습니다. 메뉴를 다시 열어 조회하세요.');
+          if(!basis||period.baseImportId!==basis.baseImportId||period.revision!==basis.revision||period.profile?.id!==workspaceProfile()?.id||period.profile?.accessRevision!==workspaceProfile()?.accessRevision)throw Error('조회 중 기준 원장이 교체됐습니다. 메뉴를 다시 열어 조회하세요.');
           versions.push(month+' '+period.revision+'차');
           records=period.records;
         }else{
@@ -99,9 +111,11 @@ export default function renderLoadEfficiency(view){
         if(!view.isConnected)return;
         completed.push(efficiencyMonth({...masters,...records},month));
       }
-      months=completed;calculate();draw();status.textContent=selected[0]+' ~ '+selected[2]+' 조회 완료'+(basis?' · 명부 '+basis.revision+'차 · '+versions.join(' / '):'')+(includeHistory?'':' · 권한 범위의 운영 배차 기준');
-    }catch(e){status.textContent=e.message||'조회 실패 · 다시 조회하세요.';}
+      if(cacheKey)cachedReport={key:cacheKey,months:completed};
+      months=completed;calculate();draw();status.textContent=selected[0]+' ~ '+selected[2]+' 조회 완료 · '+Math.round((Date.now()-start)/1000)+'초'+(basis?' · 명부 '+basis.revision+'차 · '+versions.join(' / '):'')+(includeHistory?'':' · 권한 범위의 운영 배차 기준');
+    }catch(e){status.textContent=(e.message||'조회 실패 · 다시 조회하세요.')+(months.length?' 아래 표는 직전 성공한 조회 결과입니다.':'');}
     finally{reading=false;form.month.disabled=false;form.querySelector('button').disabled=false;}
   }
-  form.onsubmit=e=>{e.preventDefault();load();};load();
+  form.onsubmit=e=>{e.preventDefault();load();};
+  status.textContent='종료 월을 확인하고 3개월 조회를 누르세요.';
 }

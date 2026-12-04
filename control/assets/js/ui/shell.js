@@ -59,7 +59,8 @@ export function relatedMenu(view, id) {
     nav.dataset.area = group.workspace;
     nav.setAttribute('aria-label',task.label);
     const current = parseHash();
-    nav.innerHTML = task.items.map(entry => `<a data-link href="${esc(taskHash(entry,current))}" title="${esc(entry.description)}" ${entry===item?'aria-current="page"':''}>${esc(entry.label)}</a>`).join('');
+    const entries=id==='board'?task.items.filter(entry=>entry.id!=='board'||!entry.hash.includes('view=period')):task.items;
+    nav.innerHTML = entries.map(entry => `<a data-link href="${esc(taskHash(entry,current))}" title="${esc(entry.description)}" ${entry===item?'aria-current="page"':''}>${esc(entry.label)}</a>`).join('');
     const boardTabs = document.getElementById('board-view-switch');
     (boardTabs || view).before(nav);
   }

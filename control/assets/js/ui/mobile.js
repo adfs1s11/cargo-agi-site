@@ -207,15 +207,16 @@ function openMobileReport(driverName, date) {
 
 /* ---------------- agent ---------------- */
 export function renderAgentMobile(view) {
+  let limit=30;
   const date = state.workdate || todayStr();
   const rows = rowsOn(date).filter((r) => !['cancelled', 'notshipped'].includes(r.status));
   const regions = new Map();
-  for (const r of rows) regions.set(r.region, (regions.get(r.region) || 0) + 1);
+  for (const r of rows) regions.set(r.region || '권역 미지정', (regions.get(r.region || '권역 미지정') || 0) + 1);
   view.innerHTML = roleShell({
-    title: '주재원', sub: `${dateLabel(date, true)} · 현장 출고·도착 확인`, active: 'agent', badge: 'live',
+    title: '주재원', sub: `${dateLabel(date, true)} · 현장 출고·도착 확인`, active: 'agent',
     body: `
       <div class="role-card">
-        <div class="row-between"><span class="small strong">오늘 출고</span><span class="badge blue">${nf(rows.length)}건</span></div>
+        <div class="row-between"><span class="small strong">선택일 출고</span><span class="badge blue">${nf(rows.length)}건</span></div>
         <div class="row" style="gap:5px;margin-top:9px;flex-wrap:wrap">${[...regions.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([r, n]) => `<span class="pill">${esc(r)} <b>${n}</b></span>`).join('')}</div>
       </div>
       <div class="role-card">
@@ -224,21 +225,28 @@ export function renderAgentMobile(view) {
         <div id="ag-result" style="margin-top:8px"></div>
       </div>
       <div class="role-card">
-        <div class="row-between" style="margin-bottom:4px"><span class="small strong">현장 목록</span><span class="tiny muted">최대 30건</span></div>
-        <div id="ag-list">${agentList(rows, date)}</div>
+        <div class="row-between" style="margin-bottom:4px"><span class="small strong">현장 목록</span><span class="small muted" id="ag-count"></span></div>
+        <div id="ag-list"></div><button class="btn w-full" id="ag-more" type="button">다음 30건 보기</button>
       </div>
-      <div class="insight">${icon('info')}<div>도착 확인은 현장에서 바로 기록됩니다. Google Sheets 연동 시 본사 화면과 실시간 공유됩니다.</div></div>
+      <div class="insight">${icon('info')}<div>이 화면의 도착 체크는 이 브라우저에 보관됩니다. 기사 앱의 배송 완료 처리는 기사 본인 배차에서 진행하세요.</div></div>
     `,
   });
 
-  $$('[data-agent-done]').forEach((b) => b.addEventListener('click', () => {
-    const d = getDone();
-    const key = b.dataset.agentDone;
-    if (d[key]) delete d[key]; else d[key] = new Date().toISOString();
-    setDone(d);
-    toast(d[key] ? '도착 확인했습니다.' : '도착 확인을 취소했습니다.', 'success');
-    renderAgentMobile(view);
-  }));
+  const list=view.querySelector('#ag-list'),more=view.querySelector('#ag-more');
+  function drawList(){
+    list.innerHTML=agentList(rows.slice(0,limit),date);
+    view.querySelector('#ag-count').textContent=nf(Math.min(limit,rows.length))+' / '+nf(rows.length)+'건';
+    more.hidden=limit>=rows.length;
+  }
+  more.onclick=()=>{limit+=30;drawList();};
+  list.onclick=e=>{
+    const button=e.target.closest('[data-agent-done]');if(!button)return;
+    const key=button.dataset.agentDone,done=getDone();
+    if(done[key])delete done[key];else done[key]=new Date().toISOString();
+    setDone(done);drawList();
+    toast(done[key]?'이 브라우저에 도착을 기록했습니다.':'도착 체크를 해제했습니다.','success');
+  };
+  drawList();
 
   $('#ag-q').addEventListener('input', debounce((e) => {
     const q = e.target.value.trim().toUpperCase();
@@ -251,7 +259,7 @@ export function renderAgentMobile(view) {
 
 function agentList(rows, date) {
   const done = getDone();
-  return rows.slice(0, 30).map((r) => {
+  return rows.map((r) => {
     const key = `${date}|${r.id}`;
     const isDone = !!done[key];
     return `<div class="row" style="justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line-2);gap:8px">
@@ -260,7 +268,7 @@ function agentList(rows, date) {
         <div class="tiny muted">${esc(r.customer || '')} · ${esc(r.vin || '').slice(-6)} · ${esc(r.driver || '미배차')}</div>
       </div>
       <span class="badge ${hasDriver(r) ? 'green' : 'amber'}">${hasDriver(r) ? '배차' : '대기'}</span>
-      <button class="btn btn-xs ${isDone ? 'btn-soft' : 'btn-ghost'}" data-agent-done="${key}">${isDone ? '도착 ✓' : '도착'}</button>
+      <button class="btn btn-xs ${isDone ? 'btn-soft' : 'btn-ghost'}" data-agent-done="${esc(key)}">${isDone ? '도착 ✓' : '도착'}</button>
     </div>`;
   }).join('') || '<div class="small muted" style="padding:10px 0">데이터가 없습니다.</div>';
 }

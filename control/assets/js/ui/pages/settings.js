@@ -76,11 +76,11 @@ export default function renderSettings(view, ctx = {}) {
             <div class="row" style="margin-top:16px"><button class="btn btn-primary" id="s-save-general">${icon('check')} 저장</button></div>
           </div>
 
-          <div class="card card-pad" style="border-color:#f0d4d6">
+          ${sharedOnlineMode()?'':`<details class="card card-pad" style="border-color:#f0d4d6"><summary>로컬 자료 초기화</summary>
             <div class="section-head"><h3 style="color:#a92d32">데이터 초기화</h3></div>
             <p class="small muted" style="line-height:1.65">이 브라우저에 저장된 배차·기사·차량·사고·가배차를 모두 삭제합니다. 먼저 <b>전체 백업</b>을 받아 두세요.</p>
             <button class="btn btn-danger" id="btn-reset-all" style="margin-top:12px">${icon('warning')} 모든 데이터 삭제</button>
-          </div>
+          </details>`}
         </div>
         <div class="stack">
           <div class="card card-pad">
@@ -112,7 +112,8 @@ export default function renderSettings(view, ctx = {}) {
       await saveSettings({ company: $('#s-company').value.trim() || 'M&M통운' });
       toast('저장했습니다.', 'success');
     };
-    $('#btn-reset-all').onclick = async () => {
+    if(!sharedOnlineMode())$('#btn-reset-all').onclick = async () => {
+      if(sharedOnlineMode())return;
       if (!(await confirmBox('모든 데이터를 삭제합니다. 되돌릴 수 없습니다. 계속할까요?', { title: '전체 삭제', ok: '삭제', danger: true }))) return;
       if (!(await confirmBox('마지막 확인입니다. 정말 삭제하시겠습니까?', { title: '마지막 확인', ok: '모두 삭제', danger: true }))) return;
       await resetEverything();

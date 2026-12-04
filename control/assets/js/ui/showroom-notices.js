@@ -15,6 +15,13 @@ export function renderShowrooms(view){
  <label>브랜드 선택<select class="select" data-brand>${[...brands].map(([key,label])=>`<option value="${esc(key)}">${esc(label)}</option>`).join('')}</select></label>
  <label>운송일<input class="input" type="date" data-day></label><label data-source-wrap hidden>배차판<select class="select" data-source><option value="dispatch">통합 배차판</option><option value="kgm">KGM 전용 배차판</option></select></label><button class="btn" data-refresh>새로고침</button></div>
  <p class="sms-policy" data-policy></p><div data-gate-panel hidden></div>
+ <details data-client-intro hidden><summary class="btn">전시장에 보낼 서비스 안내문</summary><p>전시장 담당자에게 전달할 문구입니다.</p>
+ <textarea class="input" rows="7" aria-label="지커 전시장 문자 서비스 안내문" readonly>[엠앤엠통운] 지커 차량 배송 문자 안내
+전시장 담당자님, 안녕하세요. 앞으로 담당 전시장으로 오는 지커 차량의 배송 상황을 등록된 휴대폰 번호로 두 차례 안내드립니다.
+① 배정 안내 · 배차가 확정되면 어떤 차량이 전시장에 배정됐는지 알려드립니다.
+② 출발 안내 · 운송기사가 출고장 경비실에서 출문 QR을 확인하면 도착 예정일과 오전·오후 시간대를 알려드립니다.
+배정 문자 후 출발 문자를 받으시면 인수 준비에 참고해 주세요. 도착 예정 시간은 도로와 현장 상황에 따라 달라질 수 있습니다. 담당자나 수신 번호가 바뀌면 엠앤엠통운 배차 담당자에게 알려주세요.</textarea>
+ <button type="button" class="btn" data-copy-intro>안내문 복사</button><span role="status" data-copy-status></span></details>
  <details data-editor><summary class="btn">전시장 담당자 등록·수정</summary>
  <form class="form-grid"><label>배차 도착지<input class="input" name="destination" list="showroom-destinations" required maxlength="250" placeholder="배차판 도착지 또는 주소"><datalist id="showroom-destinations"></datalist></label>
  <label>전시장 이름<input class="input" name="showroom" required maxlength="120" placeholder="예: 강남 전시장"></label>
@@ -30,8 +37,11 @@ export function renderShowrooms(view){
  let contacts=[],rows=[],ticket=0,locked=false,loaded=false,editingRevision=0,phaseFilter='all';
  el('brand').value=practice?'ZEEKR':brands.has(params.get('brand'))?params.get('brand'):'MBK';
  el('day').value=/^20\d{2}-\d{2}-\d{2}$/.test(params.get('day')||'')?params.get('day'):state.workdate||todayStr();
+ const intro=el('client-intro'),introText=intro.querySelector('textarea');
+ el('copy-intro').onclick=async()=>{try{await navigator.clipboard.writeText(introText.value);el('copy-status').textContent='복사했습니다.';}catch{introText.focus();introText.select();el('copy-status').textContent='문구를 선택했습니다. 복사해 주세요.';}};
  function sourceForBrand(){
   const brand=el('brand').value,kgm=brand==='KGM';
+  intro.hidden=brand!=='ZEEKR'||practice;intro.open=false;el('copy-status').textContent='';
   el('source').value=kgm?'kgm':'dispatch';el('source-wrap').hidden=!kgm;
   el('editor').open=false;el('editor').hidden=practice||brand==='TESLA';
   if(practice){el('brand').disabled=true;for(const b of view.querySelectorAll('[data-make]'))b.hidden=true;}

@@ -117,6 +117,7 @@ export async function renderPartyClosing(body,{month,side='sale'}){
      const kind=partyKind,name=el('name').value.trim();
      const sources=kind==='sale'?el('sources').value.split(/\r?\n/).map(s=>s.trim()).filter(Boolean):Array.from(el('members').selectedOptions,o=>o.value);
      if(!name||!sources.length)throw Error('거래처명과 연결할 오더 거래처명 또는 기사를 입력하세요.');
+     if(/^\d+$|^\d{4}[-./년]\s*\d{1,2}[-./월]\s*\d{1,2}(?:일|[T\s].*)?$|^(?:Sun|Mon|Tue|Wed|Thu|Fri|Sat)\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+\d/i.test(name.normalize('NFKC')))throw Error('거래처명에 날짜나 숫자만 입력됐습니다. 사업자명 또는 거래처명을 확인하세요.');
      await workspaceRpc('tms_billing_register',{p_kind:kind,p_name:name,p_sources:sources});
      invalidate();await registry();notice.textContent=name+' 등록 확인';el('name').value='';el('sources').value='';el('members').selectedIndex=-1;
    }catch(e){notice.textContent=e.message;}finally{button.disabled=false;}
