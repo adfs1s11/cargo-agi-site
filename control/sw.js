@@ -1,6 +1,6 @@
 /* M&M 통합 운송 관제 — 오프라인 앱 셸 */
 const CACHE_PREFIX = 'mmtc-control-';
-const CACHE = CACHE_PREFIX + 'v227-period-search';
+const CACHE = CACHE_PREFIX + 'v228-period-brands';
 const ASSETS = [
   "./assets/js/ui/inspection-report.js",
   "./assets/js/core/crew-history.js?v=20261203-fleet",
@@ -300,7 +300,7 @@ const ASSETS = [
   "./assets/js/ui/pages/truck-share.js",
   "./truck-customer/view.js",
   "./truck-customer/view.css",
-  "./assets/js/ui/board-period-report.js",
+  "./assets/js/ui/board-period-report.js?v=20261204-multi-brand",
   "./assets/js/ui/pages/board.js",
   "./assets/js/ui/pages/assign.js",
   "./assets/js/ui/pages/drivers.js",

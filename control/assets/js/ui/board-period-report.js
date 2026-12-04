@@ -34,7 +34,8 @@ export function summarizeReport(items,filter) {
   const terms=filter.search.split(/[,，\n]/).map(norm).filter(Boolean);
   const rows=[],total=totals(),groups={destination:new Map(),region:new Map(),brand:new Map()};
   for(const item of items){
-    if(filter.region&&item.region!==filter.region||filter.brand&&item.brand!==filter.brand)continue;
+    if(filter.region&&item.region!==filter.region)continue;
+    if(filter.brands.size&&!filter.brands.has(item.brand))continue;
     const place=norm(item.destination);
     if(terms.length&&!terms.some(term=>place.includes(term)))continue;
     if(filter.exact&&place!==filter.exact)continue;
@@ -75,11 +76,11 @@ export function renderPeriodReport(view,date){
     <form class="bo-tools" data-dates><label>시작일<input class="input" type="date" name="from" required></label>
     <label>종료일<input class="input" type="date" name="to" required></label><button class="btn btn-primary">기간 조회</button></form>
     <p role="status" data-progress></p><div data-results hidden>
+    <div class="bo-facet" role="group" aria-label="브랜드 복수 선택"><b>브랜드 복수 선택</b><div data-brands></div></div>
     <div class="bo-tools"><label>권역<select class="select" data-filter="region"></select></label>
-    <label>브랜드<select class="select" data-filter="brand"></select></label>
     <label>도착지 검색<input class="input" type="search" data-search placeholder="예: 용산전시장, 마포전시장"></label>
     <button class="btn" data-reset>조건 초기화</button><button class="btn btn-primary" data-download>조회 결과 엑셀 다운로드</button></div>
-    <p class="small muted">도착지의 일부 이름으로 검색하거나 쉼표로 여러 곳을 비교하세요. 집계표에서 이름을 누르면 해당 목록을 볼 수 있습니다.</p>
+    <p class="small muted">비교할 브랜드를 차례로 누르세요. 다시 누르면 선택이 해제됩니다. 도착지는 이름 일부로 검색할 수 있고, 쉼표로 여러 곳을 함께 조회할 수 있습니다.</p>
     <div data-widen hidden><button class="btn btn-sm" type="button" data-place-names></button> <span class="small muted">약칭·주소도 표시합니다. 브랜드와 도착지명을 확인하세요.</span></div>
     <div data-focus></div><div class="bo-stats" data-stats></div>
     <div class="bo-tools"><h3>운송량 집계</h3><label>집계 기준<select class="select" data-dimension><option value="destination">도착지별</option><option value="region">권역별</option><option value="brand">브랜드별</option></select></label></div>
@@ -88,10 +89,23 @@ export function renderPeriodReport(view,date){
     </div></section>`;
   const el=s=>view.querySelector(s),form=el('[data-dates]'),from=form.elements.from,to=form.elements.to;
   const results=el('[data-results]'),progress=el('[data-progress]'),search=el('[data-search]'),dimension=el('[data-dimension]');
-  const region=el('[data-filter="region"]'),brand=el('[data-filter="brand"]'),download=el('[data-download]');
+  const region=el('[data-filter="region"]'),brandButtons=el('[data-brands]'),download=el('[data-download]');
+  const selectedBrands=new Set();
   const widen=el('[data-widen]'),placeNames=el('[data-place-names]');
   from.value=date.slice(0,7)+'-01';to.value=date;
   let items=[],result=null,summaryPage=0,detailPage=0,exact='',period=null,request=0;
+  function showBrandOptions(){
+    const brands=new Set(selectedBrands);
+    for(const item of items)brands.add(item.brand);
+    brandButtons.innerHTML=['',...[...brands].sort(compare)].map(name=>
+      '<button type="button" class="btn btn-sm" data-brand="'+esc(name)+'">'+esc(name||'전체 브랜드')+'</button>').join('');
+  }
+  function updateBrandSelection(){
+    for(const button of brandButtons.children){
+      const name=button.dataset.brand;
+      button.setAttribute('aria-pressed',String(name?selectedBrands.has(name):!selectedBrands.size));
+    }
+  }
   function drawPages(){
     const dim=dimension.value, groups=result.groups[dim];
     const summary=groups.slice(summaryPage*25,(summaryPage+1)*25).map((g,i)=>'<tr><td><button class="btn btn-sm btn-ghost" data-group="'+(summaryPage*25+i)+'">'+esc(g.name)+'</button></td>'+cells(summaryValues(g).map(nf))+'</tr>').join('');
@@ -101,7 +115,8 @@ export function renderPeriodReport(view,date){
   }
   function filter(){
     if(!period)return;
-    result=summarizeReport(items,{region:region.value,brand:brand.value,search:search.value,exact});
+    updateBrandSelection();
+    result=summarizeReport(items,{region:region.value,brands:selectedBrands,search:search.value,exact});
     const terms=search.value.split(/[,，\n]/).map(s=>s.trim()).filter(Boolean);
     const names=terms.map(s=>s.replace(/\s*전시장$/,'').trim()||s);
     widen.hidden=!terms.some((t,i)=>t!==names[i]);
@@ -133,26 +148,35 @@ export function renderPeriodReport(view,date){
       if(id!==request||!view.isConnected)return;
       items=reportRows(rows,masters.assignments,masters.drivers);
       period={start,end};exact='';
-      setOptions(region,'권역',items.map(r=>r.region));setOptions(brand,'브랜드',items.map(r=>r.brand));
+      setOptions(region,'권역',items.map(r=>r.region));showBrandOptions();
       results.hidden=false;progress.textContent=start+' ~ '+end+' · 배차 원장 '+nf(items.length)+'행 조회 완료';filter();
     }catch(error){if(id===request){results.hidden=true;progress.textContent='조회하지 못했습니다. '+error.message;}}
   }
   form.onsubmit=e=>{e.preventDefault();load();};
   form.oninput=()=>{request++;period=null;result=null;results.hidden=true;progress.textContent='기간 조회를 눌러 변경한 기간을 확인하세요.';};
-  region.onchange=brand.onchange=filter;
+  region.onchange=filter;
   search.oninput=()=>{exact='';filter();};
   dimension.onchange=()=>{summaryPage=0;drawPages();};
   results.onclick=e=>{
     const b=e.target.closest('button');if(!b||!result)return;
-    if(b.hasAttribute('data-reset')){region.value='';brand.value='';search.value='';exact='';filter();}
+    if(b.hasAttribute('data-brand')){
+      const name=b.dataset.brand;
+      if(!name)selectedBrands.clear();
+      else if(selectedBrands.has(name))selectedBrands.delete(name);
+      else selectedBrands.add(name);
+      filter();
+    }
+    if(b.hasAttribute('data-reset')){region.value='';selectedBrands.clear();search.value='';exact='';filter();}
     if(b.hasAttribute('data-clear')){exact='';filter();}
     if(b.hasAttribute('data-group')){
       const dim=dimension.value,g=result.groups[dim][Number(b.dataset.group)];
-      if(dim==='destination')exact=g.key;else (dim==='region'?region:brand).value=g.name;
+      if(dim==='destination')exact=g.key;
+      else if(dim==='region')region.value=g.name;
+      else {selectedBrands.clear();selectedBrands.add(g.name);}
       filter();
     }
     if(b.dataset.page){const [kind,dir]=b.dataset.page.split('-');const step=dir==='next'?1:-1;if(kind==='summary')summaryPage+=step;else detailPage+=step;drawPages();}
-    if(b===download)exportXlsx(periodSheets(result,period.start,period.end,{'권역':region.value||'전체','브랜드':brand.value||'전체','도착지 검색':search.value||'전체','선택 도착지':exact?(result.rows[0]?.destination||exact):'전체'}),'기간별_운송현황_'+period.start+'_'+period.end+'.xlsx');
+    if(b===download)exportXlsx(periodSheets(result,period.start,period.end,{'권역':region.value||'전체','브랜드':[...selectedBrands].sort(compare).join(', ')||'전체','도착지 검색':search.value||'전체','선택 도착지':exact?(result.rows[0]?.destination||exact):'전체'}),'기간별_운송현황_'+period.start+'_'+period.end+'.xlsx');
   };
   return load();
 }
