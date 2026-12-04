@@ -3,6 +3,7 @@ import {BRANDS,esc,todayStr} from '../core/utils.js';
 import {canonicalProductBrand} from '../core/brand-policy.js';
 import {state} from '../core/data.js';
 
+import {initZeekrWeb} from './zeekr-dispatch.js';
 const brands=new Map(BRANDS.map(label=>[canonicalProductBrand(label),label==='쉐보레'?'GM (쉐보레)':label==='KG모빌리티'?'KGM (KG모빌리티)':label]));
 const phaseLabels={assigned:'차량 배정',departed:'배송 출발',completed:'배송 완료',pending:'배정 확인'};
 const matchKey=value=>String(value||'').trim().replace(/\s+/g,' ').toLowerCase();
@@ -12,7 +13,7 @@ export function renderShowrooms(view){
  <div class="bo-tools" role="group" aria-label="자주 쓰는 브랜드"><button type="button" class="btn" data-make="MBK">벤츠</button><button type="button" class="btn" data-make="ZEEKR">지커</button><button type="button" class="btn" data-make="TESLA">테슬라</button>
  <label>브랜드 선택<select class="select" data-brand>${[...brands].map(([key,label])=>`<option value="${esc(key)}">${esc(label)}</option>`).join('')}</select></label>
  <label>운송일<input class="input" type="date" data-day></label><label data-source-wrap hidden>배차판<select class="select" data-source><option value="dispatch">통합 배차판</option><option value="kgm">KGM 전용 배차판</option></select></label><button class="btn" data-refresh>새로고침</button></div>
- <p class="sms-policy" data-policy></p>
+ <p class="sms-policy" data-policy></p><div data-gate-panel hidden></div>
  <details data-editor><summary class="btn">전시장 담당자 등록·수정</summary>
  <form class="form-grid"><label>배차 도착지<input class="input" name="destination" list="showroom-destinations" required maxlength="250" placeholder="배차판 도착지 또는 주소"><datalist id="showroom-destinations"></datalist></label>
  <label>전시장 이름<input class="input" name="showroom" required maxlength="120" placeholder="예: 강남 전시장"></label>
@@ -36,6 +37,10 @@ export function renderShowrooms(view){
   for(const button of view.querySelectorAll('[data-make]')){const on=button.dataset.make===brand;button.classList.toggle('btn-primary',on);button.setAttribute('aria-pressed',String(on));}
  }
  function scope(){return {brand:el('brand').value,source:el('source').value,day:el('day').value,stage:'auto'};}
+ const gateChange=initZeekrWeb(view,{scope,reload:load,feedback:el('feedback'),getRows:()=>{
+  const client=el('client').value,term=matchKey(el('search').value);
+  return rows.filter(r=>(!client||r.customer===client)&&(phaseFilter==='all'||r.phase===phaseFilter)&&[r.destination,r.showroom,r.model,r.vinEnd].some(v=>matchKey(v).includes(term)));
+ }});
  function edit(dest=''){
   const c=contacts.find(x=>matchKey(x.destination)===matchKey(dest));
   editingRevision=c?.revision||0;f.destination.value=c?.destination||dest;f.showroom.value=c?.showroom||(/전시장|영업소/.test(dest)?dest:'');f.manager.value=c?.manager||'';f.phone.value=c?.phone||'';f.active.checked=c?c.active:true;
@@ -55,18 +60,18 @@ export function renderShowrooms(view){
   el('phase-tabs').innerHTML=Object.entries(stages).map(([key,label])=>'<button class="btn '+(phaseFilter===key?'btn-primary':'')+'" data-phase="'+key+'" aria-pressed="'+(phaseFilter===key)+'">'+label+' '+matches.filter(r=>key==='all'||r.phase===key).length+'</button>').join(' ');
   el('phase-tabs').querySelectorAll('button').forEach(b=>b.onclick=()=>{phaseFilter=b.dataset.phase;draw();});
   const filtered=matches.filter(r=>phaseFilter==='all'||phaseFilter===r.phase);
-  el('count').textContent=loaded?'조회 '+filtered.length+'건 · 문자 발송 가능 '+filtered.filter(r=>!r.reason).length+'건':'';
+  el('count').textContent=loaded?'조회 '+filtered.length+'건 · 문자 발송 가능 '+filtered.filter(r=>!r.reason&&r.status!=='queued').length+'건':'';
   el('orders').innerHTML=filtered.length?'<table class="data"><thead><tr><th>배송 단계</th><th>거래처 · 전시장</th><th>차량</th><th>수신 담당자</th><th>문자 안내</th></tr></thead><tbody>'+filtered.map(r=>{
    const idx=r.screenIndex,attach=!r.external&&!r.last4&&r.phase!=='completed'&&r.phase!=='pending';
    const receiver=r.external?(r.channel==='internal'?'사내 처리':'자체 안내'):r.last4?esc(r.manager)+' · 끝 '+esc(r.last4):attach?'<button class="btn" data-match="'+idx+'">담당자 연결</button>':'—';
-   const action=r.reason?esc(r.reason):'<button class="btn btn-primary" data-preview="'+idx+'">'+(r.phase==='departed'?'출발 문자 작성':'배정 문자 작성')+'</button>';
+   const action=r.status==='queued'?'출문 문자 접수 대기':r.reason?esc(r.reason):'<button class="btn btn-primary" data-preview="'+idx+'">'+(r.phase==='departed'?'출발 문자 작성':'배정 문자 작성')+'</button>';
    return '<tr><td><strong class="sms-phase" data-state="'+esc(r.phase)+'">'+esc(phaseLabels[r.phase]||'확인 필요')+'</strong>'+(r.arrivalWindow?'<br>도착 예정 '+esc(r.arrivalWindow):'')+'</td><td>'+esc(r.customer)+'<br>'+esc([r.showroom,r.destination].filter(Boolean).join(' · '))+'</td><td>'+esc(r.model)+' · '+esc(r.vinEnd)+'</td><td>'+receiver+'</td><td>'+action+'</td></tr>';
   }).join('')+'</tbody></table>':loaded?'선택한 조건의 운송이 없습니다.':'';
   el('orders').querySelectorAll('[data-match]').forEach(b=>b.onclick=()=>{el('editor').open=true;edit(rows[+b.dataset.match].destination);f.showroom.focus();});
   el('orders').querySelectorAll('[data-preview]').forEach(b=>b.onclick=()=>preview(rows[+b.dataset.preview]));
  }
  async function load(){
-  const t=++ticket,query=scope();loaded=false;rows=[];contacts=[];edit();draw();directory();form.querySelector('button').disabled=true;el('feedback').textContent='담당자와 배차를 확인하는 중…';
+  const t=++ticket,query=scope();gateChange();loaded=false;rows=[];contacts=[];edit();draw();directory();form.querySelector('button').disabled=true;el('feedback').textContent='담당자와 배차를 확인하는 중…';
   const results=await Promise.allSettled([query.brand==='TESLA'?Promise.resolve([]):workspaceRpc('mm_showroom_contacts',{p_brand:query.brand}),workspaceAction('showroom.notice',{...query,mode:'list'})]);
   if(t!==ticket||!view.isConnected)return;
   const [people,orders]=results,errors=[];

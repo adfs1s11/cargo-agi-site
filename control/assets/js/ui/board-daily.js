@@ -24,12 +24,13 @@ export function renderDailyBoard(view,date,params=new URLSearchParams()){
  const from=addDays(date,-1),to=addDays(date,1);
  view.innerHTML=`<section class="board-ops card card-pad"><h2>일자별 배차 리스트</h2><div class="bo-tools">
  <label>운송일<input type="date" value="${date}" data-date></label><label>검색<input type="search" data-search placeholder="기사·도착지·차대번호"></label>
- <a class="btn btn-primary" href="#/board?${esc(manage.toString())}">배차 편집 · 업로드</a><a class="btn" href="#/board?view=period&date=${date}">운송 이력 조회</a></div>
+ <a class="btn btn-primary" href="#/board?${esc(manage.toString())}">배차 편집 · 업로드</a><a class="btn" href="#/board?view=period&date=${date}">운송 이력 조회</a><a class="btn" data-zeekr href="#/customer-share?tab=showrooms&brand=ZEEKR&day=${date}">지커 배정 문자</a></div>
  <p>${esc([states[assign],change?.[1]].filter(Boolean).join(' · '))} ${states[assign]||change?'<a href="#/board?date='+date+'">전체 상태 보기</a>':''}</p><div class="bo-tools" data-days aria-label="표시 날짜"></div><p role="status" data-progress></p><section data-list></section></section>`;
  const el=s=>view.querySelector(s);
  let items=[],selected=date,page=0;
  const dates=[from,date,to],size=100;
  function draw(){
+   el('[data-zeekr]').href='#/customer-share?tab=showrooms&brand=ZEEKR&day='+encodeURIComponent(selected);
    const terms=norm(el('[data-search]').value);
    const rows=items.filter(i=>i.row.date===selected&&matches(i)&&(!terms||[i.row.customer,i.brand,i.row.model,i.row.vin,i.row.driver,i.row.vehicleNo,i.row.origin,i.destination,i.region].some(v=>norm(v).includes(terms))));
    const pages=Math.max(1,Math.ceil(rows.length/size));
