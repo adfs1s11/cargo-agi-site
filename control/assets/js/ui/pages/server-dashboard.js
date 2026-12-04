@@ -1,3 +1,4 @@
+import {loadDispatchReview,pendingReview,reviewNotice} from '../../core/dispatch-review.js';
 import {brandTable,financePanel,loadFinanceTrend} from '../dashboard-performance.js';
 import {dashboardChangeLinks} from '../dispatch-change-view.js';
 import {workspaceAction,workspaceProfile} from '../../core/supabase-session.js';
@@ -17,20 +18,24 @@ export default async function renderServerDashboard(view,staffControls=null){
  const result=view.querySelector('#server-dashboard-result');
  const progress=showQueryProgress(result,date+' 운송 현황 서버 집계 중…');
  try{
-  const d=await workspaceAction('dashboard.summary',{date,...(staffControls?{regions:true}:{})});
+  const [d,reviews]=await Promise.all([workspaceAction('dashboard.summary',{date,...(staffControls?{regions:true,queues:true}:{})}),staffControls?loadDispatchReview(date,date):{}]);
   if(view.dashboardRequest!==request||!result.isConnected)return;
   const s=d.summary,basis=displayedWorkspaceBasis();
   const whole=basis?.revision===d.revision&&Number.isSafeInteger(basis?.counts?.dispatch)?[['전체 배차 원장',basis.counts.dispatch,'행']]:[];
   const brands=d.brands.map(b=>({name:b.brand,total:b.units,allocated:b.assignedUnits,pending:b.pendingUnits}));
+  const queueRows=d.queueRows;
+  const split=staffControls&&Array.isArray(queueRows)&&queueRows.reduce((n,r)=>n+Number(r.count),0)===s.pendingUnits;
+  const followup=split?queueRows.filter(r=>pendingReview(r,reviews)).reduce((n,r)=>n+Number(r.count),0):0;
   result.innerHTML=`
 
    <div class="dash-numbers">${[
-    ...whole,['유효 운송',s.units,'대'],['배정 완료',s.assignedUnits,'대'],['미배차',s.pendingUnits,'대'],['확인 필요',s.heldRecords,'행'],['중복',s.duplicateRecords,'행'],['운송 제외',s.excludedRecords,'행']
+    ...whole,['유효 운송',s.units,'대'],['배정 완료',s.assignedUnits,'대'],...(split?[['기사 섭외 필요',s.pendingUnits-followup,'대'],['별도 확인',followup,'대']]:[['배정 미확정',s.pendingUnits,'대']]),['확인 필요',s.heldRecords,'행'],['중복',s.duplicateRecords,'행'],['운송 제외',s.excludedRecords,'행']
    ].map(([label,value,unit])=>kpi({label,value:nf(value),unit,foot:'<span data-kpi-basis>서버 원장 · 기준 시각 확인 중</span>'})).join('')}</div>
-   ${staffControls&&Array.isArray(d.regions)?`<section class="card card-pad"><h3>권역별 운송</h3><div class="scroll-x"><table class="dash-table"><thead><tr><th>도착 권역</th><th>유효 운송</th><th>배정 완료</th><th>미배차</th></tr></thead><tbody>${d.regions.map(r=>'<tr><td>'+esc(r.region)+'</td>'+[r.units,r.assigned,r.pending].map(n=>'<td class="num">'+nf(n)+'</td>').join('')+'</tr>').join('')}</tbody></table></div></section>`:''}
+   ${staffControls?`<nav class="bo-tools card card-pad"><a class="btn" href="#/board?date=${date}&assign=unassigned">기사 섭외 필요 목록</a><a class="btn btn-primary" href="#/board?date=${date}&assign=followup">별도 확인 목록</a><span>${esc(reviewNotice(reviews))}</span></nav>`:''}
+   ${staffControls&&Array.isArray(d.regions)?`<section class="card card-pad"><h3>권역별 운송</h3><div class="scroll-x"><table class="dash-table"><thead><tr><th>도착 권역</th><th>유효 운송</th><th>배정 완료</th><th>배정 미확정</th></tr></thead><tbody>${d.regions.map(r=>'<tr><td>'+esc(r.region)+'</td>'+[r.units,r.assigned,r.pending].map(n=>'<td class="num">'+nf(n)+'</td>').join('')+'</tr>').join('')}</tbody></table></div></section>`:''}
    <div class="dash-reports">${brandTable(brands,date)}${financePanel(workspaceProfile()?.role)}</div>
-   <section class="card" style="padding:20px"><h3>최근 14일 배차 추이</h3><div class="scroll-x"><table class="dash-table"><thead><tr><th>운송일</th><th>운송 대수</th><th>배정 완료</th><th>미배차</th><th>확인 필요</th></tr></thead><tbody>${d.trend.map(r=>`<tr><td>${esc(r.date)}</td><td>${nf(r.units)}</td><td>${nf(r.assignedUnits)}</td><td>${nf(r.pendingUnits)}</td><td>${nf(r.heldRecords)}</td></tr>`).join('')}</tbody></table></div></section>
-   ${d.changes?`<section class="card" style="padding:16px"><b>날짜 변경 · 수정 · 취소</b>${dashboardChangeLinks(date,d.changes,{links:!['executive','finance'].includes(workspaceProfile()?.role)})}<b>미배차 세부 구분</b>${dashboardChangeLinks(date,d.changes,{pending:true,links:!['executive','finance'].includes(workspaceProfile()?.role)})}</section>`:''}
+   <section class="card" style="padding:20px"><h3>최근 14일 배차 추이</h3><div class="scroll-x"><table class="dash-table"><thead><tr><th>운송일</th><th>운송 대수</th><th>배정 완료</th><th>배정 미확정</th><th>확인 필요</th></tr></thead><tbody>${d.trend.map(r=>`<tr><td>${esc(r.date)}</td><td>${nf(r.units)}</td><td>${nf(r.assignedUnits)}</td><td>${nf(r.pendingUnits)}</td><td>${nf(r.heldRecords)}</td></tr>`).join('')}</tbody></table></div></section>
+   ${d.changes?`<section class="card" style="padding:16px"><b>날짜 변경 · 수정 · 취소</b>${dashboardChangeLinks(date,d.changes,{links:!['executive','finance'].includes(workspaceProfile()?.role)})}<b>배정 미확정 변경 이력</b>${dashboardChangeLinks(date,d.changes,{pending:true,links:!['executive','finance'].includes(workspaceProfile()?.role)})}</section>`:''}
    <details><summary>조회 기준</summary><p class="muted">${esc(d.date)} · 서버 ${nf(d.revision)}차 기준 · 실제 운송과 중복·확인 필요 내역을 구분합니다.</p></details>`;
   loadFinanceTrend(view,date);
   for(const item of result.querySelectorAll('[data-kpi-basis]')){

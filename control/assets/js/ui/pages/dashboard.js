@@ -1,3 +1,4 @@
+import {loadDispatchReview,pendingReview} from '../../core/dispatch-review.js';
 import {brandTable,financePanel,loadFinanceTrend} from '../dashboard-performance.js';
 import {periodView} from '../../core/operating-status.js';
 import {loadClosingStatus} from '../../core/closing-status.js';
@@ -146,7 +147,9 @@ export default async function renderDashboard(view,{refreshSummary=false}={}) {
   const assignedRows=metrics.assigned;
   const assigned = assignedRows.reduce((s, r) => s + (num(r.count) || 1), 0);
   const carrierUnits=assignedRows.filter(carrierAssigned).reduce((n,r)=>n+num(r.count),0);
-  const unassignedRows=metrics.pending;
+  const reviewBasis=await loadDispatchReview(date,date);
+  const unassignedRows=metrics.pending.filter(r=>!pendingReview(r,reviewBasis));
+  const followup=metrics.pending.filter(r=>pendingReview(r,reviewBasis)).reduce((n,r)=>n+Number(r.count),0);
   const changes=canonical?.changes||summarizeDispatchChanges(rows,unassignedRows);
   const unassigned = unassignedRows.reduce((s, r) => s + (num(r.count) || 1), 0);
   const plannedCount = counted.filter(r=>r.confirmedPlanId).reduce((s, r) => s + (num(r.count) || 1), 0);
@@ -179,7 +182,7 @@ export default async function renderDashboard(view,{refreshSummary=false}={}) {
   });
 
   const brandRegions=dashboardBrandRegions(counted,overlay,assignedIds);
-  const regionCell=c=>`<b>${nf(c.total)}대</b>${c.total?`<div class="tiny muted">배정 ${nf(c.allocated)} · <span class="${c.pending?'text-amber':''}">미배차 ${nf(c.pending)}</span></div>`:''}`;
+  const regionCell=c=>`<b>${nf(c.total)}대</b>${c.total?`<div class="tiny muted">배정 ${nf(c.allocated)} · <span class="${c.pending?'text-amber':''}">배정 미확정 ${nf(c.pending)}</span></div>`:''}`;
 
   const recentDays = Array.from({ length: 14 }, (_, i) => addDays(date, i - 13));
   const trend = canonical?canonical.trend.map(r=>({label:shortDate(r.date),value:r.units,dim:r.date!==date})):recentDays.map((d) => {
@@ -192,6 +195,7 @@ export default async function renderDashboard(view,{refreshSummary=false}={}) {
   const maxRegion = Math.max(1, ...regions.map((r) => r[1]));
 
   const alerts = [];
+  if(followup)alerts.push({tone:'amber',text:'별도 확인 '+nf(followup)+'대 · 원본·업체·연기 대조',hash:'#/board?date='+date+'&assign=followup'});
   if (!rows.length) alerts.push({ tone: 'red', text: `${dateLabel(date)} 배차 데이터가 없습니다. 다른 날짜를 선택하거나 배차판을 업로드하세요.`, hash: '#/board' });
   else if (unassigned) alerts.push({ tone: 'amber', text: `미배차 ${nf(unassigned)}대 · ${nf(unassignedRows.length)}건의 원본 최신 배정 확인 또는 담당 기사 배정이 필요합니다.`, hash: `#/board?date=${date}&assign=unassigned` });
   if(metrics.heldRecords)alerts.push({tone:'amber',text:`자료 확인 ${nf(metrics.heldRecords)}행은 유효 운송·미배차 대수와 별도로 보류했습니다.`,hash:`#/board?date=${date}&assign=review`});
@@ -220,6 +224,7 @@ export default async function renderDashboard(view,{refreshSummary=false}={}) {
       ${kpi({ label: '유효 운송 대수', value: nf(orders), unit: '대', iconName: 'board', foot: `<b>${nf(counted.length)}</b>건 · 취소·미출고·지원 제외`, tone: '' })}
       ${kpi({ label: '배정 완료', value: nf(assigned), unit: '대', iconName: 'users', tone: 'good', foot: `배정률 <b>${round(coverage, 1)}%</b> · ${assignedRows.length}건${plannedCount ? ` · 가배차 확정 ${nf(plannedCount)}` : ''}` })}
       ${kpi({ label: '미배차', value: nf(unassigned), unit: '대', iconName: 'alert', tone: unassigned ? 'warn' : '', foot: unassigned ? `날짜 변경 ${nf(changes.pendingDateChangedUnits)} · 수정 ${nf(changes.pendingModifiedUnits)} · 배정 해제 ${nf(changes.pendingAssignmentClearedUnits)}대 (중복 포함)` : metrics.heldRecords?'자료 확인 대상 별도 보류':'유효 운송의 미배차 없음' })}
+      ${kpi({label:'별도 확인',value:nf(followup),unit:'대',foot:'원본·업체·연기 대조'})}
       ${kpi({ label: '투입 기사', value: nf(drivers.length), unit: '명', iconName: 'users', foot: `배정 ${nf(assignedRows.length)}건 · 확정 가배차 포함` })}
     </div>
     <div class="dash-reports">${brandTable(brands,date)}${financePanel(role)}</div>

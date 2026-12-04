@@ -1,3 +1,4 @@
+import {loadDispatchReview,pendingReview,reviewLabels,reviewNotice} from '../core/dispatch-review.js';
 import {isZeekr} from '../core/brand-policy.js';
 import {brandOf, esc, exportXlsx, nf, norm} from '../core/utils.js';
 import {state} from '../core/data.js';
@@ -14,7 +15,7 @@ import {readWorkspace} from '../core/workspace-transfer.js';
 
 const dimensions = {destination:'도착지',region:'권역',brand:'브랜드'};
 const detailHeaders = ['운송일','권역','도착지','브랜드','거래처','출발지','차종','차대번호','기사·업체','운송차량','회전','배차 상태','원장 대수','집계 대수','자료 출처'];
-const summaryHeaders = ['원장 행','배정 대수','미배차 대수','유효 운송 대수'];
+const summaryHeaders = ['원장 행','배정 대수','기사 섭외 필요','별도 확인 대수','유효 운송 대수'];
 const compare = new Intl.Collator('ko',{numeric:true}).compare;
 export async function reportMasters(period){
   const cached=committedReportMasters(period);
@@ -26,36 +27,37 @@ export async function reportMasters(period){
   return latest.records;
 }
 
-function ledgerRows(records,assignments,drivers,source){
+function ledgerRows(records,assignments,drivers,source,reviews){
   const ledger = createDispatchLedger(records,{assignments,drivers});
   return records.map(raw=>{
     const entry=ledger.byId.get(raw.id), row=entry.row;
     const kind=entry.duplicate?'duplicate':entry.kind;
-    return {row,kind,source,region:destinationRegion(row),destination:String(row.destination||'').trim()||'미입력',
-      brand:isZeekr(row)?'지커':String(row.brand||'').trim()||brandOf(row),label:entry.duplicate?'동일 중복':operatingStage(entry).label,
+    const review=kind==='pending'?pendingReview(row,reviews):'';
+    return {row,kind,source,review,region:destinationRegion(row),destination:String(row.destination||'').trim()||'미입력',
+      brand:isZeekr(row)?'지커':String(row.brand||'').trim()||brandOf(row),label:entry.duplicate?'동일 중복':review?reviewLabels[review]:operatingStage(entry).label,
       units:kind==='assigned'||kind==='pending'?dispatchUnits(row):0};
   });
 }
-export function reportRows(dispatch, assignments, drivers, history=[]) {
-  const items=ledgerRows(dispatch,assignments,drivers,'운영 배차');
+export function reportRows(dispatch, assignments, drivers, history=[], reviews={}) {
+  const items=ledgerRows(dispatch,assignments,drivers,'운영 배차',reviews);
   if(history.length){
     const operationalKeys=new Set(dispatch.map(transportKey).filter(Boolean));
     const operationalRoutes=new Set(dispatch.map(transportRouteKey).filter(Boolean));
     for(const item of ledgerRows(history,[],drivers,'참고 이력')){
       if(operationalKeys.has(transportKey(item.row)))continue;
       if(operationalRoutes.has(transportRouteKey(item.row))){
-        item.kind='held';item.units=0;item.label='운영 배차와 구간 중첩 · 대조 필요';
+        item.kind='held';item.review='';item.units=0;item.label='운영 배차와 구간 중첩 · 대조 필요';
       }
       items.push(item);
     }
   }
   return items.sort((a,b)=>compare(a.row.date,b.row.date)||compare(a.destination,b.destination)||compare(a.row.vin||'',b.row.vin||'')||compare(a.row.id,b.row.id));
 }
-function totals(){return {rows:0,assigned:0,pending:0,units:0};}
+function totals(){return {rows:0,assigned:0,pending:0,followup:0,units:0};}
 function count(t,item){
   t.rows++;t.units+=item.units;
   if(item.kind==='assigned')t.assigned+=item.units;
-  if(item.kind==='pending')t.pending+=item.units;
+  if(item.kind==='pending')t[item.review?'followup':'pending']+=item.units;
 }
 export function summarizeReport(items,filter) {
   const terms=filter.search.split(/[,，\n]/).map(norm).filter(Boolean);
@@ -76,7 +78,7 @@ export function summarizeReport(items,filter) {
   for(const dim of Object.keys(groups))groups[dim]=[...groups[dim].values()].sort((a,b)=>b.units-a.units||compare(a.name,b.name));
   return {rows,total,groups};
 }
-const summaryValues=t=>[t.rows,t.assigned,t.pending,t.units];
+const summaryValues=t=>[t.rows,t.assigned,t.pending,t.followup,t.units];
 function detailValues(item){
   const r=item.row;
   return [r.date,item.region,r.destination,item.brand,r.customer,r.origin,r.model,r.vin,r.driver,r.vehicleNo,r.turn,item.label,r.count,item.units,item.source];
@@ -87,7 +89,7 @@ export function periodSheets(result,from,to,criteria){
     sheets[title+'별 집계']=[[title,...summaryHeaders],...result.groups[key].map(g=>[g.name,...summaryValues(g)]),['합계',...summaryValues(result.total)]];
   }
   sheets['조회 기준']=[['항목','내용'],['운송일 시작',from],['운송일 종료',to],...Object.entries(criteria),
-    ['집계 기준','배정 + 미배차. 취소·미출고·지원·동일 중복·자료 확인 행은 목록에 표시하고 집계 대수는 0으로 계산합니다.']];
+    ['집계 기준','배정 + 기사 섭외 필요 + 별도 확인. 취소·미출고·지원·동일 중복·자료 확인 행은 목록에 표시하고 집계 대수는 0으로 계산합니다.']];
   return sheets;
 }
 const cells=values=>values.map(v=>'<td>'+esc(v??'')+'</td>').join('');
@@ -112,7 +114,7 @@ export function renderPeriodReport(view,date){
     <div data-focus></div><div class="bo-stats" data-stats></div>
     <div class="bo-tools"><h3>운송량 집계</h3><label>집계 기준<select class="select" data-dimension><option value="destination">도착지별</option><option value="region">권역별</option><option value="brand">브랜드별</option></select></label></div>
     <div data-summary></div><h3>배차 전체 목록</h3><div data-detail></div>
-    <p class="small muted">같은 운송이 양쪽에 있으면 운영 배차를 우선합니다. 같은 날짜·차대번호·구간에서 세부 정보가 달라 대조가 필요한 참고 이력은 0대로 표시합니다. 유효 운송 대수는 배정과 미배차의 합계입니다.</p>
+    <p class="small muted">같은 운송이 양쪽에 있으면 운영 배차를 우선합니다. 같은 날짜·차대번호·구간에서 세부 정보가 달라 대조가 필요한 참고 이력은 0대로 표시합니다. 유효 운송 대수는 배정·기사 섭외 필요·별도 확인의 합계입니다.</p>
     </div></section>`;
   const el=s=>view.querySelector(s),form=el('[data-dates]'),from=form.elements.from,to=form.elements.to;
   const historyInput=form.elements.history;
@@ -140,7 +142,7 @@ export function renderPeriodReport(view,date){
   function drawPages(){
     const dim=dimension.value, groups=result.groups[dim];
     const summary=groups.slice(summaryPage*25,(summaryPage+1)*25).map((g,i)=>'<tr><td><button class="btn btn-sm btn-ghost" data-group="'+(summaryPage*25+i)+'">'+esc(g.name)+'</button></td>'+cells(summaryValues(g).map(nf))+'</tr>').join('');
-    el('[data-summary]').innerHTML='<div class="bo-table"><table><thead><tr>'+headers([dimensions[dim],...summaryHeaders])+'</tr></thead><tbody>'+(summary||'<tr><td colspan="5">조건에 맞는 운송이 없습니다.</td></tr>')+'</tbody></table></div>'+pager(summaryPage,groups.length,25,'summary');
+    el('[data-summary]').innerHTML='<div class="bo-table"><table><thead><tr>'+headers([dimensions[dim],...summaryHeaders])+'</tr></thead><tbody>'+(summary||'<tr><td colspan="6">조건에 맞는 운송이 없습니다.</td></tr>')+'</tbody></table></div>'+pager(summaryPage,groups.length,25,'summary');
     const page=result.rows.slice(detailPage*100,(detailPage+1)*100);
     el('[data-detail]').innerHTML='<div class="bo-table"><table><thead><tr>'+headers(detailHeaders)+'</tr></thead><tbody>'+page.map(i=>'<tr>'+cells(detailValues(i))+'</tr>').join('')+'</tbody></table></div>'+pager(detailPage,result.rows.length,100,'detail');
   }
@@ -166,7 +168,7 @@ export function renderPeriodReport(view,date){
     progress.textContent='기간 내 배차와 도착지·권역 전환표를 확인하고 있습니다…';
     try{
       let masters={assignments:state.assignments,drivers:state.drivers};
-      let rows,history=[];
+      let rows,history=[],reviews={};
       if(supabaseMode()){
         await loadRegionMappings();
         if(id!==request||!view.isConnected)return;
@@ -177,6 +179,7 @@ export function renderPeriodReport(view,date){
           masters=await reportMasters(periodRows);
           return periodRows;
         },reason=>{if(id===request)progress.textContent=reason+' · 다시 조회 중…';});
+        reviews=await loadDispatchReview(start,end);
         rows=snapshot.records.dispatch;
         history=snapshot.records.transportHistory||[];
       }else {
@@ -185,11 +188,11 @@ export function renderPeriodReport(view,date){
         if(includeHistory)history=(state.transportHistory||[]).filter(inPeriod);
       }
       if(id!==request||!view.isConnected)return;
-      items=reportRows(rows,masters.assignments,masters.drivers,history);
+      items=reportRows(rows,masters.assignments,masters.drivers,history,reviews);
       period={start,end,includeHistory};exact='';
       setOptions(region,'권역',items.map(r=>r.region));showBrandOptions();
       const skipped=rows.length+history.length-items.length;
-      results.hidden=false;progress.textContent=start+' ~ '+end+' · 운영 배차 '+nf(rows.length)+'행'+(includeHistory?' · 참고 이력 '+nf(history.length)+'행 · 운영과 중복 제외 '+nf(skipped)+'행':'')+' 조회 완료';filter();
+      results.hidden=false;progress.textContent=start+' ~ '+end+' · 운영 배차 '+nf(rows.length)+'행'+(includeHistory?' · 참고 이력 '+nf(history.length)+'행 · 운영과 중복 제외 '+nf(skipped)+'행':'')+' 조회 완료 '+reviewNotice(reviews);filter();
     }catch(error){if(id===request){download.disabled=!result?.rows.length;progress.textContent=(error.code==='40001'?'조회 중 원장이 계속 갱신되고 있습니다. 잠시 후 기간 조회를 다시 눌러주세요.':'조회하지 못했습니다. '+error.message)+(period?' · 직전 조회 결과 '+period.start+' ~ '+period.end+' 표시 중':'');}}
   }
   form.onsubmit=e=>{e.preventDefault();load();};

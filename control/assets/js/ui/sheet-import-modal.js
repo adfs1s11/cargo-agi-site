@@ -1,3 +1,4 @@
+import {loadClosingStatus} from '../core/closing-status.js';
 import {loadSheetConnection,rememberSheetConnection,recoverSheetConnection,validSheetConnection} from '../core/sheet-connection.js';
 import {flushShared} from '../core/cloud.js';
 import {referencePeriod,ensureWorkspaceStores,confirmSupabaseSaved} from '../core/supabase-cloud.js';
@@ -132,7 +133,8 @@ export function openSheetImport({from=state.workdate||todayStr(),to=from,onImpor
             if(supabaseMode())await ensureWorkspaceStores(sheetImportStores,({store,loaded,total})=>progress(`저장 준비 · ${store}`,loaded,total));
             if(!el.isConnected)return;
             progress('확인한 배차 반영 중…');
-            recorded=await commitSheetRows(preview.actionable,{...preview,onProgress:progress});
+            const closedOrders=preview.actionable.some(r=>r.importDisposition==='registeredUpdate')?await loadClosingStatus(preview.from,preview.to):new Map();
+            recorded=await commitSheetRows(preview.actionable,{...preview,closedOrders,onProgress:progress});
             if(recorded.inserted||recorded.updated)await setWorkdate(preview.to);
           }
           const result=recorded;

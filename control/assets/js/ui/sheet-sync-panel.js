@@ -1,3 +1,4 @@
+import {loadClosingStatus} from '../core/closing-status.js';
 import {state} from '../core/data.js';
 import {loadSheetConnection,rememberSheetConnection,recoverSheetConnection} from '../core/sheet-connection.js';
 import {spreadsheetId,tabDate,sourceCall,reviewSheetRows,commitSheetRows,sheetImportStores} from '../core/sheet-import.js';
@@ -39,7 +40,8 @@ async function execute(date){
  if(supabaseMode())supabaseReviewBasis();
  const review=await reviewSheetRows(batches,{from:date,to:date,spreadsheetId:id,existing:state.dispatch,assignments:state.assignments,drivers:state.drivers});
  issues=sheetIssueRows(review,batches,id);
- const result=await commitSheetRows([...review.rows,...review.updates],{...review,from:date,to:date,title:meta.title,sourceSpreadsheetId:id,sourceSnapshot:{...review.sourceSnapshot,checkedAt:new Date().toISOString()}});
+ const closedOrders=review.updates.length?await loadClosingStatus(date,date):new Map();
+ const result=await commitSheetRows([...review.rows,...review.updates],{...review,closedOrders,from:date,to:date,title:meta.title,sourceSpreadsheetId:id,sourceSnapshot:{...review.sourceSnapshot,checkedAt:new Date().toISOString()}});
  await flushShared();
  if(supabaseMode()){
   const deadline=Date.now()+65000;

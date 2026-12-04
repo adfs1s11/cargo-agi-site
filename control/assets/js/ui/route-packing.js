@@ -1,3 +1,4 @@
+import {loadDispatchReview,pendingReview} from '../core/dispatch-review.js';
 import {state} from '../core/data.js';
 import {activeTransport,crewAudit} from '../core/crew-set.js';
 import {mergePerformanceRows} from '../core/transport-performance.js';
@@ -35,14 +36,15 @@ export async function referenceFor(date) {
   }
   return {members,message:book.name+' · '+header.name};
 }
-function pendingPool(date,selection) {
+async function pendingPool(date,selection) {
+  const reviews=await loadDispatchReview(date,date);
   const rows=state.dispatch.filter(r=>r.date===date&&!r.archivedAt&&!r.duplicateOf);
   const plans=state.assignments.filter(p=>p.date===date);
   const reserved=new Set(plans.filter(p=>p.status==='draft').flatMap(p=>p.orderIds||[]));
   const ledger=createDispatchLedger(rows,{assignments:plans,drivers:state.drivers});
   return rows.filter(r=>{
     const entry=ledger.byId.get(r.id);
-    return (!selection||selection.has(r.id))&&entry?.kind==='pending'&&!entry.duplicate&&
+    return (!selection||selection.has(r.id))&&entry?.kind==='pending'&&!entry.duplicate&&!pendingReview(entry.row,reviews)&&
       (!norm(r.driver)||['미배차','미정','대기','미배정','미지정','-'].includes(norm(r.driver)))&&!reserved.has(r.id)&&!r.vehicleNo&&!r.driverId&&!!transportKey(r);
   });
 }
@@ -107,7 +109,7 @@ export async function renderRoutePacking(view,date,params) {
     if(!root.isConnected)return;
     if(reference.failed)throw Error(reference.message);
     const vehicles=fleet.map(v=>{const ref=reference.members.get(v.driver.id);return {...v,ref,block:v.block||ref?.block};});
-    const pool=pendingPool(date,selection);
+    const pool=await pendingPool(date,selection);
     root.innerHTML=`<h2>동선으로 편성</h2><p><b>선택 가능 ${nf(vehicles.filter(v=>!v.block).length)}세트</b> · 확인 필요 ${nf(vehicles.filter(v=>v.block).length)}세트</p><p><b>${esc(date)} · 편성 가능 ${nf(pool.length)}건 / ${nf(pool.reduce((n,r)=>n+Number(r.count),0))}대</b>${selection?' · 배차판 선택 '+selection.size+'건 기준':''}</p><p>동일 상·하차지를 먼저 묶고, 같은 상차지의 인접 하차지, 인접 상·하차지 순으로 조합합니다.</p>
     <p><a href="#/fleet?date=${date}" target="_blank" rel="noopener">통합 가용 차량</a> · <a href="#/dispatch-reference" target="_blank" rel="noopener">배차 참고자료</a> · ${esc(reference.message)}</p>
     <details class="card card-pad" data-team-panel><summary><strong>용차A 조별 운영</strong> · 월별 조 편성 및 가용 장비 선택</summary><div data-teams></div></details>
@@ -150,7 +152,7 @@ export async function renderRoutePacking(view,date,params) {
           save.disabled=true;
           try{
             const [live,latestRef]=await Promise.all([availableVehicles(date,new Map()),referenceFor(date)]);
-            const allowed=new Set(pendingPool(date,selection).map(r=>r.id));
+            const allowed=new Set((await pendingPool(date,selection)).map(r=>r.id));
             for(const g of result.groups){
               const v=live.find(v=>v.driver.id===g.driver.id&&v.equipment.id===g.equipment.id);
               if(!v||v.block||latestRef.members.get(g.driver.id)?.block||v.turn!==g.turn||(v.capacity&&g.target>v.capacity)||g.orders.some(r=>!allowed.has(r.id)))throw Error('가용 상태 또는 운송이 변경되었습니다. 화면을 다시 열어 검토하세요.');

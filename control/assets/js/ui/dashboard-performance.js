@@ -7,7 +7,7 @@ export function brandTable(brands,date){
   const sum = rows.reduce((t,r)=>({total:t.total+r.total,allocated:t.allocated+r.allocated,pending:t.pending+r.pending}),{total:0,allocated:0,pending:0});
   const cells = r => `<td>${nf(r.total)}</td><td>${nf(r.allocated)}</td><td class="${r.pending?'needs-assignment':''}">${nf(r.pending)}</td><td>${r.total?nf(Math.round(1000*r.allocated/r.total)/10)+'%':'—'}</td>`;
   return `<section class="card dash-report" id="dashboard-brands"><header><h3>브랜드별 운송 현황</h3><span>${esc(date)} · 대</span></header>
-    <div class="scroll-x"><table class="dash-table" aria-label="브랜드별 운송 현황"><thead><tr><th>브랜드</th><th>운송</th><th>배정</th><th>미배차</th><th>배정률</th></tr></thead>
+    <div class="scroll-x"><table class="dash-table" aria-label="브랜드별 운송 현황"><thead><tr><th>브랜드</th><th>운송</th><th>배정</th><th>배정 미확정</th><th>배정률</th></tr></thead>
     <tbody>${rows.map(r=>`<tr><th scope="row">${esc(r.name)}</th>${cells(r)}</tr>`).join('')}</tbody><tfoot><tr><th scope="row">합계</th>${cells(sum)}</tr></tfoot></table></div></section>`;
 }
 

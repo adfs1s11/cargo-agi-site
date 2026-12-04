@@ -2,7 +2,6 @@ import {allowedGroups,activeTask} from './menu-catalog.js';
 import {validDate} from '../core/schedule.js';
 import {dispatchWorkflow,workflowHash} from './dispatch-workflow.js';
 import {workspaceStoresReady} from '../core/supabase-cloud.js';
-import {createDispatchLedger} from '../core/dispatch-metrics.js';
 import {supabaseMode,workspaceProfile} from '../core/supabase-session.js';
 import {canOpenPage} from '../core/workspace-access.js';
 import { $, $$, esc, icon, dateLabel, todayStr, toast, openModal, num } from '../core/utils.js';
@@ -27,15 +26,12 @@ export function navigate(hash) {
 let badgeCache=null;
 export function navBadges() {
   const today = state.workdate || todayStr();
-  const ready=!supabaseMode()||workspaceStoresReady(['dispatch','assignments','drivers']);
-  const sources=[today,ready,state.dispatch,state.assignments,state.drivers,state.incidents,state.products,state.safety];
+  const sources=[today,state.incidents,state.products,state.safety];
   if(badgeCache&&sources.every((v,i)=>v===badgeCache.sources[i]))return badgeCache.value;
-  const todayRows = ready?state.dispatch.filter((r) => r.date === today):[];
-  const unassigned=createDispatchLedger(todayRows,{assignments:state.assignments,drivers:state.drivers}).summary.pendingUnits;
   const openInc = state.incidents.filter((i) => i.status !== 'closed').length;
   const stale = state.products.filter((p) => !p.updatedAt || p.updatedAt < addDaysLocal(today, -31)).length;
   const safety = safetySnapshot(state.safety);
-  const value={board:unassigned,assign:unassigned,incidents:openInc,products:stale,safety:safety.attention};
+  const value={incidents:openInc,products:stale,safety:safety.attention};
   badgeCache={sources,value};return value;
 }
 const addDaysLocal = (s, n) => { const d = new Date(s); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
