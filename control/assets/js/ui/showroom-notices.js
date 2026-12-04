@@ -9,7 +9,8 @@ const phaseLabels={assigned:'차량 배정',departed:'배송 출발',completed:'
 const matchKey=value=>String(value||'').trim().replace(/\s+/g,' ').toLowerCase();
 export function renderShowrooms(view){
  const params=new URLSearchParams(location.hash.split('?')[1]);
- view.innerHTML=`<section class="card card-pad sms-work"><h2>배송 문자 발송</h2>
+ const practice=params.get('practice')==='1';
+ view.innerHTML=`<section class="card card-pad sms-work"><h2>${practice?'개인 시험 · 지커 배정 문자':'배송 문자 발송'}</h2>
  <div class="bo-tools" role="group" aria-label="자주 쓰는 브랜드"><button type="button" class="btn" data-make="MBK">벤츠</button><button type="button" class="btn" data-make="ZEEKR">지커</button><button type="button" class="btn" data-make="TESLA">테슬라</button>
  <label>브랜드 선택<select class="select" data-brand>${[...brands].map(([key,label])=>`<option value="${esc(key)}">${esc(label)}</option>`).join('')}</select></label>
  <label>운송일<input class="input" type="date" data-day></label><label data-source-wrap hidden>배차판<select class="select" data-source><option value="dispatch">통합 배차판</option><option value="kgm">KGM 전용 배차판</option></select></label><button class="btn" data-refresh>새로고침</button></div>
@@ -27,16 +28,17 @@ export function renderShowrooms(view){
  <p role="status" data-count></p><div class="table-wrap" data-orders></div></section>`;
  const el=k=>view.querySelector('[data-'+k+']'),form=view.querySelector('form'),f=form.elements;
  let contacts=[],rows=[],ticket=0,locked=false,loaded=false,editingRevision=0,phaseFilter='all';
- el('brand').value=brands.has(params.get('brand'))?params.get('brand'):'MBK';
+ el('brand').value=practice?'ZEEKR':brands.has(params.get('brand'))?params.get('brand'):'MBK';
  el('day').value=/^20\d{2}-\d{2}-\d{2}$/.test(params.get('day')||'')?params.get('day'):state.workdate||todayStr();
  function sourceForBrand(){
   const brand=el('brand').value,kgm=brand==='KGM';
   el('source').value=kgm?'kgm':'dispatch';el('source-wrap').hidden=!kgm;
-  el('editor').open=false;el('editor').hidden=brand==='TESLA';
-  el('policy').textContent=brand==='TESLA'?'테슬라는 자체 시스템으로 안내합니다.':(brands.get(brand)||brand)+' · 전시장 담당자에게 차량 배정과 출발을 안내합니다. 배송 완료는 운송 기록에 표시합니다.';
+  el('editor').open=false;el('editor').hidden=practice||brand==='TESLA';
+  if(practice){el('brand').disabled=true;for(const b of view.querySelectorAll('[data-make]'))b.hidden=true;}
+  el('policy').textContent=practice?'개인 시험 배차만 표시합니다. 문자는 이 배차에 연결한 기사 본인의 휴대폰으로 갑니다.':brand==='TESLA'?'테슬라는 자체 시스템으로 안내합니다.':(brands.get(brand)||brand)+' · 전시장 담당자에게 차량 배정과 출발을 안내합니다. 배송 완료는 운송 기록에 표시합니다.';
   for(const button of view.querySelectorAll('[data-make]')){const on=button.dataset.make===brand;button.classList.toggle('btn-primary',on);button.setAttribute('aria-pressed',String(on));}
  }
- function scope(){return {brand:el('brand').value,source:el('source').value,day:el('day').value,stage:'auto'};}
+ function scope(){return {brand:el('brand').value,source:el('source').value,day:el('day').value,stage:'auto',...(practice?{practice:true}:{})};}
  const gateChange=initZeekrWeb(view,{scope,reload:load,feedback:el('feedback'),getRows:()=>{
   const client=el('client').value,term=matchKey(el('search').value);
   return rows.filter(r=>(!client||r.customer===client)&&(phaseFilter==='all'||r.phase===phaseFilter)&&[r.destination,r.showroom,r.model,r.vinEnd].some(v=>matchKey(v).includes(term)));
@@ -53,7 +55,7 @@ export function renderShowrooms(view){
   const term=matchKey(el('search').value),client=el('client').value;
   const matches=rows.filter(r=>(!client||r.customer===client)&&[r.destination,r.showroom,r.model,r.vinEnd].some(v=>matchKey(v).includes(term)));
   const clientRows=client?rows.filter(r=>r.customer===client):[];
-  const canSet=workspaceProfile()?.role==='admin'&&clientRows.length>0&&el('brand').value!=='TESLA'&&!clientRows.some(r=>r.ruleConflict)&&new Set(clientRows.map(r=>r.ruleBrand)).size===1;
+  const canSet=!practice&&workspaceProfile()?.role==='admin'&&clientRows.length>0&&el('brand').value!=='TESLA'&&!clientRows.some(r=>r.ruleConflict)&&new Set(clientRows.map(r=>r.ruleBrand)).size===1;
   el('channel-wrap').hidden=!canSet;el('save-channel').hidden=!canSet;
   if(canSet)el('channel').value=clientRows[0].channel;
   const stages={all:'전체',...phaseLabels};
@@ -72,11 +74,11 @@ export function renderShowrooms(view){
  }
  async function load(){
   const t=++ticket,query=scope();gateChange();loaded=false;rows=[];contacts=[];edit();draw();directory();form.querySelector('button').disabled=true;el('feedback').textContent='담당자와 배차를 확인하는 중…';
-  const results=await Promise.allSettled([query.brand==='TESLA'?Promise.resolve([]):workspaceRpc('mm_showroom_contacts',{p_brand:query.brand}),workspaceAction('showroom.notice',{...query,mode:'list'})]);
+  const results=await Promise.allSettled([practice||query.brand==='TESLA'?Promise.resolve([]):workspaceRpc('mm_showroom_contacts',{p_brand:query.brand}),workspaceAction('showroom.notice',{...query,mode:'list'})]);
   if(t!==ticket||!view.isConnected)return;
   const [people,orders]=results,errors=[];
   if(people.status==='fulfilled'){contacts=people.value;form.querySelector('button').disabled=false;directory();}else errors.push('담당자 조회 · '+people.reason.message);
-  if(orders.status==='fulfilled'){rows=orders.value.records.map((row,screenIndex)=>({...row,screenIndex}));loaded=true;}else errors.push('배차 조회 · '+orders.reason.message);
+  if(orders.status==='fulfilled'){rows=orders.value.records.filter(r=>String(r.id).startsWith('zt-')===practice).map((row,screenIndex)=>({...row,screenIndex}));loaded=true;}else errors.push('배차 조회 · '+orders.reason.message);
   const oldClient=el('client').value,clients=[...new Set(rows.map(r=>r.customer).filter(Boolean))].sort();
   el('client').innerHTML='<option value="">전체 거래처</option>'+clients.map(c=>'<option value="'+esc(c)+'">'+esc(c)+'</option>').join('');
   if(clients.includes(oldClient))el('client').value=oldClient;
@@ -124,3 +126,4 @@ export function renderShowrooms(view){
  for(const k of ['source','day'])el(k).onchange=load;
  el('search').oninput=draw;el('refresh').onclick=load;sourceForBrand();load();
 }
+

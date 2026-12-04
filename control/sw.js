@@ -1,6 +1,6 @@
 /* M&M 통합 운송 관제 — 오프라인 앱 셸 */
 const CACHE_PREFIX = 'mmtc-control-';
-const CACHE = CACHE_PREFIX + 'v237-zeekr-gate';
+const CACHE = CACHE_PREFIX + 'v238-zeekr-private';
 const ASSETS = [
   "./assets/js/ui/inspection-report.js",
   "./assets/js/core/crew-history.js?v=20261203-fleet",
@@ -296,7 +296,7 @@ const ASSETS = [
   "./assets/js/ui/pages/customer-share.js?v=20261204-sms-stages",
   "./assets/js/ui/kgm-notifications.js?v=20261204-showrooms",
   "./assets/js/ui/delivery-sms.js?v=20261204-sms-stages",
-  "./assets/js/ui/showroom-notices.js?v=20261204-zeekr-gate",
+  "./assets/js/ui/showroom-notices.js?v=20261204-private-test",
   "./assets/js/ui/pages/board.js?v=20261204-showrooms"
 ];
 

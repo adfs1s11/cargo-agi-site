@@ -20,7 +20,7 @@ async function showroomNotice(actor,input,env=name=>Deno.env.get(name),call=rpc,
  const {mode,day,brand,stage}=input,source=input.source;
  if(!['list','send'].includes(mode)||!(['assigned','departed'].includes(stage)||(mode==='list'&&stage==='auto'))||!['dispatch','kgm'].includes(source)||typeof brand!=='string'||!brand.trim()||brand.length>60)throw Error('운송일·브랜드·안내 시점을 선택하세요.');
  const db=(action,p)=>call('mm_showroom_service',{p_actor:actor,p_mode:action,p});
- const ctx=await db('context',{day,brand,source});
+ const ctx=await db('context',{day,brand,source,...(input.practice===true?{practice:true}:{})});
  const contacts=new Map(ctx.contacts.map(c=>[showroomKey(c.destination),c]));
  const candidates=source==='kgm'?ctx.dispatch.map(row=>({row,kind:row.status==='assigned'||row.status==='transit'?'assigned':'pending'})):
   [...createDispatchLedger(ctx.dispatch,{assignments:ctx.assignments||[]}).groups.values()];
