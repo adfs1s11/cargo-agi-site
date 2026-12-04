@@ -49,6 +49,7 @@ export const DEFAULT_SETTINGS = {
 
 export const state = {
   settings: structuredClone(DEFAULT_SETTINGS),
+  dispatch: [],
   drivers: [],
   equipment: [],
   products: [],

@@ -1,6 +1,6 @@
 /* M&M 통합 운송 관제 — 오프라인 앱 셸 */
 const CACHE_PREFIX = 'mmtc-control-';
-const CACHE = CACHE_PREFIX + 'v231-daily-workspace';
+const CACHE = CACHE_PREFIX + 'v232-bounded-start';
 const ASSETS = [
   "./assets/js/ui/inspection-report.js",
   "./assets/js/core/crew-history.js?v=20261203-fleet",
@@ -267,7 +267,7 @@ const ASSETS = [
   "./assets/js/core/confirmed-finance.js?v=20261130-confirmed-finance-2",
   "./assets/js/ui/confirmed-export.js?v=20261130-confirmed-finance-2",
   "./assets/js/ui/pages/finance-review.js?v=20261130-confirmed-finance-2",
-  "./assets/js/core/data.js?v=20261204-daily",
+  "./assets/js/core/data.js?v=20261204-bounded-start",
   "./assets/js/core/db.js?v=20261204-daily",
   "./assets/js/core/download-pages.js?v=20261204-daily",
   "./assets/js/core/startup-parts.js?v=20261204-daily",
