@@ -325,7 +325,7 @@ ${regionLoadError?`<p class="badge amber">${esc(regionLoadError)} · 권역 집�
       <p class="small muted" style="margin-top:6px">운송일 ${esc(date)} · 해당 일자 배차에 남은 최근 구글시트 대조·가져오기 기록 ${esc(koreaTime(sourceChecked,'없음'))} (한국시간)</p>
 ${dayOnly?`<p class="small muted" role="status">빠른 조회 · 선택일 ${data.dispatch.length.toLocaleString()}건 · 최근 14일 집계 · ${( (performance.now()-started)/1000).toFixed(1)}초. 다른 날짜는 날짜 선택으로 조회하세요.</p>`:''}
       <p class="small muted" style="padding:12px 18px 0">각 칸은 전체 운송 대수와 배정·미배차 대수입니다. 서울·경기·인천 → 수도권 / 부산·대구·울산·경상 → 경상 / 대전·세종·천안·충청 → 충청 / 전주·광주광역시·전라 → 호남. 강원·제주는 별도 표시합니다. 저장된 도착지·권역 전환표가 우선 적용됩니다. 광주·고성 등 시·도 구분이 없거나 여러 권역이 섞인 도착지는 확인 후 전환표에서 지정하세요.</p>
-      <p class="small muted" style="padding:12px 18px">MBK: 메르세데스벤츠코리아 · TESLA: 삼성SDS · GS: 차종에 따라 VOLVO/POLSTAR/BYD. KGM·GM은 해당 거래처명이 명시된 건만 분류합니다. PH선광 등 그 외 거래처와 GS 차종 미확인·중복 판정 건은 기타로 집계합니다. 취소·미출고·지원 제외.</p>
+      <p class="small muted" style="padding:12px 18px">MBK: 메르세데스벤츠코리아 · TESLA: 삼성SDS · GS: 차종에 따라 VOLVO/POLSTAR/BYD. KGM·GM은 해당 거래처명이 명시된 건만 분류합니다. 브랜드·차종에 지커 또는 ZEEKR가 명시된 건과 PH선광의 7X는 지커로 분류합니다. 확인되지 않은 차종은 기타로 집계합니다. 취소·미출고·지원 제외.</p>
 </details>
     </div>
   `;

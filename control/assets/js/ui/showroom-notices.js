@@ -3,7 +3,7 @@ import {BRANDS,esc,todayStr} from '../core/utils.js';
 import {canonicalProductBrand} from '../core/brand-policy.js';
 import {state} from '../core/data.js';
 
-const brands=new Map(BRANDS.map(label=>[canonicalProductBrand(label),label]));
+const brands=new Map(BRANDS.map(label=>[canonicalProductBrand(label),label==='쉐보레'?'GM (쉐보레)':label==='KG모빌리티'?'KGM (KG모빌리티)':label]));
 const matchKey=value=>String(value||'').trim().replace(/\s+/g,' ').toLowerCase();
 export function renderShowrooms(view){
  const params=new URLSearchParams(location.hash.split('?')[1]);
@@ -75,4 +75,3 @@ export function renderShowrooms(view){
  for(const k of ['source','day','stage'])el(k).onchange=load;
  el('search').oninput=draw;el('refresh').onclick=load;sourceForBrand();load();
 }
-

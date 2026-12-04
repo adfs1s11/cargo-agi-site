@@ -28,7 +28,7 @@ export const catalog = [
       item('kgm-import','엑셀 업로드','upload','저녁·주간 배차표를 비교해 신규 운송과 변경 배정을 반영합니다.'),
       item('kgm-resources','가용 기사·차량','truck','KGM 배차에 쓸 기사와 차량을 확인합니다.'),
       item('kgm-notify','고객 안내','link','배차 확정과 출발 안내의 수신처 및 발송 상태를 확인합니다.'))),
-  {...group('gm','GM 운영'),planned:'추가 예정'},
+  group('gm','GM 운영',task('GM 전시장 문자 안내',item('customer-share','GM 전시장 문자 안내','link','GM 배차 도착지에 담당자를 등록하고 배정·출발 문자를 보냅니다.','?tab=showrooms&brand=GM'))),
   group('forwarding','포워딩 운영',
     task('포워딩·컨테이너 관리',item('forwarding','업무현황','dashboard','포워딩 오더와 업무 진행 현황을 한눈에 봅니다.'),
       item('forwarding-orders','오더 관리','board','고객 오더와 선적 정보를 접수하고 수정합니다.'),

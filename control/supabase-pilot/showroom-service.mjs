@@ -30,7 +30,7 @@ async function showroomNotice(actor,input,env=name=>Deno.env.get(name),call=rpc,
  const records=[];
  for(const group of candidates){
   const row=group.row;
-  if(showroomMake(row)!==brand||row.archivedAt||row.duplicateOf||group.kind==='excluded')continue;
+  if((source==='kgm'?'KGM':showroomMake(row))!==brand||row.archivedAt||row.duplicateOf||group.kind==='excluded')continue;
   const contact=contacts.get(showroomKey(row.destination));
   const rules=ctx.rules.filter(r=>r.customer===row.customer);
   const specific=rules.filter(r=>r.brand&&(r.brand===row.brand||canonicalProductBrand(r.brand)===brand));
@@ -69,4 +69,3 @@ async function showroomNotice(actor,input,env=name=>Deno.env.get(name),call=rpc,
  await db('finish',{attempt:a.attempt,state,providerId});
  return {state};
 }
-

@@ -87,4 +87,3 @@ revoke all on function public.mm_showroom_contacts(text,jsonb),public.mm_showroo
 grant execute on function public.mm_showroom_contacts(text,jsonb) to authenticated;
 grant execute on function public.mm_showroom_service(uuid,text,jsonb) to service_role;
 commit;
-

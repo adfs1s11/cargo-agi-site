@@ -1,6 +1,6 @@
 /* M&M 통합 운송 관제 — 오프라인 앱 셸 */
 const CACHE_PREFIX = 'mmtc-control-';
-const CACHE = CACHE_PREFIX + 'v234-showrooms';
+const CACHE = CACHE_PREFIX + 'v235-showroom-menu';
 const ASSETS = [
   "./assets/js/ui/inspection-report.js",
   "./assets/js/core/crew-history.js?v=20261203-fleet",
@@ -291,12 +291,12 @@ const ASSETS = [
   "./assets/js/ui/board-period-report.js?v=20261204-showrooms",
   "./assets/js/ui/board-views.js?v=20261204-showrooms",
   "./assets/js/ui/board-daily.js?v=20261204-showrooms",
-  "./assets/js/ui/pages/dashboard.js?v=20261204-showrooms",
-  "./assets/js/ui/menu-catalog.js?v=20261204-showrooms",
+  "./assets/js/ui/pages/dashboard.js?v=20261204-showroom-menu",
+  "./assets/js/ui/menu-catalog.js?v=20261204-showroom-menu",
   "./assets/js/ui/pages/customer-share.js?v=20261204-showrooms",
   "./assets/js/ui/kgm-notifications.js?v=20261204-showrooms",
   "./assets/js/ui/delivery-sms.js?v=20261204-showrooms",
-  "./assets/js/ui/showroom-notices.js?v=20261204-showrooms",
+  "./assets/js/ui/showroom-notices.js?v=20261204-showroom-menu",
   "./assets/js/ui/pages/board.js?v=20261204-showrooms"
 ];
 
