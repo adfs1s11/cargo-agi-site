@@ -18,7 +18,7 @@ function showroomMake(row){
 }
 async function showroomNotice(actor,input,env=name=>Deno.env.get(name),call=rpc,send=fetch){
  const {mode,day,brand,stage}=input,source=input.source;
- if(!['list','send'].includes(mode)||!['assigned','departed'].includes(stage)||!['dispatch','kgm'].includes(source)||typeof brand!=='string'||!brand.trim()||brand.length>60)throw Error('운송일·브랜드·안내 시점을 선택하세요.');
+ if(!['list','send'].includes(mode)||!(['assigned','departed'].includes(stage)||(mode==='list'&&stage==='auto'))||!['dispatch','kgm'].includes(source)||typeof brand!=='string'||!brand.trim()||brand.length>60)throw Error('운송일·브랜드·안내 시점을 선택하세요.');
  const db=(action,p)=>call('mm_showroom_service',{p_actor:actor,p_mode:action,p});
  const ctx=await db('context',{day,brand,source});
  const contacts=new Map(ctx.contacts.map(c=>[showroomKey(c.destination),c]));
@@ -34,26 +34,39 @@ async function showroomNotice(actor,input,env=name=>Deno.env.get(name),call=rpc,
   const contact=contacts.get(showroomKey(row.destination));
   const rules=ctx.rules.filter(r=>r.customer===row.customer);
   const specific=rules.filter(r=>r.brand&&(r.brand===row.brand||canonicalProductBrand(r.brand)===brand));
-  const restricted=(specific.length?specific:rules.filter(r=>!r.brand)).some(r=>r.channel==='internal'||r.channel==='external');
-  const progress=source==='kgm'?row.status==='transit':ctx.trips.some(t=>t.order_id===row.id&&t.driver_id===row.driverId&&t.departed_at&&t.scope&&JSON.stringify(JSON.parse(t.scope))===JSON.stringify([row.vin,row.customer,row.origin,row.destination].map(v=>v??null)));
-  const status=ctx.attempts[row.id+'/'+stage]||'ready';
+  const applicable=specific.length?specific:rules.filter(r=>!r.brand);
+  const policy=applicable.find(r=>['internal','external'].includes(r.channel))||applicable[0];
+  const channel=brand==='TESLA'?'external':policy?.channel||'sms';
+  const restricted=channel==='external'||channel==='internal';
+  const trip=source==='dispatch'&&ctx.trips.find(t=>t.order_id===row.id&&t.driver_id===row.driverId&&t.scope&&JSON.stringify(JSON.parse(t.scope))===JSON.stringify([row.vin,row.customer,row.origin,row.destination].map(v=>v??null)));
+  const phase=(source==='kgm'?row.status==='completed':trip?.arrived_at)?'completed':
+    (source==='kgm'?row.status==='transit':trip?.departed_at)?'departed':group.kind==='assigned'&&assignedDriver(row)?'assigned':'pending';
+  const noticeStage=stage==='auto'?phase:stage;
+  const status=ctx.attempts[row.id+'/'+noticeStage]||'ready';
   let reason='';
-  if(group.kind!=='assigned'||!assignedDriver(row))reason=group.reason||'실기사 배정 확인 필요';
+  if(brand==='TESLA')reason='테슬라 자체 시스템 안내';
+  else if(phase==='completed')reason='배송 완료 · 문자 없음';
+  else if(group.kind!=='assigned'||!assignedDriver(row))reason=group.reason||'실기사 배정 확인 필요';
   else if(source==='dispatch'&&(dispatchChanges(row).dateChanged||row.manualAssignmentClearedAt||String(row.note||'').startsWith('[배차 연기]')))reason='배차 변경 확인 필요';
-  else if(stage==='departed'&&!progress)reason='출발 확인 대기';
-  else if(stage==='assigned'&&source==='kgm'&&row.status!=='assigned')reason='이미 출발한 운송';
-  else if(restricted)reason='거래처 자체 안내 방식 적용';
+  else if(noticeStage==='departed'&&phase!=='departed')reason='출발 확인 대기';
+  else if(noticeStage==='assigned'&&phase==='departed')reason='이미 출발한 운송';
+  else if(restricted)reason=channel==='internal'?'사내 처리 · 문자 없음':'거래처 자체 안내 방식 적용';
   else if(!contact)reason='전시장 담당자 미등록';
   else if(status==='accepted')reason='발송사 접수';
   else if(status==='uncertain'||status==='sending')reason='발송 결과 확인 중 · 중복 발송 보류';
   else if(!ready)reason='회사 발신 설정 확인 필요';
-  const draft=['[엠앤엠통운] '+(stage==='assigned'?'차량이 배정되었습니다.':'배송 차량이 출발했습니다.'),day+' · '+(row.model||brand),'도착지 '+row.destination,row.vin?'차대번호 끝 '+String(row.vin).slice(-6):''].filter(Boolean).join('\n');
-  records.push({id:row.id,model:row.model||'',destination:row.destination||'',vinEnd:String(row.vin||'').slice(-6),manager:contact?.manager||'',showroom:contact?.showroom||'',last4:contact?.last4||'',contactRevision:contact?.revision||0,orderRevision:row.revision??ctx.revision,driverId:row.driverId,channelBrand:specific.find(r=>r.channel!=='sms')?.brand||specific[0]?.brand,draft,reason,status});
+  const draft=['[엠앤엠통운] '+(noticeStage==='assigned'?'차량이 배정되었습니다.':'배송 차량이 출발했습니다.'),day+' · '+(row.model||brand),'도착지 '+row.destination,row.vin?'차대번호 끝 '+String(row.vin).slice(-6):''].filter(Boolean).join('\n');
+  records.push({id:row.id,phase,arrivalWindow:ctx.arrivalWindows?.[row.id]||'',customer:row.customer||'',channel,ruleBrand:specific.length===1?specific[0].brand:brand,ruleConflict:specific.length>1,arrivalDate:row.arrivalDate||'',external:restricted||brand==='TESLA',model:row.model||'',destination:row.destination||'',vinEnd:String(row.vin||'').slice(-6),manager:contact?.manager||'',showroom:contact?.showroom||'',last4:contact?.last4||'',contactRevision:contact?.revision||0,orderRevision:row.revision??ctx.revision,driverId:row.driverId,channelBrand:specific.find(r=>r.channel!=='sms')?.brand||specific[0]?.brand,draft,reason,status});
  }
  if(mode==='list')return {records:records.map(({driverId,channelBrand,...visible})=>visible),ready};
  const item=records.find(r=>r.id===input.id);
+ if(stage==='departed'){
+  const eta=input.eta;
+  if(!eta||!/^20\d\d-\d\d-\d\d$/.test(eta.day)||!Number.isFinite(Date.parse(eta.day))||new Date(eta.day).toISOString().slice(0,10)!==eta.day||eta.day<day||!['오전','오후'].includes(eta.period))throw Error('도착 예정일과 오전·오후를 선택하세요.');
+  if(item)item.draft+='\n도착 예정: '+eta.day+' '+eta.period;
+ }
  if(!item||item.reason||item.draft!==input.draft||item.contactRevision!==input.contactRevision||item.orderRevision!==input.orderRevision)throw Error(item?.reason||'운송이나 수신처가 변경되었습니다. 다시 조회하세요.');
- const a=await db('claim',{id:item.id,source,brand,day,stage,revision:ctx.revision,orderRevision:item.orderRevision,contactRevision:item.contactRevision,driverId:item.driverId,channelBrand:item.channelBrand,request:input.request});
+ const a=await db('claim',{id:item.id,source,brand,day,stage,revision:ctx.revision,orderRevision:item.orderRevision,contactRevision:item.contactRevision,driverId:item.driverId,channelBrand:item.channelBrand,request:input.request,eta:stage==='departed'?input.eta:null});
  let state='uncertain',providerId=null;
  try{
   const date=new Date().toISOString(),salt=crypto.randomUUID().replaceAll('-',''),enc=new TextEncoder();

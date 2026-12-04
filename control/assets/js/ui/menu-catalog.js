@@ -15,7 +15,7 @@ export const catalog = [
     task('배차 참고자료',item('dispatch-reference','배차 참고자료','board','고정차량 순번표와 권역별 배정 조건을 확인합니다.')),
     task('고객 안내·도착 권역',
       item('customer-share','거래처 배차 안내','link','고객사·딜러 조회 링크를 관리하고 브랜드별 배송 문자 대상과 문안을 검토합니다.'),
-      item('customer-share','전시장 담당자·문자 발송','link','브랜드와 배차 도착지를 연결하고 담당자에게 배정·출발을 안내합니다.','?tab=showrooms'),
+      item('customer-share','배송 문자 발송','link','브랜드와 배차 도착지를 연결하고 담당자에게 배정·출발을 안내합니다.','?tab=showrooms'),
       item('destination-regions','도착지·권역 전환표','route','도착지의 권역을 지정해 배차판과 고객 조회에 반영합니다.')),
     task('운송이력·분석',
       item('monthly-history','월별 운송이력','calendar','과거 배차판 엑셀을 대조하고 누락된 운송을 등록합니다.'),

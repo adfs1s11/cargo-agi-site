@@ -30,6 +30,7 @@ export function reviewNotice(group,stage,audience,departed=false){
     else if(stage==='departed'&&!departed)reason='실제 출발 확인 필요';
   }
   const phone=audience==='customer'?r.customerPhone:audience==='sales'?r.salespersonPhone:r.salesOfficePhone;
+  if(productHistoryBrand(r)==='TESLA')reason='테슬라 자체 시스템 안내';
   if(!reason&&!mobile(phone))reason=audiences[audience]+' 휴대폰 확인 필요';
   const masked=mobile(phone)?'끝 '+String(phone).replace(/\D/g,'').slice(-4):'미확인';
   const lines={assigned:'배송 차량이 배정되었습니다.',departed:'배송 차량이 출발했습니다.',change:'운송 일정이 변경되어 안내드립니다. 확정 일정은 담당자가 다시 안내드리겠습니다.',cancel:'해당 운송이 취소되었습니다.'};
@@ -53,7 +54,7 @@ export function renderDeliverySms(view){
   }
   function draw(){
     const role=el('role').value,stage=el('stage').value,brand=el('brand').value;
-    const all=groups.filter(g=>!brand||productHistoryBrand(g.row)===brand).map(g=>reviewNotice(g,stage,role,desk.departed(g.row))).filter(Boolean).map(x=>{const channel=desk.channel(x.row);return channel==='sms'?x:{...x,reason:channelNames[channel]+' · 문자 안내 대상 제외'};});
+    const all=groups.filter(g=>!brand||productHistoryBrand(g.row)===brand).map(g=>reviewNotice(g,stage,role,desk.departed(g.row))).filter(Boolean).map(x=>{const channel=desk.channel(x.row);return x.brand==='TESLA'||channel==='sms'?x:{...x,reason:channelNames[channel]+' · 문자 안내 대상 제외'};});
     const ready=all.filter(x=>!x.reason).length,filter=el('filter').value;
     const rows=all.filter(x=>filter==='all'||(filter==='held')===Boolean(x.reason));
     const pages=Math.max(1,Math.ceil(rows.length/40)); page=Math.min(page,pages-1);

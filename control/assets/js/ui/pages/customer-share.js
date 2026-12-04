@@ -10,7 +10,7 @@ import {renderDeliverySms} from '../delivery-sms.js';
 import renderTruckShare from './truck-share.js';
 const key=v=>String(v||'').trim(),brandText=g=>g.brands?.length?g.brands.join(' / '):'허용 거래처 전체 브랜드';
 export default function renderCustomerShare(view){
- const tabs={passenger:'승용차 조회 링크',truck:'상용트럭 조회 링크',sms:'배송 문자 안내',showrooms:'전시장 담당자·문자 발송'};
+ const tabs={passenger:'승용차 조회 링크',truck:'상용트럭 조회 링크',showrooms:'배송 문자 발송',sms:'안내 방식 설정·문안 검토'};
  view.innerHTML='<div class="card card-pad" style="margin-bottom:16px"><div class="row" role="group" aria-label="고객 안내 종류" style="gap:12px;flex-wrap:wrap">'+Object.entries(tabs).map(([key,label])=>'<button class="btn" data-kind="'+key+'">'+label+'</button>').join('')+'</div></div>'+Object.keys(tabs).map(key=>'<section data-content="'+key+'" hidden></section>').join('');
  const loaded=new Set(),renderers={showrooms:renderShowrooms,truck:renderTruckShare,sms:renderDeliverySms,passenger:renderPassengerShare};
  function select(key){

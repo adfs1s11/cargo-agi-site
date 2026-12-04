@@ -38,3 +38,16 @@
 #supabase-workspace-status p{margin:4px 0}
 @media(max-width:760px){#supabase-workspace-status{margin-bottom:80px}}
 @media print{#supabase-workspace-status{display:none}}
+
+.sms-work .bo-tools{display:flex;align-items:end;flex-wrap:wrap;gap:10px;margin:14px 0}
+.sms-work .bo-tools label{display:grid;gap:4px}
+.sms-work [hidden]{display:none!important}
+.sms-work .sms-policy{border-left:4px solid #195585;background:#edf5fb;padding:10px 14px;color:#193a54}
+.sms-phase{display:inline-block;white-space:nowrap;border-radius:6px;padding:4px 9px;background:#eaf1f9;color:#184b76}
+.sms-phase[data-state=departed]{background:#fff2c5;color:#624500}
+.sms-phase[data-state=completed]{background:#e6f4ed;color:#24543c}
+.sms-work [data-phase-tabs]{display:flex;gap:5px;flex-wrap:wrap}
+.sms-compose{background:#fff;color:#182b3d;border:1px solid #c7d6df;border-radius:14px;max-width:min(94vw,520px);padding:22px}
+.sms-compose pre{white-space:pre-wrap;font:inherit;background:#eef5fa;padding:12px;border-radius:8px}
+.sms-compose fieldset{border:1px solid #c8d6e4;padding:12px;border-radius:8px}
+.sms-compose::backdrop{background:rgb(16 39 60 / .45)}
