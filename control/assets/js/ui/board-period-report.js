@@ -7,13 +7,22 @@ import {loadRegionMappings} from '../core/destination-regions-store.js';
 import {operatingStage} from '../core/operating-status.js';
 import {validDate} from '../core/schedule.js';
 import {displayedWorkspaceBasis, referencePeriod} from '../core/supabase-cloud.js';
-import {supabaseMode, workspaceProfile} from '../core/supabase-session.js';
-import {retryWorkspaceRead} from '../core/workspace-read-recovery.js';
+import {supabaseMode, workspaceProfile, workspaceRpc} from '../core/supabase-session.js';
+import {requireSameRevision, retryWorkspaceRead} from '../core/workspace-read-recovery.js';
+import {readWorkspace} from '../core/workspace-transfer.js';
 
 const dimensions = {destination:'도착지',region:'권역',brand:'브랜드'};
 const detailHeaders = ['운송일','권역','도착지','브랜드','거래처','출발지','차종','차대번호','기사·업체','운송차량','회전','배차 상태','원장 대수','집계 대수','자료 출처'];
 const summaryHeaders = ['원장 행','배정 대수','미배차 대수','유효 운송 대수'];
 const compare = new Intl.Collator('ko',{numeric:true}).compare;
+async function reportMasters(period,basis,cached){
+  if(basis?.baseImportId===period.baseImportId&&basis.revision===period.revision)return cached;
+  const api={manifest:()=>workspaceRpc('tms_workspace_manifest'),page:args=>workspaceRpc('tms_workspace_page_fast',args)};
+  const latest=await readWorkspace(api,{stores:['assignments','drivers'],pageSize:2000});
+  if(latest.manifest.baseImportId!==period.baseImportId)throw Error('원장 기준이 변경되었습니다. 다시 조회하세요.');
+  requireSameRevision(period.revision,latest.manifest.revision);
+  return latest.records;
+}
 
 function ledgerRows(records,assignments,drivers,source){
   const ledger = createDispatchLedger(records,{assignments,drivers});
@@ -154,15 +163,19 @@ export function renderPeriodReport(view,date){
     if(!validDate(start)||!validDate(end)||start>end){progress.textContent='시작일과 종료일을 확인하세요.';return;}
     progress.textContent='기간 내 배차와 도착지·권역 전환표를 확인하고 있습니다…';
     try{
-      const masters={assignments:state.assignments,drivers:state.drivers},basis=displayedWorkspaceBasis();
+      let masters={assignments:state.assignments,drivers:state.drivers};
+      const basis=displayedWorkspaceBasis();
       let rows,history=[];
       if(supabaseMode()){
         await loadRegionMappings();
         if(id!==request||!view.isConnected)return;
-        const snapshot=await retryWorkspaceRead(()=>referencePeriod(start,end,p=>{
-          if(id===request)progress.textContent=(p.store==='dispatch'?'운영 배차 ':'참고 이력 ')+nf(p.loaded)+'행 조회 중…';
-        },includeHistory?['dispatch','transportHistory']:['dispatch']),reason=>{if(id===request)progress.textContent=reason+' · 다시 조회 중…';});
-        if(!basis||basis.baseImportId!==snapshot.baseImportId||basis.revision!==snapshot.revision)throw Error('명부와 배차 원장의 갱신 시각이 다릅니다. 최신 자료로 새로고침한 후 다시 조회하세요.');
+        const snapshot=await retryWorkspaceRead(async()=>{
+          const periodRows=await referencePeriod(start,end,p=>{
+            if(id===request)progress.textContent=(p.store==='dispatch'?'운영 배차 ':'참고 이력 ')+nf(p.loaded)+'행 조회 중…';
+          },includeHistory?['dispatch','transportHistory']:['dispatch']);
+          masters=await reportMasters(periodRows,basis,masters);
+          return periodRows;
+        },reason=>{if(id===request)progress.textContent=reason+' · 다시 조회 중…';});
         rows=snapshot.records.dispatch;
         history=snapshot.records.transportHistory||[];
       }else {
