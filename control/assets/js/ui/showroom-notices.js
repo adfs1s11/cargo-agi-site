@@ -1,0 +1,78 @@
+import {workspaceRpc,workspaceAction} from '../core/supabase-session.js';
+import {BRANDS,esc,todayStr} from '../core/utils.js';
+import {canonicalProductBrand} from '../core/brand-policy.js';
+import {state} from '../core/data.js';
+
+const brands=new Map(BRANDS.map(label=>[canonicalProductBrand(label),label]));
+const matchKey=value=>String(value||'').trim().replace(/\s+/g,' ').toLowerCase();
+export function renderShowrooms(view){
+ const params=new URLSearchParams(location.hash.split('?')[1]);
+ view.innerHTML=`<section class="card card-pad"><h2>전시장 담당자·문자 발송</h2>
+ <div class="bo-tools"><label>브랜드<select class="select" data-brand>${[...brands].map(([key,label])=>`<option value="${esc(key)}">${esc(label)}</option>`).join('')}</select></label>
+ <label>배차판<select class="select" data-source><option value="dispatch">통합 배차판</option><option value="kgm">KGM 전용 배차판</option></select></label>
+ <label>운송일<input class="input" type="date" data-day></label><label>안내 시점<select class="select" data-stage><option value="assigned">배정 안내</option><option value="departed">출발 안내</option></select></label><button class="btn" data-refresh>다시 조회</button></div>
+ <p>배차에 적힌 도착지 이름이나 주소를 전시장과 연결하세요. 등록한 연락처는 같은 브랜드의 같은 도착지에만 적용됩니다.</p>
+ <details data-editor><summary class="btn">전시장 담당자 등록·수정</summary>
+ <form class="form-grid"><label>배차 도착지<input class="input" name="destination" list="showroom-destinations" required maxlength="250" placeholder="배차판 도착지 또는 주소"><datalist id="showroom-destinations"></datalist></label>
+ <label>전시장 이름<input class="input" name="showroom" required maxlength="120" placeholder="예: 강남 전시장"></label>
+ <label>담당자 이름<input class="input" name="manager" required maxlength="100"></label>
+ <label>문자 수신 휴대폰<input class="input" type="tel" name="phone" required maxlength="24"></label>
+ <label><input type="checkbox" name="active" checked> 이 담당자에게 문자 안내</label><button class="btn btn-primary">담당자 저장</button></form>
+ <div data-directory></div></details><p role="status" data-feedback></p><h3>전시장별 운송 안내</h3>
+ <label>도착지·차종·차대번호 끝자리 검색 <input class="input" type="search" data-search></label>
+ <p role="status" data-count></p><div class="table-wrap" data-orders></div></section>`;
+ const el=k=>view.querySelector('[data-'+k+']'),form=view.querySelector('form'),f=form.elements;
+ let contacts=[],rows=[],ticket=0,locked=false,loaded=false,editingRevision=0;
+ el('brand').value=brands.has(params.get('brand'))?params.get('brand'):'ZEEKR';
+ el('day').value=/^20\d{2}-\d{2}-\d{2}$/.test(params.get('day')||'')?params.get('day'):state.workdate||todayStr();
+ function sourceForBrand(){const kgm=el('brand').value==='KGM';el('source').value=kgm?'kgm':'dispatch';el('source').disabled=!kgm;}
+ function scope(){return {brand:el('brand').value,source:el('source').value,day:el('day').value,stage:el('stage').value};}
+ function edit(dest=''){
+  const c=contacts.find(x=>matchKey(x.destination)===matchKey(dest));
+  editingRevision=c?.revision||0;f.destination.value=c?.destination||dest;f.showroom.value=c?.showroom||'';f.manager.value=c?.manager||'';f.phone.value=c?.phone||'';f.active.checked=c?c.active:true;
+ }
+ function directory(){
+  el('directory').innerHTML=contacts.length?'<h4>등록 담당자</h4>'+contacts.map((c,i)=>`<button class="btn" type="button" data-edit="${i}">${esc(c.showroom)} · ${esc(c.destination)} · ${esc(c.manager)} · 끝 ${esc(c.phone.slice(-4))}${c.active?'':' · 중지'}</button>`).join(' '):'등록된 담당자가 없습니다.';
+  el('directory').querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>edit(contacts[Number(b.dataset.edit)].destination));
+ }
+ function draw(){
+  const term=matchKey(el('search').value),filtered=rows.map((r,i)=>({r,i})).filter(({r})=>[r.destination,r.showroom,r.model,r.vinEnd].some(v=>matchKey(v).includes(term)));
+  el('count').textContent=loaded?'조회 '+filtered.length+'건 · 발송 가능 '+filtered.filter(({r})=>!r.reason).length+'건':'';
+  el('orders').innerHTML=filtered.length?`<table class="data"><thead><tr><th>전시장·배차 도착지</th><th>차종·차대번호 끝자리</th><th>수신 담당자</th><th>문자 안내</th></tr></thead><tbody>${filtered.map(({r,i})=>`<tr><td>${esc(r.showroom)} ${esc(r.destination)}</td><td>${esc(r.model)} · ${esc(r.vinEnd)}</td><td>${r.last4?esc(r.manager)+' · 끝 '+esc(r.last4):'<button class="btn" data-match="'+i+'">담당자 연결</button>'}</td><td>${r.reason?esc(r.reason):'<button class="btn btn-primary" data-preview="'+i+'">'+(r.status==='failed'?'실패 건 다시 검토':'문안 확인·발송')+'</button>'}</td></tr>`).join('')}</tbody></table>`:loaded?'선택한 조건의 운송이 없습니다.':'';
+  el('orders').querySelectorAll('[data-match]').forEach(b=>b.onclick=()=>{el('editor').open=true;edit(rows[+b.dataset.match].destination);f.showroom.focus();});
+  el('orders').querySelectorAll('[data-preview]').forEach(b=>b.onclick=()=>preview(rows[+b.dataset.preview]));
+ }
+ async function load(){
+  const t=++ticket,query=scope();loaded=false;rows=[];contacts=[];edit();draw();directory();form.querySelector('button').disabled=true;el('feedback').textContent='담당자와 배차를 확인하는 중…';
+  const results=await Promise.allSettled([workspaceRpc('mm_showroom_contacts',{p_brand:query.brand}),workspaceAction('showroom.notice',{...query,mode:'list'})]);
+  if(t!==ticket||!view.isConnected)return;
+  const [people,orders]=results,errors=[];
+  if(people.status==='fulfilled'){contacts=people.value;form.querySelector('button').disabled=false;directory();}else errors.push('담당자 조회 · '+people.reason.message);
+  if(orders.status==='fulfilled'){rows=orders.value.records;loaded=true;}else errors.push('배차 조회 · '+orders.reason.message);
+  view.querySelector('datalist').innerHTML=[...new Set([...contacts,...rows].map(r=>r.destination).filter(Boolean))].sort().map(v=>'<option value="'+esc(v)+'"></option>').join('');
+  el('feedback').textContent=errors.join(' / ');draw();
+ }
+ function preview(row){
+  if(locked)return;
+  const query=scope(),dialog=document.createElement('dialog');dialog.className='kgm-dialog';
+  dialog.innerHTML='<h3>전시장 문자 발송 확인</h3><p>'+esc(row.showroom)+' · '+esc(row.manager)+' · 끝 '+esc(row.last4)+'</p><pre></pre><button class="btn" data-cancel>닫기</button> <button class="btn btn-primary" data-send>회사 문자 1건 발송</button>';
+  dialog.querySelector('pre').textContent=row.draft;view.append(dialog);dialog.showModal();dialog.onclose=()=>dialog.remove();
+  dialog.querySelector('[data-cancel]').onclick=()=>dialog.close();
+  dialog.querySelector('[data-send]').onclick=async()=>{
+   if(locked)return;locked=true;dialog.close();el('feedback').textContent='발송 요청 중…';let msg='';
+   try{const result=await workspaceAction('showroom.notice',{...query,mode:'send',id:row.id,draft:row.draft,orderRevision:row.orderRevision,contactRevision:row.contactRevision,request:crypto.randomUUID()});
+    msg=({accepted:'발송사가 접수했습니다.',failed:'발송사가 요청을 거절했습니다. 회사 발신 설정과 수신처를 확인하세요.',uncertain:'발송 결과 확인 중입니다. 중복 발송은 보류합니다.'})[result.state]||'발송 결과를 확인하세요.';
+   }catch(e){msg=e.message;}finally{locked=false;await load();el('feedback').textContent=[msg,el('feedback').textContent].filter(Boolean).join(' · ');}
+  };
+ }
+ form.onsubmit=async e=>{e.preventDefault();if(locked)return;locked=true;const brand=el('brand').value,button=form.querySelector('button');button.disabled=true;
+  const data={destination:f.destination.value.trim(),showroom:f.showroom.value.trim(),manager:f.manager.value.trim(),phone:f.phone.value,active:f.active.checked,revision:editingRevision};
+  try{await workspaceRpc('mm_showroom_contacts',{p_brand:brand,p_contact:data});await load();el('feedback').textContent=['담당자를 저장했습니다.',el('feedback').textContent].filter(Boolean).join(' ');}
+  catch(err){el('feedback').textContent=err.message;button.disabled=false;}finally{locked=false;}
+ };
+ f.destination.onchange=()=>edit(f.destination.value.trim());
+ el('brand').onchange=()=>{sourceForBrand();load();};
+ for(const k of ['source','day','stage'])el(k).onchange=load;
+ el('search').oninput=draw;el('refresh').onclick=load;sourceForBrand();load();
+}
+

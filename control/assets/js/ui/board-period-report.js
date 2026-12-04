@@ -1,3 +1,4 @@
+import {isZeekr} from '../core/brand-policy.js';
 import {brandOf, esc, exportXlsx, nf, norm} from '../core/utils.js';
 import {state} from '../core/data.js';
 import {createDispatchLedger, dispatchUnits} from '../core/dispatch-metrics.js';
@@ -31,7 +32,7 @@ function ledgerRows(records,assignments,drivers,source){
     const entry=ledger.byId.get(raw.id), row=entry.row;
     const kind=entry.duplicate?'duplicate':entry.kind;
     return {row,kind,source,region:destinationRegion(row),destination:String(row.destination||'').trim()||'미입력',
-      brand:String(row.brand||'').trim()||brandOf(row),label:entry.duplicate?'동일 중복':operatingStage(entry).label,
+      brand:isZeekr(row)?'지커':String(row.brand||'').trim()||brandOf(row),label:entry.duplicate?'동일 중복':operatingStage(entry).label,
       units:kind==='assigned'||kind==='pending'?dispatchUnits(row):0};
   });
 }
@@ -98,7 +99,7 @@ function pager(page,length,size,prefix){
 }
 
 export function renderPeriodReport(view,date){
-  view.innerHTML=`<section class="board-ops card card-pad"><h2>기간별 운송현황</h2>
+  view.innerHTML=`<section class="board-ops card card-pad"><h2>운송 이력 조회</h2><p>기간별 운송현황을 브랜드·권역·도착지별로 조회하고 엑셀로 내려받습니다.</p>
     <form class="bo-tools" data-dates><label>시작일<input class="input" type="date" name="from" required></label>
     <label>종료일<input class="input" type="date" name="to" required></label><label><input type="checkbox" name="history" checked> 과거 참고 이력 포함</label><button class="btn btn-primary">기간 조회</button></form>
     <p role="status" data-progress></p><div data-results hidden>

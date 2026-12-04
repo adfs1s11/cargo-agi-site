@@ -5,19 +5,20 @@ import {sharedCall,sharedOnlineMode} from '../../core/shared-auth.js';
 import {customerEndpoint} from '../../core/customer-endpoint.js';
 import {productHistoryBrand} from '../../core/brand-policy.js';
 import {pageHead,field} from '../components.js';
+import {renderShowrooms} from '../showroom-notices.js';
 import {renderDeliverySms} from '../delivery-sms.js';
 import renderTruckShare from './truck-share.js';
 const key=v=>String(v||'').trim(),brandText=g=>g.brands?.length?g.brands.join(' / '):'허용 거래처 전체 브랜드';
 export default function renderCustomerShare(view){
- const tabs={passenger:'승용차 조회 링크',truck:'상용트럭 조회 링크',sms:'배송 문자 안내'};
+ const tabs={passenger:'승용차 조회 링크',truck:'상용트럭 조회 링크',sms:'배송 문자 안내',showrooms:'전시장 담당자·문자 발송'};
  view.innerHTML='<div class="card card-pad" style="margin-bottom:16px"><div class="row" role="group" aria-label="고객 안내 종류" style="gap:12px;flex-wrap:wrap">'+Object.entries(tabs).map(([key,label])=>'<button class="btn" data-kind="'+key+'">'+label+'</button>').join('')+'</div></div>'+Object.keys(tabs).map(key=>'<section data-content="'+key+'" hidden></section>').join('');
- const loaded=new Set(),renderers={truck:renderTruckShare,sms:renderDeliverySms,passenger:renderPassengerShare};
+ const loaded=new Set(),renderers={showrooms:renderShowrooms,truck:renderTruckShare,sms:renderDeliverySms,passenger:renderPassengerShare};
  function select(key){
    for(const button of view.querySelectorAll('[data-kind]')){const active=button.dataset.kind===key;button.setAttribute('aria-pressed',String(active));button.classList.toggle('btn-primary',active);}
    for(const panel of view.querySelectorAll('[data-content]')){panel.hidden=panel.dataset.content!==key;if(!panel.hidden&&!loaded.has(key)){renderers[key](panel);loaded.add(key);}}
  }
- view.querySelectorAll('[data-kind]').forEach(button=>button.onclick=()=>select(button.dataset.kind));
- select(new URLSearchParams(location.hash.split('?')[1]).get('tab')==='sms'?'sms':'passenger');
+ view.querySelectorAll('[data-kind]').forEach(button=>button.onclick=()=>{const key=button.dataset.kind;if(key==='showrooms'||new URLSearchParams(location.hash.split('?')[1]).get('tab')==='showrooms')location.hash='#/customer-share?tab='+key;else select(key);});
+ const requested=new URLSearchParams(location.hash.split('?')[1]).get('tab');select(Object.hasOwn(tabs,requested)?requested:'passenger');
 }
 function renderPassengerShare(view){
  let favorites=[],grants=[],showArchived=false,loadNumber=0;const selected=new Set();const $=s=>view.querySelector(s);

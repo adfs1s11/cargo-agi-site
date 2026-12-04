@@ -1,4 +1,13 @@
+export function isZeekr(row={}) {
+  const declared=String(row.brand||'').trim();
+  if (/^(?:지커|ZEEKR)$/i.test(declared)) return true;
+  if (declared && !/^(?:기타|미분류|미입력|UNKNOWN|-)$/i.test(declared)) return false;
+  const model=String(row.model||'').trim();
+  return /지커|ZEEKR/i.test(model+' '+(row.customer||'')) ||
+    (/^7\s?X$/i.test(model) && /PH선광|피에이치선광|지커|ZEEKR/i.test(String(row.customer||'').replace(/\s/g,'')));
+}
 export function transportBrand(row) {
+  if(isZeekr(row)) return 'ZEEKR';
   const customer=String(row.customer || '').replace(/\s/g,'').toUpperCase();
   if (/메르세데스벤츠코리아|MERCEDESBENZKOREA|^MBK$/.test(customer)) return 'MBK';
   if (/삼성SDS|SAMSUNGSDS/.test(customer)) return 'TESLA';

@@ -64,7 +64,7 @@ export const dashboardBrand=transportBrand;
 export const DASHBOARD_REGIONS=REGIONS;
 export const dashboardRegion=destinationRegion;
 export function dashboardBrandRegions(rows,overlay=new Map(),assignedIds=null){
- const brands=['MBK','TESLA','VOLVO','POLSTAR','BYD','KGM','GM','기타'].map(name=>({name,regions:Object.fromEntries(DASHBOARD_REGIONS.map(region=>[region,{total:0,allocated:0,pending:0}]))}));
+ const brands=['MBK','TESLA','VOLVO','POLSTAR','BYD','ZEEKR','KGM','GM','기타'].map(name=>({name,regions:Object.fromEntries(DASHBOARD_REGIONS.map(region=>[region,{total:0,allocated:0,pending:0}]))}));
  const totals=Object.fromEntries(DASHBOARD_REGIONS.map(region=>[region,{total:0,allocated:0,pending:0}]));
  for(const r of rows.filter(isCounted)){const units=num(r.count)||1,region=dashboardRegion(r),b=brands.find(b=>b.name===dashboardBrand(r)),allocated=assignedIds?assignedIds.has(r.id):hasDriver(r)||carrierAssigned(r)||overlay.has(r.id);for(const cell of [b.regions[region],totals[region]]){cell.total+=units;cell[allocated?'allocated':'pending']+=units;}}
  return {brands,totals};
@@ -171,7 +171,7 @@ export default async function renderDashboard(view,{refreshSummary=false}={}) {
   }));
   const coverage = orders ? (assigned / orders) * 100 : 0;
   const assignedIds=new Set(assignedRows.map(r=>r.id));
-  const brands=['MBK','TESLA','VOLVO','POLSTAR','BYD','KGM','GM','기타'].map(name=>{
+  const brands=['MBK','TESLA','VOLVO','POLSTAR','BYD','ZEEKR','KGM','GM','기타'].map(name=>{
     const entries=counted.filter(r=>dashboardBrand(r)===name);
     const total=entries.reduce((n,r)=>n+(num(r.count)||1),0);
     const allocated=entries.filter(r=>assignedIds.has(r.id)).reduce((n,r)=>n+(num(r.count)||1),0);

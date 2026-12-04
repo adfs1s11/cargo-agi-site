@@ -12,7 +12,7 @@ import {mergePerformanceRows} from '../core/transport-performance.js';
 import {refreshFleetClasses,fleetClass} from '../core/fleet.js';
 import {availableVehicles,referenceFor} from './route-packing.js';
 
-const modes={list:'배차 리스트',period:'기간별 운송현황',groups:'편성 묶음',available:'가용 기사·장비'};
+const modes={list:'배차 리스트',period:'운송 이력 조회',groups:'편성 묶음',available:'가용 기사·장비'};
 const link=(key,date)=>'#/board?'+new URLSearchParams({date,...(key==='list'?{}:{view:key})});
 const style=`<style>
 .board-tabs{display:flex;flex-wrap:wrap;gap:5px;padding:5px;background:#eaf0f6;border-radius:12px;margin:0 0 16px}

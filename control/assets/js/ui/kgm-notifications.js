@@ -12,7 +12,7 @@ export function noticeText(row,day){
 export function renderNotices({data,day,shell,table,button}){
  if(!data.canWrite)return shell('<p>배차 담당자와 관리자가 사용할 수 있습니다.</p>');
  const orders=data.orders.filter(r=>['assigned','transit'].includes(r.status)&&r.assignment?.driverName);
- shell('<section class="kgm-panel"><h3>고객 배차·출발 안내</h3><p data-company-setup role="status">회사 발신 설정 확인 중…</p><p>고객과 도착지를 확인하고 안내할 운송을 선택하세요. 출발 안내는 운송 시작 처리 후 사용할 수 있습니다.</p><label>고객·영업소·차대번호 검색<input id="kgm-notice-search"></label><div id="kgm-notice-list"></div></section>');
+ shell('<section class="kgm-panel"><h3>고객 배차·출발 안내</h3><a class="btn" href="#/customer-share?tab=showrooms&amp;brand=KGM&amp;day='+esc(day)+'">KGM 전시장 담당자·문자 발송</a><p data-company-setup role="status">회사 발신 설정 확인 중…</p><p>고객과 도착지를 확인하고 안내할 운송을 선택하세요. 출발 안내는 운송 시작 처리 후 사용할 수 있습니다.</p><label>고객·영업소·차대번호 검색<input id="kgm-notice-search"></label><div id="kgm-notice-list"></div></section>');
  return orders;
 }
 export function noticeTable(orders,q,table,button){

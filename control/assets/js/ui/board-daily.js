@@ -24,7 +24,7 @@ export function renderDailyBoard(view,date,params=new URLSearchParams()){
  const from=addDays(date,-1),to=addDays(date,1);
  view.innerHTML=`<section class="board-ops card card-pad"><h2>일자별 배차 리스트</h2><div class="bo-tools">
  <label>운송일<input type="date" value="${date}" data-date></label><label>검색<input type="search" data-search placeholder="기사·도착지·차대번호"></label>
- <a class="btn btn-primary" href="#/board?${esc(manage.toString())}">배차 편집 · 업로드</a><a class="btn" href="#/board?view=period&date=${date}">기간별 운송현황</a></div>
+ <a class="btn btn-primary" href="#/board?${esc(manage.toString())}">배차 편집 · 업로드</a><a class="btn" href="#/board?view=period&date=${date}">운송 이력 조회</a></div>
  <p>${esc([states[assign],change?.[1]].filter(Boolean).join(' · '))} ${states[assign]||change?'<a href="#/board?date='+date+'">전체 상태 보기</a>':''}</p><div class="bo-tools" data-days aria-label="표시 날짜"></div><p role="status" data-progress></p><section data-list></section></section>`;
  const el=s=>view.querySelector(s);
  let items=[],selected=date,page=0;
@@ -34,7 +34,7 @@ export function renderDailyBoard(view,date,params=new URLSearchParams()){
    const rows=items.filter(i=>i.row.date===selected&&matches(i)&&(!terms||[i.row.customer,i.brand,i.row.model,i.row.vin,i.row.driver,i.row.vehicleNo,i.row.origin,i.destination,i.region].some(v=>norm(v).includes(terms))));
    const pages=Math.max(1,Math.ceil(rows.length/size));
    el('[data-days]').innerHTML=dates.map(d=>`<button class="btn" data-day="${d}" aria-pressed="${d===selected}">${d.slice(5)} · ${nf(items.filter(i=>i.row.date===d).length)}행</button>`).join('');
-   el('[data-list]').innerHTML=`<h3>${selected} · ${nf(rows.length)}행</h3><div class="bo-table daily-table"><table><thead><tr>${['배차 상태','거래처','출발지','도착지','권역','차종','차대번호','기사·업체','대수'].map(v=>'<th scope="col">'+v+'</th>').join('')}</tr></thead><tbody>${rows.slice(page*size,(page+1)*size).map(i=>'<tr>'+[i.label,i.row.customer,i.row.origin,i.destination,i.region,i.row.model,i.row.vin,i.row.driver].map(v=>'<td>'+esc(v||'—')+'</td>').join('')+'<td class="num">'+esc(i.row.count??'—')+'</td></tr>').join('')||'<tr><td colspan="9">조회 조건에 해당하는 운송이 없습니다.</td></tr>'}</tbody></table></div>
+   el('[data-list]').innerHTML=`<h3>${selected} · ${nf(rows.length)}행</h3><div class="bo-table daily-table"><table><thead><tr>${['배차 상태','브랜드','거래처','출발지','도착지','권역','차종','차대번호','기사·업체','대수'].map(v=>'<th scope="col">'+v+'</th>').join('')}</tr></thead><tbody>${rows.slice(page*size,(page+1)*size).map(i=>'<tr>'+[i.label,i.brand,i.row.customer,i.row.origin,i.destination,i.region,i.row.model,i.row.vin,i.row.driver].map(v=>'<td>'+esc(v||'—')+'</td>').join('')+'<td class="num">'+esc(i.row.count??'—')+'</td></tr>').join('')||'<tr><td colspan="10">조회 조건에 해당하는 운송이 없습니다.</td></tr>'}</tbody></table></div>
    <div class="bo-tools"><button class="btn" data-prev ${page===0?'disabled':''}>이전</button> ${page+1} / ${pages}쪽 <button class="btn" data-next ${page+1>=pages?'disabled':''}>다음</button></div>`;
    el('[data-prev]').onclick=()=>{--page;draw();};el('[data-next]').onclick=()=>{++page;draw();};
  }

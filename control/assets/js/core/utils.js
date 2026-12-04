@@ -1,3 +1,4 @@
+import {isZeekr} from './brand-policy.js';
 /* global XLSX */
 export const $ = (sel, root = document) => root.querySelector(sel);
 export const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
@@ -179,6 +180,7 @@ export const isCapital = (region) => ['서울', '경기', '인천'].includes(reg
 
 export const BRANDS = ['테슬라', '벤츠', 'BMW', '볼보', 'BYD', '아우디', '포르쉐', '쉐보레', 'KG모빌리티', '혼다', '폴스타', '지커'];
 export const brandOf = (row) => {
+  if(isZeekr(row)) return '지커';
   const s = `${str(row?.customer)} ${str(row?.model)} ${str(row?.origin)}`.toLowerCase();
   if (/테슬라|model\s?[ys3x]|삼성sds/.test(s)) return '테슬라';
   if (/벤츠|mercedes|메르세데스|mbk|maybach|amg/.test(s)) return '벤츠';
