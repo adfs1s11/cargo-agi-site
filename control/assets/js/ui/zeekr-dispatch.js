@@ -21,20 +21,24 @@ async function makePlacard(origin){
  for(let y=0;y<n;y++)for(let x=0;x<n;x++)if(qr.isDark(y,x))ctx.fillRect(left+x*px,270+y*px,px,px);
  ctx.font='34px sans-serif';ctx.fillText('기사 앱 → 내 배차 → 회전 선택 → 경비실 QR 촬영',550,1160,1020);
  ctx.fillText('출발 기록과 전시장 문자 안내가 함께 처리됩니다.',550,1235,1020);
- const a=document.createElement('a');a.download='지커_출문QR_'+origin.replace(/[\\/:*?"<>|]/g,'_')+'.png';a.href=canvas.toDataURL('image/png');a.click();
+ return {name:'지커_출문QR_'+origin.replace(/[\\/:*?"<>|]/g,'_')+'.png',url:canvas.toDataURL('image/png')};
 }
 export function initZeekrWeb(view,{scope,getRows,reload,feedback}){
  const panel=view.querySelector('[data-gate-panel]');let busy=false,seq=0;
- panel.innerHTML='<div class="bo-tools"><button class="btn btn-primary" data-batch>배정 완료 문자 일괄 발송</button><details><summary class="btn">경비실 QR 출력</summary><label>배차 출발지 <select class="select" data-origin></select></label><button class="btn" data-print>게시용 QR 내려받기</button><span role="status" data-gate-status></span></details></div>';
+ panel.innerHTML='<div class="bo-tools"><button class="btn btn-primary" data-batch>배정 완료 문자 일괄 발송</button><details><summary class="btn">경비실 QR 출력</summary><label>배차 출발지 <select class="select" data-origin></select></label><button class="btn" data-print>게시용 QR 보기</button><div data-placard></div><span role="status" data-gate-status></span></details></div>';
  const batch=panel.querySelector('[data-batch]'),origin=panel.querySelector('[data-origin]'),print=panel.querySelector('[data-print]'),status=panel.querySelector('[data-gate-status]');
  function change(){
   const {brand,day}=scope(),t=++seq;panel.hidden=brand!=='ZEEKR';if(panel.hidden)return;
-  origin.replaceChildren();print.disabled=true;status.textContent='';
+  panel.querySelector('[data-placard]').replaceChildren();origin.replaceChildren();print.disabled=true;status.textContent='';
   workspaceRpc('mm_zeekr_gate_origins',{p_day:day}).then(values=>{
    if(t!==seq)return;for(const value of values)origin.add(new Option(value,value));print.disabled=!values.length;status.textContent=values.length?'':'이 날짜의 지커 출발지가 없습니다.';
   }).catch(e=>{if(t===seq)status.textContent=e.message;});
  }
- print.onclick=async()=>{if(!origin.value)return;print.disabled=true;try{await makePlacard(origin.value);status.textContent='내려받은 이미지를 인쇄해 해당 출발지 경비실에 게시하세요.';}catch(e){status.textContent=e.message;}finally{print.disabled=!origin.value;}};
+ origin.onchange=()=>{panel.querySelector('[data-placard]').replaceChildren();status.textContent='';};
+ print.onclick=async()=>{if(!origin.value)return;print.disabled=true;try{const target=origin.value,placard=await makePlacard(target);if(!panel.isConnected||origin.value!==target||scope().brand!=='ZEEKR')return;
+  const image=document.createElement('img');image.src=placard.url;image.width=250;image.alt=target+' 경비실 출문 QR';
+  const download=document.createElement('a');download.className='btn';download.download=placard.name;download.href=placard.url;download.textContent='인쇄용 QR 이미지 저장';
+  panel.querySelector('[data-placard]').replaceChildren(image,download);status.textContent='이미지를 저장한 뒤 해당 출발지 경비실에 인쇄해 게시하세요.';}catch(e){status.textContent=e.message;}finally{print.disabled=!origin.value;}};
  batch.onclick=()=>{
   if(busy)return;
   const ctx=scope(),rows=getRows().filter(r=>r.phase==='assigned'&&!r.reason&&r.last4);
