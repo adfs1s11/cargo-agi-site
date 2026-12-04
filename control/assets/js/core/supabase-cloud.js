@@ -12,7 +12,7 @@ import {cacheScope} from './workspace-access.js';
 import {readWorkspace,partitionChanges} from './workspace-transfer.js';
 import {cleanRecords,delta,canonical,overlayChanges} from './cloud-model.js';
 import {reloadAll,reloadDataStores} from './data.js';
-import {esc,downloadJson} from './utils.js';
+import {downloadJson} from './utils.js';
 import {installWorkspaceCache} from './workspace-cache.js';
 import {canAutoRetry,rebasePendingRecords} from './workspace-retry.js';
 let loadingStores=null;
@@ -41,14 +41,21 @@ export async function confirmSupabaseSaved({timeoutMs=90000}={}){
 const api={head:()=>workspaceRpc('tms_workspace_head'),manifest:()=>workspaceRpc('tms_workspace_manifest'),page:args=>workspaceRpc('tms_workspace_page_fast',args),changes:args=>workspaceRpc('tms_workspace_changes',args)};
 function status(message,error=false){
  let el=document.getElementById('supabase-workspace-status');
- if(!el){el=document.createElement('div');el.id='supabase-workspace-status';el.setAttribute('role','status');el.style.cssText='position:sticky;top:0;z-index:45;padding:12px 20px;background:#eef5ff;border-bottom:1px solid #bfd0e5';document.body.prepend(el);}
- el.innerHTML=`<b>Supabase 운영 원장</b> · ${esc(message)} <button id="sb-save-retry" class="btn btn-xs">${dirty?'저장 다시 확인':'다시 연결'}</button> <button id="sb-work-backup" class="btn btn-xs">작업 백업</button>`;
- const basis=document.createElement('small');basis.style.display='block';el.append(basis);
- if(error)showRevisionTime(basis,snapshot?.manifest);
- el.hidden=!error;
- el.style.background=error?'#fff0ed':'#eef5ff';
- el.querySelector('#sb-save-retry').onclick=retrySupabase;
- el.querySelector('#sb-work-backup').onclick=async()=>downloadJson(await db.exportAll(),'M&M_개인작업_복구백업.json');
+ if(!el){
+  el=document.createElement('details');el.id='supabase-workspace-status';
+  el.innerHTML='<summary><span data-sync-label role="status"></span></summary><p data-sync-message></p><p data-sync-count></p><p data-sync-basis></p><button id="sb-save-retry" class="btn btn-xs"></button> <button id="sb-work-backup" class="btn btn-xs">작업 백업</button>';
+  document.getElementById('app').after(el);
+  el.ontoggle=()=>{if(el.open)showRevisionTime(el.querySelector('[data-sync-basis]'),snapshot?.manifest);};
+  el.querySelector('#sb-save-retry').onclick=retrySupabase;
+  el.querySelector('#sb-work-backup').onclick=async()=>downloadJson(await db.exportAll(),'M&M_개인작업_복구백업.json');
+ }
+ el.dataset.warning=String(error);
+ el.querySelector('[data-sync-label]').textContent=error?(dirty?'저장 확인 필요 · 입력 보관 중':'연결 상태 확인'):'자료 기준 · 저장 상태';
+ el.querySelector('[data-sync-message]').textContent=message;
+ const count=snapshot?.manifest.counts?.dispatch;
+ el.querySelector('[data-sync-count]').textContent=Number.isSafeInteger(count)?'전체 배차 원장 '+count.toLocaleString()+'행':'';
+ if(el.open)showRevisionTime(el.querySelector('[data-sync-basis]'),snapshot?.manifest);
+ el.querySelector('#sb-save-retry').textContent=dirty?'저장 다시 확인':'다시 연결';
 }
 async function persistStartup(){const database=await db.openDb();return new Promise((resolve,reject)=>{const tx=db.quietTransaction(database,['settings'],'readwrite');storeCheckpoint(tx.objectStore('settings'),{snapshot,nonce:workspaceSession().nonce});tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error||Error('빠른 시작 자료 보관 실패'));});}
 async function startupLocal(stores){return cleanRecords(Object.fromEntries(await Promise.all(stores.map(async store=>[store,store==='settings'?[await db.get('settings','settings')].filter(Boolean):await db.getAll(store)]))));}
@@ -275,4 +282,19 @@ export async function rotationDay(date){
  return result.records.dispatch;
 }
 // Period views never enter the writable whole-store cache.
-export async function referencePeriod(from,to,progress=()=>{},stores){await confirmSupabaseSaved();const manifest=await api.manifest();return readWorkspacePeriod(api,manifest,{from,to,progress,stores});}
+export async function readServerPeriod(from,to,progress=()=>{},stores){
+ const manifest=await api.manifest();
+ return readWorkspacePeriod(api,manifest,{from,to,progress,stores});
+}
+// Import and reconciliation callers still wait for outstanding local writes.
+export async function referencePeriod(from,to,progress,stores){
+ await confirmSupabaseSaved();
+ return readServerPeriod(from,to,progress,stores);
+}
+export function committedReportMasters(period){
+ const m=snapshot?.manifest;
+ if(busy||dirty||!m||m.baseImportId!==period.baseImportId||m.revision!==period.revision||
+    !['id','role','accessRevision'].every(key=>m.profile[key]===period.profile?.[key])||
+    !storesReady(snapshot,['assignments','drivers']))return null;
+ return {assignments:snapshot.records.assignments,drivers:snapshot.records.drivers};
+}

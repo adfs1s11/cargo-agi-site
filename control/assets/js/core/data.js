@@ -78,7 +78,7 @@ const deepMerge = (base, patch) => {
 export async function initData(initialStores) {
   const saved = await db.getSetting('settings');
   state.settings = deepMerge(structuredClone(DEFAULT_SETTINGS), saved || {});
-  await db.setSetting('settings', state.settings);
+  if(!supabaseMode())await db.setSetting('settings', state.settings);
   await (initialStores?reloadDataStores(initialStores):reloadAll());
   // Switch existing browsers to operational data once; never insert examples automatically.
   if (!supabaseMode() && !await db.get('meta', 'operationalReadyV1')) {

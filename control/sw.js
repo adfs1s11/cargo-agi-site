@@ -1,6 +1,6 @@
 /* M&M 통합 운송 관제 — 오프라인 앱 셸 */
 const CACHE_PREFIX = 'mmtc-control-';
-const CACHE = CACHE_PREFIX + 'v232-bounded-start';
+const CACHE = CACHE_PREFIX + 'v233-report-read';
 const ASSETS = [
   "./assets/js/ui/inspection-report.js",
   "./assets/js/core/crew-history.js?v=20261203-fleet",
@@ -200,8 +200,6 @@ const ASSETS = [
   "./assets/js/ui/pages/commercial-trucks.js?v=20261130-stage-views",
   "./assets/js/ui/pages/commercial-trucks.js",
   "./assets/js/ui/dashboard-performance.js",
-  "./assets/js/core/auth.js?v=20261203-security",
-  "./assets/js/core/auth.js",
   "./assets/js/core/shared-auth.js",
   "./assets/js/core/test-account-identity.js",
   "./assets/js/core/dashboard-ledger.js",
@@ -232,7 +230,6 @@ const ASSETS = [
   "./assets/js/ui/pages/engine.js",
   "./assets/js/core/demo.js",
   "./assets/js/ui/login.js",
-  "./assets/js/ui/pages/admin.js",
   "./assets/js/core/equipment-policy.js",
   "./assets/js/core/dispatch-metrics.js",
   "./assets/js/core/brand-policy.js",
@@ -267,19 +264,13 @@ const ASSETS = [
   "./assets/js/core/confirmed-finance.js?v=20261130-confirmed-finance-2",
   "./assets/js/ui/confirmed-export.js?v=20261130-confirmed-finance-2",
   "./assets/js/ui/pages/finance-review.js?v=20261130-confirmed-finance-2",
-  "./assets/js/core/data.js?v=20261204-bounded-start",
-  "./assets/js/core/db.js?v=20261204-daily",
   "./assets/js/core/download-pages.js?v=20261204-daily",
   "./assets/js/core/startup-parts.js?v=20261204-daily",
-  "./assets/js/core/supabase-cloud.js?v=20261204-daily",
   "./assets/js/core/utils.js?v=20261204-daily",
   "./assets/js/core/workspace-cache.js?v=20261204-daily",
   "./assets/js/core/workspace-freshness.js?v=20261204-daily",
-  "./assets/js/core/workspace-period.js?v=20261204-daily",
   "./assets/js/core/workspace-startup.js?v=20261204-daily",
   "./assets/js/core/workspace-transfer.js?v=20261204-daily",
-  "./assets/js/ui/board-daily.js?v=20261204-daily",
-  "./assets/js/ui/board-period-report.js?v=20261204-daily",
   "./assets/js/ui/board-views.js?v=20261204-daily",
   "./assets/js/ui/fixed-rotation-board.js?v=20261204-daily",
   "./assets/js/ui/mobile.js?v=20261204-daily",
@@ -298,10 +289,19 @@ const ASSETS = [
   "./assets/js/ui/pages/shared-fleet.js?v=20261204-daily",
   "./assets/js/ui/pages/vehicle-safety.js?v=20261204-daily",
   "./assets/js/ui/party-closing.js?v=20261204-daily",
-  "./assets/js/app.js?v=20261204-daily",
   "./assets/css/app.css?v=20261204-daily",
   "./assets/css/fonts.css?v=20261204-daily",
-  "./assets/css/dashboard-ci.css?v=20261204-daily"
+  "./assets/css/dashboard-ci.css?v=20261204-report-read",
+  "./assets/js/app.js?v=20261204-report-read",
+  "./assets/js/core/auth.js?v=20261204-report-read",
+  "./assets/js/core/data.js?v=20261204-report-read",
+  "./assets/js/core/db.js?v=20261204-report-read",
+  "./assets/js/core/supabase-cloud.js?v=20261204-report-read",
+  "./assets/js/core/workspace-period.js?v=20261204-report-read",
+  "./assets/js/ui/board-daily.js?v=20261204-report-read",
+  "./assets/js/ui/board-period-report.js?v=20261204-report-read",
+  "./assets/js/ui/pages/admin.js?v=20261204-report-read",
+  "./assets/js/ui/sheet-sync-panel.js?v=20261204-report-read"
 ];
 
 self.addEventListener('install', (e) => {

@@ -31,3 +31,10 @@
 #view .daily-table th:first-child{min-width:7rem}#view .daily-table th:nth-child(7){min-width:12rem}
 #view :is(.tiny,.kpi-label,.kpi-foot,.small.muted,.bo-tools label){font-size:13px;color:#405568}
 #view [data-days] [aria-pressed=true]{background:#174c78;color:#fff}
+
+#supabase-workspace-status{margin:0 16px 12px auto;padding:5px 10px;width:fit-content;max-width:calc(100% - 32px);font-size:13px;color:#44576b}
+#supabase-workspace-status summary{cursor:pointer}
+#supabase-workspace-status[data-warning="true"]{background:#fff6e0;border:1px solid #b7862d;border-radius:6px;color:#654000}
+#supabase-workspace-status p{margin:4px 0}
+@media(max-width:760px){#supabase-workspace-status{margin-bottom:80px}}
+@media print{#supabase-workspace-status{display:none}}

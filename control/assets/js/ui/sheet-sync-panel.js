@@ -43,7 +43,7 @@ async function execute(date){
  await flushShared();
  if(supabaseMode()){
   const deadline=Date.now()+65000;
-  for(;;){try{supabaseReviewBasis();break;}catch{if(Date.now()>=deadline)throw Error('서버 저장 확인이 지연되고 있습니다. 상단 저장 상태를 확인하세요.');await new Promise(resolve=>setTimeout(resolve,500));}}
+  for(;;){try{supabaseReviewBasis();break;}catch{if(Date.now()>=deadline)throw Error('서버 저장 확인이 지연되고 있습니다. 화면 하단 저장 상태를 확인하세요.');await new Promise(resolve=>setTimeout(resolve,500));}}
  }
 
  const support=review.sourceSnapshot.source;

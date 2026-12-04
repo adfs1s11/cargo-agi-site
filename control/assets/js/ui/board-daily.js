@@ -1,6 +1,6 @@
 import {addDays,esc,nf,norm} from '../core/utils.js';
-import {state} from '../core/data.js';
-import {displayedWorkspaceBasis,referencePeriod} from '../core/supabase-cloud.js';
+import {retryWorkspaceRead} from '../core/workspace-read-recovery.js';
+import {readServerPeriod} from '../core/supabase-cloud.js';
 import {loadRegionMappings} from '../core/destination-regions-store.js';
 import {reportMasters,reportRows} from './board-period-report.js';
 
@@ -43,11 +43,14 @@ export function renderDailyBoard(view,date,params=new URLSearchParams()){
  el('[data-search]').oninput=()=>{page=0;draw();};
  el('[data-date]').onchange=e=>{if(e.target.validity.valid&&e.target.value)location.hash='#/board?date='+encodeURIComponent(e.target.value);};
  async function load(){
-   const status=el('[data-progress]'),basis=displayedWorkspaceBasis();
+   const status=el('[data-progress]');
    try{
      status.textContent='선택일과 앞뒤 하루의 배차를 조회하고 있습니다…';
-     const [period]=await Promise.all([referencePeriod(from,to,p=>{status.textContent='배차 '+nf(p.loaded)+'행 확인 중…';},['dispatch']),loadRegionMappings()]);
-     const masters=await reportMasters(period,basis,{assignments:state.assignments,drivers:state.drivers});
+     await loadRegionMappings();
+     const {period,masters}=await retryWorkspaceRead(async()=>{
+       const period=await readServerPeriod(from,to,p=>{status.textContent='배차 '+nf(p.loaded)+'행 확인 중…';},['dispatch']);
+       return {period,masters:await reportMasters(period)};
+     },reason=>{status.textContent=reason+' · 다시 조회 중…';});
      if(!view.isConnected)return;
      if(assign==='closed')flags=await loadClosingStatus(from,to);
      items=reportRows(period.records.dispatch,masters.assignments,masters.drivers);

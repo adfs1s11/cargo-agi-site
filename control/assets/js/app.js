@@ -5,8 +5,7 @@ import {dispatchWorkflow,mountDispatchNav} from './ui/dispatch-workflow.js';
 
 
 import {loadWorkbookLibrary} from './core/utils.js';
-import {showRevisionTime} from './core/workspace-freshness.js';
-import {loadedWorkspaceStores,displayedWorkspaceBasis} from './core/supabase-cloud.js';
+import {loadedWorkspaceStores} from './core/supabase-cloud.js';
 import {routeStores} from './core/workspace-lazy.js';
 import {showQueryProgress} from './core/query-progress.js';
 import {readFailureReason} from './core/workspace-read-recovery.js';
@@ -138,7 +137,6 @@ function topbarFor(id) {
   setTopbarActions(`
     ${state.settings.demo ? '<span class="badge amber" title="샘플 데이터가 포함되어 있습니다">샘플</span>' : ''}
     ${sync}
-    ${Number.isSafeInteger(displayedWorkspaceBasis()?.counts?.dispatch)?'<span class="chip" data-header-count>전체 배차 원장 '+displayedWorkspaceBasis().counts.dispatch.toLocaleString()+'행 <small data-header-basis></small></span>':''}
     <span class="badge blue" title="모든 입력·표시 금액은 공급가이며 부가세는 별도입니다">금액: 부가세 별도</span>
     <button class="btn btn-sm btn-ghost" id="available-popup">가용 기사</button>
     <a class="btn btn-sm btn-ghost" href="#/admin" data-link>관리자</a>
@@ -146,7 +144,6 @@ function topbarFor(id) {
     <button class="btn btn-sm btn-ghost" id="auth-logout">로그아웃</button>
     <a class="btn btn-sm btn-ghost" href="#/mobile" data-link title="현장 모바일">${icon('mobile')} 모바일</a>
   `);
-  showRevisionTime($('[data-header-basis]'),displayedWorkspaceBasis(),'서버 원장',true);
   $('[data-sync]')?.addEventListener('click', () => { location.hash = '#/settings'; });
   const remember=$('#remember-browser');
   if(remember){

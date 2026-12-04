@@ -91,8 +91,8 @@ export async function getAll(store, range) {
 export async function get(store, key) {
   return wrap((await tx(store)).get(key));
 }
-export async function put(store, obj) {
-  const s=await tx(store,'readwrite');
+export async function put(store, obj, {localOnly=false}={}) {
+  const s=localOnly?quietTransaction(await openDb(),[store],'readwrite').objectStore(store):await tx(store,'readwrite');
   await new Promise((resolve,reject)=>{s.transaction.addEventListener('complete',resolve);s.transaction.addEventListener('abort',()=>reject(s.transaction.error||Error('저장 취소')));s.transaction.addEventListener('error',()=>reject(s.transaction.error));s.put(obj);});
   return obj;
 }
@@ -135,7 +135,7 @@ export async function getSetting(key, fallback = null) {
   return row ? row.value : fallback;
 }
 export async function setSetting(key, value) {
-  return put('settings', { key, value });
+  return put('settings', { key, value }, {localOnly:key!=='settings'&&DB_NAME.startsWith('mmtc-supabase-')});
 }
 export async function estimateStorage() {
   if (!navigator.storage?.estimate) return null;
