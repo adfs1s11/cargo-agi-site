@@ -1,0 +1,61 @@
+import {addDays,esc,nf,norm} from '../core/utils.js';
+import {state} from '../core/data.js';
+import {displayedWorkspaceBasis,referencePeriod} from '../core/supabase-cloud.js';
+import {loadRegionMappings} from '../core/destination-regions-store.js';
+import {reportMasters,reportRows} from './board-period-report.js';
+
+import {CHANGE_FILTERS,dispatchChanges} from '../core/dispatch-changes.js';
+import {carrierAssigned} from '../core/dispatch-metrics.js';
+import {loadClosingStatus} from '../core/closing-status.js';
+const states={unassigned:'미배차',assigned:'배정 완료',planned:'가배차 확정',carrier:'업체 의뢰',exception:'취소·미출고·지원',review:'자료 확인',duplicate:'중복',closed:'마감 포함'};
+export function renderDailyBoard(view,date,params=new URLSearchParams()){
+ const assign=params.get('assign'),change=CHANGE_FILTERS.find(([key])=>key&&key===params.get('change'));
+ const manage=new URLSearchParams(params);manage.set('date',date);manage.set('view','manage');
+ let flags=new Map();
+ function matches(item){
+   if(change&&!dispatchChanges(item.row)[change[0]])return false;
+   switch(assign){
+     case 'carrier':return item.kind==='assigned'&&carrierAssigned(item.row);
+     case 'planned':return item.kind==='assigned'&&!!item.row.confirmedPlanId;
+     case 'closed':return flags.has(item.row.id);
+     default:{const kind={unassigned:'pending',assigned:'assigned',exception:'excluded',review:'held',duplicate:'duplicate'}[assign];return !kind||item.kind===kind;}
+   }
+ }
+ const from=addDays(date,-1),to=addDays(date,1);
+ view.innerHTML=`<section class="board-ops card card-pad"><h2>일자별 배차 리스트</h2><div class="bo-tools">
+ <label>운송일<input type="date" value="${date}" data-date></label><label>검색<input type="search" data-search placeholder="기사·도착지·차대번호"></label>
+ <a class="btn btn-primary" href="#/board?${esc(manage.toString())}">배차 편집 · 업로드</a><a class="btn" href="#/board?view=period&date=${date}">기간별 운송현황</a></div>
+ <p>${esc([states[assign],change?.[1]].filter(Boolean).join(' · '))} ${states[assign]||change?'<a href="#/board?date='+date+'">전체 상태 보기</a>':''}</p><div class="bo-tools" data-days aria-label="표시 날짜"></div><p role="status" data-progress></p><section data-list></section></section>`;
+ const el=s=>view.querySelector(s);
+ let items=[],selected=date,page=0;
+ const dates=[from,date,to],size=100;
+ function draw(){
+   const terms=norm(el('[data-search]').value);
+   const rows=items.filter(i=>i.row.date===selected&&matches(i)&&(!terms||[i.row.customer,i.brand,i.row.model,i.row.vin,i.row.driver,i.row.vehicleNo,i.row.origin,i.destination,i.region].some(v=>norm(v).includes(terms))));
+   const pages=Math.max(1,Math.ceil(rows.length/size));
+   el('[data-days]').innerHTML=dates.map(d=>`<button class="btn" data-day="${d}" aria-pressed="${d===selected}">${d.slice(5)} · ${nf(items.filter(i=>i.row.date===d).length)}행</button>`).join('');
+   el('[data-list]').innerHTML=`<h3>${selected} · ${nf(rows.length)}행</h3><div class="bo-table daily-table"><table><thead><tr>${['배차 상태','거래처','출발지','도착지','권역','차종','차대번호','기사·업체','대수'].map(v=>'<th scope="col">'+v+'</th>').join('')}</tr></thead><tbody>${rows.slice(page*size,(page+1)*size).map(i=>'<tr>'+[i.label,i.row.customer,i.row.origin,i.destination,i.region,i.row.model,i.row.vin,i.row.driver].map(v=>'<td>'+esc(v||'—')+'</td>').join('')+'<td class="num">'+esc(i.row.count??'—')+'</td></tr>').join('')||'<tr><td colspan="9">조회 조건에 해당하는 운송이 없습니다.</td></tr>'}</tbody></table></div>
+   <div class="bo-tools"><button class="btn" data-prev ${page===0?'disabled':''}>이전</button> ${page+1} / ${pages}쪽 <button class="btn" data-next ${page+1>=pages?'disabled':''}>다음</button></div>`;
+   el('[data-prev]').onclick=()=>{--page;draw();};el('[data-next]').onclick=()=>{++page;draw();};
+ }
+ el('[data-search]').value=params.get('q')||'';
+ el('[data-days]').onclick=e=>{if(e.target.dataset.day){selected=e.target.dataset.day;page=0;draw();}};
+ el('[data-search]').oninput=()=>{page=0;draw();};
+ el('[data-date]').onchange=e=>{if(e.target.validity.valid&&e.target.value)location.hash='#/board?date='+encodeURIComponent(e.target.value);};
+ async function load(){
+   const status=el('[data-progress]'),basis=displayedWorkspaceBasis();
+   try{
+     status.textContent='선택일과 앞뒤 하루의 배차를 조회하고 있습니다…';
+     const [period]=await Promise.all([referencePeriod(from,to,p=>{status.textContent='배차 '+nf(p.loaded)+'행 확인 중…';},['dispatch']),loadRegionMappings()]);
+     const masters=await reportMasters(period,basis,{assignments:state.assignments,drivers:state.drivers});
+     if(!view.isConnected)return;
+     if(assign==='closed')flags=await loadClosingStatus(from,to);
+     items=reportRows(period.records.dispatch,masters.assignments,masters.drivers);
+     status.textContent=from+' ~ '+to+' 조회 완료';draw();
+   }catch(e){
+     status.textContent='배차를 조회하지 못했습니다. '+e.message+' ';
+     const retry=document.createElement('button');retry.className='btn';retry.textContent='다시 조회';retry.onclick=load;status.append(retry);
+   }
+ }
+ return load();
+}

@@ -223,7 +223,7 @@ export default function renderSafety(view, ctx = {}, previousFilters = {}) {
           <h3 class="mono" style="font-size:19px;font-weight:800;margin-top:7px">${esc(record.plateNo)}</h3>
           <div class="small muted">${esc(record.bodyType || '-')} · ${esc(record.year || '-')}년 · ${esc(record.ageBand || '-')}</div>
         </div>
-        <button class="icon-btn" id="side-close" title="닫기">${icon('close')}</button>
+        <button class="icon-btn" id="side-close" title="닫기" aria-label="닫기">${icon('close')}</button>
       </div>
       <div class="side-body">
         <div class="side-stats">

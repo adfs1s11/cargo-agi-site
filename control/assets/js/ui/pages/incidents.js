@@ -76,7 +76,7 @@ export default function renderIncidents(view) {
         <td class="num">${i.cost ? nf(i.cost) : '-'}</td>
         <td>${i.photos?.length ? `<span class="badge blue">${i.photos.length}</span>` : '<span class="muted small">-</span>'}</td>
         <td><span class="badge ${STATUS[i.status]?.[1] || 'gray'}">${STATUS[i.status]?.[0] || i.status}</span></td>
-        <td><button class="icon-btn" data-edit="${i.id}">${icon('edit')}</button></td>
+        <td><button class="icon-btn" data-edit="${i.id}" aria-label="사고 기록 수정">${icon('edit')}</button></td>
       </tr>`).join('');
     tbody.querySelectorAll('tr[data-id]').forEach((tr) => tr.onclick = (e) => {
       if (e.target.closest('[data-edit]')) return;

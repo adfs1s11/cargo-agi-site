@@ -33,6 +33,12 @@ export const ymd = (d) => {
   if (Number.isNaN(x.getTime())) return '';
   return `${x.getFullYear()}-${pad2(x.getMonth() + 1)}-${pad2(x.getDate())}`;
 };
+const dayFormatter=new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',year:'numeric',month:'numeric',day:'numeric'});
+export function displayDate(value){
+  if(!value)return '—';
+  const date=new Date(value);
+  return Number.isFinite(date.getTime())?dayFormatter.format(date):String(value);
+}
 export const todayStr = () => ymd(new Date());
 export const parseYmd = (s) => {
   if (!s) return null;
@@ -392,7 +398,21 @@ export function downloadCsv(rows, filename) {
   const csv = rows.map((r) => r.map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\r\n');
   downloadBlob(new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' }), filename);
 }
-export function exportXlsx(sheets, filename) {
+let workbookLibrary;
+export function loadWorkbookLibrary(){
+  if(globalThis.XLSX)return Promise.resolve(globalThis.XLSX);
+  if(!workbookLibrary){
+    workbookLibrary=new Promise((resolve,reject)=>{
+      const script=document.createElement('script');script.src=new URL('../../../vendor/xlsx.full.min.js',import.meta.url).href;
+      script.onload=()=>globalThis.XLSX?resolve(globalThis.XLSX):reject(Error('엑셀 기능을 열지 못했습니다.'));
+      script.onerror=()=>{script.remove();reject(Error('엑셀 기능을 불러오지 못했습니다. 다시 시도해 주세요.'));};
+      document.head.append(script);
+    }).catch(error=>{workbookLibrary=null;throw error;});
+  }
+  return workbookLibrary;
+}
+export async function exportXlsx(sheets, filename) {
+  try{await loadWorkbookLibrary();}catch(e){toast(e.message,'error');return;}
   const wb = XLSX.utils.book_new();
   for (const [name, rows] of Object.entries(sheets)) {
     const ws = XLSX.utils.aoa_to_sheet(rows);

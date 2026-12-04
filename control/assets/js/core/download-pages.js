@@ -1,0 +1,49 @@
+import {openDb} from './db.js';
+
+let handle;
+async function pageDatabase(){
+ const name=(await openDb()).name+'-read-pages';
+ if(handle?.name===name)return handle.promise;
+ const request=indexedDB.open(name,1);
+ const promise=new Promise((resolve,reject)=>{
+   request.onupgradeneeded=()=>request.result.createObjectStore('pages');
+   request.onerror=()=>reject(request.error);
+   request.onsuccess=()=>resolve(request.result);
+ });
+ handle={name,promise};return promise;
+}
+// Cached pages are scoped to the authenticated workspace, revision and exact query.
+// The caller still validates row identity, totals and the final server revision.
+export async function bufferedPage(api,args,manifest,{cache=true,onRetry=()=>{}}={}){
+ let database,key,previous;
+ if(cache){
+   try{
+     database=await pageDatabase();
+     key=[args.p_store,manifest.baseImportId,manifest.revision,manifest.profile.accessRevision,args.p_from||'',args.p_to||'',args.p_limit,args.p_after||''];
+     const tx=database.transaction('pages','readonly'),r=tx.objectStore('pages').get(key);
+     previous=await new Promise((ok,fail)=>{r.onsuccess=()=>ok(r.result);r.onerror=()=>fail(r.error);});
+   }catch{database=null;}
+ }
+ if(previous)return previous;
+ let page;
+ for(let attempt=0;;attempt++){
+   try{page=await api.page(args);break;}
+   catch(e){
+     const transient=e.code==='57014'||e.name==='AbortError'||e instanceof TypeError||[408,429,500,502,503,504].includes(e.status)||/네트워크|연결하지 못|시간 초과|statement timeout|failed to fetch/i.test(e.message||'');
+     if(attempt===2||!transient)throw e;
+     onRetry(attempt+1);
+     await new Promise(ok=>setTimeout(ok,400*2**attempt));
+   }
+ }
+ if(database&&page?.revision===manifest.revision&&page.role===manifest.profile.role&&Array.isArray(page.rows)){
+   try{
+     const tx=database.transaction('pages','readwrite'),store=tx.objectStore('pages');
+     // An older revision or a replaced import cannot be resumed.
+     const basis=[args.p_store,manifest.baseImportId,manifest.revision];
+     if(!args.p_after)store.delete(IDBKeyRange.bound([args.p_store],basis,false,true));
+     store.put(page,key);
+     await new Promise((ok,fail)=>{tx.oncomplete=ok;tx.onabort=()=>fail(tx.error);});
+   }catch{/* The downloaded page remains usable if this device is out of space. */}
+ }
+ return page;
+}

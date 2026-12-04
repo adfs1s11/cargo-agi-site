@@ -23,7 +23,7 @@ for (const name of [
 export function isPublic(file) {
   if (file.split('/').some(part => !part || part.startsWith('.'))) return false;
   return files.has(file)
-    || /^control\/assets\/(?:js\/[\w/-]+\.js|css\/[\w-]+\.css|icon-(?:192|512)\.png|logo(?:-mark)?\.png|NotoSansKR\.ttf|OFL\.txt)$/.test(file)
+    || /^control\/assets\/(?:js\/[\w/-]+\.js|css\/[\w-]+\.css|icon-(?:192|512)\.png|logo(?:-mark)?\.png|NotoSansKR-ui\.woff2|NotoSansKR\.ttf|OFL\.txt)$/.test(file)
     || /^control\/(?:customer|driver|driver-app|review|truck-customer)\/[\w-]+\.(?:html|css|js)$/.test(file)
     || /^control\/ocr\/[\w-]+\.js$/.test(file)
     || /^control\/(?:ocr\/vendor|driver\/vendor|vendor)\/(?:[\w-]+\/)*[\w.-]+\.(?:js|mjs|wasm|traineddata\.gz)$/.test(file)

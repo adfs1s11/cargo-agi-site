@@ -4,6 +4,9 @@ import {dispatchWorkflow,mountDispatchNav} from './ui/dispatch-workflow.js';
 
 
 
+import {loadWorkbookLibrary} from './core/utils.js';
+import {showRevisionTime} from './core/workspace-freshness.js';
+import {loadedWorkspaceStores,displayedWorkspaceBasis} from './core/supabase-cloud.js';
 import {routeStores} from './core/workspace-lazy.js';
 import {showQueryProgress} from './core/query-progress.js';
 import {readFailureReason} from './core/workspace-read-recovery.js';
@@ -61,6 +64,10 @@ const renderDriverAppAdmin=loadPage(()=>import('./ui/pages/driver-app-admin.js')
 const renderTrucks=loadPage(()=>import('./ui/pages/commercial-trucks.js'));
 const renderDriverSafety=loadPage(()=>import('./ui/pages/driver-safety.js'));
 const renderCustomerShare=loadPage(()=>import('./ui/pages/customer-share.js'));
+function progressLabel(p){
+ const names={dispatch:'배차 원장',transportHistory:'과거 운송이력',equipment:'운송차량',drivers:'기사 명부',settings:'설정',assignments:'배차 편성',imports:'업로드 이력',products:'상품차량',incidents:'사고·클레임',meta:'참고자료',rates:'운송 단가',safety:'안전 점검',settlements:'정산',closings:'마감',historyImports:'과거 등록 이력',settlementImports:'정산 등록 이력',photos:'사진'};
+ return (names[p.store]||'자료 준비')+' · '+p.loaded.toLocaleString()+' / '+p.total.toLocaleString()+'건'+(p.retry?' · 자동 재시도 '+p.retry+'/2':p.secondsLeft>0?' · 약 '+p.secondsLeft+'초 남음':'');
+}
 const renderDashboard=loadPage(()=>import('./ui/pages/dashboard.js'));
 const renderAssign=loadPage(()=>import('./ui/pages/assign.js'));
 const renderFormation=loadPage(()=>import('./ui/pages/formation.js'));
@@ -131,6 +138,7 @@ function topbarFor(id) {
   setTopbarActions(`
     ${state.settings.demo ? '<span class="badge amber" title="샘플 데이터가 포함되어 있습니다">샘플</span>' : ''}
     ${sync}
+    ${Number.isSafeInteger(displayedWorkspaceBasis()?.counts?.dispatch)?'<span class="chip" data-header-count>전체 배차 원장 '+displayedWorkspaceBasis().counts.dispatch.toLocaleString()+'행 <small data-header-basis></small></span>':''}
     <span class="badge blue" title="모든 입력·표시 금액은 공급가이며 부가세는 별도입니다">금액: 부가세 별도</span>
     <button class="btn btn-sm btn-ghost" id="available-popup">가용 기사</button>
     <a class="btn btn-sm btn-ghost" href="#/admin" data-link>관리자</a>
@@ -138,6 +146,7 @@ function topbarFor(id) {
     <button class="btn btn-sm btn-ghost" id="auth-logout">로그아웃</button>
     <a class="btn btn-sm btn-ghost" href="#/mobile" data-link title="현장 모바일">${icon('mobile')} 모바일</a>
   `);
+  showRevisionTime($('[data-header-basis]'),displayedWorkspaceBasis(),'서버 원장',true);
   $('[data-sync]')?.addEventListener('click', () => { location.hash = '#/settings'; });
   const remember=$('#remember-browser');
   if(remember){
@@ -170,7 +179,8 @@ function route({ path, segments, params }) {
   if (flow && location.hash !== flow.hash) history.replaceState(null,'',flow.hash);
   const storePage = flow?.page || (path.startsWith('m/') ? path : segments[0] || 'dashboard');
   const boardView = storePage === 'board' && (params.get('view')!=='available'||!supabaseMode()||canOpenPage(workspaceProfile()?.role,'formation')) ? params.get('view') : '';
-  const neededStores = storePage==='work-menu' ? [] : boardView==='period' ? routeStores('crew-check') : ['groups','available'].includes(boardView) ? [...routeStores('crew-check'), 'equipment']
+  const dailyList = storePage==='board' && !params.get('view');
+  const neededStores = dailyList ? routeStores('crew-check') : storePage==='work-menu' ? [] : boardView==='period' ? routeStores('crew-check') : ['groups','available'].includes(boardView) ? [...routeStores('crew-check'), 'equipment']
     : routeStores(flow?.tab==='crews'?'crew-check':storePage);
   if (flow) params = new URLSearchParams(flow.hash.split('?')[1]);
   document.getElementById('dispatch-workflow')?.remove();
@@ -191,7 +201,7 @@ function route({ path, segments, params }) {
     view.innerHTML='<section class="card card-pad"><h3>메뉴 자료 불러오기</h3><p>처음 여는 메뉴는 자료를 한 번 준비합니다. 다른 메뉴로 이동해도 원본은 유지됩니다.</p><p data-load-progress role="status">서버 확인 중…</p><a href="#/dashboard">대시보드로 돌아가기</a></section>';
     const progress=view.querySelector('[data-load-progress]');
     const tracker=showQueryProgress(progress,'원장 버전과 메뉴 자료 확인 중…');
-    ensureWorkspaceStores(neededStores,p=>tracker.stage(p.store+' · '+p.loaded.toLocaleString()+' / '+p.total.toLocaleString()+'건')).then(()=>{if(progress.isConnected)renderRoute();}).catch(e=>{if(!progress.isConnected)return;progress.textContent=e.message;const retry=document.createElement('button');retry.className='btn btn-primary';retry.textContent='다시 조회';retry.onclick=renderRoute;progress.after(retry);}).finally(tracker.stop);
+    ensureWorkspaceStores(neededStores,p=>tracker.stage(progressLabel(p))).then(()=>{if(progress.isConnected)renderRoute();}).catch(e=>{if(!progress.isConnected)return;progress.textContent=e.message;const retry=document.createElement('button');retry.className='btn btn-primary';retry.textContent='다시 조회';retry.onclick=renderRoute;progress.after(retry);}).finally(tracker.stop);
     return;
   }
 
@@ -199,7 +209,7 @@ function route({ path, segments, params }) {
     const m = MOBILE[path];
     setPageMeta(m.title, m.sub);
     document.title = `${m.title} · M&M`;
-    m.render(view, params);
+    if(path==='m/safety')loadWorkbookLibrary().then(()=>{if(view.isConnected)m.render(view,params);}).catch(e=>{view.textContent=e.message;});else m.render(view, params);
     window.scrollTo(0, 0);
     return;
   }
@@ -216,8 +226,11 @@ function route({ path, segments, params }) {
   try {
     view.dataset.regionDirty='false';
     const routeHash=location.hash;
-    const renderPage=()=>Promise.resolve().then(()=>{if(view.isConnected)return page.render(view,{tab:params.get('tab'),params,date:flow?.date});}).catch(err=>{if(!view.isConnected)return;console.error(err);view.innerHTML=`<div class="card card-pad"><h3>화면을 표시하지 못했습니다</h3><p>${esc(err.message)}</p><button class="btn btn-primary" id="route-retry">다시 조회</button></div>`;view.querySelector('#route-retry').onclick=renderRoute;});
-    if((id==='board'&&!['groups','available','period'].includes(boardView))||id==='dashboard')loadRegionMappings().catch(e=>console.warn(e.message)).finally(()=>{if(view.isConnected&&location.hash===routeHash)renderPage();});
+    const renderPage=()=>Promise.resolve().then(async()=>{
+      const excelPages=['drivers','equipment','products','safety','safety-plans','safety-plan-center','sale-closing','purchase-closing','sale-rates','purchase-rates','settlement','commercial-trucks','commercial-volvo','destination-regions','engine','assign','fleet','vehicle-safety','driver-safety','formation','equipment-safety'];
+      if(excelPages.includes(id)||(id==='board'&&(!supabaseMode()||(!dailyList&&!['groups','available','period'].includes(boardView)))))await loadWorkbookLibrary();
+      if(view.isConnected)return page.render(view,{tab:params.get('tab'),params,date:flow?.date});}).catch(err=>{if(!view.isConnected)return;console.error(err);view.innerHTML=`<div class="card card-pad"><h3>화면을 표시하지 못했습니다</h3><p>${esc(err.message)}</p><button class="btn btn-primary" id="route-retry">다시 조회</button></div>`;view.querySelector('#route-retry').onclick=renderRoute;});
+    if((id==='board'&&!dailyList&&!['groups','available','period'].includes(boardView))||(id==='dashboard'&&params.has('detail')))loadRegionMappings().catch(e=>console.warn(e.message)).finally(()=>{if(view.isConnected&&location.hash===routeHash)renderPage();});
       else if(['drivers','schedule','equipment','assign','engine','formation'].includes(id))refreshFleetClasses().catch(e=>console.warn(e.message)).finally(()=>{if(view.isConnected&&location.hash===routeHash)renderPage();});
       else renderPage();
   } catch (err) {
@@ -245,7 +258,7 @@ async function boot() {
     const forwardingOnly=supabaseMode()&&workspaceProfile()?.role==='forwarding';
     if(forwardingOnly)await selectWorkspaceCache(cacheScope(workspaceProfile(),workspaceSession().nonce));
     else if(!await bootSharedWorkspace($('#view')))return;
-    await initData();
+    await initData(supabaseMode()&&!forwardingOnly?loadedWorkspaceStores():undefined);
     const forwardingAccess=await loadForwardingAccess();
     if(forwardingOnly&&!forwardingAccess)throw Error('포워딩 업무 권한이 중지되었거나 확인되지 않았습니다. 관리자에게 문의하세요.');
     if(!forwardingOnly)try{await loadRegionMappings();}catch(e){console.warn(e.message);}

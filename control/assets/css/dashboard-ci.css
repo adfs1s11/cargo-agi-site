@@ -1,5 +1,4 @@
-@font-face {font-family:"MNM Dashboard Noto";src:local("Noto Sans KR"),url("../NotoSansKR.ttf") format("truetype");font-weight:100 900;font-display:swap;}
-.dash-ci { --dash-blue:#07558b; --dash-sky:#00a2eb; --dash-yellow:#f4c62a; color:#1a1a1a; font-family:"MNM Dashboard Noto","Noto Sans KR","Malgun Gothic",sans-serif; font-variant-numeric:tabular-nums; }
+.dash-ci { --dash-blue:#07558b; --dash-sky:#00a2eb; --dash-yellow:#f4c62a; color:#1a1a1a; font-family:"Noto Sans KR","Malgun Gothic",sans-serif; font-variant-numeric:tabular-nums; }
 .dash-ci .page-head h2,.dash-ci h3 { color:var(--dash-blue); }
 .dash-ci .dash-numbers {display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;margin:12px 0 16px;}
 .dash-ci .dash-numbers>* {background:white;border-top:3px solid var(--dash-sky);min-width:0;}
@@ -23,3 +22,12 @@
 .dash-track i.purchase {background:var(--dash-yellow);}
 .dash-ci #dashboard-brand-regions :is(th,td):first-child {position:sticky;left:0;background:#fff;z-index:1;}
 @media(max-width:650px){.dash-ci .dash-numbers{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;}.dash-ci .dash-table :is(th,td){padding:8px 6px;}.dash-report header{padding:13px 10px;}}
+
+#supabase-workspace-status[hidden],#view [data-picker][hidden],#view [data-target-label][hidden]{display:none}
+#view :is(.table,.data,.bo-table table,.dash-table) thead th{position:sticky;top:0;z-index:1;background:#edf3f9;color:#23394f}
+#view :is(.table,.data,.bo-table table,.dash-table) tbody tr:hover{background-color:#edf5ff}
+#view :is(th,td).num,#view .dash-table :is(th,td):not(:first-child),#view [data-summary] .bo-table :is(th,td):nth-child(n+2),#view [data-detail] .bo-table :is(th,td):is(:nth-child(11),:nth-child(13),:nth-child(14)){text-align:right;font-variant-numeric:tabular-nums}
+#view .daily-table{overflow:auto;max-height:65vh}#view .daily-table table{min-width:56rem}
+#view .daily-table th:first-child{min-width:7rem}#view .daily-table th:nth-child(7){min-width:12rem}
+#view :is(.tiny,.kpi-label,.kpi-foot,.small.muted,.bo-tools label){font-size:13px;color:#405568}
+#view [data-days] [aria-pressed=true]{background:#174c78;color:#fff}

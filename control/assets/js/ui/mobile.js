@@ -100,7 +100,7 @@ export function renderDriverMobile(view, params) {
         <div class="role-card">
           <div class="row-between"><div><div class="tiny muted">회전별 배차 · 운송 ${units}대</div><div style="font-size:22px;font-weight:850;letter-spacing:-.04em">${driverGroups.length}<span class="small muted">건</span></div></div>
             <div class="right"><div class="tiny muted">완료 보고</div><div style="font-size:22px;font-weight:850;letter-spacing:-.04em;color:${doneCount === items.length && items.length ? '#0a7a5b' : 'var(--ink)'}">${doneCount}<span class="small muted">/${items.length}</span></div></div>
-            <button class="icon-btn" id="m-switch" title="기사 변경">${icon('refresh')}</button>
+            <button class="icon-btn" id="m-switch" title="기사 변경" aria-label="기사 변경">${icon('refresh')}</button>
           </div>
           <div class="progress" style="margin-top:10px"><span style="width:${items.length ? (doneCount / items.length) * 100 : 0}%"></span></div>
         </div>

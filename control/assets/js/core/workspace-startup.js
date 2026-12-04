@@ -9,7 +9,7 @@ export async function resumeWorkspace({saved,profile,nonce,local,pending,api,pag
  if(head?.profile?.id!==profile.id||head.profile.role!==profile.role||head.profile.accessRevision!==profile.accessRevision){const e=Error('계정 권한이 변경됐습니다. 다시 로그인하세요.');e.code='42501';throw e;}
  if(head.baseImportId!==s.manifest.baseImportId||!Number.isSafeInteger(head.revision)||head.revision<s.manifest.revision){if(pending||delta(s.records,local,s.loadedStores).length)throw Error('원장 기준이 변경됐습니다. 미전송 작업을 백업한 뒤 확인하세요.');return null;}
  // Preserve edits even if the browser was closed before the outgoing request existed.
- if(pending||delta(s.records,local,s.loadedStores).length)return {snapshot:s,dirty:true,mode:'pending'};
+ if(pending||(s.records!==local&&delta(s.records,local,s.loadedStores).length))return {snapshot:s,dirty:true,mode:'pending'};
  if(head.revision===s.manifest.revision){basis(head);s.manifest.writeEnabled=head.writeEnabled;return {snapshot:s,dirty:false,mode:'cache'};}
  const end=await api.manifest();
  if(end.baseImportId!==s.manifest.baseImportId||end.profile.id!==profile.id||end.profile.role!==profile.role||end.profile.accessRevision!==profile.accessRevision||end.revision<head.revision||canonical(end.profile.stores)!==canonical(s.manifest.profile.stores))throw Error('조회 중 자료·권한이 변경됐습니다. 다시 접속하세요.');

@@ -1,5 +1,6 @@
 // Transport independent. The UI installs a snapshot only after every page and
 // the final manifest match; partial downloads must never replace the live cache.
+import {bufferedPage} from './download-pages.js';
 import {requireSameRevision} from './workspace-read-recovery.js';
 const keyField=store=>['meta','settings'].includes(store)?'key':'id';
 export async function readWorkspace(api,{progress=()=>{},basis=()=>{},signal,stores=null,pageSize=500,concurrency=1,reduceOnTimeout=true}={}){
@@ -13,12 +14,12 @@ export async function readWorkspace(api,{progress=()=>{},basis=()=>{},signal,sto
  async function loadStore(store){
   const expected=start.counts[store];
   if(!Number.isSafeInteger(expected)||expected<0)throw Error('원장 건수 확인 필요');
-  const rows=[],revs={},seen=new Set();let after='',limit=pageSize;
+  const rows=[],revs={},seen=new Set();let after='',limit=pageSize;const started=Date.now();
   do{
    if(failed)return;
    signal?.throwIfAborted();
    let page;
-   try{page=await api.page({p_store:store,p_access_revision:start.profile.accessRevision,p_revision:start.revision,p_after:after,p_limit:limit});}
+   try{page=await bufferedPage(api,{p_store:store,p_access_revision:start.profile.accessRevision,p_revision:start.revision,p_after:after,p_limit:limit},start,{cache:expected>pageSize&&typeof indexedDB!=='undefined',onRetry:retry=>progress({store,loaded:rows.length,total:expected,retry})});}
    catch(e){if(reduceOnTimeout&&e.code==='57014'&&limit>500){limit=Math.max(500,Math.floor(limit/2));continue;}throw e;}
    if(page.revision!==start.revision||page.role!==start.profile.role||!Array.isArray(page.rows)||page.rows.length>limit)throw Error('조회 중 자료·권한이 변경됐습니다');
    let last=after;
@@ -28,10 +29,10 @@ export async function readWorkspace(api,{progress=()=>{},basis=()=>{},signal,sto
     seen.add(row.key);rows.push(row.value);revs[row.key]=row.revision;last=row.key;
    }
    if(page.next!==null&&(typeof page.next!=='string'||!page.rows.length||page.next!==last||page.next===after))throw Error('페이지 연결 오류');
-   after=page.next;progress({store,loaded:rows.length,total:expected});
+   after=page.next;progress({store,loaded:rows.length,total:expected,secondsLeft:rows.length?Math.ceil((Date.now()-started)*(expected-rows.length)/rows.length/1000):null});
    if(rows.length>expected)throw Error('조회 건수가 원장과 다릅니다');
   }while(after!==null);
-  if(rows.length!==expected)throw Error('조회 누락: '+store);
+  if(rows.length!==expected)throw Error('조회 건수가 원장과 일치하지 않습니다.');
   records[store]=rows;versions[store]=revs;
  }
  const workers=Array.from({length:Math.min(concurrency,selected.length)},async()=>{

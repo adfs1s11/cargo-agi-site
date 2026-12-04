@@ -70,8 +70,23 @@ export function metaFamilyRange(prefix) {
   return IDBKeyRange.bound(prefix, prefix.slice(0,-1) + ';', false, true);
 }
 
+export function readStorePages(store,done,fail){
+  const rows=[];
+  function read(range){
+    const request=store.getAll(range,250);
+    request.onerror=()=>fail(request.error);
+    request.onsuccess=()=>{
+      const page=request.result;rows.push(...page);
+      if(page.length<250){done(rows);return;}
+      read(IDBKeyRange.lowerBound(page.at(-1)[store.keyPath],true));
+    };
+  }
+  read();
+}
 export async function getAll(store, range) {
-  return wrap((await tx(store)).getAll(range));
+  const target=await tx(store);
+  if(range)return wrap(target.getAll(range));
+  return new Promise((resolve,reject)=>readStorePages(target,resolve,reject));
 }
 export async function get(store, key) {
   return wrap((await tx(store)).get(key));
@@ -134,7 +149,11 @@ export async function estimateStorage() {
 
 export async function exportAll() {
   const out = { app: 'mm-transport-control', version: 1, exportedAt: new Date().toISOString(), data: {} };
-  for (const name of Object.keys(STORES)) out.data[name] = await getAll(name);
+  for (const name of Object.keys(STORES)) {
+    if(name!=='settings'){out.data[name]=await getAll(name);continue;}
+    const [before,after]=await Promise.all([getAll(name,IDBKeyRange.upperBound('_supabaseStartupV1',true)),getAll(name,IDBKeyRange.lowerBound('_supabaseStartupV1;',false))]);
+    out.data[name]=[...before,...after];
+  }
   // Rebuildable startup cache is not business data or a recovery request.
   out.data.settings = out.data.settings.filter(row => row.key !== '_supabaseStartupV1');
   return out;

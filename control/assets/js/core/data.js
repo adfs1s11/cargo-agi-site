@@ -74,11 +74,11 @@ const deepMerge = (base, patch) => {
   return out;
 };
 
-export async function initData() {
+export async function initData(initialStores) {
   const saved = await db.getSetting('settings');
   state.settings = deepMerge(structuredClone(DEFAULT_SETTINGS), saved || {});
   await db.setSetting('settings', state.settings);
-  await reloadAll();
+  await (initialStores?reloadDataStores(initialStores):reloadAll());
   // Switch existing browsers to operational data once; never insert examples automatically.
   if (!supabaseMode() && !await db.get('meta', 'operationalReadyV1')) {
     await clearDemoData();
@@ -94,6 +94,7 @@ export async function initData() {
 }
 
 const DATA_STORES=['drivers','equipment','products','incidents','assignments','imports','dispatch','safety','transportHistory','historyImports'];
+export function reloadDataStores(stores){return reloadStores(stores.filter(s=>DATA_STORES.includes(s)));}
 export async function reloadAll(){return reloadStores(DATA_STORES);}
 export async function reloadStores(stores){
  const values=await Promise.all(stores.map(store=>db.getAll(store)));

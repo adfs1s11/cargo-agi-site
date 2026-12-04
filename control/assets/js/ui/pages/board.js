@@ -166,7 +166,7 @@ export default function renderBoard(view, ctx = {}) {
           </div>
           <div class="row" style="gap:6px">
             <span class="tiny muted" id="scroll-hint">스크롤하면 계속 불러옵니다</span>
-            <button class="icon-btn" id="btn-scroll-top" title="맨 위로">${icon('arrowUp')}</button>
+            <button class="icon-btn" id="btn-scroll-top" title="맨 위로" aria-label="맨 위로">${icon('arrowUp')}</button>
           </div>
         </div>
         <div class="bulkbar hidden" id="bulkbar">
@@ -524,7 +524,7 @@ export default function renderBoard(view, ctx = {}) {
           <h3 style="font-size:17px;font-weight:800;margin-top:7px;line-height:1.35">${esc(r.customer || '거래처 미상')}</h3>
           <div class="small muted">${dateLabel(r.date, true)} · ${esc(r.origin || '-')} → ${esc(r.destination || '-')}</div>
         </div>
-        ${inDrawer ? '' : `<button class="icon-btn" id="side-close" title="닫기">${icon('close')}</button>`}
+        ${inDrawer ? '' : `<button class="icon-btn" id="side-close" title="닫기" aria-label="닫기">${icon('close')}</button>`}
       </div>
       <div class="side-body">
         <div class="side-section">
@@ -546,7 +546,7 @@ export default function renderBoard(view, ctx = {}) {
                 <strong>${esc(r.driver)}</strong>
                 <small>${esc(carrierAssigned(r)?'업체 의뢰 · 실기사 입력 대기':drv?.type || '기사')} · ${esc(r.driverPhone || drv?.phone || '연락처 없음')}</small>
               </div>
-              <button class="icon-btn" id="side-copy" title="차대번호 복사">${icon('copy')}</button>
+              <button class="icon-btn" id="side-copy" title="차대번호 복사" aria-label="차대번호 복사">${icon('copy')}</button>
             </div>
             <div class="row" style="gap:5px;margin-top:8px"><span class="badge blue">${esc(r.vehicleNo || drv?.vehicleNo || '차량 미지정')}</span>${eq ? `<span class="tag">${esc(eq.type)} · ${nf(eq.capacity)}대</span>` : ''}</div>
           ` : `<div class="insight warn" style="padding:9px 10px">${icon('warning')}<div><b>${esc(operatingStage(entry).label)}</b>${entry?.reason?' · '+esc(entry.reason):''}</div></div>`}

@@ -1,4 +1,5 @@
-import {ensureReferenceHistory} from '../../core/supabase-cloud.js';
+import {showRevisionTime} from '../../core/workspace-freshness.js';
+import {displayedWorkspaceBasis,ensureReferenceHistory} from '../../core/supabase-cloud.js';
 import {sharedOnlineMode} from '../../core/shared-auth.js';
 import {
   $, $$, esc, icon, nf, num, readFile, downloadJson, toast, openModal, confirmBox, timeAgo, todayStr, round,
@@ -46,6 +47,8 @@ export default function renderSettings(view, ctx = {}) {
 
   /* ---------------- 일반 ---------------- */
   function drawGeneral() {
+    const basis=displayedWorkspaceBasis();
+    const count=(name,unit)=>{const n=basis?basis.counts?.[name]:state[name]?.length;return Number.isSafeInteger(n)?nf(n)+unit:'조회 대상 외';};
     body.innerHTML = `
       <div class="split">
         <div class="stack">
@@ -81,17 +84,18 @@ export default function renderSettings(view, ctx = {}) {
         </div>
         <div class="stack">
           <div class="card card-pad">
-            <h3 style="font-size:13.5px;font-weight:750;margin-bottom:9px">현재 데이터</h3>
+            <h3 style="font-size:13.5px;font-weight:750;margin-bottom:9px">현재 데이터</h3><small data-basis></small>
             ${[
-              ['배차 원장', nf(state.dispatch.length) + '건'], ['기사', nf(state.drivers.length) + '명'],
-              ['운송차량', nf(state.equipment.length) + '대'], ['상품차량', nf(state.products.length) + '개'],
-              ['사고·클레임', nf(state.incidents.length) + '건'], ['안전점검', nf(state.safety.length) + '대'], ['가져오기 이력', nf(state.imports.length) + '건'],
+              ['배차 원장', count('dispatch','건')], ['기사', count('drivers','명')],
+              ['운송차량', count('equipment','대')], ['상품차량', count('products','개')],
+              ['사고·클레임', count('incidents','건')], ['안전점검', count('safety','대')], ['가져오기 이력', count('imports','건')],
             ].map(([k, v]) => `<div class="row-between" style="padding:6px 0;border-bottom:1px solid var(--line-2)"><span class="small muted">${k}</span><b class="small">${v}</b></div>`).join('')}
           </div>
           <div class="insight">${icon('lock')}<div><b>저장 위치</b> — ${sharedOnlineMode()?'업무 자료는 로그인한 직원들이 같은 온라인 공용 원장을 사용합니다. 화면 위 저장 상태를 확인하세요. 인터넷 연결이 끊기거나 저장 충돌이 발생하면 수정 내용은 이 PC에 대기합니다.':'현재는 브라우저별 저장입니다. 온라인 공용 원장 전환 전 자료를 백업해 주세요.'}</div></div>
         </div>
       </div>`;
 
+    if(basis)showRevisionTime(body.querySelector('[data-basis]'),basis,'서버 원장',true);
     $('#logo-upload').onclick = () => $('#logo-file').click();
     $('#logo-file').onchange = async (e) => {
       const f = e.target.files?.[0];

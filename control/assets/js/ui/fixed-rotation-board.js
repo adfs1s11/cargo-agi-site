@@ -2,7 +2,7 @@ import {refreshFleetClasses,fleetClass} from '../core/fleet.js';
 import {rotationClasses,rotationBookings} from '../core/rotation-bookings.js';
 import {state} from '../core/data.js';
 import {workspaceRpc} from '../core/supabase-session.js';
-import {ensureWorkspaceStores,referencePeriod} from '../core/supabase-cloud.js';
+import {ensureWorkspaceStores,referencePeriod,rotationDay} from '../core/supabase-cloud.js';
 import {referenceList,referenceSheet} from '../core/dispatch-reference-store.js';
 import {rosterMonth,rosterSheets} from '../core/metro-fixed.js';
 import {types,leaveTypes,fleetPairs,seedRotation,referenceLeave,eligibility,place,entriesOn} from '../core/fixed-rotation.js';
@@ -27,6 +27,7 @@ export async function fixedRotationBoard(host){
  const plate=r=>state.equipment.find(x=>x.id===r.vehicle)?.plateNo||'차량 연결 확인';
  const read=()=>workspaceRpc('tms_fixed_rotation',{p_day:date});
  async function load(){
+  if(!validDate(date))return;
   const id=++loadId;result.textContent='운영 순번과 기사·차량 원장을 확인하고 있습니다…';
   try{
    const [saved,books]=await Promise.all([read(),referenceList(),ensureWorkspaceStores(['drivers','equipment','settings','assignments']),refreshFleetClasses()]);
@@ -35,7 +36,7 @@ export async function fixedRotationBoard(host){
     .filter(x=>x.m<=month).sort((a,b)=>b.m.localeCompare(a.m));
    const source=candidates[0];
    const [ref,dayRows]=await Promise.all([source?referenceSheet(source.b.id,source.s.name):null,
-    referencePeriod(date,date,()=>{},['dispatch']).then(x=>({rows:x.records.dispatch}),e=>({error:e.message}))]);
+    rotationDay(date).then(rows=>({rows}))]);
    if(id!==loadId||!host.isConnected)return;
    board=saved;sheet=ref;pairs=fleetPairs(state.drivers,state.equipment);
    classes=new Map(state.equipment.map(eq=>[eq.id,fleetClass({vehicleNo:eq.plateNo},[],state.settings.fleet).code]));
@@ -54,7 +55,9 @@ export async function fixedRotationBoard(host){
    if(!entries.some(r=>classOf(r)===selected))selected=Object.keys(rotationClasses).find(c=>entries.some(r=>classOf(r)===c))||'A';
    leave=referenceLeave(sheet,state.drivers,date);
    scores=null;period='';draw();
-  }catch(e){if(id===loadId)result.textContent='순번 조회 실패 · '+e.message;}
+  }catch(e){if(id!==loadId)return;
+   result.textContent=/size|large|serialize|크기|용량|MB|quota/i.test(e.message)?'순번 자료가 너무 커서 조회하지 못했습니다. 기간을 좁혀 다시 시도해 주세요.':'순번 조회 실패 · '+e.message;
+   const retry=document.createElement('button');retry.className='btn';retry.textContent='다시 조회';retry.onclick=load;result.append(' ',retry);}
  }
  async function save(next,reason,expected){
   if(!host.isConnected||expected.day!==date||expected.rev!==board.revision)throw Error('조회 기준이 바뀌었습니다. 순번을 다시 확인하세요.');

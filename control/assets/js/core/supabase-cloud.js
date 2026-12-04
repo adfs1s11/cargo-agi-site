@@ -1,3 +1,4 @@
+import {storeCheckpoint,loadCheckpoint} from './startup-parts.js';
 import {readWorkspacePeriod} from './workspace-period.js';
 import {STARTUP_STORES,NORMAL_STORES,storesReady,mergeStoreSnapshots,readDashboardDay} from './workspace-lazy.js';
 import {SNAPSHOT_KEY,savedSnapshot,resumeWorkspace} from './workspace-startup.js';
@@ -10,7 +11,7 @@ import {workspaceRpc,workspaceWrite,workspaceSession,workspaceProfile} from './s
 import {cacheScope} from './workspace-access.js';
 import {readWorkspace,partitionChanges} from './workspace-transfer.js';
 import {cleanRecords,delta,canonical,overlayChanges} from './cloud-model.js';
-import {reloadAll} from './data.js';
+import {reloadAll,reloadDataStores} from './data.js';
 import {esc,downloadJson} from './utils.js';
 import {installWorkspaceCache} from './workspace-cache.js';
 import {canAutoRetry,rebasePendingRecords} from './workspace-retry.js';
@@ -23,7 +24,7 @@ let snapshot=null,busy=false,dirty=false,refresh=()=>{},timer,pollTimer,writeEpo
 export const hasPendingSupabase=()=>dirty||busy;
 export function displayedWorkspaceBasis(){
  const manifest=snapshot?.manifest;
- return manifest?{revision:manifest.revision,baseImportId:manifest.baseImportId}:null;
+ return manifest?{revision:manifest.revision,baseImportId:manifest.baseImportId,counts:manifest.counts}:null;
 }
 export async function confirmSupabaseSaved({timeoutMs=90000}={}){
  let deadline=Date.now()+timeoutMs,revision=snapshot?.manifest.revision;
@@ -43,12 +44,13 @@ function status(message,error=false){
  if(!el){el=document.createElement('div');el.id='supabase-workspace-status';el.setAttribute('role','status');el.style.cssText='position:sticky;top:0;z-index:45;padding:12px 20px;background:#eef5ff;border-bottom:1px solid #bfd0e5';document.body.prepend(el);}
  el.innerHTML=`<b>Supabase 운영 원장</b> · ${esc(message)} <button id="sb-save-retry" class="btn btn-xs">${dirty?'저장 다시 확인':'다시 연결'}</button> <button id="sb-work-backup" class="btn btn-xs">작업 백업</button>`;
  const basis=document.createElement('small');basis.style.display='block';el.append(basis);
- showRevisionTime(basis,snapshot?.manifest);
+ if(error)showRevisionTime(basis,snapshot?.manifest);
+ el.hidden=!error;
  el.style.background=error?'#fff0ed':'#eef5ff';
  el.querySelector('#sb-save-retry').onclick=retrySupabase;
  el.querySelector('#sb-work-backup').onclick=async()=>downloadJson(await db.exportAll(),'M&M_개인작업_복구백업.json');
 }
-async function persistStartup(){const database=await db.openDb();return new Promise((resolve,reject)=>{const tx=db.quietTransaction(database,['settings'],'readwrite');tx.objectStore('settings').put({key:SNAPSHOT_KEY,value:savedSnapshot(snapshot,workspaceSession().nonce)});tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error||Error('빠른 시작 자료 보관 실패'));});}
+async function persistStartup(){const database=await db.openDb();return new Promise((resolve,reject)=>{const tx=db.quietTransaction(database,['settings'],'readwrite');storeCheckpoint(tx.objectStore('settings'),{snapshot,nonce:workspaceSession().nonce});tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error||Error('빠른 시작 자료 보관 실패'));});}
 async function startupLocal(stores){return cleanRecords(Object.fromEntries(await Promise.all(stores.map(async store=>[store,store==='settings'?[await db.get('settings','settings')].filter(Boolean):await db.getAll(store)]))));}
 async function localQueue(value){const database=await db.openDb();return new Promise((resolve,reject)=>{const tx=db.quietTransaction(database,['settings'],'readwrite');tx.objectStore('settings').put({key:'_supabaseOutgoing',value});tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error||Error('저장 요청 보관 실패'));});}
 export async function bootSupabase(view){
@@ -60,7 +62,7 @@ export async function bootSupabase(view){
  clearTimeout(timer);clearInterval(pollTimer);unsubscribe?.();dirty=false;busy=false;writeEpoch=0;pollFailures=0;nextPollAt=0;dirtyStores.clear();
  const profile=workspaceProfile();await db.selectWorkspaceCache(cacheScope(profile,workspaceSession().nonce));
  const pending=await db.getSetting('_supabaseOutgoing');
- const saved=await db.getSetting(SNAPSHOT_KEY);
+ const saved=await loadCheckpoint();
  const nonce=workspaceSession().nonce;
  const initialStores=[...new Set([...(fastStart?STARTUP_STORES:NORMAL_STORES),...(pending?.changes||[]).map(c=>c.store)])];
  const observedStores=[...new Set([...initialStores,...(saved?.snapshot?.loadedStores||[])])];
@@ -86,7 +88,7 @@ export async function bootSupabase(view){
   const records=pending?overlayChanges(result.snapshot.records,pending.changes):result.snapshot.records;
   const localSettings=[{key:SNAPSHOT_KEY,value:savedSnapshot(result.snapshot,nonce)}];
   if(pending)localSettings.push({key:'_supabaseOutgoing',value:pending});
-  const installed=await installWorkspaceCache(records,{expected:local,stores:observedStores,expectedQueue:pending,localSettings});
+  const installed=await installWorkspaceCache(records,{expected:local,stores:observedStores,replaceStores:result.mode==='fresh'?Object.keys(db.STORES):result.snapshot.loadedStores,expectedQueue:pending,localSettings});
   if(!installed)throw Error('조회 중 이 PC의 작업이 변경되어 보존했습니다. 다시 조회하세요.');
  }
  snapshot=result.snapshot;dirty=result.dirty;
@@ -132,7 +134,9 @@ export async function flushSupabase({autoRetry=true}={}){
    for(const c of queue.command.changes){snapshot.versions[c.store]||={};snapshot.versions[c.store][c.key]=receipt.revision;}
    snapshot.manifest.revision=receipt.revision;acknowledged+=totals[queue.cursor];queue.cursor++;queue.command=null;report();await localQueue(queue);
   }
-  snapshot.records=overlayChanges(snapshot.records,queue.changes);const remaining=recovering?delta(snapshot.records,await readLocal(),snapshot.loadedStores):[];await persistStartup();await localQueue(null);dirty=writeEpoch!==epoch||remaining.length>0;for(const change of remaining)dirtyStores.add(change.store);if(!dirty)dirtyStores.clear();
+  snapshot.records=overlayChanges(snapshot.records,queue.changes);
+  for(const store of snapshot.loadedStores)snapshot.manifest.counts[store]=(snapshot.records[store]||[]).length;
+  const remaining=recovering?delta(snapshot.records,await readLocal(),snapshot.loadedStores):[];await persistStartup();await localQueue(null);dirty=writeEpoch!==epoch||remaining.length>0;for(const change of remaining)dirtyStores.add(change.store);if(!dirty)dirtyStores.clear();
   status(dirty?'추가 변경 저장 대기':`서버 저장 완료 · ${snapshot.manifest.revision}차`);
   if(dirty){clearTimeout(timer);timer=setTimeout(flushSupabase,0);}
  }catch(e){dirty=true;lastSaveStatus=e.status;lastSaveError=syncFailureMessage(e,'save');status(lastSaveError,true);}
@@ -195,7 +199,7 @@ async function rebaseRejectedQueue(automatic){
        currentChanges.some(c=>canonical(c)!==canonical(queued.get(JSON.stringify([c.store,c.key])))))return false;
    }
    status('입력을 보존하며 최신 원장과 대조 중');
-   const resumed=await resumeWorkspace({saved:savedSnapshot(snapshot,nonce),profile:workspaceProfile(),nonce,local:snapshot.records,pending:null,api});
+   const resumed=await resumeWorkspace({saved:{format:1,nonce,snapshot:{...snapshot,manifest:{...snapshot.manifest}}},profile:workspaceProfile(),nonce,local:snapshot.records,pending:null,api});
    if(!resumed||resumed.dirty)throw Error('최신 원장 대조에 실패했습니다. 입력은 보관 중입니다.');
    const latest=resumed.snapshot,merged=rebasePendingRecords(snapshot,latest,local);
    const installed=await installWorkspaceCache(merged.records,{expected:local,expectedQueue:queue,stores:snapshot.loadedStores,localSettings:[{key:SNAPSHOT_KEY,value:savedSnapshot(latest,nonce)},{key:'_supabaseOutgoing',value:null}]});
@@ -226,6 +230,7 @@ export function startSupabase(onRefresh){
  if(dirty)flushSupabase();
 }
 
+export const loadedWorkspaceStores=()=>snapshot?.loadedStores;
 export function workspaceStoresReady(stores=NORMAL_STORES){return storesReady(snapshot,stores);}
 export function referenceHistoryReady(){return workspaceStoresReady(['transportHistory']);}
 export function ensureReferenceHistory(progress){return ensureWorkspaceStores(['transportHistory'],progress);}
@@ -238,7 +243,7 @@ export async function ensureWorkspaceStores(stores=NORMAL_STORES,progress=()=>{}
   try{
    for(let attempt=0;attempt<3;attempt++){
     const expected=snapshot,nonce=workspaceSession().nonce;
-    const resumed=await resumeWorkspace({saved:savedSnapshot(snapshot,nonce),profile:workspaceProfile(),nonce,local:snapshot.records,pending:null,api});
+    const resumed=await resumeWorkspace({saved:{format:1,nonce,snapshot:{...snapshot,manifest:{...snapshot.manifest}}},profile:workspaceProfile(),nonce,local:snapshot.records,pending:null,api});
     if(!resumed||resumed.dirty)throw Error('최신 원장 기준을 확인하지 못했습니다. 다시 연결해 주세요.');
     const latest=resumed.snapshot,missing=stores.filter(s=>latest.manifest.profile.stores.includes(s)&&!latest.loadedStores.includes(s));
     const incoming=await readWorkspace(api,{pageSize:2000,concurrency:3,stores:missing,progress});
@@ -247,9 +252,10 @@ export async function ensureWorkspaceStores(stores=NORMAL_STORES,progress=()=>{}
     if(snapshot!==expected||dirty)throw Error('입력한 작업을 보존했습니다. 저장 후 다시 조회하세요.');
     progress({store:'조회 완료 · PC 작업 준비',loaded:1,total:1});
     await new Promise(resolve=>setTimeout(resolve,0));
-    const installed=await installWorkspaceCache(merged.records,{expected:snapshot.records,stores:snapshot.loadedStores});
+    const changedRevision=latest.manifest.revision!==snapshot.manifest.revision;
+    const installed=await installWorkspaceCache(merged.records,{expected:snapshot.records,stores:changedRevision?snapshot.loadedStores:[],replaceStores:[...new Set([...missing,...(changedRevision?snapshot.loadedStores:[])])],localSettings:[{key:SNAPSHOT_KEY,value:{snapshot:merged,nonce},changedStores:changedRevision?null:missing}]});
     if(!installed)throw Error('입력한 작업을 보존했습니다. 저장 후 다시 조회하세요.');
-    snapshot=merged;await persistStartup();await reloadAll();
+    snapshot=merged;await reloadDataStores(latest.manifest.revision!==expected.manifest.revision?merged.loadedStores:missing);
     status('메뉴 자료 확인 완료 · '+snapshot.manifest.revision+'차');return;
    }
   }finally{busy=false;}
@@ -261,5 +267,12 @@ export async function dashboardDay(date,progress){
  return readDashboardDay(api,snapshot.manifest,date,progress);
 }
 
+export async function rotationDay(date){
+ await confirmSupabaseSaved();
+ const manifest=await api.manifest();
+ const page=args=>workspaceRpc('tms_rotation_dispatch_page',{p_day:date,p_access_revision:args.p_access_revision,p_revision:args.p_revision,p_after:args.p_after,p_limit:args.p_limit});
+ const result=await readWorkspacePeriod({head:api.head,page},manifest,{from:date,to:date,stores:['dispatch'],pageSize:500});
+ return result.records.dispatch;
+}
 // Period views never enter the writable whole-store cache.
 export async function referencePeriod(from,to,progress=()=>{},stores){await confirmSupabaseSaved();const manifest=await api.manifest();return readWorkspacePeriod(api,manifest,{from,to,progress,stores});}

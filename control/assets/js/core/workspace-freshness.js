@@ -7,11 +7,11 @@ export function koreaTime(value,missing='기록 없음'){
 }
 const scope=()=>JSON.stringify([workspaceProfile()?.id,workspaceProfile()?.accessRevision,workspaceSession()?.nonce]);
 let latestTime,latestSheet;
-export function showRevisionTime(host,manifest,label='표시 원장'){
+export function showRevisionTime(host,manifest,label='표시 원장',compact=false){
   if(!host||!manifest||!Number.isSafeInteger(manifest.revision))return;
   const key=JSON.stringify([scope(),manifest.baseImportId,manifest.revision]);
   host.dataset.basis=key;
-  const prefix=label+' '+manifest.revision.toLocaleString()+'차 · 원장 기록 시각 ';
+  const prefix=compact?label+' · ':label+' '+manifest.revision.toLocaleString()+'차 · 원장 기록 시각 ';
   host.textContent=prefix+'조회 중…';
   if(latestTime?.key!==key){
     const request=workspaceRpc('tms_workspace_revision_time',{p_base:manifest.baseImportId,p_revision:manifest.revision},{timeoutMs:6000});
@@ -19,7 +19,7 @@ export function showRevisionTime(host,manifest,label='표시 원장'){
     request.catch(()=>{if(latestTime?.request===request)latestTime=null;});
   }
   const set=value=>{if(host.isConnected&&host.dataset.basis===key)host.textContent=prefix+value;};
-  latestTime.request.then(value=>set(koreaTime(value,'기록 없음')+' (한국시간)'),()=>set('확인 불가'));
+  latestTime.request.then(value=>set(compact?(Number.isFinite(Date.parse(value))?new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(value))+' 기준':'기준 시각 미확인'):koreaTime(value,'시각 미확인')+' (한국시간)'),()=>set('확인 불가'));
 }
 export function readSheetStatus({force=false}={}){
   const key=scope();

@@ -123,7 +123,7 @@ export default function renderDrivers(view,ctx={}) {
         <td>${rated ? `<span class="strong">${s.total}</span><span class="tiny muted">점</span>` : '<span class="muted small">-</span>'}</td>
         <td class="num">${s?.incidents ? `<span class="badge red">${s.incidents}</span>` : '<span class="muted">0</span>'}</td>
         <td><span class="badge ${d.status === 'active' ? 'green' : 'gray'}">${d.status === 'active' ? '활동' : '비활동'}</span></td>
-        <td><button class="icon-btn" data-edit="${d.id}" title="수정">${icon('edit')}</button></td>
+        <td><button class="icon-btn" data-edit="${d.id}" title="수정" aria-label="수정">${icon('edit')}</button></td>
       </tr>`;
     }).join('');
     tbody.querySelectorAll('tr[data-id]').forEach((tr) => {

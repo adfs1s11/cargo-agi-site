@@ -15,7 +15,7 @@ const dimensions = {destination:'도착지',region:'권역',brand:'브랜드'};
 const detailHeaders = ['운송일','권역','도착지','브랜드','거래처','출발지','차종','차대번호','기사·업체','운송차량','회전','배차 상태','원장 대수','집계 대수','자료 출처'];
 const summaryHeaders = ['원장 행','배정 대수','미배차 대수','유효 운송 대수'];
 const compare = new Intl.Collator('ko',{numeric:true}).compare;
-async function reportMasters(period,basis,cached){
+export async function reportMasters(period,basis,cached){
   if(basis?.baseImportId===period.baseImportId&&basis.revision===period.revision)return cached;
   const api={manifest:()=>workspaceRpc('tms_workspace_manifest'),page:args=>workspaceRpc('tms_workspace_page_fast',args)};
   const latest=await readWorkspace(api,{stores:['assignments','drivers'],pageSize:2000});
@@ -159,7 +159,7 @@ export function renderPeriodReport(view,date){
   const setOptions=(select,title,values)=>{const old=select.value;const choices=[...new Set(values)].sort(compare);select.innerHTML='<option value="">전체 '+title+'</option>'+choices.map(v=>'<option value="'+esc(v)+'">'+esc(v)+'</option>').join('');if(choices.includes(old))select.value=old;};
   async function load(){
     const start=from.value,end=to.value,id=++request,includeHistory=historyInput.checked;
-    period=null;result=null;items=[];results.hidden=true;download.disabled=true;
+    download.disabled=true;
     if(!validDate(start)||!validDate(end)||start>end){progress.textContent='시작일과 종료일을 확인하세요.';return;}
     progress.textContent='기간 내 배차와 도착지·권역 전환표를 확인하고 있습니다…';
     try{
@@ -189,10 +189,10 @@ export function renderPeriodReport(view,date){
       setOptions(region,'권역',items.map(r=>r.region));showBrandOptions();
       const skipped=rows.length+history.length-items.length;
       results.hidden=false;progress.textContent=start+' ~ '+end+' · 운영 배차 '+nf(rows.length)+'행'+(includeHistory?' · 참고 이력 '+nf(history.length)+'행 · 운영과 중복 제외 '+nf(skipped)+'행':'')+' 조회 완료';filter();
-    }catch(error){if(id===request){results.hidden=true;progress.textContent='조회하지 못했습니다. '+error.message;}}
+    }catch(error){if(id===request){download.disabled=!result?.rows.length;progress.textContent='조회하지 못했습니다. '+error.message+(period?' · 직전 조회 결과 '+period.start+' ~ '+period.end+' 표시 중':'');}}
   }
   form.onsubmit=e=>{e.preventDefault();load();};
-  form.oninput=()=>{request++;period=null;result=null;results.hidden=true;progress.textContent='기간 조회를 눌러 변경한 기간을 확인하세요.';};
+  form.oninput=()=>{request++;download.disabled=true;progress.textContent='기간 조회를 눌러 변경한 기간을 확인하세요.'+(period?' · 현재 표는 '+period.start+' ~ '+period.end+' 기준':'');};
   region.onchange=filter;
   search.oninput=()=>{exact='';filter();};
   dimension.onchange=()=>{summaryPage=0;drawPages();};

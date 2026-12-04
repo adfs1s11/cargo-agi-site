@@ -19,7 +19,7 @@ export async function renderPartyClosing(body,{month,side='sale'}){
  const last=new Date(Number(month.slice(0,4)),Number(month.slice(5)),0).getDate();
  panel.innerHTML=`<nav class="tabs"><a class="btn" href="#/sale-closing">매출 마감</a> <a class="btn" href="#/purchase-closing">매입 마감</a></nav><h3>${side==='sale'?'매출처별':'기사·소속회사별 매입'} 건별 마감</h3><div class="form-grid">
  <label>마감 구분<select class="select" data-mode>${options(Object.entries(modes).filter(([mode])=>sideOf(mode)===side))}</select></label>
- <label>마감 대상<select class="select" data-target></select></label>
+ <label data-picker hidden>기사명 · 차량번호 검색<input class="input" type="search" list="closing-driver-options" data-search-driver autocomplete="off"><datalist id="closing-driver-options"></datalist></label><label data-target-label>마감 대상<select class="select" data-target></select></label>
  <label>운송 시작일<input class="input" type="date" data-from value="${esc(month)}-01"></label>
  <label>운송 종료일<input class="input" type="date" data-to value="${esc(month)}-${last}"></label></div>
  <p><button type="button" class="btn btn-primary" data-preview>기간 운송 조회</button> <button type="button" class="btn" data-history>기간 마감 이력</button> <button type="button" class="btn" data-register-open>${partyLabel} 등록·관리</button></p>
@@ -46,7 +46,20 @@ export async function renderPartyClosing(body,{month,side='sale'}){
  const customers=[...new Set(state.dispatch.map(r=>String(r.customer||'').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ko'));
  el('source-choice').innerHTML='<option value="">오더 거래처 선택</option>'+options(customers.map(s=>[s,s]));
  el('source-choice').onchange=()=>{const source=el('source-choice');if(source.value)el('sources').value=[...new Set([...el('sources').value.split(/\r?\n/).map(s=>s.trim()).filter(Boolean),source.value])].join('\n');source.value='';};
- const driverOptions=options(drivers.map(d=>[d.id,d.name+' · '+(d.vehicleNo||'차량 미등록')]));
+ const driverNames=new Map(),byLabel=new Map();
+ for(const d of drivers){
+   const base=d.name+' · '+(d.vehicleNo||'차량 미등록');
+   const count=(driverNames.get(base)||0)+1;driverNames.set(base,count);
+   byLabel.set(count===1?base:base+' ('+count+')',d.id);
+ }
+ const driverOptions=options([...byLabel].map(([label,id])=>[id,label]));
+ panel.querySelector('datalist').innerHTML=[...byLabel.keys()].map(label=>'<option value="'+esc(label)+'"></option>').join('');
+ el('search-driver').oninput=()=>{
+   const id=byLabel.get(el('search-driver').value)||'';
+   if(el('target').value===id)return;
+   el('target').value=id;
+   if(id)el('target').dispatchEvent(new Event('change'));else {invalidate();overview.draw();}
+ };
  el('members').innerHTML=driverOptions;
  el('match').onclick=()=>{
    const name=el('name').value.trim();
@@ -56,13 +69,14 @@ export async function renderPartyClosing(body,{month,side='sale'}){
    el('party-msg').textContent='명부의 소속명 일치 '+nf(ids.size)+'명 · 실제 마감 대상 기사를 확인한 뒤 등록하세요.';
  };
  function targets(){
-   const mode=el('mode').value;
+   const mode=el('mode').value;el('picker').hidden=mode!=='driver';el('target-label').hidden=mode==='driver';el('search-driver').value='';
    el('target').innerHTML='<option value="">대상 선택</option>'+(mode==='driver'?driverOptions:options(parties.filter(p=>p.kind===mode).map(p=>[p.id,p.name])));
  }
  async function registry(){
    parties=await workspaceRpc('tms_billing_parties');
    const previous=el('target').value;targets();
    if([...el('target').options].some(o=>o.value===previous))el('target').value=previous;
+   if(el('mode').value==='driver')el('search-driver').value=el('target').value?el('target').selectedOptions[0].textContent:'';
    const names=new Map(drivers.map(d=>[d.id,d.name]));
    el('registry').innerHTML=parties.filter(p=>p.kind===partyKind).map(p=>'<p><b>'+esc(p.name)+'</b> '+esc((p.sources||[]).map(s=>p.kind==='sale'?s:names.get(s)||'명부 확인').join(', '))+'</p>').join('')||'<p>등록된 '+partyLabel+'가 없습니다.</p>';
    overview.setParties(parties);
@@ -93,7 +107,7 @@ export async function renderPartyClosing(body,{month,side='sale'}){
  const overview=bindClosingOverview(el('overview'),{state,side,period,selected:()=>el('mode').value==='driver'?el('target').value:'',
    selectDriver(id){if(el('mode').value!=='driver'){el('mode').value='driver';el('mode').dispatchEvent(new Event('change'));}el('target').value=id;el('target').dispatchEvent(new Event('change'));}});
  el('mode').onchange=()=>{invalidate();targets();overview.draw();};
- el('target').onchange=()=>{overview.draw();if(el('target').value)preview();else invalidate();};
+ el('target').onchange=()=>{if(el('mode').value==='driver')el('search-driver').value=el('target').value?el('target').selectedOptions[0].textContent:'';overview.draw();if(el('target').value)preview();else invalidate();};
  for(const key of ['from','to'])el(key).onchange=()=>{overview.refresh();if(el('target').value)preview();else invalidate();};
  el('source-label').hidden=purchase;el('member-label').hidden=!purchase;
  el('register').onclick=async()=>{
