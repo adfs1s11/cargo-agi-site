@@ -1,28 +1,44 @@
 import {brandOf, esc, exportXlsx, nf, norm} from '../core/utils.js';
 import {state} from '../core/data.js';
 import {createDispatchLedger, dispatchUnits} from '../core/dispatch-metrics.js';
+import {transportKey, transportRouteKey} from '../core/dispatch-identity.js';
 import {destinationRegion} from '../core/destination-regions.js';
 import {loadRegionMappings} from '../core/destination-regions-store.js';
 import {operatingStage} from '../core/operating-status.js';
 import {validDate} from '../core/schedule.js';
 import {displayedWorkspaceBasis, referencePeriod} from '../core/supabase-cloud.js';
-import {supabaseMode} from '../core/supabase-session.js';
+import {supabaseMode, workspaceProfile} from '../core/supabase-session.js';
 import {retryWorkspaceRead} from '../core/workspace-read-recovery.js';
 
 const dimensions = {destination:'도착지',region:'권역',brand:'브랜드'};
-const detailHeaders = ['운송일','권역','도착지','브랜드','거래처','출발지','차종','차대번호','기사·업체','운송차량','회전','배차 상태','원장 대수','집계 대수'];
+const detailHeaders = ['운송일','권역','도착지','브랜드','거래처','출발지','차종','차대번호','기사·업체','운송차량','회전','배차 상태','원장 대수','집계 대수','자료 출처'];
 const summaryHeaders = ['원장 행','배정 대수','미배차 대수','유효 운송 대수'];
 const compare = new Intl.Collator('ko',{numeric:true}).compare;
 
-export function reportRows(dispatch, assignments, drivers) {
-  const ledger = createDispatchLedger(dispatch,{assignments,drivers});
-  return dispatch.map(raw=>{
+function ledgerRows(records,assignments,drivers,source){
+  const ledger = createDispatchLedger(records,{assignments,drivers});
+  return records.map(raw=>{
     const entry=ledger.byId.get(raw.id), row=entry.row;
     const kind=entry.duplicate?'duplicate':entry.kind;
-    return {row,kind,region:destinationRegion(row),destination:String(row.destination||'').trim()||'미입력',
+    return {row,kind,source,region:destinationRegion(row),destination:String(row.destination||'').trim()||'미입력',
       brand:String(row.brand||'').trim()||brandOf(row),label:entry.duplicate?'동일 중복':operatingStage(entry).label,
       units:kind==='assigned'||kind==='pending'?dispatchUnits(row):0};
-  }).sort((a,b)=>compare(a.row.date,b.row.date)||compare(a.destination,b.destination)||compare(a.row.vin||'',b.row.vin||'')||compare(a.row.id,b.row.id));
+  });
+}
+export function reportRows(dispatch, assignments, drivers, history=[]) {
+  const items=ledgerRows(dispatch,assignments,drivers,'운영 배차');
+  if(history.length){
+    const operationalKeys=new Set(dispatch.map(transportKey).filter(Boolean));
+    const operationalRoutes=new Set(dispatch.map(transportRouteKey).filter(Boolean));
+    for(const item of ledgerRows(history,[],drivers,'참고 이력')){
+      if(operationalKeys.has(transportKey(item.row)))continue;
+      if(operationalRoutes.has(transportRouteKey(item.row))){
+        item.kind='held';item.units=0;item.label='운영 배차와 구간 중첩 · 대조 필요';
+      }
+      items.push(item);
+    }
+  }
+  return items.sort((a,b)=>compare(a.row.date,b.row.date)||compare(a.destination,b.destination)||compare(a.row.vin||'',b.row.vin||'')||compare(a.row.id,b.row.id));
 }
 function totals(){return {rows:0,assigned:0,pending:0,units:0};}
 function count(t,item){
@@ -52,7 +68,7 @@ export function summarizeReport(items,filter) {
 const summaryValues=t=>[t.rows,t.assigned,t.pending,t.units];
 function detailValues(item){
   const r=item.row;
-  return [r.date,item.region,r.destination,item.brand,r.customer,r.origin,r.model,r.vin,r.driver,r.vehicleNo,r.turn,item.label,r.count,item.units];
+  return [r.date,item.region,r.destination,item.brand,r.customer,r.origin,r.model,r.vin,r.driver,r.vehicleNo,r.turn,item.label,r.count,item.units,item.source];
 }
 export function periodSheets(result,from,to,criteria){
   const sheets={'배차 전체 목록':[detailHeaders,...result.rows.map(detailValues)]};
@@ -74,7 +90,7 @@ function pager(page,length,size,prefix){
 export function renderPeriodReport(view,date){
   view.innerHTML=`<section class="board-ops card card-pad"><h2>기간별 운송현황</h2>
     <form class="bo-tools" data-dates><label>시작일<input class="input" type="date" name="from" required></label>
-    <label>종료일<input class="input" type="date" name="to" required></label><button class="btn btn-primary">기간 조회</button></form>
+    <label>종료일<input class="input" type="date" name="to" required></label><label><input type="checkbox" name="history" checked> 과거 참고 이력 포함</label><button class="btn btn-primary">기간 조회</button></form>
     <p role="status" data-progress></p><div data-results hidden>
     <div class="bo-facet" role="group" aria-label="브랜드 복수 선택"><b>브랜드 복수 선택</b><div data-brands></div></div>
     <div class="bo-tools"><label>권역<select class="select" data-filter="region"></select></label>
@@ -85,9 +101,13 @@ export function renderPeriodReport(view,date){
     <div data-focus></div><div class="bo-stats" data-stats></div>
     <div class="bo-tools"><h3>운송량 집계</h3><label>집계 기준<select class="select" data-dimension><option value="destination">도착지별</option><option value="region">권역별</option><option value="brand">브랜드별</option></select></label></div>
     <div data-summary></div><h3>배차 전체 목록</h3><div data-detail></div>
-    <p class="small muted">운송일 기준 운영 배차 원장입니다. 유효 운송 대수는 배정과 미배차의 합계입니다. 취소·미출고·지원·동일 중복·자료 확인 행은 집계 대수 0으로 표시합니다.</p>
+    <p class="small muted">같은 운송이 양쪽에 있으면 운영 배차를 우선합니다. 같은 날짜·차대번호·구간에서 세부 정보가 달라 대조가 필요한 참고 이력은 0대로 표시합니다. 유효 운송 대수는 배정과 미배차의 합계입니다.</p>
     </div></section>`;
   const el=s=>view.querySelector(s),form=el('[data-dates]'),from=form.elements.from,to=form.elements.to;
+  const historyInput=form.elements.history;
+  if(supabaseMode()&&!workspaceProfile()?.stores?.includes('transportHistory')){
+    historyInput.checked=false;historyInput.closest('label').hidden=true;
+  }
   const results=el('[data-results]'),progress=el('[data-progress]'),search=el('[data-search]'),dimension=el('[data-dimension]');
   const region=el('[data-filter="region"]'),brandButtons=el('[data-brands]'),download=el('[data-download]');
   const selectedBrands=new Set();
@@ -129,27 +149,33 @@ export function renderPeriodReport(view,date){
   }
   const setOptions=(select,title,values)=>{const old=select.value;const choices=[...new Set(values)].sort(compare);select.innerHTML='<option value="">전체 '+title+'</option>'+choices.map(v=>'<option value="'+esc(v)+'">'+esc(v)+'</option>').join('');if(choices.includes(old))select.value=old;};
   async function load(){
-    const start=from.value,end=to.value,id=++request;
+    const start=from.value,end=to.value,id=++request,includeHistory=historyInput.checked;
     period=null;result=null;items=[];results.hidden=true;download.disabled=true;
     if(!validDate(start)||!validDate(end)||start>end){progress.textContent='시작일과 종료일을 확인하세요.';return;}
     progress.textContent='기간 내 배차와 도착지·권역 전환표를 확인하고 있습니다…';
     try{
       const masters={assignments:state.assignments,drivers:state.drivers},basis=displayedWorkspaceBasis();
-      let rows;
+      let rows,history=[];
       if(supabaseMode()){
         await loadRegionMappings();
         if(id!==request||!view.isConnected)return;
         const snapshot=await retryWorkspaceRead(()=>referencePeriod(start,end,p=>{
-          if(id===request)progress.textContent='배차 원장 '+nf(p.loaded)+'행 조회 중…';
-        },['dispatch']),reason=>{if(id===request)progress.textContent=reason+' · 다시 조회 중…';});
+          if(id===request)progress.textContent=(p.store==='dispatch'?'운영 배차 ':'참고 이력 ')+nf(p.loaded)+'행 조회 중…';
+        },includeHistory?['dispatch','transportHistory']:['dispatch']),reason=>{if(id===request)progress.textContent=reason+' · 다시 조회 중…';});
         if(!basis||basis.baseImportId!==snapshot.baseImportId||basis.revision!==snapshot.revision)throw Error('명부와 배차 원장의 갱신 시각이 다릅니다. 최신 자료로 새로고침한 후 다시 조회하세요.');
         rows=snapshot.records.dispatch;
-      }else rows=state.dispatch.filter(r=>r.date>=start&&r.date<=end);
+        history=snapshot.records.transportHistory||[];
+      }else {
+        const inPeriod=r=>r.date>=start&&r.date<=end;
+        rows=state.dispatch.filter(inPeriod);
+        if(includeHistory)history=(state.transportHistory||[]).filter(inPeriod);
+      }
       if(id!==request||!view.isConnected)return;
-      items=reportRows(rows,masters.assignments,masters.drivers);
-      period={start,end};exact='';
+      items=reportRows(rows,masters.assignments,masters.drivers,history);
+      period={start,end,includeHistory};exact='';
       setOptions(region,'권역',items.map(r=>r.region));showBrandOptions();
-      results.hidden=false;progress.textContent=start+' ~ '+end+' · 배차 원장 '+nf(items.length)+'행 조회 완료';filter();
+      const skipped=rows.length+history.length-items.length;
+      results.hidden=false;progress.textContent=start+' ~ '+end+' · 운영 배차 '+nf(rows.length)+'행'+(includeHistory?' · 참고 이력 '+nf(history.length)+'행 · 운영과 중복 제외 '+nf(skipped)+'행':'')+' 조회 완료';filter();
     }catch(error){if(id===request){results.hidden=true;progress.textContent='조회하지 못했습니다. '+error.message;}}
   }
   form.onsubmit=e=>{e.preventDefault();load();};
@@ -176,7 +202,7 @@ export function renderPeriodReport(view,date){
       filter();
     }
     if(b.dataset.page){const [kind,dir]=b.dataset.page.split('-');const step=dir==='next'?1:-1;if(kind==='summary')summaryPage+=step;else detailPage+=step;drawPages();}
-    if(b===download)exportXlsx(periodSheets(result,period.start,period.end,{'권역':region.value||'전체','브랜드':[...selectedBrands].sort(compare).join(', ')||'전체','도착지 검색':search.value||'전체','선택 도착지':exact?(result.rows[0]?.destination||exact):'전체'}),'기간별_운송현황_'+period.start+'_'+period.end+'.xlsx');
+    if(b===download)exportXlsx(periodSheets(result,period.start,period.end,{'자료 범위':period.includeHistory?'운영 배차 + 과거 참고 이력':'운영 배차','권역':region.value||'전체','브랜드':[...selectedBrands].sort(compare).join(', ')||'전체','도착지 검색':search.value||'전체','선택 도착지':exact?(result.rows[0]?.destination||exact):'전체'}),'기간별_운송현황_'+period.start+'_'+period.end+'.xlsx');
   };
   return load();
 }
