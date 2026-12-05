@@ -137,11 +137,6 @@ export default async function renderBoardViews(view,ctx={}){
     if(view.isConnected)return renderPeriodReport(view,date);
     return;
   }
-  if(mode==='list'&&supabaseMode()&&(!ctx.params?.get('view')||ctx.params.get('view')==='manage')){
-    const params=new URLSearchParams(ctx.params);
-    if([...params.keys()].every(key=>key==='date'))params.set('view','manage');
-    const {renderDailyBoard}=await import('./board-daily.js');if(view.isConnected)return renderDailyBoard(view,date,params);return;
-  }
   if(mode==='list'){const {default:renderList}=await import('./pages/board.js');if(view.isConnected)return renderList(view,ctx);return;}
   const body=document.createElement('section');body.className='board-ops card card-pad';view.replaceChildren(body);
   body.innerHTML=`<h2>${modes[mode]}</h2><div class="bo-tools"><label>운송일<input class="input" type="date" value="${date}"></label><button class="btn" data-refresh>최신 조회</button></div><div data-panel role="region" aria-label="${modes[mode]}"></div>`;

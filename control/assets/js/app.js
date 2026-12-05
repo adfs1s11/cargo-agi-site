@@ -176,8 +176,8 @@ function route({ path, segments, params }) {
   if (flow && location.hash !== flow.hash) history.replaceState(null,'',flow.hash);
   const storePage = flow?.page || (path.startsWith('m/') ? path : segments[0] || 'dashboard');
   const boardView = storePage === 'board' && (params.get('view')!=='available'||!supabaseMode()||canOpenPage(workspaceProfile()?.role,'formation')) ? params.get('view') : '';
-  const dailyList = storePage==='board' && (!params.get('view') || (supabaseMode() && boardView==='manage'));
-  const neededStores = (dailyList || (storePage==='m/agent' && params.get('task')==='yard') || (storePage==='customer-share' && params.get('tab')==='showrooms')) ? routeStores('crew-check') : storePage==='work-menu' ? [] : boardView==='period' ? routeStores('crew-check') : ['groups','available'].includes(boardView) ? [...routeStores('crew-check'), 'equipment']
+  const editor = storePage==='board' && !['groups','available','period'].includes(boardView);
+  const neededStores = editor ? [...routeStores('crew-check'),'equipment','safety','imports'] : ((storePage==='m/agent' && params.get('task')==='yard') || (storePage==='customer-share' && params.get('tab')==='showrooms')) ? routeStores('crew-check') : storePage==='work-menu' ? [] : boardView==='period' ? routeStores('crew-check') : ['groups','available'].includes(boardView) ? [...routeStores('crew-check'), 'equipment']
     : routeStores(flow?.tab==='crews'?'crew-check':storePage);
   if (flow) params = new URLSearchParams(flow.hash.split('?')[1]);
   document.getElementById('dispatch-workflow')?.remove();
@@ -225,9 +225,9 @@ function route({ path, segments, params }) {
     const routeHash=location.hash;
     const renderPage=()=>Promise.resolve().then(async()=>{
       const excelPages=['drivers','equipment','products','safety','safety-plans','safety-plan-center','sale-closing','purchase-closing','sale-rates','purchase-rates','settlement','commercial-trucks','commercial-volvo','destination-regions','engine','assign','fleet','vehicle-safety','driver-safety','formation','equipment-safety'];
-      if(excelPages.includes(id)||(id==='board'&&(!supabaseMode()||(!dailyList&&!['groups','available','period'].includes(boardView)))))await loadWorkbookLibrary();
+      if(excelPages.includes(id)||(id==='board'&&(!supabaseMode()||editor)))await loadWorkbookLibrary();
       if(view.isConnected)return page.render(view,{tab:params.get('tab'),params,date:flow?.date});}).catch(err=>{if(!view.isConnected)return;console.error(err);view.innerHTML=`<div class="card card-pad"><h3>화면을 표시하지 못했습니다</h3><p>${esc(err.message)}</p><button class="btn btn-primary" id="route-retry">다시 조회</button></div>`;view.querySelector('#route-retry').onclick=renderRoute;});
-    if((id==='board'&&!dailyList&&!['groups','available','period'].includes(boardView))||(id==='dashboard'&&params.has('detail')))loadRegionMappings().catch(e=>console.warn(e.message)).finally(()=>{if(view.isConnected&&location.hash===routeHash)renderPage();});
+    if((id==='board'&&editor)||(id==='dashboard'&&params.has('detail')))loadRegionMappings().catch(e=>console.warn(e.message)).finally(()=>{if(view.isConnected&&location.hash===routeHash)renderPage();});
       else if(['drivers','schedule','equipment','assign','engine','formation'].includes(id))refreshFleetClasses().catch(e=>console.warn(e.message)).finally(()=>{if(view.isConnected&&location.hash===routeHash)renderPage();});
       else renderPage();
   } catch (err) {
@@ -259,7 +259,7 @@ async function boot() {
     const forwardingAccess=await loadForwardingAccess();
     if(forwardingOnly&&!forwardingAccess)throw Error('포워딩 업무 권한이 중지되었거나 확인되지 않았습니다. 관리자에게 문의하세요.');
     const opening=parseHash();
-    const dailyBoard=supabaseMode()&&opening.path==='board'&&['','manage'].includes(opening.params.get('view')||'');
+    const dailyBoard=supabaseMode()&&opening.path==='board'&&['','manage','full'].includes(opening.params.get('view')||'');
     if(!forwardingOnly){
       const regions=loadRegionMappings().catch(e=>console.warn(e.message));
       if(!dailyBoard)await regions;

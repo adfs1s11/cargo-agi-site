@@ -24,7 +24,7 @@ export function openProductYard(day,onSaved=()=>{},mobile=false){
    found={date,vin,revision:record?.revision||0};q('[data-pos]').value=record?.position||routes[0]?.position||'';q('[data-entry]').hidden=false;status.textContent='';
   });
   bind('[data-save]',async()=>{if(!found)return;const {date,vin,revision}=found,position=q('[data-pos]').value.trim();if(!position)throw Error('위치를 입력하세요.');
-   await workspaceRpc('mm_staff_yard',{p_day:date,p_source:'field',p_rows:[{vin,position,revision}]});invalidate();status.textContent='현장 위치를 저장했습니다.';onSaved();
+   await workspaceRpc('mm_staff_yard',{p_day:date,p_source:'field',p_rows:[{vin,position,revision}]});invalidate();status.textContent='현장 위치를 저장했습니다.';onSaved(date);
   });
   const file=q('[data-file]');if(!file)return;
   let fileSeq=0;
@@ -40,7 +40,7 @@ export function openProductYard(day,onSaved=()=>{},mobile=false){
     status.textContent='공란과 오류 행은 제외합니다. 현장 입력 위치를 우선합니다.';q('[data-import]').disabled=!plan.length;
    }catch(e){if(seq===fileSeq)status.textContent=e.message;}
   };
-  bind('[data-import]',async()=>{file.disabled=true;let saved=0,same=0;try{while(plan.length){const batch=plan[0];status.textContent=batch.day+' 반영 중…';const res=await workspaceRpc('mm_staff_yard',{p_day:batch.day,p_rows:batch.rows,p_source:'workbook'});plan.shift();saved+=res.saved;same+=res.unchanged;onSaved();}
+  bind('[data-import]',async()=>{file.disabled=true;let saved=0,same=0;try{while(plan.length){const batch=plan[0];status.textContent=batch.day+' 반영 중…';const res=await workspaceRpc('mm_staff_yard',{p_day:batch.day,p_rows:batch.rows,p_source:'workbook'});plan.shift();saved+=res.saved;same+=res.unchanged;onSaved(batch.day);}
    status.textContent='반영 완료 · 저장 '+saved+'건 · 기존 유지 '+same+'건';
   }catch(e){throw Error('이미 완료한 날짜는 보존했습니다. 남은 첫 날짜 '+plan[0]?.day+' · '+e.message);}finally{file.disabled=false;}});
  }});

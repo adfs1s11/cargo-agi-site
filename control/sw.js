@@ -1,6 +1,6 @@
 /* M&M 통합 운송 관제 — 오프라인 앱 셸 */
 const CACHE_PREFIX = 'mmtc-control-';
-const CACHE = CACHE_PREFIX + 'v248-query-time';
+const CACHE = CACHE_PREFIX + 'v249-unified-yard';
 const ASSETS = [
   "./assets/js/core/dispatch-review.js?v=20261204-dispatch-routing",
   "./assets/js/ui/inspection-report.js",
@@ -262,7 +262,8 @@ const ASSETS = [
   "./assets/js/core/workspace-startup.js?v=20261204-daily",
   "./assets/js/core/workspace-transfer.js?v=20261204-daily",
   "./assets/js/ui/fixed-rotation-board.js?v=20261204-daily",
-  "./assets/js/ui/product-yard.js",
+  "./assets/js/ui/product-yard.js?v=20261205-unified-yard",
+  "./assets/js/ui/board-yard.js?v=20261205-unified-yard",
   "./assets/js/core/product-yard.js",
   "./assets/js/ui/mobile.js?v=20261205-yard",
   "./assets/js/ui/pages/driver-app-admin.js?v=20261205-yard",
@@ -280,7 +281,7 @@ const ASSETS = [
   "./assets/js/ui/party-closing.js?v=20261205-stability",
   "./assets/css/app.css?v=20261205-stability",
   "./assets/css/fonts.css?v=20261205-stability",
-  "./assets/css/dashboard-ci.css?v=20261205-query-time",
+  "./assets/css/dashboard-ci.css?v=20261205-unified-yard",
   "./assets/js/core/auth.js?v=20261204-report-read",
   "./assets/js/core/data.js?v=20261204-report-read",
   "./assets/js/core/db.js?v=20261204-report-read",
@@ -288,19 +289,18 @@ const ASSETS = [
   "./assets/js/core/workspace-period.js?v=20261205-board-day",
   "./assets/js/ui/pages/admin.js?v=20261204-report-read",
   "./assets/js/ui/sheet-sync-panel.js?v=20261204-dispatch-review",
-  "./assets/js/app.js?v=20261205-board-day",
+  "./assets/js/app.js?v=20261205-unified-yard",
   "./assets/js/core/brand-policy.js?v=20261204-showrooms",
   "./assets/js/core/utils.js?v=20261204-showrooms",
   "./assets/js/ui/board-period-report.js?v=20261204-dispatch-review",
-  "./assets/js/ui/board-views.js?v=20261205-board-entry",
-  "./assets/js/ui/board-daily.js?v=20261205-dispatch-colors",
+  "./assets/js/ui/board-views.js?v=20261205-unified-yard",
   "./assets/js/ui/pages/dashboard.js?v=20261205-dispatch-colors",
   "./assets/js/ui/menu-catalog.js?v=20261204-sms-stages",
   "./assets/js/ui/pages/customer-share.js?v=20261204-sms-stages",
   "./assets/js/ui/kgm-notifications.js?v=20261204-showrooms",
   "./assets/js/ui/delivery-sms.js?v=20261204-sms-stages",
   "./assets/js/ui/showroom-notices.js?v=20261205-stability",
-  "./assets/js/ui/pages/board.js?v=20261204-dispatch-review"
+  "./assets/js/ui/pages/board.js?v=20261205-unified-yard"
 ];
 
 self.addEventListener('install', (e) => {

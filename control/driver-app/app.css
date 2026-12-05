@@ -80,3 +80,5 @@ small,.muted,article p,.nc-card p{color:#384754}
 
 #gate-panel button[aria-pressed=true]{background:#174b78;color:white}#gate-panel [data-load] fieldset{border:1px solid #bfd0df;border-radius:12px;margin:10px 0;padding:12px}#gate-panel button[aria-pressed=false]{background:white;color:#153a57;border:1px solid #b1c4d4}
 .goods-model{font-size:1.4rem;margin:.5rem 0}.goods-vin{font:600 clamp(.95rem,4.4vw,1.3rem)/1.5 ui-monospace,monospace;color:#102e4c;overflow-wrap:anywhere}.goods-vin small{display:block;font:500 .85rem/1.4 sans-serif}.goods-vin strong{color:#004a87;background:#fff0a6}.vin-warning{padding:1rem;background:#fff4c7;border-inline-start:4px solid #8c6000;color:#352500}
+
+#order-list p.location{display:flex;gap:.6rem;align-items:baseline;flex-wrap:wrap;padding:.55rem .7rem;background:#e9f3fd;border-radius:.45rem;color:#174a72;font-weight:700}#order-list .location b{font-size:.85rem}

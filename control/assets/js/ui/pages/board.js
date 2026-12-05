@@ -16,7 +16,7 @@ import {
   openModal, openDrawer, confirmBox, toast, readFile, debounce, statusBadge, statusMeta, regionOf, brandOf, timeAgo, normalizePlate,
 } from '../../core/utils.js';
 import {
-  state, commitDispatch, deleteImport, deleteDispatchByDates, setWorkdate, isCounted, saveIncident,
+  state as workspace, commitDispatch, deleteImport, deleteDispatchByDates, setWorkdate, isCounted, saveIncident,
   unknownDriversFromRows, registerDriversFromRows, driverByName, latestDates, bulkAssignOrders,
 } from '../../core/data.js';
 import { parseWorkbook, toExportRow, EXPORT_HEADERS, buildTemplateRows, FIELD_DEFS } from '../../core/importer.js';
@@ -30,12 +30,13 @@ import { openSheetImport } from '../sheet-import-modal.js';
 import { cancelAssignments } from '../../core/unassign.js';
 
 const PREF_KEY = 'mmtc.board.prefs.v3';
-const DEFAULT_COLS = ['date', 'status', 'customer', 'route', 'vehicle', 'driver', 'formation', 'count', 'region'];
+const DEFAULT_COLS = ['date', 'status', 'customer', 'route', 'vehicle', 'yard', 'driver', 'formation', 'count', 'region'];
 const COLS = {
   date: { label: '일자', w: 78, sticky: true },
   customer: { label: '거래처', w: 150, sticky: false },
   route: { label: '경로', w: 250 },
   vehicle: { label: '차종 / 차대번호', w: 184 },
+  yard: {label:'상품차량 위치',w:145},
   driver: { label: '기사 / 차량', w: 154 },
   formation:{label:'회전별 편성',w:155},
   count: { label: '대수', w: 54, num: true },
@@ -58,14 +59,14 @@ const loadPrefs = () => {
     return {
       density: p.density === 'compact' ? 'compact' : 'normal',
       split: typeof p.split === 'boolean' ? p.split : window.innerWidth >= 1600,
-      cols: Array.isArray(p.cols) && p.cols.length ? p.cols.filter((k) => COLS[k]) : DEFAULT_COLS.slice(),
+      cols: Array.isArray(p.cols) && p.cols.length ? [...p.cols.filter((k)=>COLS[k]),...(!p.yardPreference&&!p.cols.includes('yard')?['yard']:[])] : DEFAULT_COLS.slice(),
     };
   } catch {
     return { density: 'normal', split: window.innerWidth >= 1600, cols: DEFAULT_COLS.slice() };
   }
 };
 const savePrefs = (ui) => {
-  try { localStorage.setItem(PREF_KEY, JSON.stringify({ density: ui.density, split: ui.split, cols: [...ui.cols] })); } catch { /* ignore */ }
+  try { localStorage.setItem(PREF_KEY, JSON.stringify({ density: ui.density, split: ui.split, yardPreference:true, cols: [...ui.cols] })); } catch { /* ignore */ }
 };
 const hl = (value, q) => {
   const s = str(value);
@@ -74,17 +75,41 @@ const hl = (value, q) => {
   return s.split(rx).map((part, i) => (i % 2 ? `<mark>${esc(part)}</mark>` : esc(part))).join('');
 };
 
+import {readServerPeriod,workspaceStoresReady,ensureWorkspaceStores} from '../../core/supabase-cloud.js';
+import {routeStores} from '../../core/workspace-lazy.js';
+import {reportMasters} from '../board-period-report.js';
+import {retryWorkspaceRead} from '../../core/workspace-read-recovery.js';
+import {mountBoardYard} from '../board-yard.js';
+import {openProductYard} from '../product-yard.js';
 import {selectBoardOrders} from '../route-packing.js';
 import {canOpenPage as canOpenPacking} from '../../core/workspace-access.js';
-export default function renderBoard(view, ctx = {}) {
+export default async function renderBoard(view, ctx = {}) {
+  let state=workspace;
   const readOnly=supabaseMode()&&workspaceProfile()?.role==='settlement';
   const prefs = loadPrefs();
   const params = ctx.params || new URLSearchParams();
   const selectedDate=params.get('date');
   const base = validDate(selectedDate)?selectedDate:state.workdate||todayStr();
   const qParam = params.get('q') || '';
+  const rangeStart=validDate(params.get('from'))&&params.get('from')<=base?params.get('from'):qParam?addDays(base,-90):base;
+  let scoped=supabaseMode()&&(ctx.refreshRange||!workspaceStoresReady(['dispatch']));
+  const yardAccess=supabaseMode()&&['admin','dispatch'].includes(workspaceProfile()?.role);
+  async function rangeData(from,to,progress){
+    return retryWorkspaceRead(async()=>{
+      const data=await readServerPeriod(from,to,progress,['dispatch'],250);
+      const masters=await reportMasters(data);
+      return {...workspace,dispatch:data.records.dispatch,drivers:masters.drivers,assignments:masters.assignments};
+    },()=>progress({retry:true}));
+  }
+  if(scoped){
+    view.innerHTML='<section class="card card-pad"><h2>배차 편집 · 업로드</h2><p role="status">선택 기간 배차 조회 중…</p></section>';
+    const loading=view.firstElementChild;
+    try{state=await rangeData(rangeStart,base,p=>{loading.querySelector('p').textContent=p.retry?'배차 연결 재시도 중…':'배차 조회 중 · '+nf(p.loaded)+'행 수신';});}
+    catch(e){if(loading.isConnected){loading.querySelector('p').textContent='배차 조회 실패 · '+e.message;const b=document.createElement('button');b.className='btn';b.textContent='다시 조회';b.onclick=()=>renderBoard(view,ctx);loading.append(b);}return;}
+    if(!loading.isConnected)return;
+  }
   const ui = {
-    from: qParam ? addDays(base, -90) : base,
+    from: rangeStart,
     to: base,
     q: qParam,
     status: '',
@@ -110,8 +135,10 @@ export default function renderBoard(view, ctx = {}) {
 
   const lastImport = state.imports[0];
   view.innerHTML = `
-    ${pageHead('배차판', '일 800~1,600대 규모를 빠르게 훑고, 선택한 건을 오른쪽에서 바로 확인·배정합니다.', `
+    ${pageHead('배차 편집 · 업로드', '', `
       ${!supabaseMode()||canOpenPacking(workspaceProfile()?.role,'formation')?`<button class="btn btn-primary" id="board-pack">배차 편성</button>`:''}
+      ${yardAccess?'<button class="btn btn-ghost" id="board-yard-upload">상품차량 위치 · 엑셀 업로드</button>':''}
+      ${yardAccess?'<a class="btn btn-ghost" id="board-zeekr" href="#/customer-share?tab=showrooms&brand=ZEEKR&day='+base+'">지커 배정 문자</a>':''}
       <button class="btn btn-ghost" id="btn-duplicates">중복 점검</button>
       <button class="btn btn-danger" id="btn-unassign-all">전체 배정 해제</button>
       <button class="btn btn-ghost" id="btn-template">${icon('download')} 템플릿</button>
@@ -124,7 +151,7 @@ export default function renderBoard(view, ctx = {}) {
     <div class="board-toolbar card">
       <div class="board-toolbar-line">
         ${searchInput('f-q', '거래처·도착지·차대번호·기사·차량번호 검색', ui.q)}
-        <div class="date-range">${icon('calendar')}<input class="input input-sm" type="date" id="f-from" value="${ui.from}"><span class="muted">~</span><input class="input input-sm" type="date" id="f-to" value="${ui.to}"></div>
+        <div class="date-range">${icon('calendar')}<input class="input input-sm" type="date" id="f-from" value="${ui.from}"><span class="muted">~</span><input class="input input-sm" type="date" id="f-to" value="${ui.to}"></div><button type="button" class="btn btn-sm" id="board-read">배차 조회</button><small class="muted" id="board-read-time"></small>
         <div class="seg" id="range-seg">
           <button data-range="today" class="${ui.from === ui.to && ui.to === todayStr() ? 'active' : ''}">오늘</button>
           <button data-range="7" class="${ui.from === addDays(ui.to, -6) ? 'active' : ''}">7일</button>
@@ -202,12 +229,34 @@ export default function renderBoard(view, ctx = {}) {
   `;
 
   const boardRoot=view.querySelector('#board-work');
+  const yard=mountBoardYard(boardRoot,yardAccess);
+  const boardDay=()=>state.dispatch.find(r=>r.id===ui.selectedId)?.date||ui.to||base;
+  if(yardAccess)$('#board-yard-upload').onclick=()=>openProductYard(boardDay(),day=>yard.invalidate(day));
+  let preparation=null;
+  async function wholeWorkspace(){
+    if(!supabaseMode())return true;
+    if(preparation)return false;
+    try{
+      if(!workspaceStoresReady(routeStores('board'))){
+        const status=view.querySelector('#board-closing-status');
+        preparation=ensureWorkspaceStores(routeStores('board'),()=>{if(status.isConnected)status.textContent='편집에 필요한 원장 자료 확인 중…';});
+        await preparation;
+      }
+      if(!boardRoot.isConnected)return false;
+      state=workspace;
+      if(scoped){scoped=false;period=null;resetView(true);await reviewLoad;}
+      return boardRoot.isConnected;
+    }catch(error){toast('원장 준비 실패 · '+error.message,'error');return false;}
+    finally{preparation=null;}
+  }
+  if(scoped)$('#board-read-time').textContent='조회 완료 '+new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date());
+  $('#board-read').onclick=()=>{const from=$('#f-from').value,to=$('#f-to').value;if(!validDate(from)||!validDate(to)||from>to)return toast('조회 시작일과 종료일을 확인하세요.','warn');const params=new URLSearchParams({date:to,from,view:'manage',q:ui.q,assign:ui.assign,change:ui.change});history.replaceState(null,'','#/board?'+params);renderBoard(view,{...ctx,params,refreshRange:true});};
   $('#f-assign').value=ui.assign;
-  if (!state.dispatch.length) $('#page-banner').innerHTML = banner('아직 배차 데이터가 없습니다. 기존 배차판 파일을 업로드하면 바로 분석과 가배차를 사용할 수 있습니다.', 'warn');
+  if (!scoped&&!state.dispatch.length) $('#page-banner').innerHTML = banner('아직 배차 데이터가 없습니다. 기존 배차판 파일을 업로드하면 바로 분석과 가배차를 사용할 수 있습니다.', 'warn');
   else if (lastImport) $('#page-banner').innerHTML = `<div class="insight" style="margin-bottom:10px;padding:8px 11px">${icon('check')}<div class="small">최근 <b>${esc(lastImport.fileName)}</b> · 신규 ${nf(lastImport.inserted)} · 갱신 ${nf(lastImport.updated)} · <span class="tiny">${esc(lastImport.sheets?.slice(0, 2).join(', ') || '')}</span></div></div>`;
 
   /* ---------------- data ---------------- */
-  let reviewBasis=null;
+  let reviewBasis=null,reviewLoad=Promise.resolve();
   const queueReason=r=>pendingReview(effectiveRow(r),reviewBasis);
   const eligible=r=>reviewBasis!==null&&ledger.byId.get(r.id)?.kind==='pending'&&!ledger.byId.get(r.id)?.duplicate&&!queueReason(r);
   const refreshOverlay = () => {
@@ -216,7 +265,7 @@ export default function renderBoard(view, ctx = {}) {
     tripPerformance=summarizePerformance({...state,dispatch:ledger.summary.counted,assignments:period.assignments,transportHistory:[]});
     reviewBasis=null;closingFlags=new Map();closingReady=false;closingState='확인 중';const request=++closingRequest,days=period.rows.map(r=>r.date).filter(validDate).sort();
     if(!days.length){closingState='해당 기간 운송 없음';return;}
-    Promise.all([loadClosingStatus(days[0],days.at(-1)),loadDispatchReview(days[0],days.at(-1))]).then(([flags,reviews])=>{if(!boardRoot.isConnected||request!==closingRequest)return;reviewBasis=reviews;closingFlags=flags;closingReady=true;closingState='서버 마감 상태 확인 완료';resetView(true);}).catch(error=>{if(!boardRoot.isConnected||request!==closingRequest)return;closingState=error.code==='PGRST202'?'마감 상태 표시 준비 중 · 서버 조회 기능 적용 대기':'배차 대조·마감 상태 확인 필요 · '+error.message;const note=view.querySelector('#board-closing-status');if(note){note.textContent=closingState+' ';const button=document.createElement('button');button.className='btn btn-sm btn-ghost';button.textContent='마감 상태 다시 확인';button.onclick=()=>{period=null;resetView(true);};note.appendChild(button);}});
+    reviewLoad=Promise.all([loadClosingStatus(days[0],days.at(-1)),loadDispatchReview(days[0],days.at(-1))]).then(([flags,reviews])=>{if(!boardRoot.isConnected||request!==closingRequest)return;reviewBasis=reviews;closingFlags=flags;closingReady=true;closingState='서버 마감 상태 확인 완료';resetView(true);}).catch(error=>{if(!boardRoot.isConnected||request!==closingRequest)return;closingState=error.code==='PGRST202'?'마감 상태 표시 준비 중 · 서버 조회 기능 적용 대기':'배차 대조·마감 상태 확인 필요 · '+error.message;const note=view.querySelector('#board-closing-status');if(note){note.textContent=closingState+' ';const button=document.createElement('button');button.className='btn btn-sm btn-ghost';button.textContent='마감 상태 다시 확인';button.onclick=()=>{period=null;resetView(true);};note.appendChild(button);}});
   };
 
   const filtered = () => {
@@ -292,7 +341,7 @@ export default function renderBoard(view, ctx = {}) {
     const months = $('#month-strip');
     if (calendarRows !== state.dispatch || calendarPlans !== state.assignments || calendarDrivers !== state.drivers) {
       calendarRows=state.dispatch; calendarPlans=state.assignments; calendarDrivers=state.drivers;
-      calendarDays=latestDates(Infinity).filter(validDate);
+      calendarDays=scoped?[...new Set([base,ui.from,ui.to,...state.dispatch.map(r=>r.date),...state.imports.flatMap(i=>i.dates||[])])].filter(validDate).sort().reverse():latestDates(Infinity).filter(validDate);
       monthDays=new Map(); dayUnits=new Map(); shownDays=undefined;
       for (const date of calendarDays) {
         const key=date.slice(0,7);
@@ -322,8 +371,8 @@ export default function renderBoard(view, ctx = {}) {
     if (shownDays!==dayMonth) {
       shownDays=dayMonth;
       strip.innerHTML=dates.map(d=>{
-        if(!dayUnits.has(d))dayUnits.set(d,periodView(state,d,d).ledger.summary.units);
-        return `<button type="button" class="date-chip" data-date="${d}" title="${dateLabel(d,true)}"><b>${shortDate(d)}</b><span>${nf(dayUnits.get(d))}</span></button>`;
+        if((!scoped||(d>=ui.from&&d<=ui.to))&&!dayUnits.has(d))dayUnits.set(d,periodView(state,d,d).ledger.summary.units);
+        return `<button type="button" class="date-chip" data-date="${d}" title="${dateLabel(d,true)}"><b>${shortDate(d)}</b><span>${scoped&&(d<ui.from||d>ui.to)?'':nf(dayUnits.get(d))}</span></button>`;
       }).join('') || '<span class="tiny muted">배차 데이터 없음</span>';
     }
     for(const b of strip.querySelectorAll('[data-date]')){
@@ -352,6 +401,7 @@ export default function renderBoard(view, ctx = {}) {
     }
     const th = (k) => {
       const c = COLS[k];
+      if(k==='yard')return '<th scope="col">상품차량 위치</th>';
       const arrow = ui.sort === k ? (ui.dir === 'asc' ? '↑' : '↓') : '';
       const cls = [c.num ? 'num' : '', c.sticky ? 'sticky-col' : ''].filter(Boolean).join(' ');
       const style = c.sticky ? `left:${sticky[k]}px` : '';
@@ -388,6 +438,7 @@ export default function renderBoard(view, ctx = {}) {
       case 'date': return `<td class="nowrap ${COLS[k].sticky ? 'sticky-col' : ''}" ${COLS[k].sticky ? `style="left:${sl[k]}px"` : ''}><div class="t-title num">${shortDate(r.date)}</div>${r.arrivalDate?`<div class="tiny muted">도착 ${esc(r.arrivalDate)}</div>`:''}<div class="tiny muted">${esc(r.sheet || '')}</div></td>`;
       case 'customer': return `<td class="${COLS[k].sticky ? 'sticky-col' : ''}" ${COLS[k].sticky ? `style="left:${sl[k]}px"` : ''}><div class="t-title ellipsis" style="max-width:146px">${hl(r.customer || '-', ui.q)}</div><div class="tiny muted">${esc(brandOf(r)==='지커'?'지커':r.brand || brandOf(r))}</div></td>`;
       case 'route': return `<td><div class="ellipsis" style="max-width:244px"><span class="muted">${esc(r.origin || '-')}</span> <span class="muted">→</span> <b>${hl(r.destination || '-', ui.q)}</b></div><div class="tiny muted ellipsis" style="max-width:244px">${esc(r.model || '')}</div></td>`;
+      case 'yard': return '<td>'+yard.slot(r)+'</td>';
       case 'vehicle': return `<td><div class="small ellipsis" style="max-width:180px">${esc(r.model || '-')}</div><div class="tiny muted mono ellipsis" style="max-width:180px">${hl(r.vin || '', ui.q)}</div></td>`;
       case 'driver': return `<td>${record?.kind==='held'?`<span class="badge amber">자료 확인</span><div class="tiny muted">${esc(record.reason)}</div>`:record?.kind==='excluded'?'<span class="badge gray">집계 제외</span>':record?.kind==='assigned'?`<div class="t-title">${hl(r.driver,ui.q)}</div>${carrierAssigned(r)?'<span class="badge blue">업체 의뢰 · 실기사 입력 대기</span>':''}<div class="tiny muted mono">${esc(r.vehicleNo||'-')}</div>${plan?`<span class="badge blue">${plan.formation?'편성 확정':'가배차 확정'}</span>`:''}`:`<span class="badge amber">${esc(reviewBasis?(reviewLabels[queueReason(r)]||'기사 섭외 필요'):'대조 중')}</span>${r.manualAssignmentClearedAt?'<div class="tiny text-amber">사용자 배차 해제</div>':''}`}${record?.duplicate?'<div class="tiny text-amber">동일 중복 · 대수 제외</div>':''}<div class="tiny muted">${group?`${group.turn}회전 · 묶음 ${nf(group.units)}대`:'회전·차량 정보 확인'}</div>${links.issues.length?`<details class="op-link-check"><summary>현재 명부 대조 ${links.issues.length}건</summary>${links.issues.map(message=>`<div>${esc(message)}</div>`).join('')}<small>과거 배차의 기사·차량을 현재 명부로 자동 변경하지 않습니다.</small></details>`:''}</td>`;
       case 'formation':return `<td>${group?`<b>${group.turn}회전 · 1배차</b><div class="tiny muted">전체 묶음 ${nf(group.units)}대 · ${esc(stopSummary(group.orders))} · ${group.confirmed?'편성 확정':'기록 기준 검토'}</div>${group.utilization==null?'<span class="tiny muted">과거 한도 기록 없음</span>':`<span class="tiny muted">적재 ${group.units}/${group.capacity}대 (${group.utilization}%)</span>`}`:'<span class="badge amber">편성 정보 미확인</span>'}</td>`;
@@ -433,6 +484,7 @@ export default function renderBoard(view, ctx = {}) {
     const end = Math.min(ui.limit, allRows.length);
     const slice = allRows.slice(rendered, end);
     if (slice.length) $('#tbody').insertAdjacentHTML('beforeend', slice.map(rowHtml).join(''));
+    yard.connect($('#tbody'));
     rendered = end;
     loadingMore = false;
     renderFoot();
@@ -441,6 +493,7 @@ export default function renderBoard(view, ctx = {}) {
 
   const resetView = (keepLimit = false) => {
     refreshOverlay();$('#f-close').disabled=!closingReady;$('#f-assign option[value=closed]').disabled=!closingReady;$('#board-closing-status').textContent=closingState+' · 금액 없이 마감 여부만 표시합니다.';
+    const zeekr=view.querySelector('#board-zeekr');if(zeekr)zeekr.href='#/customer-share?tab=showrooms&brand=ZEEKR&day='+encodeURIComponent(ui.to||base);
     renderDates();
     allRows = filtered();
     if (!keepLimit) ui.limit = CHUNK;
@@ -458,6 +511,7 @@ export default function renderBoard(view, ctx = {}) {
     } else {
       ui.selectedId = null;
       $('#tbody').innerHTML = `<tr><td colspan="${ui.cols.size + 1}"><div class="empty"><div class="icon">${icon('board')}</div><h4>${ui.assign==='closed'&&!closingReady?'마감 상태를 아직 확인하지 못했습니다':'조건에 맞는 배차가 없습니다'}</h4><p>기간·필터를 바꾸거나 기존 배차판 엑셀을 업로드하세요.</p><button class="btn btn-primary" id="empty-upload">${icon('upload')} 배차판 업로드</button></div></td></tr>`;
+      if(readOnly&&$('#empty-upload'))$('#empty-upload').hidden=true;
       $('#empty-upload')?.addEventListener('click', openUpload);
       renderFoot();
       renderSide(null);
@@ -537,6 +591,7 @@ export default function renderBoard(view, ctx = {}) {
           <div class="side-title">배차 정보</div>
           ${kv('차대번호', `<span class="mono">${esc(r.vin || '-')}</span>`)}
           ${kv('차종', esc(r.model || '-'))}
+          ${kv('상품차량 위치',yard.slot(r))}
           ${kv('출발 / 도착', `${esc(r.origin || '-')} → ${esc(r.destination || '-')}`)}
           ${kv('대수 / 회전', `${dispatchUnits(r)?nf(dispatchUnits(r)):'대수 확인 필요'}${dispatchUnits(r)?'대':''} / ${Number(r.turn)>0?nf(r.turn)+'회전':'회전 미확인'}`)}
           ${kv('청구 / 하불', `${r.billed ? `${nf(r.billed)}원` : '-'} / ${r.unpaid ? `${nf(r.unpaid)}원` : '-'}`)}
@@ -568,7 +623,7 @@ export default function renderBoard(view, ctx = {}) {
         </div>
         ${recent.length ? `
         <div class="side-section">
-          <div class="side-title">최근 배차 <span class="tiny muted">${esc(r.driver)}</span></div>
+          <div class="side-title">${scoped?'조회 기간 내 최근 배차':'최근 배차'} <span class="tiny muted">${esc(r.driver)}</span></div>
           ${recent.map((x) => `<button class="side-recent" data-recent="${x.id}"><span>${shortDate(x.date)}</span><b>${esc(x.destination || '-')}</b><em>${nf(num(x.count) || 1)}대</em></button>`).join('')}
         </div>` : ''}
         <div class="side-actions">
@@ -580,6 +635,7 @@ export default function renderBoard(view, ctx = {}) {
   };
 
   const bindSide = (root, close) => {
+    yard.connect(root);
     if(readOnly)root.querySelectorAll('#side-incident,#side-assign,#side-safety').forEach(el=>el.remove());
     root.querySelector('#side-close')?.addEventListener('click', () => {
       if (close) close();
@@ -607,6 +663,7 @@ export default function renderBoard(view, ctx = {}) {
       const raw = state.dispatch.find((x) => x.id === ui.selectedId),r=raw?effectiveRow(raw):null;
       if (!r?.driver) return;
       if (close) close();
+      if(scoped){location.hash='#/board?'+new URLSearchParams({q:r.driver,from:addDays(r.date,-90),date:addDays(r.date,30)});return;}
       ui.q = r.driver; ui.from = addDays(r.date, -90); ui.to = addDays(r.date, 30); ui.assign = '';
       $('#f-q').value = ui.q; $('#f-from').value = ui.from; $('#f-to').value = ui.to;
       resetView();
@@ -655,7 +712,8 @@ export default function renderBoard(view, ctx = {}) {
     return drawer;
   };
 
-  function openIncident(r) {
+  async function openIncident(r) {
+    if(readOnly||!await wholeWorkspace())return;
     openModal({
       title: '사고·클레임 등록',
       sub: `${r.customer || ''} · ${r.vin || ''} · ${r.destination || ''}`,
@@ -684,7 +742,8 @@ export default function renderBoard(view, ctx = {}) {
   /* ---------------- selection / bulk ---------------- */
   const selectedRows = () => state.dispatch.filter(row => ui.selected.has(row.id));
 
-  const bulkAssignModal = () => {
+  const bulkAssignModal = async () => {
+    if(readOnly||!await wholeWorkspace())return;
     const rows = selectedRows();
     const candidates=rows.filter(eligible);
     if (!candidates.length) return toast('선택한 건 중 배정 가능한 미배차 건이 없습니다.', 'warn');
@@ -830,7 +889,16 @@ export default function renderBoard(view, ctx = {}) {
   $('#btn-export').onclick = () => exportRows(allRows, `M&M_배차내역_${ui.from || 'all'}_${ui.to || 'all'}.xlsx`);
 
   /* ---------------- filters ---------------- */
-  const setRange = (from, to, segment = '') => {
+  const setRange = async (from, to, segment = '') => {
+    if(scoped && (from!==ui.from||to!==ui.to)){
+      if(validDate(from)&&validDate(to)&&from<=to){
+        const query=new URLSearchParams({view:'manage',date:to,from});
+        for(const k of ['q','change','assign'])if(ui[k])query.set(k,ui[k]);
+        location.hash='#/board?'+query;
+        return;
+      }
+      if(!await wholeWorkspace())return;
+    }
     if(from!==ui.from || to!==ui.to)ui.selected.clear();
     ui.from = from; ui.to = to;
     $('#f-from').value = from; $('#f-to').value = to;
@@ -891,6 +959,7 @@ export default function renderBoard(view, ctx = {}) {
 
   $('#btn-duplicates').onclick = async () => {
     try {
+      if(!await wholeWorkspace())return;
       const from=ui.from,to=ui.to,result=await reviewDuplicates(from,to);
       openModal({title:'VIN 중복 점검',size:'xl',body:`<p>${esc(from)} ~ ${esc(to)} · 원장 ${nf(result.totalRows)}행 · 대수 2 이상 ${nf(result.multipleUnits)}행 · 같은 VIN·운송일·거래처·차종·구간·도착일자 ${nf(result.groups.length)}개 그룹. 빈칸 보완 가능한 중복 ${nf(result.archiveCount)}건 / ${nf(result.archiveUnits)}대 정리 가능. 배정·정산·마감 연결 ${nf(result.protectedGroups)}그룹 / 실제 내용 충돌 ${nf(result.conflictGroups)}그룹 보류.</p><p class="small muted">${!result.archiveCount?'정리 가능한 건이 없어 버튼이 비활성화되어 있습니다. 아래 판정과 연결 여부를 확인하세요. ':''}정보가 더 많은 원본을 유지하고 한쪽에만 있는 차량번호·연락처·코드 등 빈칸을 보완합니다. 양쪽에 서로 다른 값이 있거나 가배차·정산·마감에 연결된 그룹은 보류합니다. 가배차 연결만 남았다면 창을 닫고 전체 배차 취소 후 다시 점검하세요. 정산·마감 자료는 담당자 확인이 필요합니다. 같은 VIN의 다른 구간은 별도 운송으로 유지합니다. 정리한 원본은 보관하며 복원할 수 있습니다.</p><div class="scroll-x" style="max-height:55vh;overflow:auto"><table class="data"><thead><tr><th>VIN / 구간</th><th>등록 내용 / 원본</th><th>판정</th></tr></thead><tbody>${result.groups.map(g=>`<tr><td>${esc(g.rows[0].vin)}<br>${esc(g.rows[0].origin)} → ${esc(g.rows[0].destination)}</td><td>${g.rows.map(r=>`${esc(r.driver || '미배차')} · ${nf(r.count || 1)}대 · ${esc(r.sourceFile || '-')} / ${esc(r.sheet || r.tab || '')} ${esc(r.rowNumber || '')}행`).join('<br>')}</td><td>${g.protectedGroup?'배정·정산·예외 연결: 보류':g.conflict?'서로 다른 값: 확인 필요':'빈칸 보완 후 정리 가능'}</td></tr>`).join('') || '<tr><td colspan="3">동일 구간 중복이 없습니다.</td></tr>'}</tbody></table></div>`,foot:`<button class="btn btn-ghost" data-close>닫기</button>${result.lastArchive?'<button class="btn btn-ghost" id="dup-restore">최근 정리 복원</button>':''}<button class="btn btn-danger" id="dup-apply" ${result.archiveCount?'':'disabled'}>중복 보관·정리 (빈칸 보완)</button>`,onMount(el,close){
         el.querySelector('#dup-apply').onclick=async()=>{if(!await confirmBox('같은 운송의 빈칸을 보완하고 중복 원본을 보관 후 집계에서 제외할까요? 서로 다른 값이 있거나 배정·정산에 연결된 건은 유지합니다.',{title:'중복 정리',ok:'보관·정리',danger:true}))return;try{const done=await reviewDuplicates(from,to,true);close();renderBoard(view,ctx);toast(`${nf(done.archiveCount)}건 / ${nf(done.archiveUnits)}대 중복 정리 완료`,'success');}catch(e){toast(e.message,'error');}};
@@ -903,6 +972,7 @@ export default function renderBoard(view, ctx = {}) {
     button.disabled = true;
     try {
       const from=ui.from, to=ui.to;
+      if(!await wholeWorkspace())return;
       const preview=await cancelAssignments(from,to,true);
       if (!preview.count) return toast(`해제할 배정이 없습니다. 보호된 자료 ${nf(preview.protectedCount)}건`, 'warn');
       const ok=await confirmBox(`${from} ~ ${to} 전체 ${nf(preview.count)}건의 기사·차량·회전 배정을 해제할까요? 검색·기사·권역 필터와 관계없이 이 기간 전체에 적용합니다. 운송 접수 내용과 금액은 유지합니다. 가배차안도 함께 해제합니다. 마감·정산 확정 자료 ${nf(preview.protectedCount)}건은 제외합니다.`, {title:'전체 배차 취소 · 재배차',ok:'배정 해제',danger:true});
@@ -915,6 +985,7 @@ export default function renderBoard(view, ctx = {}) {
     } catch(e) {toast(e.message,'error');} finally {button.disabled=false;}
   };
   $('#btn-clean').onclick = async () => {
+    if(readOnly||!await wholeWorkspace())return;
     if (!ui.from || !ui.to) return toast('기간을 먼저 지정하세요.', 'warn');
     const ok = await confirmBox(`${ui.from} ~ ${ui.to} 배차 데이터를 삭제할까요? 원본 파일은 그대로입니다.`, { title: '기간 삭제', ok: '삭제', danger: true });
     if (!ok) return;
@@ -923,12 +994,13 @@ export default function renderBoard(view, ctx = {}) {
     refreshOverlay();
     resetView();
   };
-  $('#btn-google-import').onclick = () => openSheetImport({ from: ui.from || base, to: ui.to || base, onImported: () => renderBoard(view, ctx) });
+  $('#btn-google-import').onclick = async () => !readOnly&&await wholeWorkspace()&&openSheetImport({ from: ui.from || base, to: ui.to || base, onImported: () => renderBoard(view, ctx) });
   $('#btn-template').onclick = () => exportXlsx({ '배차판 템플릿': buildTemplateRows() }, 'M&M_배차판_템플릿.xlsx');
-  $('#btn-historical-upload').onclick=()=>openHistoricalUpload({onSaved:date=>{location.hash='#/board?date='+date;renderBoard(view,{...ctx,params:new URLSearchParams({date})});}});
+  $('#btn-historical-upload').onclick=async()=>!readOnly&&await wholeWorkspace()&&openHistoricalUpload({onSaved:date=>{location.hash='#/board?date='+date;renderBoard(view,{...ctx,params:new URLSearchParams({date})});}});
   $('#btn-upload').onclick = openUpload;
 
-  function openUpload() {
+  async function openUpload() {
+    if(readOnly||!await wholeWorkspace())return;
     const session = { parsed: null, fileName: '', buffer: null, overrides: {} };
     const { el, close } = openModal({
       title: '배차판 업로드',
@@ -1128,6 +1200,7 @@ export default function renderBoard(view, ctx = {}) {
         const imp = state.imports.find((x) => x.id === b.dataset.delImport);
         if (!imp) return;
         if (!(await confirmBox(`'${imp.fileName}'으로 가져온 배차 ${nf(imp.inserted + imp.updated)}건을 모두 삭제할까요?`, { title: '가져오기 삭제', ok: '삭제', danger: true }))) return;
+        if(readOnly||!await wholeWorkspace())return;
         const n = await deleteImport(imp.id);
         toast(`${nf(n)}건을 삭제했습니다.`, 'success');
         refreshOverlay();

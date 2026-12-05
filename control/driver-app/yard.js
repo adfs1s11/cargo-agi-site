@@ -15,9 +15,9 @@ export function vinNotice(orders,esc){
  const values=similarEndings(orders);
  return values.length?'<p class="vin-warning" role="alert"><strong>상차 주의 · 끝 네 자리 '+esc(values.join(', '))+'</strong><br>같은 날 배차된 다른 상품차량과 끝번호가 겹칩니다. 실차의 차대번호 17자리를 촬영해 확인하세요.</p>':'';
 }
-export function vehicleCard(row,esc){
+export function vehicleCard(row,esc,yardAvailable=true){
  const vin=normalizeVin(row.vin);
- return '<h3 class="goods-model">'+esc(row.model||'차종 미입력')+'</h3><p class="goods-vin"><small>차대번호</small> '+(validVin(vin)?esc(vin.slice(0,-4))+'<strong>'+esc(vin.slice(-4))+'</strong>':esc(vin||'미입력'))+'</p><p class="location"><b>상품차량 위치</b> '+esc(row.position||'현장 담당자 확인 필요')+'</p>'+(row.vinCheckedAt?'<span class="tag">✓ 실차 VIN 확인 완료</span>':'');
+ return '<h3 class="goods-model">'+esc(row.model||'차종 미입력')+'</h3><p class="goods-vin"><small>차대번호</small> '+(validVin(vin)?esc(vin.slice(0,-4))+'<strong>'+esc(vin.slice(-4))+'</strong>':esc(vin||'미입력'))+'</p><p class="location"><b>상품차량 위치</b> '+esc(row.position||(yardAvailable?'위치 미등록':'위치 연동 확인 필요'))+'</p>'+(row.vinCheckedAt?'<span class="tag">✓ 실차 VIN 확인 완료</span>':'');
 }
 export function bindVinConfirmation(container,result,save,available){
  for(const row of result.matches||[]){

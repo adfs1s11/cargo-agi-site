@@ -84,3 +84,5 @@
   .dash-query {gap:10px;padding:12px}
   .dash-query-status {flex-basis:100%;border:0;border-top:1px solid #e2eaf0;padding:9px 0 0}
 }
+
+.board-yard{display:inline-block;color:#485968;white-space:normal;min-width:5em}.board-yard.has-location{padding:.18em .5em;border-radius:.35em;background:#e7f2fc;color:#124772;font-weight:700;font-variant-numeric:tabular-nums}
