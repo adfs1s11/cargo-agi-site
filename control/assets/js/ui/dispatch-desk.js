@@ -3,7 +3,7 @@ import {REGIONS,destinationRegion} from '../core/destination-regions.js';
 import {loadRegionMappings} from '../core/destination-regions-store.js';
 import {transportBrand} from '../core/brand-policy.js';
 import {pendingReview,loadDispatchReview} from '../core/dispatch-review.js';
-import {assignedDriver,carrierAssigned,createDispatchLedger} from '../core/dispatch-metrics.js';
+import {assignedDriver,carrierAssigned,createDispatchLedger,dispatchOrigin} from '../core/dispatch-metrics.js';
 import {needsAttention} from '../core/dispatch-changes.js';
 import {workspaceAction,workspaceRpc,workspaceProfile,workspaceSession} from '../core/supabase-session.js';
 import {canOpenPage} from '../core/workspace-access.js';
@@ -47,6 +47,31 @@ export function matrixHtml(rows,assigned,date,focus){
  };
  return '<div class="desk-scroll"><table class="dash-table"><thead><tr>'+['브랜드','총 운송','배정률',...REGIONS,'미확정'].map(x=>'<th scope="col">'+esc(x)+'</th>').join('')+'</tr></thead><tbody>'+[...matrix].map(tr).join('')+'</tbody></table></div>';
 }
+// Work from the same canonical, de-duplicated rows as the dashboard totals.
+function siteCounts(metrics, reviews, groupBy){
+ const groups=new Map();
+ const add=(row,status)=>{
+  const name=groupBy(row),n=Number(row.count);
+  if(!groups.has(name))groups.set(name,{name,total:0,assigned:0,wait:0,review:0,unchecked:0});
+  const g=groups.get(name);g.total+=n;g[status]+=n;
+ };
+ for(const row of metrics.assigned)add(row,'assigned');
+ for(const row of metrics.pending)add(row,reviews==null?'unchecked':pendingReview(row,reviews)?'review':'wait');
+ return [...groups.values()].sort((a,b)=>b.wait-a.wait||b.unchecked-a.unchecked||b.review-a.review||b.total-a.total||a.name.localeCompare(b.name,'ko'));
+}
+function siteList(groups,date,openBoard){
+ if(!groups.length)return '<p>선택한 날짜에 유효 운송이 없습니다.</p>';
+ const section=(items)=>'<ul>'+items.map(g=>{
+  const heading=openBoard?link(href('board',{date,origin:g.name,assign:'effective'}),g.name):esc(g.name);
+  const fields=['배정 '+nf(g.assigned)+'대'];
+  if(g.unchecked)fields.push('미확정 '+nf(g.unchecked)+'대 · 세부 대조 필요');
+  else {fields.push('기사 섭외 대기 '+nf(g.wait)+'대');if(g.review)fields.push('별도 확인 '+nf(g.review)+'대');}
+  return '<li class="desk-count-row desk-site-row"><span>'+heading+'</span><b>'+fields.map(esc).join(' · ')+'</b></li>';
+ }).join('')+'</ul>';
+ const open=groups.filter(g=>g.total!==g.assigned),completed=groups.filter(g=>g.total===g.assigned);
+ return (open.length?section(open):'<p>배정 대기·별도 확인 차량이 없습니다.</p>')+
+  (completed.length?'<details><summary>전량 배정 완료 · '+nf(completed.length)+'개 '+(openBoard?'거점':'위치')+' · '+nf(completed.reduce((sum,g)=>sum+g.assigned,0))+'대</summary>'+section(completed)+'</details>':'');
+}
 function card(title,value,detail,url){
  return '<a class="desk-kpi" href="'+esc(url)+'"><span>'+esc(title)+'</span><strong>'+esc(value)+'</strong><small>'+esc(detail)+'</small></a>';
 }
@@ -87,12 +112,11 @@ export async function renderDispatchDesk(view,attachSheets){
   const [review,mapped,classesReady]=await Promise.all([reviews,regions,classes]);if(!alive())return;
   const selector=view.querySelector('[data-days]');selector.innerHTML='<option value="">최근 14일</option>'+d.trend.filter(x=>x.rawRecords||x.units).slice().reverse().map(x=>'<option value="'+esc(x.date)+'">'+esc(x.date)+'</option>').join('');
   view.querySelector('[data-clock]').textContent='조회 '+koreaTime(new Date().toISOString())+' · 시트 대조 '+koreaTime(d.ledger.sourceChecked,'기록 없음');
-  const assigned=new Set(m.assigned.map(r=>r.id)),pending=new Set(m.pending.map(r=>r.id));
+  const assigned=new Set(m.assigned.map(r=>r.id));
   const company=units(m.assigned.filter(carrierAssigned)),other=review?units(m.pending.filter(r=>pendingReview(r,review))):null;
-  const staff=new Map(),sites=new Map(),ab={A:new Set(),B:new Set()},tesla=new Set();
+  const staff=new Map(),ab={A:new Set(),B:new Set()},tesla=new Set();
   for(const r of m.counted){
-   const n=Number(r.count),site=r.origin||r.position||'출발지 미입력',s=sites.get(site)||[0,0];
-   s[0]+=n;if(pending.has(r.id))s[1]+=n;sites.set(site,s);
+   const n=Number(r.count);
    if(!assigned.has(r.id))continue;
    const plate=normalizePlate(r.vehicleNo),tier=fleetClass({vehicleNo:plate},[],state.settings?.fleet||{}).code;if(ab[tier])ab[tier].add(plate);
    if(transportBrand(r)==='TESLA'&&plate)tesla.add(plate);
@@ -111,22 +135,21 @@ export async function renderDispatchDesk(view,attachSheets){
    card('투입 기사 · 가용 차량',nf(staff.size)+'명','가용·대기 차량 조회',href('fleet',{date})),
    card('기사 앱 차량 미확인','조회 중','실기사 배정 건의 VIN 확인 기록','#/driver-notices'),
    card('변경·취소·중복 검토',nf(attention)+'행','여러 사유가 겹친 행은 한 번 집계',board({assign:'attention'}))
-  ].join('')+'</div><div class="desk-core">'+panel('브랜드 × 도착 권역','<div class="desk-switch"><button data-focus="0" aria-pressed="true">전체</button><button data-focus="1" aria-pressed="false">미확정만 강조</button></div><div data-matrix></div>')+'<div>'+panel('출발 거점별 배정 대기','<ul>'+[...sites].sort((a,b)=>b[1][1]-a[1][1]||b[1][0]-a[1][0]).slice(0,6).map(([name,[all,wait]])=>'<li class="desk-count-row"><span>'+esc(name)+'</span><b>'+nf(wait)+' / '+nf(all)+'대</b></li>').join('')+'</ul><small>미확정 / 전체 · 출발지 공란은 원장 위치 기준</small>')+panel('지금 처리할 배차 예외','<ol>'+queue('업체 의뢰 · 실기사 대기',board({assign:'carrier'}),company+'대')+queue('기타 확인',board({assign:'followup'}),number(other,'대'))+queue('변경·취소·중복 검토',board({assign:'attention'}),attention+'행')+queue('고객 안내 · 전시장 공유','#/customer-share')+'</ol>')+'</div></div><div class="desk-bottom">'+panel('최근 14일 배차 추이',trendChart(d.trend,date))+panel('기사별 배정 · 안전 확인','<p>고정 장비 용차A '+number(classesReady?ab.A.size:null,'대')+' · 용차B '+number(classesReady?ab.B.size:null,'대')+'</p><ul>'+[...staff.values()].sort((a,b)=>b.n-a.n).slice(0,3).map(v=>'<li class="desk-count-row"><span>'+esc(v.name)+'</span><b>'+v.n+'대</b></li>').join('')+'</ul><p data-safety></p>')+'</div>';
+  ].join('')+'</div><div class="desk-core">'+panel('브랜드 × 도착 권역','<div class="desk-switch"><button data-focus="0" aria-pressed="true">전체</button><button data-focus="1" aria-pressed="false">미확정만 강조</button></div><div data-matrix></div>')+'<div>'+panel('출발 거점별 배정 현황',siteList(siteCounts(m,review,dispatchOrigin),date,true))+panel('지금 처리할 배차 예외','<ol>'+queue('업체 의뢰 · 실기사 대기',board({assign:'carrier'}),company+'대')+queue('기타 확인',board({assign:'followup'}),number(other,'대'))+queue('변경·취소·중복 검토',board({assign:'attention'}),attention+'행')+queue('고객 안내 · 전시장 공유','#/customer-share')+'</ol>')+'</div></div><div class="desk-bottom">'+panel('최근 14일 배차 추이',trendChart(d.trend,date))+panel('기사별 배정 · 안전 확인','<p>고정 장비 용차A '+number(classesReady?ab.A.size:null,'대')+' · 용차B '+number(classesReady?ab.B.size:null,'대')+'</p><ul>'+[...staff.values()].sort((a,b)=>b.n-a.n).slice(0,3).map(v=>'<li class="desk-count-row"><span>'+esc(v.name)+'</span><b>'+v.n+'대</b></li>').join('')+'</ul><p data-safety></p>')+'</div>';
   const sitePanel=host.querySelector('.desk-core>div .desk-panel');
   const places=document.createElement('details');
-  places.innerHTML='<summary>상품차량 위치별 대기 확인</summary><div role="status"></div>';
+  places.innerHTML='<summary>상품차량 위치별 배정 현황</summary><div role="status"></div>';
   sitePanel.append(places);
   places.addEventListener('toggle',async()=>{
    if(!places.open||places.dataset.loaded)return;
    places.dataset.loaded='loading';const content=places.querySelector('div');content.textContent='선택일 위치 조회 중…';
    try{
     const positions=yardIndex(await workspaceRpc('mm_staff_yard',{p_day:date}));if(!alive())return;
-    const groups=new Map();
-    for(const row of m.counted){
-     const position=yardMatch(positions,row)?.position||row.position||'위치 미등록',name=(row.origin||'출발지 미입력')+' · '+position;
-     const item=groups.get(name)||[0,0];item[0]+=Number(row.count);if(pending.has(row.id))item[1]+=Number(row.count);groups.set(name,item);
-    }
-    content.innerHTML='<ul>'+[...groups].sort((a,b)=>b[1][1]-a[1][1]||b[1][0]-a[1][0]).map(([name,[all,wait]])=>'<li class="desk-count-row"><span>'+esc(name)+'</span><b>'+nf(wait)+' / '+nf(all)+'대</b></li>').join('')+'</ul>';
+    const groups=siteCounts(m,review,row=>{
+     const position=yardMatch(positions,row)?.position||row.position||'위치 미등록';
+     return dispatchOrigin(row)+' · '+position;
+    });
+    content.innerHTML=siteList(groups,date,false);
     places.dataset.loaded='yes';
    }catch{if(alive()){delete places.dataset.loaded;content.textContent='위치 조회 실패 · 닫았다 다시 열어주세요.';}}
   });

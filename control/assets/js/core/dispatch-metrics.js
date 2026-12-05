@@ -1,6 +1,7 @@
 import {validDate} from './schedule.js';
 import {transportKey} from './dispatch-identity.js';
 import {norm} from './utils.js';
+export const dispatchOrigin=row=>String(row.origin??'').trim()||'출발지 미입력';
 export const dispatchUnits=r=>{const n=Number(r.count);return Number.isInteger(n)&&n>0?n:0;};
 export function dispatchStatus(r){
  const name=String(r.driver||'').trim();

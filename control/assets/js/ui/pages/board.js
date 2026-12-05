@@ -8,7 +8,7 @@ import {regionLoadError} from '../../core/destination-regions-store.js';
 import {dispatchChanges,CHANGE_FILTERS,needsAttention} from '../../core/dispatch-changes.js';
 import {transportBrand} from '../../core/brand-policy.js';
 import {changeBadges} from '../dispatch-change-view.js';
-import {createDispatchLedger,dispatchUnits,carrierAssigned} from '../../core/dispatch-metrics.js';
+import {createDispatchLedger,dispatchUnits,dispatchOrigin,carrierAssigned} from '../../core/dispatch-metrics.js';
 import {supabaseMode,workspaceProfile} from '../../core/supabase-session.js';
 import {summarizePerformance} from '../../core/transport-performance.js';
 import { reviewDuplicates, restoreDuplicateArchive } from '../../core/dispatch-duplicates.js';
@@ -116,7 +116,7 @@ export default async function renderBoard(view, ctx = {}) {
     status: '',
     change:CHANGE_FILTERS.some(([k])=>k===params.get('change'))?params.get('change'):'',
     assign:['effective','attention','deskReview','pendingAll','unassigned','followup','carrier','assigned','planned','exception','review','duplicate','closed'].includes(params.get('assign'))?params.get('assign'):'',
-    closing: '', region: params.get('region')||'',brand:params.get('brand')||'',
+    closing: '', origin:params.get('origin')||'', region: params.get('region')||'',brand:params.get('brand')||'',
     sort: 'date',
     dir: 'asc',
     page: 0,
@@ -251,13 +251,25 @@ export default async function renderBoard(view, ctx = {}) {
     finally{preparation=null;}
   }
   if(scoped)$('#board-read-time').textContent='조회 완료 '+new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date());
-  $('#board-read').onclick=()=>{const from=$('#f-from').value,to=$('#f-to').value;if(!validDate(from)||!validDate(to)||from>to)return toast('조회 시작일과 종료일을 확인하세요.','warn');const params=new URLSearchParams({date:to,from,view:'manage',q:ui.q,assign:ui.assign,change:ui.change,region:ui.region,brand:ui.brand});history.replaceState(null,'','#/board?'+params);renderBoard(view,{...ctx,params,refreshRange:true});};
+  $('#board-read').onclick=()=>{const from=$('#f-from').value,to=$('#f-to').value;if(!validDate(from)||!validDate(to)||from>to)return toast('조회 시작일과 종료일을 확인하세요.','warn');const params=new URLSearchParams({date:to,from,view:'manage',q:ui.q,assign:ui.assign,change:ui.change,region:ui.region,brand:ui.brand,origin:ui.origin});history.replaceState(null,'','#/board?'+params);renderBoard(view,{...ctx,params,refreshRange:true});};
   $('#f-assign').value=ui.assign;
   const brandFilter=document.createElement('select');
   brandFilter.className='select select-sm';brandFilter.setAttribute('aria-label','브랜드');
   for(const name of ['','TESLA','MBK','BYD','VOLVO','POLSTAR','GM','ZEEKR','KGM','기타'])brandFilter.add(new Option(name||'전체 브랜드',name));
   brandFilter.value=ui.brand;ui.brand=brandFilter.value;
   $('#f-region').before(brandFilter);
+  if(ui.origin){
+    const chip=document.createElement('button');
+    chip.type='button';chip.className='btn btn-sm btn-ghost';
+    chip.textContent='출발지 · '+ui.origin+' ×';chip.title='출발지 필터 해제';
+    chip.onclick=()=>{
+      ui.origin='';chip.remove();
+      const params=new URLSearchParams(location.hash.split('?')[1]);params.delete('origin');
+      history.replaceState(null,'','#/board'+(params.size?'?'+params:''));
+      resetView();
+    };
+    $('#f-region').before(chip);
+  }
   brandFilter.onchange=()=>{ui.brand=brandFilter.value;resetView();};
   if (!scoped&&!state.dispatch.length) $('#page-banner').innerHTML = banner('아직 배차 데이터가 없습니다. 기존 배차판 파일을 업로드하면 바로 분석과 가배차를 사용할 수 있습니다.', 'warn');
   else if (lastImport) $('#page-banner').innerHTML = `<div class="insight" style="margin-bottom:10px;padding:8px 11px">${icon('check')}<div class="small">최근 <b>${esc(lastImport.fileName)}</b> · 신규 ${nf(lastImport.inserted)} · 갱신 ${nf(lastImport.updated)} · <span class="tiny">${esc(lastImport.sheets?.slice(0, 2).join(', ') || '')}</span></div></div>`;
@@ -278,6 +290,7 @@ export default async function renderBoard(view, ctx = {}) {
   const filtered = () => {
     const q = ui.q.trim().toLowerCase();
     let rows = period.rows.slice();
+    if(ui.origin)rows=rows.filter(r=>dispatchOrigin(r)===ui.origin);
     if(ui.brand)rows=rows.filter(r=>transportBrand(r)===ui.brand);
     if(ui.assign==='attention')rows=rows.filter(r=>needsAttention(r,ledger.byId.get(r.id)));
     if(ui.assign==='effective')rows=rows.filter(r=>{const item=ledger.byId.get(r.id);return !item?.duplicate&&['assigned','pending'].includes(item?.kind);});
@@ -887,7 +900,7 @@ export default async function renderBoard(view, ctx = {}) {
     if(scoped && (from!==ui.from||to!==ui.to)){
       if(validDate(from)&&validDate(to)&&from<=to){
         const query=new URLSearchParams({view:'manage',date:to,from});
-        for(const k of ['q','change','assign','region','brand'])if(ui[k])query.set(k,ui[k]);
+        for(const k of ['q','change','assign','region','brand','origin'])if(ui[k])query.set(k,ui[k]);
         location.hash='#/board?'+query;
         return;
       }
