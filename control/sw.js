@@ -1,6 +1,6 @@
 /* M&M 통합 운송 관제 — 오프라인 앱 셸 */
 const CACHE_PREFIX = 'mmtc-control-';
-const CACHE = CACHE_PREFIX + 'v243-product-yard';
+const CACHE = CACHE_PREFIX + 'v244-board-entry';
 const ASSETS = [
   "./assets/js/core/dispatch-review.js?v=20261204-dispatch-routing",
   "./assets/js/ui/inspection-report.js",
@@ -292,7 +292,7 @@ const ASSETS = [
   "./assets/js/core/brand-policy.js?v=20261204-showrooms",
   "./assets/js/core/utils.js?v=20261204-showrooms",
   "./assets/js/ui/board-period-report.js?v=20261204-dispatch-review",
-  "./assets/js/ui/board-views.js?v=20261205-stability",
+  "./assets/js/ui/board-views.js?v=20261205-board-entry",
   "./assets/js/ui/board-daily.js?v=20261205-yard",
   "./assets/js/ui/pages/dashboard.js?v=20261204-dispatch-review",
   "./assets/js/ui/menu-catalog.js?v=20261204-sms-stages",

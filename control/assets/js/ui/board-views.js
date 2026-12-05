@@ -13,7 +13,12 @@ import {refreshFleetClasses,fleetClass} from '../core/fleet.js';
 import {availableVehicles,referenceFor} from './route-packing.js';
 
 const modes={list:'배차 리스트',period:'운송 이력 조회',groups:'편성 묶음',available:'가용 기사·장비'};
-const link=(key,date)=>'#/board?'+new URLSearchParams({date,...(key==='list'?{}:{view:key})});
+function link(key,date){
+  const params=new URLSearchParams({date});
+  if(key!=='list')params.set('view',key);
+  else if(supabaseMode())params.set('view','manage');
+  return '#/board?'+params;
+}
 const style=`<style>
 .board-tabs{display:flex;flex-wrap:wrap;gap:5px;padding:5px;background:#eaf0f6;border-radius:12px;margin:0 0 16px}
 .board-tabs a{flex:1;text-align:center;text-decoration:none;padding:12px 6px;color:#304359;font-weight:700;border-radius:8px}
@@ -110,7 +115,7 @@ function boardContext(params){
 export function mountBoardTabs(view,params){
   const {mode,date}=boardContext(params),nav=document.createElement('nav');
   nav.id='board-view-switch';nav.className='board-tabs no-print';nav.setAttribute('aria-label','배차판 보기');
-  nav.innerHTML=style+Object.entries(modes).filter(([k])=>k!=='available'||canPlan()).map(([k,name])=>`<a data-mode="${k}" href="${esc(link(k,date))}" ${k===mode?'aria-current="page"':''}>${name}</a>`).join('');
+  nav.innerHTML=style+Object.entries(modes).filter(([k])=>k!=='available'||canPlan()).map(([k,name])=>`<a data-mode="${k}" href="${esc(link(k,date))}" ${k===mode?'aria-current="page"':''}>${k==='list'&&supabaseMode()?'배차 편집 · 업로드':name}</a>`).join('');
   if(mode==='list'){
     const syncDate=()=>{const day=view.querySelector('#f-to')?.value||view.querySelector('[data-date]')?.value||date;for(const a of nav.querySelectorAll('a'))a.href=link(a.dataset.mode,validDate(day)?day:date);};
     nav.addEventListener('click',syncDate,true);nav.addEventListener('focusin',syncDate);nav.addEventListener('pointerover',syncDate);
@@ -133,7 +138,9 @@ export default async function renderBoardViews(view,ctx={}){
     return;
   }
   if(mode==='list'&&supabaseMode()&&(!ctx.params?.get('view')||ctx.params.get('view')==='manage')){
-    const {renderDailyBoard}=await import('./board-daily.js');if(view.isConnected)return renderDailyBoard(view,date,ctx.params);return;
+    const params=new URLSearchParams(ctx.params);
+    if([...params.keys()].every(key=>key==='date'))params.set('view','manage');
+    const {renderDailyBoard}=await import('./board-daily.js');if(view.isConnected)return renderDailyBoard(view,date,params);return;
   }
   if(mode==='list'){const {default:renderList}=await import('./pages/board.js');if(view.isConnected)return renderList(view,ctx);return;}
   const body=document.createElement('section');body.className='board-ops card card-pad';view.replaceChildren(body);
