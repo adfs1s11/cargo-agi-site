@@ -103,3 +103,24 @@
 .desk-bottom{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.desk-trend{width:100%;min-height:90px}.desk-hit{fill:transparent}.desk-bar{fill:#357fad}.desk-selected{fill:#e1ac2f}.desk-trend text{font-size:10px;text-anchor:middle;fill:#344a5b}.desk-trend a:hover .desk-bar{fill:#154d72}
 @media(max-width:1250px){.desk-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}.desk-core{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)}.desk-bottom{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:760px){.desk-core,.desk-bottom{grid-template-columns:minmax(0,1fr)}.desk-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.desk-head,.desk-panel,.desk-kpi{padding:11px}.desk-head a,.desk-switch button{min-height:42px}.desk-dates small{flex-basis:100%}}
+
+.desk-panel li.desk-count-row{display:grid;grid-template-columns:minmax(0,1fr) max-content;align-items:start;gap:12px}
+.desk-count-row span{overflow-wrap:anywhere}.desk-panel li.desk-count-row b{float:none;white-space:nowrap}
+.desk-scroll table{width:100%;border-collapse:collapse}.desk-scroll :is(th,td){padding:6px 3px}
+.desk-trend{display:block;height:auto;aspect-ratio:336/126}.desk-trend a{cursor:pointer;pointer-events:all}.desk-trend a:focus .desk-bar{fill:#154d72}
+@media(min-width:761px) and (max-width:1536px){
+ .desk-core{grid-template-columns:minmax(0,1fr)}
+ .desk-core>div{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(min-width:701px) and (max-width:1199px){
+ table.driver-directory{table-layout:fixed;min-width:0;width:100%}
+ #view table.driver-directory :is(th,td){padding:6px 3px;white-space:normal;overflow-wrap:anywhere}
+ .driver-directory :is(.tag,.badge,.row-detail,.op-link-warning){white-space:normal;max-width:100%;overflow-wrap:anywhere}
+ .driver-directory thead th:nth-child(1){width:28px!important}.driver-directory thead th:nth-child(11){width:42px!important}
+ .driver-directory thead th:nth-child(8),.driver-directory thead th:nth-child(9){width:36px}
+ .driver-directory thead th:nth-child(10){width:48px}.driver-directory .icon-btn{padding:3px}
+}
+
+.desk-trend{display:grid;grid-template-columns:repeat(14,minmax(0,1fr));align-items:end;aspect-ratio:auto}
+.desk-panel .desk-trend a{display:grid;align-content:end;text-align:center;text-decoration:none;min-width:0;min-height:44px;font-variant-numeric:tabular-nums}
+.desk-trend a svg{width:100%;height:auto;display:block;pointer-events:none}.desk-trend a span{font-size:12px}.desk-trend a[aria-current]{font-weight:800}

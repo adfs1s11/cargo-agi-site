@@ -6,6 +6,7 @@ const task = (label, ...items) => ({label, items});
 const group = (workspace, group, ...tasks) => ({workspace, group, tasks});
 
 export const catalog = [
+  group('executive','경영 관리',task('경영진 대시보드',item('executive','경영진 대시보드','chart','운송·손익·장비와 사업계획 목표를 확인합니다.'))),
   group('import', '수입차 운영',
     task('대시보드', item('dashboard','대시보드','dashboard','오늘의 운송량과 미배차 건수를 확인합니다.')),
     task('배차판·편성',

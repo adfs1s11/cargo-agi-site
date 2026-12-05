@@ -24,10 +24,10 @@ const validDate=d=>/^20\d\d-\d\d-\d\d$/.test(d)&&Number.isFinite(Date.parse(d))&
 const dayLink=d=>href('dashboard',{date:d});
 export function trendChart(rows,date){
  const peak=Math.max(1,...rows.map(r=>Number(r.units)));
- return '<svg class="desk-trend" viewBox="0 0 336 126" aria-label="날짜별 운송 대수">'+rows.map((r,i)=>{
-  const x=i*24,height=82*r.units/peak,label=r.date+' · '+nf(r.units)+'대';
-  return '<a href="'+esc(dayLink(r.date))+'" aria-label="'+esc(label)+'"><title>'+esc(label)+'</title><rect class="desk-hit" x="'+x+'" y="0" width="24" height="126"/><rect class="'+(r.date===date?'desk-selected':'desk-bar')+'" x="'+(x+3)+'" y="'+(96-height)+'" width="18" height="'+Math.max(1,height)+'"/><text x="'+(x+12)+'" y="116">'+esc(r.date.slice(-2))+'</text></a>';
- }).join('')+'</svg>';
+ return '<nav class="desk-trend" aria-label="날짜별 운송 대수">'+rows.map(r=>{
+  const height=82*r.units/peak,label=r.date+' · '+nf(r.units)+'대';
+  return '<a data-link href="'+esc(dayLink(r.date))+'" aria-label="'+esc(label)+'" title="'+esc(label)+'"'+(r.date===date?' aria-current="date"':'')+'><svg viewBox="0 0 24 105" aria-hidden="true"><rect class="'+(r.date===date?'desk-selected':'desk-bar')+'" x="3" y="'+(96-height)+'" width="18" height="'+Math.max(1,height)+'"/></svg><span>'+esc(r.date.slice(-2))+'</span></a>';
+ }).join('')+'</nav>';
 }
 export function matrixHtml(rows,assigned,date,focus){
  const matrix=new Map([...brands,'합계'].map(b=>[b,{total:0,assigned:0,cells:new Map()}]));
@@ -111,7 +111,7 @@ export async function renderDispatchDesk(view,attachSheets){
    card('투입 기사 · 가용 차량',nf(staff.size)+'명','가용·대기 차량 조회',href('fleet',{date})),
    card('기사 앱 차량 미확인','조회 중','실기사 배정 건의 VIN 확인 기록','#/driver-notices'),
    card('변경·취소·중복 검토',nf(attention)+'행','여러 사유가 겹친 행은 한 번 집계',board({assign:'attention'}))
-  ].join('')+'</div><div class="desk-core">'+panel('브랜드 × 도착 권역','<div class="desk-switch"><button data-focus="0" aria-pressed="true">전체</button><button data-focus="1" aria-pressed="false">미확정만 강조</button></div><div data-matrix></div>')+'<div>'+panel('출발 거점별 배정 대기','<ul>'+[...sites].sort((a,b)=>b[1][1]-a[1][1]||b[1][0]-a[1][0]).slice(0,6).map(([name,[all,wait]])=>'<li>'+esc(name)+' <b>'+nf(wait)+' / '+nf(all)+'대</b></li>').join('')+'</ul><small>미확정 / 전체 · 출발지 공란은 원장 위치 기준</small>')+panel('지금 처리할 배차 예외','<ol>'+queue('업체 의뢰 · 실기사 대기',board({assign:'carrier'}),company+'대')+queue('기타 확인',board({assign:'followup'}),number(other,'대'))+queue('변경·취소·중복 검토',board({assign:'attention'}),attention+'행')+queue('고객 안내 · 전시장 공유','#/customer-share')+'</ol>')+'</div></div><div class="desk-bottom">'+panel('최근 14일 배차 추이',trendChart(d.trend,date))+panel('기사별 배정 · 안전 확인','<p>고정 장비 용차A '+number(classesReady?ab.A.size:null,'대')+' · 용차B '+number(classesReady?ab.B.size:null,'대')+'</p><ul>'+[...staff.values()].sort((a,b)=>b.n-a.n).slice(0,3).map(v=>'<li>'+esc(v.name)+' <b>'+v.n+'대</b></li>').join('')+'</ul><p data-safety></p>')+'</div>';
+  ].join('')+'</div><div class="desk-core">'+panel('브랜드 × 도착 권역','<div class="desk-switch"><button data-focus="0" aria-pressed="true">전체</button><button data-focus="1" aria-pressed="false">미확정만 강조</button></div><div data-matrix></div>')+'<div>'+panel('출발 거점별 배정 대기','<ul>'+[...sites].sort((a,b)=>b[1][1]-a[1][1]||b[1][0]-a[1][0]).slice(0,6).map(([name,[all,wait]])=>'<li class="desk-count-row"><span>'+esc(name)+'</span><b>'+nf(wait)+' / '+nf(all)+'대</b></li>').join('')+'</ul><small>미확정 / 전체 · 출발지 공란은 원장 위치 기준</small>')+panel('지금 처리할 배차 예외','<ol>'+queue('업체 의뢰 · 실기사 대기',board({assign:'carrier'}),company+'대')+queue('기타 확인',board({assign:'followup'}),number(other,'대'))+queue('변경·취소·중복 검토',board({assign:'attention'}),attention+'행')+queue('고객 안내 · 전시장 공유','#/customer-share')+'</ol>')+'</div></div><div class="desk-bottom">'+panel('최근 14일 배차 추이',trendChart(d.trend,date))+panel('기사별 배정 · 안전 확인','<p>고정 장비 용차A '+number(classesReady?ab.A.size:null,'대')+' · 용차B '+number(classesReady?ab.B.size:null,'대')+'</p><ul>'+[...staff.values()].sort((a,b)=>b.n-a.n).slice(0,3).map(v=>'<li class="desk-count-row"><span>'+esc(v.name)+'</span><b>'+v.n+'대</b></li>').join('')+'</ul><p data-safety></p>')+'</div>';
   const sitePanel=host.querySelector('.desk-core>div .desk-panel');
   const places=document.createElement('details');
   places.innerHTML='<summary>상품차량 위치별 대기 확인</summary><div role="status"></div>';
@@ -126,7 +126,7 @@ export async function renderDispatchDesk(view,attachSheets){
      const position=yardMatch(positions,row)?.position||row.position||'위치 미등록',name=(row.origin||'출발지 미입력')+' · '+position;
      const item=groups.get(name)||[0,0];item[0]+=Number(row.count);if(pending.has(row.id))item[1]+=Number(row.count);groups.set(name,item);
     }
-    content.innerHTML='<ul>'+[...groups].sort((a,b)=>b[1][1]-a[1][1]||b[1][0]-a[1][0]).map(([name,[all,wait]])=>'<li>'+esc(name)+' <b>'+nf(wait)+' / '+nf(all)+'대</b></li>').join('')+'</ul>';
+    content.innerHTML='<ul>'+[...groups].sort((a,b)=>b[1][1]-a[1][1]||b[1][0]-a[1][0]).map(([name,[all,wait]])=>'<li class="desk-count-row"><span>'+esc(name)+'</span><b>'+nf(wait)+' / '+nf(all)+'대</b></li>').join('')+'</ul>';
     places.dataset.loaded='yes';
    }catch{if(alive()){delete places.dataset.loaded;content.textContent='위치 조회 실패 · 닫았다 다시 열어주세요.';}}
   });

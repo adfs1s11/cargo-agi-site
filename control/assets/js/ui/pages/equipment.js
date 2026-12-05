@@ -74,8 +74,8 @@ export default function renderEquipment(view,ctx={}) {
       <button class="btn btn-ghost" id="btn-safety-import">${icon('download')} 안전차량 반영</button>
       <button class="btn btn-ghost" id="btn-export">${icon('download')} 내보내기</button></div></details>`)}
     <div class="grid grid-4" style="margin-bottom:14px">
-      ${kpi({ label: '등록 차량', value: nf(state.equipment.length), unit: '대', iconName: 'truck', foot: `가동 <b>${nf(state.equipment.filter((e) => e.status === 'active').length)}</b>대 · 상태 확인 ${nf(state.equipment.filter(e=>e.status==='pending').length)}대` })}
-      ${kpi({ label: '총 적재 능력', value: nf(state.equipment.reduce((s, e) => s + (num(e.capacity) || 0), 0)), unit: '대', iconName: 'grid', foot: `1회 기준 합계 · 미설정 ${nf(state.equipment.filter(e=>!num(e.capacity)).length)}대` })}
+      ${kpi({ label: '등록 차량', value: nf(state.equipment.length), unit: '대', iconName: 'truck', foot: `가동 <b>${nf(state.equipment.filter((e) => e.status === 'active').length)}</b>대 · <button type="button" class="row-detail" id="equipment-pending">상태 확인 ${nf(state.equipment.filter(e=>e.status==='pending').length)}대</button>` })}
+      ${kpi({ label: '총 적재 능력', value: nf(state.equipment.reduce((s, e) => s + (num(e.capacity) || 0), 0)), unit: '대', iconName: 'grid', foot: `1회 기준 합계 · <button type="button" class="row-detail" id="equipment-unset">미설정 ${nf(state.equipment.filter(e=>capacityCategory(e.capacity)==='unset').length)}대</button>` })}
       ${kpi({ label: '만료 임박', value: nf(expiring.length), unit: '대', iconName: 'warning', tone: expiring.length ? 'warn' : 'good', foot: '보험·검사 30일 이내' })}
       ${kpi({ label: '정비·휴차', value: nf(state.equipment.filter((e) => ['maintenance','idle'].includes(e.status)).length), unit: '대', iconName: 'clock', foot: '가배차에서 제외' })}
     </div>
@@ -334,6 +334,16 @@ export default function renderEquipment(view,ctx={}) {
     exportXlsx({ 운송차량: rows }, 'M&M_운송차량.xlsx');
   };
   $('#f-q').addEventListener('input', debounce((ev) => { ui.q = ev.target.value; renderRows(); }, 180));
+  function openEquipmentList(field,value){
+    for(const key of ['operation','status','structure','capacity','attention','q']){
+      ui[key]=key===field?value:'';
+      const input=view.querySelector('#f-'+key);if(input)input.value=ui[key];
+    }
+    renderRows();
+    view.querySelector('#f-'+field).focus();
+  }
+  $('#equipment-pending').onclick=()=>openEquipmentList('status','pending');
+  $('#equipment-unset').onclick=()=>openEquipmentList('capacity','unset');
   $('#f-structure').onchange=e=>{ui.structure=e.target.value;renderRows();};
   $('#f-capacity').onchange=e=>{ui.capacity=e.target.value;renderRows();};
   $('#f-operation').onchange=ev=>{ui.operation=ev.target.value;renderRows();};

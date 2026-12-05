@@ -84,6 +84,7 @@ const renderSchedule=loadPage(()=>import('./ui/pages/schedule.js'));
 const renderEngine=loadPage(()=>import('./ui/pages/engine.js'));
 
 const PAGES = {
+ executive:{render:loadPage(()=>import('./executive-dashboard.js')),title:'경영진 대시보드',sub:'운송·손익·장비 및 사업계획'},
  'work-menu':{render:renderWorkMenu,title:'업무 메뉴 찾기',sub:'업무명이나 예전 메뉴 이름으로 검색해 바로 이동하세요.'},
  'load-efficiency':{render:renderLoadEfficiency,title:'적재 대수별 운영 효율',sub:'장비 정원·상품차종별 배차 실적과 2대 장비 전환 검토'},
  'safety-training':{render:renderTraining,title:'안전교육·자료',sub:'일정·교육내용·참석 확인·자료·사진·계획서 연결'},
@@ -197,7 +198,8 @@ function route({ path, segments, params }) {
   view.innerHTML = '';
   if(storePage==='board')mountBoardTabs(view,params);
 
-  if(supabaseMode()&&workspaceProfile()?.role!=='forwarding'&&!workspaceStoresReady(neededStores)){
+  if(supabaseMode()&&workspaceProfile()?.role!=='forwarding'&&storePage!=='executive'&&!workspaceStoresReady(neededStores)){
+    renderSidebar(flow?'formation':storePage);
     setPageMeta(PAGES[segments[0]]?.title||'업무 자료', '선택한 메뉴에 필요한 자료를 준비합니다.');
     view.innerHTML='<section class="card card-pad"><h3>메뉴 자료 불러오기</h3><p>처음 여는 메뉴는 자료를 한 번 준비합니다. 다른 메뉴로 이동해도 원본은 유지됩니다.</p><p data-load-progress role="status">서버 확인 중…</p><a href="#/dashboard">대시보드로 돌아가기</a></section>';
     const progress=view.querySelector('[data-load-progress]');
@@ -229,7 +231,7 @@ function route({ path, segments, params }) {
     const routeHash=location.hash;
     const renderPage=()=>Promise.resolve().then(async()=>{
       const excelPages=['drivers','equipment','products','safety','safety-plans','safety-plan-center','sale-closing','purchase-closing','sale-rates','purchase-rates','settlement','commercial-trucks','commercial-volvo','destination-regions','engine','assign','fleet','vehicle-safety','driver-safety','formation','equipment-safety'];
-      if(excelPages.includes(id)||(id==='board'&&(!supabaseMode()||editor)))await loadWorkbookLibrary();
+      if(excelPages.includes(id))await loadWorkbookLibrary();
       if(view.isConnected)return page.render(view,{tab:params.get('tab'),params,date:flow?.date});}).catch(err=>{if(!view.isConnected)return;console.error(err);view.innerHTML=`<div class="card card-pad"><h3>화면을 표시하지 못했습니다</h3><p>${esc(err.message)}</p><button class="btn btn-primary" id="route-retry">다시 조회</button></div>`;view.querySelector('#route-retry').onclick=renderRoute;});
     if(id==='board'&&editor)loadRegionMappings().catch(e=>console.warn(e.message)).finally(()=>{if(view.isConnected&&location.hash===routeHash)renderPage();});
       else if(['drivers','schedule','equipment','assign','engine','formation'].includes(id))refreshFleetClasses().catch(e=>console.warn(e.message)).finally(()=>{if(view.isConnected&&location.hash===routeHash)renderPage();});
@@ -247,6 +249,7 @@ function route({ path, segments, params }) {
   window.scrollTo(0, 0);
 }
 
+function openingExecutive(){return parseHash().path==='executive'&&['executive_dashboard','admin'].includes(workspaceProfile()?.role);}
 async function boot() {
   const authProgress=document.getElementById('startup-auth-progress');
   let checkingLogin=true;
@@ -257,23 +260,25 @@ async function boot() {
     if (!isAuthenticated()) { renderLogin($('#view')); return; }
     document.body.classList.remove('auth-mode', 'auth-pending');
     const forwardingOnly=supabaseMode()&&workspaceProfile()?.role==='forwarding';
-    if(forwardingOnly)await selectWorkspaceCache(cacheScope(workspaceProfile(),workspaceSession().nonce));
+    const executiveHome=supabaseMode()&&(openingExecutive()||workspaceProfile()?.role==='executive_dashboard');
+    if(executiveHome&&workspaceProfile()?.role==='executive_dashboard'&&parseHash().path!=='executive')history.replaceState(null,'','#/executive');
+    if(forwardingOnly||executiveHome)await selectWorkspaceCache(cacheScope(workspaceProfile(),workspaceSession().nonce));
     else if(!await bootSharedWorkspace($('#view')))return;
-    await initData(supabaseMode()&&!forwardingOnly?loadedWorkspaceStores():undefined);
-    const forwardingAccess=await loadForwardingAccess();
+    await initData(executiveHome?[]:supabaseMode()&&!forwardingOnly?loadedWorkspaceStores():undefined);
+    const forwardingAccess=executiveHome?null:await loadForwardingAccess();
     if(forwardingOnly&&!forwardingAccess)throw Error('포워딩 업무 권한이 중지되었거나 확인되지 않았습니다. 관리자에게 문의하세요.');
     const opening=parseHash();
     const dailyBoard=supabaseMode()&&opening.path==='board'&&['','manage','full'].includes(opening.params.get('view')||'');
-    if(!forwardingOnly){
+    if(!forwardingOnly&&!executiveHome){
       const regions=loadRegionMappings().catch(e=>console.warn(e.message));
       if(!dailyBoard)await regions;
     }
     initShell();
-    setRouteHandler(route);
+    setRouteHandler(args=>{if(executiveHome&&args.path!=='executive'){location.reload();return;}route(args);});
     renderRoute();
     document.body.dataset.ready = '1';
 
-    if(!forwardingOnly)startSharedWorkspace(()=>{if(document.querySelector('#view .wm-home'))return;const reportNotice=document.querySelector('[data-efficiency-refresh]');if(reportNotice){reportNotice.hidden=false;return;}if(viewMappingDirty())return;if(document.querySelector('.vs-workspace'))window.dispatchEvent(new Event('vehicle-safety-sync'));else if(document.querySelector('.formation-workspace'))window.dispatchEvent(new Event('formation-sync'));else renderRoute();});
+    if(!forwardingOnly&&!executiveHome)startSharedWorkspace(()=>{if(document.querySelector('#view .wm-home, #view .ex-dashboard'))return;const reportNotice=document.querySelector('[data-efficiency-refresh]');if(reportNotice){reportNotice.hidden=false;return;}if(viewMappingDirty())return;if(document.querySelector('.vs-workspace'))window.dispatchEvent(new Event('vehicle-safety-sync'));else if(document.querySelector('.formation-workspace'))window.dispatchEvent(new Event('formation-sync'));else renderRoute();});
   } catch (err) {
     document.body.classList.remove('auth-pending');
     if(checkingLogin)document.body.classList.add('auth-mode');

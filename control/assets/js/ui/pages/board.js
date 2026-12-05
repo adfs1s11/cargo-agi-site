@@ -14,7 +14,7 @@ import {summarizePerformance} from '../../core/transport-performance.js';
 import { reviewDuplicates, restoreDuplicateArchive } from '../../core/dispatch-duplicates.js';
 import {
   $, $$, esc, icon, nf, num, str, shortDate, dateLabel, todayStr, addDays, exportXlsx,
-  openModal, openDrawer, confirmBox, toast, readFile, debounce, statusBadge, statusMeta, regionOf, brandOf, timeAgo, normalizePlate,
+  openModal, openDrawer, confirmBox, toast, readFile, loadWorkbookLibrary, debounce, statusBadge, statusMeta, regionOf, brandOf, timeAgo, normalizePlate,
 } from '../../core/utils.js';
 import {
   state as workspace, commitDispatch, deleteImport, deleteDispatchByDates, setWorkdate, isCounted, saveIncident,
@@ -47,7 +47,7 @@ const COLS = {
   billed: { label: '청구', w: 84, num: true },
   note: { label: '비고', w: 130 },
 };
-const CHUNK = 400;
+const PAGE_SIZE = 50;
 function monthRange(month) {
   const [year, number] = month.split('-').map(Number);
   const lastDay = new Date(Date.UTC(year, number, 0)).getUTCDate();
@@ -93,7 +93,7 @@ export default async function renderBoard(view, ctx = {}) {
   const base = validDate(selectedDate)?selectedDate:state.workdate||todayStr();
   const qParam = params.get('q') || '';
   const rangeStart=validDate(params.get('from'))&&params.get('from')<=base?params.get('from'):qParam?addDays(base,-90):base;
-  let scoped=supabaseMode()&&(ctx.refreshRange||!workspaceStoresReady(['dispatch']));
+  let scoped=supabaseMode();
   const yardAccess=supabaseMode()&&['admin','dispatch'].includes(workspaceProfile()?.role);
   async function rangeData(from,to,progress){
     return retryWorkspaceRead(async()=>{
@@ -119,7 +119,7 @@ export default async function renderBoard(view, ctx = {}) {
     closing: '', region: params.get('region')||'',brand:params.get('brand')||'',
     sort: 'date',
     dir: 'asc',
-    limit: CHUNK,
+    page: 0,
     selectedId: null,
     selected: new Set(),
     split: prefs.split,
@@ -131,8 +131,7 @@ export default async function renderBoard(view, ctx = {}) {
   let overlay = new Map(),tripPerformance=null,visibleTripPerformance=null,ledger=null;
   const effectiveRow=r=>{if(ledger?.byId.has(r.id))return ledger.byId.get(r.id).row;const p=overlay.get(r.id);return p&&p.date===r.date?{...r,driver:p.driverName,driverId:p.driverId,vehicleNo:p.vehicleNo,turn:p.turn??r.turn}:r;};
   let allRows = [];
-  let rendered = 0;
-  let loadingMore = false;
+  let columnOffsets = {};
 
   const lastImport = state.imports[0];
   view.innerHTML = `
@@ -404,6 +403,7 @@ export default async function renderBoard(view, ctx = {}) {
   };
   const renderHeader = () => {
     const cols = visibleCols();
+    columnOffsets = stickyLeft();
     const widths = [38, ...cols.map((k) => COLS[k].w)];
     $('#cols').innerHTML = widths.map((w) => `<col style="width:${w}px">`).join('');
     let left = 38;
@@ -443,8 +443,8 @@ export default async function renderBoard(view, ctx = {}) {
   };
 
   const cell = (k, r) => {
-    const record=ledger.byId.get(r.id),plan=overlay.get(r.id),group=tripPerformance?.byOrder.get(r.id);r=effectiveRow(r);const links=fleetLinks.dispatch(r);
-    const sl = stickyLeft();
+    const record=ledger.byId.get(r.id),plan=overlay.get(r.id),group=tripPerformance?.byOrder.get(r.id);r=effectiveRow(r);
+    const sl = columnOffsets;
     const st = (key) => COLS[key].sticky ? `sticky-col" style="left:${sl[key]}px` : '';
     switch (k) {
       case 'date': return `<td class="nowrap ${COLS[k].sticky ? 'sticky-col' : ''}" ${COLS[k].sticky ? `style="left:${sl[k]}px"` : ''}><div class="t-title num">${shortDate(r.date)}</div>${r.arrivalDate?`<div class="tiny muted">도착 ${esc(r.arrivalDate)}</div>`:''}<div class="tiny muted">${esc(r.sheet || '')}</div></td>`;
@@ -452,7 +452,8 @@ export default async function renderBoard(view, ctx = {}) {
       case 'route': return `<td><div class="ellipsis" style="max-width:244px"><span class="muted">${esc(r.origin || '-')}</span> <span class="muted">→</span> <b>${hl(r.destination || '-', ui.q)}</b></div><div class="tiny muted ellipsis" style="max-width:244px">${esc(r.model || '')}</div></td>`;
       case 'yard': return '<td>'+yard.slot(r)+'</td>';
       case 'vehicle': return `<td><div class="small ellipsis" style="max-width:180px">${esc(r.model || '-')}</div><div class="tiny muted mono ellipsis" style="max-width:180px">${hl(r.vin || '', ui.q)}</div></td>`;
-      case 'driver': return `<td>${record?.kind==='held'?`<span class="badge amber">자료 확인</span><div class="tiny muted">${esc(record.reason)}</div>`:record?.kind==='excluded'?'<span class="badge gray">집계 제외</span>':record?.kind==='assigned'?`<div class="t-title">${hl(r.driver,ui.q)}</div>${carrierAssigned(r)?'<span class="badge blue">업체 의뢰 · 실기사 입력 대기</span>':''}<div class="tiny muted mono">${esc(r.vehicleNo||'-')}</div>${plan?`<span class="badge blue">${plan.formation?'편성 확정':'가배차 확정'}</span>`:''}`:`<span class="badge amber">${esc(reviewBasis?(reviewLabels[queueReason(r)]||'기사 섭외 필요'):'대조 중')}</span>${r.manualAssignmentClearedAt?'<div class="tiny text-amber">사용자 배차 해제</div>':''}`}${record?.duplicate?'<div class="tiny text-amber">동일 중복 · 대수 제외</div>':''}<div class="tiny muted">${group?`${group.turn}회전 · 묶음 ${nf(group.units)}대`:'회전·차량 정보 확인'}</div>${links.issues.length?`<details class="op-link-check"><summary>현재 명부 대조 ${links.issues.length}건</summary>${links.issues.map(message=>`<div>${esc(message)}</div>`).join('')}<small>과거 배차의 기사·차량을 현재 명부로 자동 변경하지 않습니다.</small></details>`:''}</td>`;
+      case 'driver': { const links=fleetLinks.dispatch(r);return `<td>${record?.kind==='held'?`<span class="badge amber">자료 확인</span><div class="tiny muted">${esc(record.reason)}</div>`:record?.kind==='excluded'?'<span class="badge gray">집계 제외</span>':record?.kind==='assigned'?`<div class="t-title">${hl(r.driver,ui.q)}</div>${carrierAssigned(r)?'<span class="badge blue">업체 의뢰 · 실기사 입력 대기</span>':''}<div class="tiny muted mono">${esc(r.vehicleNo||'-')}</div>${plan?`<span class="badge blue">${plan.formation?'편성 확정':'가배차 확정'}</span>`:''}`:`<span class="badge amber">${esc(reviewBasis?(reviewLabels[queueReason(r)]||'기사 섭외 필요'):'대조 중')}</span>${r.manualAssignmentClearedAt?'<div class="tiny text-amber">사용자 배차 해제</div>':''}`}${record?.duplicate?'<div class="tiny text-amber">동일 중복 · 대수 제외</div>':''}<div class="tiny muted">${group?`${group.turn}회전 · 묶음 ${nf(group.units)}대`:'회전·차량 정보 확인'}</div>${links.issues.length?`<details class="op-link-check"><summary>현재 명부 대조 ${links.issues.length}건</summary>${links.issues.map(message=>`<div>${esc(message)}</div>`).join('')}<small>과거 배차의 기사·차량을 현재 명부로 자동 변경하지 않습니다.</small></details>`:''}</td>`;
+      }
       case 'formation':return `<td>${group?`<b>${group.turn}회전 · 1배차</b><div class="tiny muted">전체 묶음 ${nf(group.units)}대 · ${esc(stopSummary(group.orders))} · ${group.confirmed?'편성 확정':'기록 기준 검토'}</div>${group.utilization==null?'<span class="tiny muted">과거 한도 기록 없음</span>':`<span class="tiny muted">적재 ${group.units}/${group.capacity}대 (${group.utilization}%)</span>`}`:'<span class="badge amber">편성 정보 미확인</span>'}</td>`;
       case 'count': return `<td class="num"><b>${dispatchUnits(r)?nf(dispatchUnits(r)):(esc(r.count??'')||'미입력')}</b></td>`;
       case 'turn': return `<td class="num">${Number.isInteger(Number(r.turn))&&Number(r.turn)>0?nf(r.turn):'미확인'}</td>`;
@@ -469,57 +470,42 @@ export default async function renderBoard(view, ctx = {}) {
     const stage=operatingStage(ledger.byId.get(r.id),closingFlags.get(r.id));
     const cls = ['op-row-'+stage.tone,stage.closed?'op-row-closed':'',r.status === 'cancelled' || r.status === 'notshipped' ? 'row-cancelled' : r.status === 'support' ? 'row-support' : '', ui.selectedId === r.id ? 'selected' : ''].filter(Boolean).join(' ');
     const cols = visibleCols();
-    return `<tr class="clickable ${cls}" data-id="${r.id}">
-      <td class="sel sticky-col" style="left:0"><input type="checkbox" data-check="${r.id}" ${ui.selected.has(r.id) ? 'checked' : ''} aria-label="선택"></td>
+    return `<tr class="clickable ${cls}" data-id="${esc(r.id)}">
+      <td class="sel sticky-col" style="left:0"><input type="checkbox" data-check="${esc(r.id)}" ${ui.selected.has(r.id) ? 'checked' : ''} aria-label="선택"></td>
       ${cols.map((k) => cell(k, r)).join('')}
     </tr>`;
   };
 
   const renderFoot = () => {
-    const more = rendered < allRows.length;
-    $('#board-foot').innerHTML = `<div class="table-foot"><span class="small muted">전체 <b class="num">${nf(allRows.length)}</b>건 중 <b class="num">${nf(rendered)}</b>건 표시</span>
-      <div class="row" style="gap:8px">
-        ${more ? `<button class="btn btn-xs btn-ghost" id="load-more">${icon('arrowDown')} 400건 더</button>` : '<span class="tiny muted">마지막 행입니다</span>'}
-        ${more && allRows.length > 3000 ? `<button class="btn btn-xs btn-ghost" id="load-all">전체 표시</button>` : ''}
-      </div></div>`;
-    $('#load-more')?.addEventListener('click', () => loadMore());
-    $('#load-all')?.addEventListener('click', async () => {
-      if (!(await confirmBox(`전체 ${nf(allRows.length)}건을 한 번에 표시할까요? 화면이 느려질 수 있습니다.`, { title: '전체 표시', ok: '표시' }))) return;
-      ui.limit = allRows.length;
-      resetView(true);
-    });
+    const total=allRows.length, pages=Math.max(1,Math.ceil(total/PAGE_SIZE));
+    const start=ui.page*PAGE_SIZE;
+    $('#board-foot').innerHTML='<div class="table-foot"><span aria-live="polite">전체 '+nf(total)+'건 · '+(total?nf(start+1)+'–'+nf(Math.min(start+PAGE_SIZE,total))+'건 표시':'0건 표시')+'</span><div><button type="button" class="btn btn-sm" id="board-prev" '+(ui.page===0?'disabled':'')+'>이전</button> '+(ui.page+1)+' / '+pages+'쪽 <button type="button" class="btn btn-sm" id="board-next" '+(ui.page+1>=pages?'disabled':'')+'>다음</button></div></div>';
+    $('#board-prev').onclick=()=>showPage(ui.page-1);
+    $('#board-next').onclick=()=>showPage(ui.page+1);
   };
-
-  const appendRows = () => {
-    if (loadingMore) return;
-    loadingMore = true;
-    const end = Math.min(ui.limit, allRows.length);
-    const slice = allRows.slice(rendered, end);
-    if (slice.length) $('#tbody').insertAdjacentHTML('beforeend', slice.map(rowHtml).join(''));
+  function showPage(page){
+    ui.page=Math.max(0,Math.min(page,Math.ceil(allRows.length/PAGE_SIZE)-1));
+    const slice=allRows.slice(ui.page*PAGE_SIZE,(ui.page+1)*PAGE_SIZE);
+    $('#tbody').innerHTML=slice.map(rowHtml).join('');
     yard.connect($('#tbody'));
-    rendered = end;
-    loadingMore = false;
+    if($('#board-scroll').scrollTop)$('#board-scroll').scrollTop=0;
+    if(slice.length&&!slice.some(row=>row.id===ui.selectedId))ui.selectedId=slice[0].id;
+    if(ui.split)renderSide(slice.find(row=>row.id===ui.selectedId));
     renderFoot();
     syncSelection();
-  };
+  }
 
   const resetView = (keepLimit = false) => {
     refreshOverlay();$('#f-close').disabled=!closingReady;$('#f-assign option[value=closed]').disabled=!closingReady;$('#board-closing-status').textContent=closingState+' · 금액 없이 마감 여부만 표시합니다.';
     const zeekr=view.querySelector('#board-zeekr');if(zeekr)zeekr.href='#/customer-share?tab=showrooms&brand=ZEEKR&day='+encodeURIComponent(ui.to||base);
     renderDates();
     allRows = filtered();
-    if (!keepLimit) ui.limit = CHUNK;
-    rendered = 0;
-    loadingMore = false;
+    if (!keepLimit) ui.page = 0;
     $('#tbody').innerHTML = '';
     refreshSummary(allRows);
     renderHeader();
     if (allRows.length) {
-      if (!allRows.some((r) => r.id === ui.selectedId)) ui.selectedId = allRows[0].id;
-      appendRows();
-      const first = $('#tbody tr[data-id]');
-      if (first) { /* no auto scroll */ }
-      renderSide(state.dispatch.find((r) => r.id === ui.selectedId));
+      showPage(ui.page);
     } else {
       ui.selectedId = null;
       $('#tbody').innerHTML = `<tr><td colspan="${ui.cols.size + 1}"><div class="empty"><div class="icon">${icon('board')}</div><h4>${ui.assign==='closed'&&!closingReady?'마감 상태를 아직 확인하지 못했습니다':'조건에 맞는 배차가 없습니다'}</h4><p>기간·필터를 바꾸거나 기존 배차판 엑셀을 업로드하세요.</p><button class="btn btn-primary" id="empty-upload">${icon('upload')} 배차판 업로드</button></div></td></tr>`;
@@ -529,12 +515,6 @@ export default async function renderBoard(view, ctx = {}) {
       renderSide(null);
     }
     syncSelection();
-  };
-
-  const loadMore = () => {
-    if (rendered >= allRows.length) return;
-    ui.limit = Math.min(allRows.length, ui.limit + CHUNK);
-    appendRows();
   };
 
   const syncSelection = () => {
@@ -557,7 +537,12 @@ export default async function renderBoard(view, ctx = {}) {
     ui.selectedId = id;
     syncSelection();
     const tr = $(`#tbody tr[data-id="${CSS.escape(id)}"]`);
-    if (tr && scroll) tr.scrollIntoView({ block: 'nearest' });
+    if(!tr&&scroll){
+      const index=allRows.findIndex(row=>row.id===id);
+      if(index>=0){showPage(Math.floor(index/PAGE_SIZE));ui.selectedId=id;syncSelection();}
+    }
+    const target=tr||view.querySelector('#tbody tr.selected');
+    if (target && scroll) target.scrollIntoView({ block: 'nearest' });
     const r = state.dispatch.find((x) => x.id === id);
     if (r) renderSide(r);
   };
@@ -838,10 +823,6 @@ export default async function renderBoard(view, ctx = {}) {
     if (r) openDetail(r);
   });
 
-  $('#board-scroll').addEventListener('scroll', () => {
-    const el = $('#board-scroll');
-    if (el.scrollTop + el.clientHeight > el.scrollHeight - 260) loadMore();
-  });
   $('#board-scroll').addEventListener('keydown', (e) => {
     if (e.isComposing || e.keyCode === 229 || e.target.closest('input, textarea, select, button, [contenteditable=true]')) return;
     if (!['ArrowDown', 'ArrowUp', 'Enter', 'Escape'].includes(e.key)) return;
@@ -852,9 +833,10 @@ export default async function renderBoard(view, ctx = {}) {
     }
     e.preventDefault();
     const idx = allRows.findIndex((r) => r.id === ui.selectedId);
-    const next = Math.max(0, Math.min(allRows.length - 1, idx + (e.key === 'ArrowDown' ? 1 : -1)));
+    const next = Math.max(0, Math.min(allRows.length - 1, idx + (e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0)));
     if (allRows[next]) {
-      while (next >= rendered && rendered < allRows.length) loadMore();
+      const targetPage=Math.floor(next/PAGE_SIZE);
+      if(targetPage!==ui.page)showPage(targetPage);
       selectRow(allRows[next].id, { scroll: true });
       if (e.key === 'Enter') openDetail(allRows[next]);
     }
@@ -925,7 +907,7 @@ export default async function renderBoard(view, ctx = {}) {
   $('#date-strip').onclick=e=>{
     const day=e.target.closest('[data-date]')?.dataset.date;
     if(!day)return;
-    setWorkdate(day);
+    if(day!==workspace.workdate)setWorkdate(day);
     const wd=$('#workdate-label');if(wd)wd.textContent=dateLabel(day,true);
     setRange(day,day);
   };
@@ -1049,6 +1031,7 @@ export default async function renderBoard(view, ctx = {}) {
           const res = _el.querySelector('#upl-result');
           res.innerHTML = `<div class="file-card"><div class="fi">${icon('file')}</div><div class="meta"><strong>${esc(file.name)}</strong><small>읽는 중… 대용량 파일은 1~2분 걸릴 수 있습니다.</small></div></div>`;
           try {
+            await loadWorkbookLibrary();
             session.buffer = await readFile(file);
             session.parsed = parseWorkbook(session.buffer, file.name);
             renderPreview(_el, session, commitBtn);
@@ -1196,7 +1179,7 @@ export default async function renderBoard(view, ctx = {}) {
         <td class="num">${nf(imp.inserted)}</td>
         <td class="num">${nf(imp.updated)}</td>
         <td class="small">${esc(range)}${imp.sheets?.length > 2 ? ` · ${esc(imp.sheets.slice(0, 2).join(', '))} 외` : ''}</td>
-        <td class="right nowrap"><button class="btn btn-xs btn-ghost" data-import-range="${imp.id}">기간 보기</button> <button class="btn btn-xs btn-danger" data-del-import="${imp.id}">${icon('trash')} 삭제</button></td>
+        <td class="right nowrap"><button class="btn btn-xs btn-ghost" data-import-range="${esc(imp.id)}">기간 보기</button> <button class="btn btn-xs btn-danger" data-del-import="${esc(imp.id)}">${icon('trash')} 삭제</button></td>
       </tr>`;
     }).join('');
     body.querySelectorAll('[data-import-range]').forEach((b) => {
@@ -1227,7 +1210,7 @@ export default async function renderBoard(view, ctx = {}) {
   refreshOverlay();
   const regionSet = new Set();
   if(ui.region)regionSet.add(ui.region);
-  for (const r of state.dispatch) regionSet.add(destinationRegion(r));
+  for (const r of period.rows) regionSet.add(destinationRegion(r));
   $('#f-region').innerHTML = `<option value="">전체 권역</option>${[...regionSet].filter(Boolean).sort().map((x) => `<option value="${esc(x)}">${esc(x)}</option>`).join('')}`;
   $('#f-region').value=ui.region;
   resetView();

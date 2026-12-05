@@ -75,7 +75,7 @@ export default function renderDrivers(view,ctx={}) {
     </div>
     <div class="table-wrap">
       <div class="table-scroll">
-        <table class="data">
+        <table class="data driver-directory">
           <thead><tr>
             <th style="width:34px"></th><th>기사</th><th>연락처</th><th>차량번호</th><th>고용 유형 / 회사 구분</th>
             <th>선호 권역</th><th class="num">이번 달 / 편성</th><th>등급</th><th class="num">사고</th><th>상태</th><th style="width:44px"></th>
@@ -85,7 +85,7 @@ export default function renderDrivers(view,ctx={}) {
       </div>
     </div>
     <div class="section">
-      <div class="insight">${icon('info')}<div><b>평가 등급</b>은 이번 달 배차 실적(운송량·근무일수·효율·도착지/거래처 다양성·브랜드 참여)에서 사고·클레임 감점을 반영해 자동 계산됩니다. 확정 편성의 기사 배정을 실적에 반영하고, 회전은 VIN 행 수가 아닌 동일 회전 묶음으로 계산합니다. 참고 이력 포함 지표는 검토용이며 기본 등급과 구분합니다.</div></div>
+      <div class="insight">${icon('info')}<div><b>평가 등급</b>은 이번 달 배차 실적(운송량·근무일수·효율·도착지/거래처 다양성·시스템 활용)에서 사고·클레임 감점을 반영해 자동 계산됩니다. 확정 편성의 기사 배정을 실적에 반영하고, 회전은 VIN 행 수가 아닌 동일 회전 묶음으로 계산합니다. 참고 이력 포함 지표는 검토용이며 기본 등급과 구분합니다.</div></div>
     </div>
   `;
 
@@ -112,7 +112,7 @@ export default function renderDrivers(view,ctx={}) {
     tbody.innerHTML = rows.map((d) => {
       const s = scoreMap.get(d.id),linked=fleetLinks.driver(d);
       const rated=!!(s?.count||s?.usage.checked),grade=rated?s.grade:'-';
-      return `<tr class="clickable" data-id="${d.id}">
+      return `<tr class="clickable" data-id="${esc(d.id)}">
         <td><span class="grade ${grade}" style="width:24px;height:24px;border-radius:7px">${grade}</span></td>
         <td><button class="row-detail" type="button" title="기사 상세">${esc(d.name)}</button>${metroIds.has(d.id)?'<span class="badge blue">수도권 고정</span>':''}<div class="small">${operationBadge(d)}</div><div class="tiny muted">${esc(d.type)}${d.aliases?.length ? ` · 별칭 ${d.aliases.length}` : ''}</div></td>
         <td class="small num">${esc(d.phone || '-')}</td>
@@ -123,7 +123,7 @@ export default function renderDrivers(view,ctx={}) {
         <td>${rated ? `<span class="strong">${s.total}</span><span class="tiny muted">점</span>` : '<span class="muted small">-</span>'}</td>
         <td class="num">${s?.incidents ? `<span class="badge red">${s.incidents}</span>` : '<span class="muted">0</span>'}</td>
         <td><span class="badge ${d.status === 'active' ? 'green' : 'gray'}">${d.status === 'active' ? '활동' : '비활동'}</span></td>
-        <td><button class="icon-btn" data-edit="${d.id}" title="수정" aria-label="수정">${icon('edit')}</button></td>
+        <td><button class="icon-btn" data-edit="${esc(d.id)}" title="수정" aria-label="수정">${icon('edit')}</button></td>
       </tr>`;
     }).join('');
     tbody.querySelectorAll('tr[data-id]').forEach((tr) => {
