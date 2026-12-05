@@ -2,6 +2,7 @@
 export const STARTUP_STORES=['settings','drivers','assignments'];
 export const NORMAL_STORES=['settings','drivers','equipment','products','incidents','assignments','imports','dispatch','safety','historyImports','rates','settlements','closings','settlementImports','photos','meta'];
 export function routeStores(id){
+ if(id==='executive')return [];
  if(id==='sale-closing'||id==='purchase-closing')return [...STARTUP_STORES,...(id==='purchase-closing'?['equipment']:[]),'dispatch','products','rates','settlements','closings','settlementImports'];
  if(['commercial-trucks','commercial-volvo','admin'].includes(id))return STARTUP_STORES;
  if(id==='driver-safety')return [...STARTUP_STORES,'equipment'];

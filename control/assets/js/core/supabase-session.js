@@ -85,7 +85,18 @@ async function ensureToken(){
  await refreshing;
 }
 export const workspaceRpc=(name,args={}, {timeoutMs=60000}={})=>fetchJson('/rest/v1/rpc/'+name,args,{timeoutMs});
-async function loadProfile(){const p=await workspaceRpc('tms_workspace_profile',{}, {timeoutMs:15000});if(!p?.id||!knownRole(p.role)||!p.accessRevision)throw Object.assign(Error('활성 직원 권한을 확인할 수 없습니다. 관리자에게 문의하세요.'),{code:'42501'});profile=p;return p;}
+async function loadProfile(){
+ await ensureToken();
+ const options={timeoutMs:15000};
+ let p=null;
+ if(/^exec_[a-z0-9_]+@mm-staff\.invalid$/i.test(session.user?.email||'')){
+   p=await workspaceRpc('exec_dashboard_profile',{},options);
+ }
+ if(!p?.id)p=await workspaceRpc('tms_workspace_profile',{},options);
+ if(!p?.id||!knownRole(p.role)||!p.accessRevision)throw Object.assign(Error('활성 직원 권한을 확인할 수 없습니다. 관리자에게 문의하세요.'),{code:'42501'});
+ profile=p;
+ return p;
+}
 export async function initSupabaseSession(settings){
  if(settings.provider!=='supabase'){config=null;return false;}
  if(settings.supabase?.url!==PROJECT||typeof settings.supabase.publishableKey!=='string')throw Error('운영 DB 연결 설정 오류');

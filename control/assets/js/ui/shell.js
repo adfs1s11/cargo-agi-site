@@ -9,7 +9,7 @@ import { state, setWorkdate, subscribe } from '../core/data.js';
 import * as db from '../core/db.js';
 import { safetySnapshot } from '../core/safety.js';
 
-export const NAV = allowedGroups(() => true, true);
+export const NAV = allowedGroups(id => id!=='executive', true);
 export function parseHash() {
   const raw = location.hash.replace(/^#\/?/, '');
   const [pathPart, queryPart] = raw.split('?');
