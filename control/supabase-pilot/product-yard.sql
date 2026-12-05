@@ -56,6 +56,28 @@ begin
  left join tms_private.product_yard y on y.day=p_day and (y.vin=upper(trim(x->>'vin')) or
  (y.commission=trim(x->>'vin') and concat_ws(' ',x->>'brand',x->>'customer') ~* '(벤츠|MBK|MERCEDES|BENZ)'))
  left join tms_private.product_vin_checks ch on ch.driver_id=person.driver_id and ch.day=p_day and ch.order_id=x->>'id' and ch.scope=x->>'scope' and ch.vin=coalesce(y.vin,x->>'vin');
+
+ if p_order is null and jsonb_array_length(result)>0 then
+  with my_vins as (
+   select distinct upper(trim(x->>'vin')) vin from jsonb_array_elements(result) x
+   where upper(trim(x->>'vin')) ~ '^[A-HJ-NPR-Z0-9]{13}[0-9]{4}$'
+  ), vehicles as (
+   select distinct coalesce(y.vin,upper(trim(r.payload->>'vin'))) vin
+   from tms_private.operational_rows r
+   left join tms_private.product_yard y on y.day=p_day and y.commission=trim(r.payload->>'vin')
+    and concat_ws(' ',r.payload->>'brand',r.payload->>'customer') ~* '(벤츠|MBK|MERCEDES|BENZ)'
+   where r.store='dispatch' and r.payload->>'date'=p_day::text
+    and nullif(r.payload->>'archivedAt','') is null and nullif(r.payload->>'duplicateOf','') is null
+    and nullif(r.payload->>'manualAssignmentClearedAt','') is null
+    and coalesce(r.payload->>'status','') not in ('취소','지원','미출고','cancelled','canceled','support','notshipped','deferred')
+    and coalesce(r.payload->>'driver','') not in ('취소','지원','미출고','연기','미배차','5','?')
+    and coalesce(nullif(r.payload->>'driverId',''),nullif(trim(r.payload->>'driver'),'')) is not null
+  ), alerts as (
+   select m.vin from my_vins m where exists(select from vehicles v where v.vin ~ '^[A-HJ-NPR-Z0-9]{13}[0-9]{4}$' and right(v.vin,4)=right(m.vin,4) and v.vin<>m.vin)
+  )
+  select jsonb_agg(x||jsonb_build_object('similarVinOnDay',a.vin is not null) order by n) into result
+  from jsonb_array_elements(result) with ordinality j(x,n) left join alerts a on a.vin=upper(trim(x->>'vin'));
+ end if;
  if p_order is null then return result;end if;
  select x into strict item from jsonb_array_elements(result) x where x->>'id'=p_order and x->>'scope'=p_scope and upper(trim(x->>'vin'))=p_vin and p_vin ~ '^[A-HJ-NPR-Z0-9]{17}$';
  insert into tms_private.product_vin_checks(driver_id,day,order_id,scope,vin) values(person.driver_id,p_day,p_order,p_scope,p_vin) on conflict do nothing;

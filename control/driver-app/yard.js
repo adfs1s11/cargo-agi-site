@@ -1,17 +1,19 @@
 import {validVin,normalizeVin} from './domain.js';
 export function similarEndings(orders){
- const groups=new Map();
+ const groups=new Map(),warned=new Set();
  for(const order of orders){
   const vin=normalizeVin(order.vin),end=vin.slice(-4);
   if(!validVin(vin)||!/^\d{4}$/.test(end))continue;
+  if(order.similarVinOnDay===true)warned.add(end);
   if(!groups.has(end))groups.set(end,new Set());
   groups.get(end).add(vin);
  }
- return [...groups].filter(([,vins])=>vins.size>1).map(([end])=>end).sort();
+ for(const [end,vins] of groups)if(vins.size>1)warned.add(end);
+ return [...warned].sort();
 }
 export function vinNotice(orders,esc){
  const values=similarEndings(orders);
- return values.length?'<p class="vin-warning" role="alert"><strong>상차 주의 · 끝 네 자리 '+esc(values.join(', '))+'</strong><br>선택일의 내 배차에 끝번호가 같은 다른 차량이 있습니다. 실차의 차대번호 17자리를 촬영해 확인하세요.</p>':'';
+ return values.length?'<p class="vin-warning" role="alert"><strong>상차 주의 · 끝 네 자리 '+esc(values.join(', '))+'</strong><br>같은 날 배차된 다른 상품차량과 끝번호가 겹칩니다. 실차의 차대번호 17자리를 촬영해 확인하세요.</p>':'';
 }
 export function vehicleCard(row,esc){
  const vin=normalizeVin(row.vin);
