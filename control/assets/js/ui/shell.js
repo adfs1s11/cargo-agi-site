@@ -43,10 +43,11 @@ export function visibleMenuGroups(){
 
 // Preserve the selected dispatch day when switching between the board and planning.
 function taskHash(item, current) {
-  if (!['board','formation'].includes(item.id) || !['board','formation','assign','engine'].includes(current.path)) return item.hash;
+  const target=item.hash==='#/board'&&supabaseMode()?'#/board?view=manage':item.hash;
+  if (!['board','formation'].includes(item.id) || !['board','formation','assign','engine'].includes(current.path)) return target;
   const day = current.params.get('date') || state.workdate;
-  if (!validDate(day)) return item.hash;
-  return item.hash + (item.hash.includes('?') ? '&' : '?') + 'date=' + day;
+  if (!validDate(day)) return target;
+  return target + (target.includes('?') ? '&' : '?') + 'date=' + day;
 }
 export function relatedMenu(view, id) {
   const context = activeTask(visibleMenuGroups(), id, parseHash().params);

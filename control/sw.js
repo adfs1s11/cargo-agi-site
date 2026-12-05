@@ -1,6 +1,6 @@
 /* M&M 통합 운송 관제 — 오프라인 앱 셸 */
 const CACHE_PREFIX = 'mmtc-control-';
-const CACHE = CACHE_PREFIX + 'v244-board-entry';
+const CACHE = CACHE_PREFIX + 'v245-board-recovery';
 const ASSETS = [
   "./assets/js/core/dispatch-review.js?v=20261204-dispatch-routing",
   "./assets/js/ui/inspection-report.js",
@@ -27,7 +27,7 @@ const ASSETS = [
   "./ocr/vehicle-registry.js?v=20261202-reg-freight",
   "./assets/js/ui/freight-statement.js?v=20261202-reg-freight",
   "./assets/js/ui/registry-batch.js?v=20261202-reg-freight",
-  "./assets/js/ui/shell.js?v=20261205-stability",
+  "./assets/js/ui/shell.js?v=20261205-board-recovery",
   "./assets/js/ui/work-menu.js?v=20261202-menu-guide",
   "./assets/js/ui/pages/kgm.js?v=20261202-menu-guide",
   "./assets/css/workspace-navigation.css?v=20261203-closing-list",
@@ -88,7 +88,7 @@ const ASSETS = [
   "./assets/js/core/kgm-model.js?v=20261127-kgm-company",
   "./assets/js/core/kgm-shifts.js?v=20261127-kgm-company",
   "./assets/js/ui/server-sheet-status.js",
-  "./assets/js/core/workspace-read-recovery.js",
+  "./assets/js/core/workspace-read-recovery.js?v=20261205-board-recovery",
   "./assets/js/core/query-progress.js",
   "./assets/js/ui/pages/historical-upload.js",
   "./assets/js/ui/pages/historical-workbook-worker.js",
@@ -293,7 +293,7 @@ const ASSETS = [
   "./assets/js/core/utils.js?v=20261204-showrooms",
   "./assets/js/ui/board-period-report.js?v=20261204-dispatch-review",
   "./assets/js/ui/board-views.js?v=20261205-board-entry",
-  "./assets/js/ui/board-daily.js?v=20261205-yard",
+  "./assets/js/ui/board-daily.js?v=20261205-board-recovery",
   "./assets/js/ui/pages/dashboard.js?v=20261204-dispatch-review",
   "./assets/js/ui/menu-catalog.js?v=20261204-sms-stages",
   "./assets/js/ui/pages/customer-share.js?v=20261204-sms-stages",
@@ -320,7 +320,7 @@ self.addEventListener('fetch',event=>{
   if(req.method!=='GET'||url.origin!==staffIndex.origin||req.headers.has('authorization')||req.cache==='no-store')return;
   if(req.mode==='navigate'){
     if(url.pathname!==staffIndex.pathname&&url.pathname!==new URL('.',staffIndex).pathname)return;
-    event.respondWith(fetch(req).catch(async()=>(await (await caches.open(CACHE)).match(staffIndex.href))||Response.error()));
+    event.respondWith(fetch(req,{cache:'no-cache'}).catch(async()=>(await (await caches.open(CACHE)).match(staffIndex.href))||Response.error()));
     return;
   }
   const relative=url.pathname.slice(new URL('.',staffIndex).pathname.length);
