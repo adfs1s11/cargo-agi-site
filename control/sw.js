@@ -1,6 +1,6 @@
 /* M&M 통합 운송 관제 — 오프라인 앱 셸 */
 const CACHE_PREFIX = 'mmtc-control-';
-const CACHE = CACHE_PREFIX + 'v242-stability';
+const CACHE = CACHE_PREFIX + 'v243-product-yard';
 const ASSETS = [
   "./assets/js/core/dispatch-review.js?v=20261204-dispatch-routing",
   "./assets/js/ui/inspection-report.js",
@@ -61,7 +61,7 @@ const ASSETS = [
   "./assets/js/core/directory-photo.js",
   "./assets/js/ui/directory-photo-field.js",
   "./assets/js/ui/directory-thumbnails.js",
-  "./assets/js/core/workspace-access.js?v=20261129-order-close",
+  "./assets/js/core/workspace-access.js?v=20261205-yard",
   "./assets/js/ui/closing-queue.js?v=20261204-closing-review",
   "./assets/js/ui/pages/settlement.js?v=20261129-order-close",
   "./assets/js/ui/operating-status-view.js?v=20261129-order-close",
@@ -262,8 +262,10 @@ const ASSETS = [
   "./assets/js/core/workspace-startup.js?v=20261204-daily",
   "./assets/js/core/workspace-transfer.js?v=20261204-daily",
   "./assets/js/ui/fixed-rotation-board.js?v=20261204-daily",
-  "./assets/js/ui/mobile.js?v=20261205-stability",
-  "./assets/js/ui/pages/driver-app-admin.js?v=20261204-daily",
+  "./assets/js/ui/product-yard.js",
+  "./assets/js/core/product-yard.js",
+  "./assets/js/ui/mobile.js?v=20261205-yard",
+  "./assets/js/ui/pages/driver-app-admin.js?v=20261205-yard",
   "./assets/js/ui/pages/driver-notices.js?v=20261204-daily",
   "./assets/js/ui/pages/driver-safety.js?v=20261204-daily",
   "./assets/js/ui/pages/drivers.js?v=20261204-daily",
@@ -286,12 +288,12 @@ const ASSETS = [
   "./assets/js/core/workspace-period.js?v=20261204-report-read",
   "./assets/js/ui/pages/admin.js?v=20261204-report-read",
   "./assets/js/ui/sheet-sync-panel.js?v=20261204-dispatch-review",
-  "./assets/js/app.js?v=20261205-stability",
+  "./assets/js/app.js?v=20261205-yard",
   "./assets/js/core/brand-policy.js?v=20261204-showrooms",
   "./assets/js/core/utils.js?v=20261204-showrooms",
   "./assets/js/ui/board-period-report.js?v=20261204-dispatch-review",
   "./assets/js/ui/board-views.js?v=20261205-stability",
-  "./assets/js/ui/board-daily.js?v=20261205-stability",
+  "./assets/js/ui/board-daily.js?v=20261205-yard",
   "./assets/js/ui/pages/dashboard.js?v=20261204-dispatch-review",
   "./assets/js/ui/menu-catalog.js?v=20261204-sms-stages",
   "./assets/js/ui/pages/customer-share.js?v=20261204-sms-stages",

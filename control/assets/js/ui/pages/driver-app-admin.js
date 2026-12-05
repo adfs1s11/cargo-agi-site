@@ -1,5 +1,5 @@
 import {openDriverOrderLinks} from './driver-order-links.js';
-import {dashboardDay} from '../../core/supabase-cloud.js';
+import {openProductYard} from '../product-yard.js';
 import {renderTaskInbox} from './driver-task-management.js';
 import {BASE_TEMPLATE,STATUSES} from '../../../../driver/policy.js';
 const inspectionStatus={submitted:'접수 완료',reviewed:'검토 완료',returned:'보완 요청'};
@@ -19,7 +19,7 @@ export default async function renderDriverAppAdmin(view){
  const modal=(title,body,action,collect)=>openModal({title,body,foot:'<button class="btn" data-close>닫기</button><button class="btn btn-primary" id="da-save">저장</button>',onMount(el,close){el.querySelector('#da-save').onclick=async e=>{e.target.disabled=true;try{await invoke(action,await collect(el));close();await load();toast('저장했습니다.','success');}catch(err){toast(err.message,'error');e.target.disabled=false;}};}});
  view.querySelector('#da-order-links')?.addEventListener('click',openDriverOrderLinks);
  view.querySelector('#da-bind').onclick=()=>openDriverAccounts(records,load);
- view.querySelector('#da-position').onclick=()=>modal('차량 위치 전달','<p>배차판의 기존 위치보다 이곳에서 확인한 위치를 우선 표시합니다.</p><label>운송일<input type="date" id="da-date"></label><label>VIN<input id="da-vin" maxlength="17"></label><label>현재 위치<input id="da-location" maxlength="200"></label>','position',async el=>{const dayRows=await dashboardDay(el.querySelector('#da-date').value);const matches=dayRows.filter(r=>r.date===el.querySelector('#da-date').value&&r.vin===el.querySelector('#da-vin').value.trim().toUpperCase()&&!r.archivedAt);if(matches.length!==1)throw Error('해당 날짜·VIN의 배차가 한 건으로 확인되지 않습니다. 배차판에서 구간을 확인하세요.');return {orderId:matches[0].id,position:el.querySelector('#da-location').value};});
+ view.querySelector('#da-position').onclick=()=>openProductYard(state.workdate||new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul'}).format(new Date()));
  view.querySelectorAll('[data-review]').forEach(b=>b.onclick=()=>modal('점검 검토','<label>결과<select id="da-status"><option value="reviewed">검토 완료</option><option value="returned">보완 요청</option></select></label><label>의견<textarea id="da-note"></textarea></label>','review',el=>({id:b.dataset.review,status:el.querySelector('#da-status').value,note:el.querySelector('#da-note').value})));
  }
  draw();await load();
