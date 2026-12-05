@@ -21,7 +21,6 @@ export default async function renderServerDashboard(view,staffControls=null){
   const [d,reviews]=await Promise.all([workspaceAction('dashboard.summary',{date,...(staffControls?{regions:true,queues:true}:{})}),staffControls?loadDispatchReview(date,date):{}]);
   if(view.dashboardRequest!==request||!result.isConnected)return;
   const s=d.summary,basis=displayedWorkspaceBasis();
-  const whole=basis?.revision===d.revision&&Number.isSafeInteger(basis?.counts?.dispatch)?[['전체 배차 원장',basis.counts.dispatch,'행']]:[];
   const brands=d.brands.map(b=>({name:b.brand,total:b.units,allocated:b.assignedUnits,pending:b.pendingUnits}));
   const queueRows=d.queueRows;
   const split=staffControls&&Array.isArray(queueRows)&&queueRows.reduce((n,r)=>n+Number(r.count),0)===s.pendingUnits;
@@ -29,8 +28,8 @@ export default async function renderServerDashboard(view,staffControls=null){
   result.innerHTML=`
 
    <div class="dash-numbers">${[
-    ...whole,['유효 운송',s.units,'대'],['배정 완료',s.assignedUnits,'대'],...(split?[['기사 섭외 필요',s.pendingUnits-followup,'대'],['별도 확인',followup,'대']]:[['배정 미확정',s.pendingUnits,'대']]),['확인 필요',s.heldRecords,'행'],['중복',s.duplicateRecords,'행'],['운송 제외',s.excludedRecords,'행']
-   ].map(([label,value,unit])=>kpi({label,value:nf(value),unit,foot:'<span data-kpi-basis>서버 원장 · 기준 시각 확인 중</span>'})).join('')}</div>
+    ['유효 운송',s.units,'대','all'],['배정 완료',s.assignedUnits,'대','assigned'],...(split?[['기사 섭외 필요',s.pendingUnits-followup,'대','pending'],['별도 확인',followup,'대','review']]:[['배정 미확정',s.pendingUnits,'대','pending']]),['확인 필요',s.heldRecords,'행','review'],['중복',s.duplicateRecords,'행','inactive'],['운송 제외',s.excludedRecords,'행','inactive']
+   ].map(([label,value,unit,status])=>kpi({label,tone:'dispatch-'+status,value:nf(value),unit,foot:'<span data-kpi-basis>서버 원장 · 기준 시각 확인 중</span>'})).join('')}</div>
    ${staffControls?`<nav class="bo-tools card card-pad"><a class="btn" href="#/board?date=${date}&assign=unassigned">기사 섭외 필요 목록</a><a class="btn btn-primary" href="#/board?date=${date}&assign=followup">별도 확인 목록</a><span>${esc(reviewNotice(reviews))}</span></nav>`:''}
    ${staffControls&&Array.isArray(d.regions)?`<section class="card card-pad"><h3>권역별 운송</h3><div class="scroll-x"><table class="dash-table"><thead><tr><th>도착 권역</th><th>유효 운송</th><th>배정 완료</th><th>배정 미확정</th></tr></thead><tbody>${d.regions.map(r=>'<tr><td>'+esc(r.region)+'</td>'+[r.units,r.assigned,r.pending].map(n=>'<td class="num">'+nf(n)+'</td>').join('')+'</tr>').join('')}</tbody></table></div></section>`:''}
    <div class="dash-reports">${brandTable(brands,date)}${financePanel(workspaceProfile()?.role)}</div>

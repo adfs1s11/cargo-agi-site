@@ -44,7 +44,7 @@ function status(message,error=false){
  let el=document.getElementById('supabase-workspace-status');
  if(!el){
   el=document.createElement('details');el.id='supabase-workspace-status';
-  el.innerHTML='<summary><span data-sync-label role="status"></span></summary><p data-sync-message></p><p data-sync-count></p><p data-sync-basis></p><button id="sb-save-retry" class="btn btn-xs"></button> <button id="sb-work-backup" class="btn btn-xs">작업 백업</button>';
+  el.innerHTML='<summary><span data-sync-label role="status"></span></summary><p data-sync-message></p><p data-sync-basis></p><button id="sb-save-retry" class="btn btn-xs"></button> <button id="sb-work-backup" class="btn btn-xs">작업 백업</button>';
   document.getElementById('app').after(el);
   el.ontoggle=()=>{if(el.open)showRevisionTime(el.querySelector('[data-sync-basis]'),snapshot?.manifest);};
   el.querySelector('#sb-save-retry').onclick=retrySupabase;
@@ -53,8 +53,6 @@ function status(message,error=false){
  el.dataset.warning=String(error);
  el.querySelector('[data-sync-label]').textContent=error?(dirty?'저장 확인 필요 · 입력 보관 중':'연결 상태 확인'):'자료 기준 · 저장 상태';
  el.querySelector('[data-sync-message]').textContent=message;
- const count=snapshot?.manifest.counts?.dispatch;
- el.querySelector('[data-sync-count]').textContent=Number.isSafeInteger(count)?'전체 배차 원장 '+count.toLocaleString()+'행':'';
  if(el.open)showRevisionTime(el.querySelector('[data-sync-basis]'),snapshot?.manifest);
  el.querySelector('#sb-save-retry').textContent=dirty?'저장 다시 확인':'다시 연결';
 }

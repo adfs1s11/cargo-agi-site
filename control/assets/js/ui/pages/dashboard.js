@@ -221,11 +221,11 @@ export default async function renderDashboard(view,{refreshSummary=false}={}) {
     </div>
     ${!staffView&&state.settings.demo ? `<div class="row" style="margin-bottom:14px;gap:8px"><span class="badge amber">샘플 데이터</span><span class="small muted">${state.imports.length ? '샘플이 실제 배차·평가에 함께 집계되고 있습니다.' : '실제 운영 전 샘플을 지우고 배차판을 업로드하세요.'}</span><button class="btn btn-xs btn-ghost" id="quick-clear-demo" style="margin-left:auto">샘플 삭제</button></div>` : ''}
     <div class="dash-numbers">
-      ${kpi({ label: '유효 운송 대수', value: nf(orders), unit: '대', iconName: 'board', foot: `<b>${nf(counted.length)}</b>건 · 취소·미출고·지원 제외`, tone: '' })}
-      ${kpi({ label: '배정 완료', value: nf(assigned), unit: '대', iconName: 'users', tone: 'good', foot: `배정률 <b>${round(coverage, 1)}%</b> · ${assignedRows.length}건${plannedCount ? ` · 가배차 확정 ${nf(plannedCount)}` : ''}` })}
-      ${kpi({ label: '미배차', value: nf(unassigned), unit: '대', iconName: 'alert', tone: unassigned ? 'warn' : '', foot: unassigned ? `날짜 변경 ${nf(changes.pendingDateChangedUnits)} · 수정 ${nf(changes.pendingModifiedUnits)} · 배정 해제 ${nf(changes.pendingAssignmentClearedUnits)}대 (중복 포함)` : metrics.heldRecords?'자료 확인 대상 별도 보류':'유효 운송의 미배차 없음' })}
-      ${kpi({label:'별도 확인',value:nf(followup),unit:'대',foot:'원본·업체·연기 대조'})}
-      ${kpi({ label: '투입 기사', value: nf(drivers.length), unit: '명', iconName: 'users', foot: `배정 ${nf(assignedRows.length)}건 · 확정 가배차 포함` })}
+      ${kpi({ label: '유효 운송 대수', value: nf(orders), unit: '대', iconName: 'board', foot: `<b>${nf(counted.length)}</b>건 · 취소·미출고·지원 제외`, tone: 'dispatch-all' })}
+      ${kpi({ label: '배정 완료', value: nf(assigned), unit: '대', iconName: 'users', tone: 'dispatch-assigned', foot: `배정률 <b>${round(coverage, 1)}%</b> · ${assignedRows.length}건${plannedCount ? ` · 가배차 확정 ${nf(plannedCount)}` : ''}` })}
+      ${kpi({ label: '미배차', value: nf(unassigned), unit: '대', iconName: 'alert', tone: 'dispatch-pending', foot: unassigned ? `날짜 변경 ${nf(changes.pendingDateChangedUnits)} · 수정 ${nf(changes.pendingModifiedUnits)} · 배정 해제 ${nf(changes.pendingAssignmentClearedUnits)}대 (중복 포함)` : metrics.heldRecords?'자료 확인 대상 별도 보류':'유효 운송의 미배차 없음' })}
+      ${kpi({label:'별도 확인',tone:'dispatch-review',value:nf(followup),unit:'대',foot:'원본·업체·연기 대조'})}
+      ${kpi({ label: '투입 기사', tone: 'dispatch-all', value: nf(drivers.length), unit: '명', iconName: 'users', foot: `배정 ${nf(assignedRows.length)}건 · 확정 가배차 포함` })}
     </div>
     <div class="dash-reports">${brandTable(brands,date)}${financePanel(role)}</div>
     ${alerts.length ? `<div class="grid" style="gap:8px;margin-bottom:16px">${alerts.slice(0, 4).map((a) => `

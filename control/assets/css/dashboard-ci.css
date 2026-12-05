@@ -2,7 +2,6 @@
 .dash-ci .page-head h2,.dash-ci h3 { color:var(--dash-blue); }
 .dash-ci .dash-numbers {display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;margin:12px 0 16px;}
 .dash-ci .dash-numbers>* {background:white;border-top:3px solid var(--dash-sky);min-width:0;}
-.dash-ci .dash-numbers>:nth-child(3) {border-top-color:var(--dash-yellow);}
 .dash-reports {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr));align-items:start;gap:16px;margin:16px 0;}
 .dash-ci .dash-report {min-width:0;background:white;overflow:hidden;}
 .dash-report header {padding:16px 18px;display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap;}
@@ -53,3 +52,19 @@
 .sms-compose::backdrop{background:rgb(16 39 60 / .45)}
 
 .sms-batch-list{max-height:48vh;overflow:auto}.sms-batch-list label{display:block;padding:7px;border-bottom:1px solid #ced8e1}
+
+/* Use the same status colours on dashboard totals, queue links and list rows. */
+.dispatch-all {--dispatch-ink:#174b79;--dispatch-tint:#eaf3fc;--dispatch-edge:#347bb2}
+.dispatch-assigned {--dispatch-ink:#105744;--dispatch-tint:#e7f5ee;--dispatch-edge:#318466}
+.dispatch-pending {--dispatch-ink:#734000;--dispatch-tint:#fff2cc;--dispatch-edge:#b27613}
+.dispatch-review {--dispatch-ink:#583982;--dispatch-tint:#f2ecfa;--dispatch-edge:#8867ab}
+.dispatch-inactive {--dispatch-ink:#435365;--dispatch-tint:#edf1f4;--dispatch-edge:#748294}
+.dash-ci .dash-numbers>.kpi {border-top-color:var(--dispatch-edge,var(--dash-sky))}
+.dash-ci .dash-numbers .kpi-icon,.dispatch-badge,#view [data-queues] .btn {
+  color:var(--dispatch-ink);background:var(--dispatch-tint);
+}
+.dash-ci .dash-numbers .kpi-value {color:var(--dispatch-ink)}
+.dispatch-badge {display:inline-block;padding:3px 8px;border-radius:6px;font-weight:700}
+#view [data-queues] .btn {border:1px solid var(--dispatch-edge);font-weight:700}
+#view [data-queues] [aria-current="page"] {box-shadow:inset 0 -3px var(--dispatch-ink);text-decoration:underline;text-underline-offset:3px}
+#view [data-days] [aria-current="date"] {color:white;background:#174c78;font-weight:700}
