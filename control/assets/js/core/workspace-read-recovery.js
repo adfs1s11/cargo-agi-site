@@ -12,7 +12,7 @@ export async function retryWorkspaceRead(read, onRetry, wait = ms => new Promise
       return await read(attempt);
     } catch (error) {
       const reason = readFailureReason(error);
-      if (!reason || attempt >= 2) throw error;
+      if (!reason || error?.pageRetriesExhausted || attempt >= 2) throw error;
       onRetry(reason, attempt + 1);
       await wait(600 * 2 ** attempt + Math.random() * 400);
     }

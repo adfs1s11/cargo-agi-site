@@ -258,7 +258,12 @@ async function boot() {
     await initData(supabaseMode()&&!forwardingOnly?loadedWorkspaceStores():undefined);
     const forwardingAccess=await loadForwardingAccess();
     if(forwardingOnly&&!forwardingAccess)throw Error('포워딩 업무 권한이 중지되었거나 확인되지 않았습니다. 관리자에게 문의하세요.');
-    if(!forwardingOnly)try{await loadRegionMappings();}catch(e){console.warn(e.message);}
+    const opening=parseHash();
+    const dailyBoard=supabaseMode()&&opening.path==='board'&&['','manage'].includes(opening.params.get('view')||'');
+    if(!forwardingOnly){
+      const regions=loadRegionMappings().catch(e=>console.warn(e.message));
+      if(!dailyBoard)await regions;
+    }
     initShell();
     setRouteHandler(route);
     renderRoute();

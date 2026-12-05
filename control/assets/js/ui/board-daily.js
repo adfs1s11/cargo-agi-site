@@ -32,7 +32,7 @@ export function renderDailyBoard(view,date,params=new URLSearchParams()){
      default:{const kind={unassigned:'pending',assigned:'assigned',exception:'excluded',review:'held',duplicate:'duplicate'}[assign];return !kind||item.kind===kind;}
    }
  }
- const from=addDays(date,-1),to=addDays(date,1);
+ const dateLink=day=>'#/board?'+new URLSearchParams({...Object.fromEntries(params),view:'manage',date:day});
  view.innerHTML=`<section class="board-ops card card-pad"><h2>배차 편집 · 업로드</h2><p>선택일의 배차를 확인하세요. 전체 기간 중복 점검과 일괄 배정은 전체 원장 편집에서 진행합니다.</p><div class="bo-tools">
  <label>운송일<input type="date" value="${date}" data-date></label><label>검색<input type="search" data-search placeholder="기사·도착지·차대번호"></label>
  <a class="btn btn-primary" data-manage href="#/board?${esc(manage.toString())}">전체 원장 편집 열기</a>${workspaceProfile()?.role==='admin'?'<button type="button" class="btn" data-sheet>선택일 구글시트 대조</button> <button type="button" class="btn" data-history>과거 배차판 엑셀 업로드</button>':''}${yardAccess?'<button class="btn" data-yard>상품차량 위치 · 엑셀 업로드</button>':''}<a class="btn" data-zeekr href="#/customer-share?tab=showrooms&brand=ZEEKR&day=${date}">지커 배정 문자</a></div>
@@ -41,13 +41,14 @@ export function renderDailyBoard(view,date,params=new URLSearchParams()){
  const el=s=>root.querySelector(s);
  let ready=false,regionState='pending';
  let reviews={},items=[],selected=date,page=0;
- const dates=[from,date,to],size=100;
+ const size=100;
+ el('[data-days]').innerHTML=[addDays(date,-1),date,addDays(date,1)].map(d=>'<a class="btn" href="'+esc(dateLink(d))+'" '+(d===date?'aria-current="date"':'')+'>'+esc(d.slice(5))+'</a>').join('');
  function draw(){
    if(!ready||!root.isConnected)return;
    manage.set('date',selected);el('[data-manage]').href='#/board?'+manage;
    el('[data-date]').value=selected;
    el('[data-zeekr]').href='#/customer-share?tab=showrooms&brand=ZEEKR&day='+encodeURIComponent(selected);
-   el('[data-progress]').textContent=from+' ~ '+to+' 조회 완료 '+reviewNotice(reviews[selected]?{[selected]:reviews[selected]}:{});
+   el('[data-progress]').textContent=date+' 배차 조회 완료 '+reviewNotice(reviews[selected]?{[selected]:reviews[selected]}:{});
    if(yardErrors.has(selected))el('[data-progress]').append(' · 최신 상품차량 위치 조회 실패');
    const locationOf=row=>yardMatch(locations.get(row.date)||emptyIndex,row);
    const daily=items.filter(i=>i.row.date===selected);
@@ -56,7 +57,6 @@ export function renderDailyBoard(view,date,params=new URLSearchParams()){
    const terms=norm(el('[data-search]').value);
    const rows=items.filter(i=>i.row.date===selected&&matches(i)&&(!terms||[locationOf(i.row)?.vin,locationOf(i.row)?.position,i.row.customer,i.brand,i.row.model,i.row.vin,i.row.driver,i.row.vehicleNo,i.row.origin,i.destination,regionState==='ready'?i.region:''].some(v=>norm(v).includes(terms))));
    const pages=Math.max(1,Math.ceil(rows.length/size));
-   el('[data-days]').innerHTML=dates.map(d=>`<button class="btn" data-day="${d}" aria-pressed="${d===selected}">${d.slice(5)} · ${nf(items.filter(i=>i.row.date===d).length)}행</button>`).join('');
    el('[data-list]').innerHTML=`<h3>${selected} · ${nf(rows.length)}행</h3><div class="bo-table daily-table"><table><thead><tr>${['배차 상태','브랜드','거래처','출발지','도착지','권역','차종','차대번호','상품차량 위치','기사·업체','대수'].map(v=>'<th scope="col">'+v+'</th>').join('')}</tr></thead><tbody>${rows.slice(page*size,(page+1)*size).map(i=>'<tr>'+[i.label,i.brand,i.row.customer,i.row.origin,i.destination,regionState==='ready'?i.region:regionState==='error'?'조회 필요':'확인 중',i.row.model,locationOf(i.row)?.vin||i.row.vin,locationOf(i.row)?.position||i.row.position,i.row.driver].map(v=>'<td>'+esc(v||'—')+'</td>').join('')+'<td class="num">'+esc(i.row.count??'—')+'</td></tr>').join('')||'<tr><td colspan="11">조회 조건에 해당하는 운송이 없습니다.</td></tr>'}</tbody></table></div>
    <div class="bo-tools"><button class="btn" data-prev ${page===0?'disabled':''}>이전</button> ${page+1} / ${pages}쪽 <button class="btn" data-next ${page+1>=pages?'disabled':''}>다음</button></div>`;
    el('[data-prev]').onclick=()=>{--page;draw();};el('[data-next]').onclick=()=>{++page;draw();};
@@ -85,7 +85,7 @@ export function renderDailyBoard(view,date,params=new URLSearchParams()){
    draw();
  }
  async function refreshYards(days){await Promise.all(days.map(async d=>{try{locations.set(d,yardIndex(await readYard(d)));yardErrors.delete(d);}catch{yardErrors.add(d);}}));if(view.isConnected&&el('[data-days]'))draw();}
- if(yardAccess)el('[data-yard]').onclick=()=>openProductYard(selected,()=>refreshYards(dates));
+ if(yardAccess)el('[data-yard]').onclick=()=>openProductYard(selected,()=>refreshYards([date]));
  const sheet=view.querySelector('[data-sheet]');
  if(sheet)sheet.onclick=async()=>{
    sheet.disabled=true;
@@ -105,24 +105,25 @@ export function renderDailyBoard(view,date,params=new URLSearchParams()){
    finally{history.disabled=false;}
  };
  el('[data-search]').value=params.get('q')||'';
- el('[data-days]').onclick=e=>{if(e.target.dataset.day){selected=e.target.dataset.day;page=0;draw();}};
  el('[data-search]').oninput=()=>{page=0;draw();};
  el('[data-date]').onchange=e=>{if(e.target.validity.valid&&e.target.value)location.hash='#/board?'+new URLSearchParams({...Object.fromEntries(params),date:e.target.value});};
  async function load(){
    const status=el('[data-progress]');
    try{
-     status.textContent='선택일과 앞뒤 하루의 배차를 조회하고 있습니다…';
+     status.textContent=date+' 배차를 조회하고 있습니다…';
      const retryNotice=reason=>{status.textContent=reason+' · 다시 조회 중…';};
      const {period,masters}=await retryWorkspaceRead(async()=>{
-       const period=await readServerPeriod(from,to,p=>{status.textContent='배차 '+nf(p.loaded)+'행 확인 중…';},['dispatch']);
+       const period=await readServerPeriod(date,date,p=>{status.textContent=p.retry?'배차 연결 재시도 '+p.retry+' / 2':p.loaded?'배차 '+nf(p.loaded)+'행 수신 · 자료 확인 중…':date+' 배차 원장 연결 중…';},['dispatch'],250);
+       status.textContent='배차 '+nf(period.records.dispatch.length)+'행 수신 · 기사와 편성 확인 중…';
        return {period,masters:await reportMasters(period)};
      },retryNotice);
      if(!root.isConnected)return;
-     if(assign==='closed')flags=await retryWorkspaceRead(()=>loadClosingStatus(from,to),retryNotice);
-     reviews=await retryWorkspaceRead(()=>loadDispatchReview(from,to),retryNotice);
+     if(assign==='closed')flags=await retryWorkspaceRead(()=>loadClosingStatus(date,date),retryNotice);
+     status.textContent='배정 상태 대조 중…';
+     reviews=await retryWorkspaceRead(()=>loadDispatchReview(date,date),retryNotice);
      if(!root.isConnected)return;
      items=reportRows(period.records.dispatch,masters.assignments,masters.drivers,[],reviews);
-     ready=true;draw();void refreshRegions();if(yardAccess)void refreshYards(dates);
+     ready=true;draw();void refreshRegions();if(yardAccess)void refreshYards([date]);
    }catch(e){
      if(!root.isConnected)return;
      status.textContent='배차를 조회하지 못했습니다. '+e.message+' ';

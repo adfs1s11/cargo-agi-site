@@ -1,6 +1,6 @@
 /* M&M 통합 운송 관제 — 오프라인 앱 셸 */
 const CACHE_PREFIX = 'mmtc-control-';
-const CACHE = CACHE_PREFIX + 'v245-board-recovery';
+const CACHE = CACHE_PREFIX + 'v246-board-day';
 const ASSETS = [
   "./assets/js/core/dispatch-review.js?v=20261204-dispatch-routing",
   "./assets/js/ui/inspection-report.js",
@@ -88,7 +88,7 @@ const ASSETS = [
   "./assets/js/core/kgm-model.js?v=20261127-kgm-company",
   "./assets/js/core/kgm-shifts.js?v=20261127-kgm-company",
   "./assets/js/ui/server-sheet-status.js",
-  "./assets/js/core/workspace-read-recovery.js?v=20261205-board-recovery",
+  "./assets/js/core/workspace-read-recovery.js?v=20261205-board-day",
   "./assets/js/core/query-progress.js",
   "./assets/js/ui/pages/historical-upload.js",
   "./assets/js/ui/pages/historical-workbook-worker.js",
@@ -255,7 +255,7 @@ const ASSETS = [
   "./assets/js/core/confirmed-finance.js?v=20261130-confirmed-finance-2",
   "./assets/js/ui/confirmed-export.js?v=20261130-confirmed-finance-2",
   "./assets/js/ui/pages/finance-review.js?v=20261130-confirmed-finance-2",
-  "./assets/js/core/download-pages.js?v=20261205-stability",
+  "./assets/js/core/download-pages.js?v=20261205-board-day",
   "./assets/js/core/startup-parts.js?v=20261204-daily",
   "./assets/js/core/workspace-cache.js?v=20261204-daily",
   "./assets/js/core/workspace-freshness.js?v=20261204-daily",
@@ -284,16 +284,16 @@ const ASSETS = [
   "./assets/js/core/auth.js?v=20261204-report-read",
   "./assets/js/core/data.js?v=20261204-report-read",
   "./assets/js/core/db.js?v=20261204-report-read",
-  "./assets/js/core/supabase-cloud.js?v=20261205-stability",
-  "./assets/js/core/workspace-period.js?v=20261204-report-read",
+  "./assets/js/core/supabase-cloud.js?v=20261205-board-day",
+  "./assets/js/core/workspace-period.js?v=20261205-board-day",
   "./assets/js/ui/pages/admin.js?v=20261204-report-read",
   "./assets/js/ui/sheet-sync-panel.js?v=20261204-dispatch-review",
-  "./assets/js/app.js?v=20261205-yard",
+  "./assets/js/app.js?v=20261205-board-day",
   "./assets/js/core/brand-policy.js?v=20261204-showrooms",
   "./assets/js/core/utils.js?v=20261204-showrooms",
   "./assets/js/ui/board-period-report.js?v=20261204-dispatch-review",
   "./assets/js/ui/board-views.js?v=20261205-board-entry",
-  "./assets/js/ui/board-daily.js?v=20261205-board-recovery",
+  "./assets/js/ui/board-daily.js?v=20261205-board-day",
   "./assets/js/ui/pages/dashboard.js?v=20261204-dispatch-review",
   "./assets/js/ui/menu-catalog.js?v=20261204-sms-stages",
   "./assets/js/ui/pages/customer-share.js?v=20261204-sms-stages",

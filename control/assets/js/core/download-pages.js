@@ -30,7 +30,8 @@ export async function bufferedPage(api,args,manifest,{cache=true,onRetry=()=>{}}
    try{page=await api.page(args);break;}
    catch(e){
      const transient=e.code==='57014'||e.name==='AbortError'||e instanceof TypeError||[408,429,500,502,503,504].includes(e.status)||/네트워크|연결하지 못|시간 초과|statement timeout|failed to fetch/i.test(e.message||'');
-     if(attempt===2||!transient)throw e;
+     if(!transient)throw e;
+     if(attempt===2){e.pageRetriesExhausted=true;throw e;}
      onRetry(attempt+1);
      await new Promise(ok=>setTimeout(ok,400*2**attempt));
    }

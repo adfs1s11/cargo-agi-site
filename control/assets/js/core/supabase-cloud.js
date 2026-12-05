@@ -283,9 +283,9 @@ export async function rotationDay(date){
  return result.records.dispatch;
 }
 // Period views never enter the writable whole-store cache.
-export async function readServerPeriod(from,to,progress=()=>{},stores){
+export async function readServerPeriod(from,to,progress=()=>{},stores,pageSize){
  const manifest=await api.manifest();
- return readWorkspacePeriod(api,manifest,{from,to,progress,stores});
+ return readWorkspacePeriod(api,manifest,{from,to,progress,stores,pageSize});
 }
 // Import and reconciliation callers still wait for outstanding local writes.
 export async function referencePeriod(from,to,progress,stores){
