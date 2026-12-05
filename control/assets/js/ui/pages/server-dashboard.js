@@ -3,19 +3,24 @@ import {brandTable,financePanel,loadFinanceTrend} from '../dashboard-performance
 import {dashboardChangeLinks} from '../dispatch-change-view.js';
 import {workspaceAction,workspaceProfile} from '../../core/supabase-session.js';
 import {state,setWorkdate} from '../../core/data.js';
-import {esc,nf,todayStr} from '../../core/utils.js';
+import {esc,icon,nf,todayStr} from '../../core/utils.js';
 import {pageHead,kpi} from '../components.js';
 import {showQueryProgress} from '../../core/query-progress.js';
-import {showRevisionTime} from '../../core/workspace-freshness.js';
+import {koreaTime,showRevisionTime} from '../../core/workspace-freshness.js';
 import {displayedWorkspaceBasis} from '../../core/supabase-cloud.js';
 
 export default async function renderServerDashboard(view,staffControls=null){
  const date=state.workdate||todayStr(),request=Symbol('dashboard');view.dashboardRequest=request;
  view.innerHTML='<div class="dash-ci">'+pageHead('운송 현황','')+
-  `<form id="server-dashboard-date" class="card" style="padding:16px;display:flex;gap:12px;align-items:center"><label>운송일 <input name="date" type="date" value="${esc(date)}" required></label><button class="btn btn-primary" type="submit">조회</button></form>${staffControls?'<nav class="bo-tools card card-pad"><a class="btn" href="#/dashboard?detail=1">상세 대시보드 · 권역 현황</a><a class="btn" href="#/board?date='+esc(date)+'">일자별 배차판</a><button class="btn" id="dashboard-source-refresh">구글시트 배정 갱신</button></nav>':''}<div id="server-dashboard-result" role="status">집계 확인 중…</div>${staffControls?'<details class="card card-pad" id="dashboard-sources"><summary>구글시트 갱신 기록 · 설정</summary></details>':''}</div>`;
+  `<form id="server-dashboard-date" class="card dash-query">
+    <label class="dash-query-date">운송일<input class="input" name="date" type="date" value="${esc(date)}" required></label>
+    <button class="btn btn-primary" type="submit">조회</button>
+    <span class="dash-query-status" role="status" aria-live="polite" aria-atomic="true">${icon('clock')}<span data-query-status>조회 중…</span></span>
+  </form>${staffControls?'<nav class="bo-tools card card-pad"><a class="btn" href="#/dashboard?detail=1">상세 대시보드 · 권역 현황</a><a class="btn" href="#/board?date='+esc(date)+'">일자별 배차판</a><button class="btn" id="dashboard-source-refresh">구글시트 배정 갱신</button></nav>':''}<div id="server-dashboard-result" role="status">집계 확인 중…</div>${staffControls?'<details class="card card-pad" id="dashboard-sources"><summary>구글시트 갱신 기록 · 설정</summary></details>':''}</div>`;
  view.querySelector('form').onsubmit=async e=>{e.preventDefault();await setWorkdate(e.currentTarget.elements.date.value);renderServerDashboard(view,staffControls);};
  if(staffControls)void staffControls(date);
  const result=view.querySelector('#server-dashboard-result');
+ const queryStatus=view.querySelector('[data-query-status]');
  const progress=showQueryProgress(result,date+' 운송 현황 서버 집계 중…');
  try{
   const [d,reviews]=await Promise.all([workspaceAction('dashboard.summary',{date,...(staffControls?{regions:true,queues:true}:{})}),staffControls?loadDispatchReview(date,date):{}]);
@@ -29,7 +34,7 @@ export default async function renderServerDashboard(view,staffControls=null){
 
    <div class="dash-numbers">${[
     ['유효 운송',s.units,'대','all'],['배정 완료',s.assignedUnits,'대','assigned'],...(split?[['기사 섭외 필요',s.pendingUnits-followup,'대','pending'],['별도 확인',followup,'대','review']]:[['배정 미확정',s.pendingUnits,'대','pending']]),['확인 필요',s.heldRecords,'행','review'],['중복',s.duplicateRecords,'행','inactive'],['운송 제외',s.excludedRecords,'행','inactive']
-   ].map(([label,value,unit,status])=>kpi({label,tone:'dispatch-'+status,value:nf(value),unit,foot:'<span data-kpi-basis>서버 원장 · 기준 시각 확인 중</span>'})).join('')}</div>
+   ].map(([label,value,unit,status])=>kpi({label,tone:'dispatch-'+status,value:nf(value),unit})).join('')}</div>
    ${staffControls?`<nav class="bo-tools card card-pad"><a class="btn" href="#/board?date=${date}&assign=unassigned">기사 섭외 필요 목록</a><a class="btn btn-primary" href="#/board?date=${date}&assign=followup">별도 확인 목록</a><span>${esc(reviewNotice(reviews))}</span></nav>`:''}
    ${staffControls&&Array.isArray(d.regions)?`<section class="card card-pad"><h3>권역별 운송</h3><div class="scroll-x"><table class="dash-table"><thead><tr><th>도착 권역</th><th>유효 운송</th><th>배정 완료</th><th>배정 미확정</th></tr></thead><tbody>${d.regions.map(r=>'<tr><td>'+esc(r.region)+'</td>'+[r.units,r.assigned,r.pending].map(n=>'<td class="num">'+nf(n)+'</td>').join('')+'</tr>').join('')}</tbody></table></div></section>`:''}
    <div class="dash-reports">${brandTable(brands,date)}${financePanel(workspaceProfile()?.role)}</div>
@@ -37,13 +42,12 @@ export default async function renderServerDashboard(view,staffControls=null){
    ${d.changes?`<section class="card" style="padding:16px"><b>날짜 변경 · 수정 · 취소</b>${dashboardChangeLinks(date,d.changes,{links:!['executive','finance'].includes(workspaceProfile()?.role)})}<b>배정 미확정 변경 이력</b>${dashboardChangeLinks(date,d.changes,{pending:true,links:!['executive','finance'].includes(workspaceProfile()?.role)})}</section>`:''}
    <details><summary>조회 기준</summary><p class="muted">${esc(d.date)} · 서버 ${nf(d.revision)}차 기준 · 실제 운송과 중복·확인 필요 내역을 구분합니다.</p></details>`;
   loadFinanceTrend(view,date);
-  for(const item of result.querySelectorAll('[data-kpi-basis]')){
-    if(basis?.baseImportId)showRevisionTime(item,{...basis,revision:d.revision},'서버 원장',true);
-    else item.textContent='서버 원장 · 기준 시각 미확인';
-  }
-  if(basis?.revision===d.revision){const time=document.createElement('p');result.querySelector('details').append(time);showRevisionTime(time,basis);}
+  const completedAt=new Date().toISOString();
+  queryStatus.innerHTML='<span>운송 현황 조회 완료</span> <time datetime="'+completedAt+'">'+esc(koreaTime(completedAt))+'</time> <small>한국시간</small>';
+  if(basis && basis.revision===d.revision){const time=document.createElement('p');result.querySelector('details').append(time);showRevisionTime(time,basis);}
  }catch(e){
   if(view.dashboardRequest!==request||!result.isConnected)return;
+  queryStatus.textContent='조회 실패';
   const timedOut=e.name==='AbortError'||/timeout|시간.*초과/i.test(e.message||'');
   result.innerHTML=`<section class="card" style="padding:20px;border:1px solid #e0b4b4" role="alert"><h3>대시보드 집계를 불러오지 못했습니다</h3><p>${timedOut?'서버 집계 응답이 지연되고 있습니다. 잠시 후 다시 조회해 주세요.':esc(e.message||'서버 조회에 실패했습니다.')}</p><p class="muted">조회일 ${esc(date)} · 조회 실패는 배차가 0건이라는 뜻이 아닙니다.</p><button class="btn btn-primary" id="server-dashboard-retry">다시 조회</button>${['admin','dispatch','settlement'].includes(workspaceProfile()?.role)?` <a class="btn" href="#/board?date=${esc(date)}">같은 날짜 배차판 확인</a>`:''}</section>`;
   result.querySelector('#server-dashboard-retry').onclick=()=>renderServerDashboard(view,staffControls);

@@ -1,6 +1,6 @@
 /* M&M 통합 운송 관제 — 오프라인 앱 셸 */
 const CACHE_PREFIX = 'mmtc-control-';
-const CACHE = CACHE_PREFIX + 'v247-dispatch-colors';
+const CACHE = CACHE_PREFIX + 'v248-query-time';
 const ASSETS = [
   "./assets/js/core/dispatch-review.js?v=20261204-dispatch-routing",
   "./assets/js/ui/inspection-report.js",
@@ -273,14 +273,14 @@ const ASSETS = [
   "./assets/js/ui/pages/safety-plan-center.js?v=20261204-daily",
   "./assets/js/ui/pages/safety-training.js?v=20261204-daily",
   "./assets/js/ui/pages/safety.js?v=20261204-daily",
-  "./assets/js/ui/pages/server-dashboard.js?v=20261205-dispatch-colors",
+  "./assets/js/ui/pages/server-dashboard.js?v=20261205-query-time",
   "./assets/js/ui/pages/settings.js?v=20261205-stability",
   "./assets/js/ui/pages/shared-fleet.js?v=20261204-daily",
   "./assets/js/ui/pages/vehicle-safety.js?v=20261204-daily",
   "./assets/js/ui/party-closing.js?v=20261205-stability",
   "./assets/css/app.css?v=20261205-stability",
   "./assets/css/fonts.css?v=20261205-stability",
-  "./assets/css/dashboard-ci.css?v=20261205-dispatch-colors",
+  "./assets/css/dashboard-ci.css?v=20261205-query-time",
   "./assets/js/core/auth.js?v=20261204-report-read",
   "./assets/js/core/data.js?v=20261204-report-read",
   "./assets/js/core/db.js?v=20261204-report-read",
