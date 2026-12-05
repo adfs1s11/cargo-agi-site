@@ -1,5 +1,6 @@
 import {loadDispatchReview,pendingReview,reviewNotice} from '../../core/dispatch-review.js';
-import {brandTable,financePanel,loadFinanceTrend} from '../dashboard-performance.js';
+import {brandTable} from '../dashboard-performance.js';
+import {trendChart} from '../dispatch-desk.js';
 import {dashboardChangeLinks} from '../dispatch-change-view.js';
 import {workspaceAction,workspaceProfile} from '../../core/supabase-session.js';
 import {state,setWorkdate} from '../../core/data.js';
@@ -10,14 +11,15 @@ import {koreaTime,showRevisionTime} from '../../core/workspace-freshness.js';
 import {displayedWorkspaceBasis} from '../../core/supabase-cloud.js';
 
 export default async function renderServerDashboard(view,staffControls=null){
- const date=state.workdate||todayStr(),request=Symbol('dashboard');view.dashboardRequest=request;
+ const param=new URLSearchParams(location.hash.split('?')[1]).get('date');
+ const date=/^20\d\d-\d\d-\d\d$/.test(param||'')&&Number.isFinite(Date.parse(param))&&new Date(param).toISOString().slice(0,10)===param?param:state.workdate||todayStr(),request=Symbol('dashboard');view.dashboardRequest=request;
  view.innerHTML='<div class="dash-ci">'+pageHead('운송 현황','')+
   `<form id="server-dashboard-date" class="card dash-query">
     <label class="dash-query-date">운송일<input class="input" name="date" type="date" value="${esc(date)}" required></label>
     <button class="btn btn-primary" type="submit">조회</button>
     <span class="dash-query-status" role="status" aria-live="polite" aria-atomic="true">${icon('clock')}<span data-query-status>조회 중…</span></span>
   </form>${staffControls?'<nav class="bo-tools card card-pad"><a class="btn" href="#/dashboard?detail=1">상세 대시보드 · 권역 현황</a><a class="btn" href="#/board?date='+esc(date)+'">일자별 배차판</a><button class="btn" id="dashboard-source-refresh">구글시트 배정 갱신</button></nav>':''}<div id="server-dashboard-result" role="status">집계 확인 중…</div>${staffControls?'<details class="card card-pad" id="dashboard-sources"><summary>구글시트 갱신 기록 · 설정</summary></details>':''}</div>`;
- view.querySelector('form').onsubmit=async e=>{e.preventDefault();await setWorkdate(e.currentTarget.elements.date.value);renderServerDashboard(view,staffControls);};
+ view.querySelector('form').onsubmit=e=>{e.preventDefault();const day=e.currentTarget.elements.date.value,next='#/dashboard?date='+encodeURIComponent(day);if(location.hash===next)renderServerDashboard(view,staffControls);else location.hash=next;};
  if(staffControls)void staffControls(date);
  const result=view.querySelector('#server-dashboard-result');
  const queryStatus=view.querySelector('[data-query-status]');
@@ -37,11 +39,10 @@ export default async function renderServerDashboard(view,staffControls=null){
    ].map(([label,value,unit,status])=>kpi({label,tone:'dispatch-'+status,value:nf(value),unit})).join('')}</div>
    ${staffControls?`<nav class="bo-tools card card-pad"><a class="btn" href="#/board?date=${date}&assign=unassigned">기사 섭외 필요 목록</a><a class="btn btn-primary" href="#/board?date=${date}&assign=followup">별도 확인 목록</a><span>${esc(reviewNotice(reviews))}</span></nav>`:''}
    ${staffControls&&Array.isArray(d.regions)?`<section class="card card-pad"><h3>권역별 운송</h3><div class="scroll-x"><table class="dash-table"><thead><tr><th>도착 권역</th><th>유효 운송</th><th>배정 완료</th><th>배정 미확정</th></tr></thead><tbody>${d.regions.map(r=>'<tr><td>'+esc(r.region)+'</td>'+[r.units,r.assigned,r.pending].map(n=>'<td class="num">'+nf(n)+'</td>').join('')+'</tr>').join('')}</tbody></table></div></section>`:''}
-   <div class="dash-reports">${brandTable(brands,date)}${financePanel(workspaceProfile()?.role)}</div>
-   <section class="card" style="padding:20px"><h3>최근 14일 배차 추이</h3><div class="scroll-x"><table class="dash-table"><thead><tr><th>운송일</th><th>운송 대수</th><th>배정 완료</th><th>배정 미확정</th><th>확인 필요</th></tr></thead><tbody>${d.trend.map(r=>`<tr><td>${esc(r.date)}</td><td>${nf(r.units)}</td><td>${nf(r.assignedUnits)}</td><td>${nf(r.pendingUnits)}</td><td>${nf(r.heldRecords)}</td></tr>`).join('')}</tbody></table></div></section>
+   <div class="dash-reports">${brandTable(brands,date)}</div>
+   <section class="desk-panel"><h3>최근 14일 배차 추이</h3>${trendChart(d.trend,date)}</section>
    ${d.changes?`<section class="card" style="padding:16px"><b>날짜 변경 · 수정 · 취소</b>${dashboardChangeLinks(date,d.changes,{links:!['executive','finance'].includes(workspaceProfile()?.role)})}<b>배정 미확정 변경 이력</b>${dashboardChangeLinks(date,d.changes,{pending:true,links:!['executive','finance'].includes(workspaceProfile()?.role)})}</section>`:''}
    <details><summary>조회 기준</summary><p class="muted">${esc(d.date)} · 서버 ${nf(d.revision)}차 기준 · 실제 운송과 중복·확인 필요 내역을 구분합니다.</p></details>`;
-  loadFinanceTrend(view,date);
   const completedAt=new Date().toISOString();
   queryStatus.innerHTML='<span>운송 현황 조회 완료</span> <time datetime="'+completedAt+'">'+esc(koreaTime(completedAt))+'</time> <small>한국시간</small>';
   if(basis && basis.revision===d.revision){const time=document.createElement('p');result.querySelector('details').append(time);showRevisionTime(time,basis);}

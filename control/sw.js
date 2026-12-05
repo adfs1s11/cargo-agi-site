@@ -1,7 +1,8 @@
 /* M&M 통합 운송 관제 — 오프라인 앱 셸 */
 const CACHE_PREFIX = 'mmtc-control-';
-const CACHE = CACHE_PREFIX + 'v249-unified-yard';
+const CACHE = CACHE_PREFIX + 'v251-dispatch-desk';
 const ASSETS = [
+  "./assets/js/ui/dispatch-desk.js?v=20261205-dispatch-desk",
   "./assets/js/core/dispatch-review.js?v=20261204-dispatch-routing",
   "./assets/js/ui/inspection-report.js",
   "./assets/js/core/crew-history.js?v=20261203-fleet",
@@ -181,7 +182,7 @@ const ASSETS = [
   "./assets/js/core/destination-regions-store.js",
   "./assets/js/ui/pages/destination-regions.js",
   "./assets/js/core/workspace-poll.js",
-  "./assets/js/core/dispatch-changes.js",
+  "./assets/js/core/dispatch-changes.js?v=20261205-dispatch-desk",
   "./assets/js/ui/dispatch-change-view.js?v=20261204-dispatch-review",
   "./",
   "./index.html",
@@ -193,7 +194,7 @@ const ASSETS = [
   "./assets/icon-512.png",
   "./assets/js/ui/pages/commercial-trucks.js?v=20261205-stability",
   "./assets/js/ui/pages/commercial-trucks.js?v=20261205-stability",
-  "./assets/js/ui/dashboard-performance.js?v=20261204-dispatch-review",
+  "./assets/js/ui/dashboard-performance.js?v=20261205-dispatch-desk",
   "./assets/js/core/shared-auth.js",
   "./assets/js/core/test-account-identity.js",
   "./assets/js/core/dashboard-ledger.js",
@@ -274,14 +275,14 @@ const ASSETS = [
   "./assets/js/ui/pages/safety-plan-center.js?v=20261204-daily",
   "./assets/js/ui/pages/safety-training.js?v=20261204-daily",
   "./assets/js/ui/pages/safety.js?v=20261204-daily",
-  "./assets/js/ui/pages/server-dashboard.js?v=20261205-query-time",
+  "./assets/js/ui/pages/server-dashboard.js?v=20261205-dispatch-desk",
   "./assets/js/ui/pages/settings.js?v=20261205-stability",
   "./assets/js/ui/pages/shared-fleet.js?v=20261204-daily",
   "./assets/js/ui/pages/vehicle-safety.js?v=20261204-daily",
   "./assets/js/ui/party-closing.js?v=20261205-stability",
-  "./assets/css/app.css?v=20261205-stability",
+  "./assets/css/app.css?v=20261205-dispatch-desk",
   "./assets/css/fonts.css?v=20261205-stability",
-  "./assets/css/dashboard-ci.css?v=20261205-unified-yard",
+  "./assets/css/dashboard-ci.css?v=20261205-dispatch-desk",
   "./assets/js/core/auth.js?v=20261204-report-read",
   "./assets/js/core/data.js?v=20261204-report-read",
   "./assets/js/core/db.js?v=20261204-report-read",
@@ -289,18 +290,18 @@ const ASSETS = [
   "./assets/js/core/workspace-period.js?v=20261205-board-day",
   "./assets/js/ui/pages/admin.js?v=20261204-report-read",
   "./assets/js/ui/sheet-sync-panel.js?v=20261204-dispatch-review",
-  "./assets/js/app.js?v=20261205-unified-yard",
+  "./assets/js/app.js?v=20261205-dispatch-desk",
   "./assets/js/core/brand-policy.js?v=20261204-showrooms",
   "./assets/js/core/utils.js?v=20261204-showrooms",
   "./assets/js/ui/board-period-report.js?v=20261204-dispatch-review",
   "./assets/js/ui/board-views.js?v=20261205-unified-yard",
-  "./assets/js/ui/pages/dashboard.js?v=20261205-dispatch-colors",
+  "./assets/js/ui/pages/dashboard.js?v=20261205-dispatch-desk",
   "./assets/js/ui/menu-catalog.js?v=20261204-sms-stages",
   "./assets/js/ui/pages/customer-share.js?v=20261204-sms-stages",
   "./assets/js/ui/kgm-notifications.js?v=20261204-showrooms",
   "./assets/js/ui/delivery-sms.js?v=20261204-sms-stages",
   "./assets/js/ui/showroom-notices.js?v=20261205-stability",
-  "./assets/js/ui/pages/board.js?v=20261205-unified-yard"
+  "./assets/js/ui/pages/board.js?v=20261205-dispatch-desk"
 ];
 
 self.addEventListener('install', (e) => {

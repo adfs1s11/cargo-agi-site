@@ -170,6 +170,10 @@ function route({ path, segments, params }) {
   if(document.querySelector('#view')?.dataset.kgmDirty==='true'){if(!confirm('KGM 화면에 저장하지 않은 입력이 있습니다. 이동할까요?')){history.replaceState(null,'',document.querySelector('#view').dataset.kgmHash);return;}}
   if(document.querySelector('#view')?.dataset.forwardingDirty==='true'){if(!confirm('저장하지 않은 입력이 있습니다. 이동하면 입력이 사라집니다. 이동할까요?')){history.replaceState(null,'',document.querySelector('#view').dataset.forwardingHash);return;}}
   if (!isAuthenticated()) { if(supabaseMode()){location.reload();}else{logout();} return; }
+  if(path==='dashboard'&&params.has('detail')){
+    params.delete('detail');
+    history.replaceState(null,'','#/dashboard'+(params.size?'?'+params:''));
+  }
   if(supabaseMode()&&!canOpenPage(workspaceProfile()?.role,path.startsWith('m/')?path:(segments[0]||'dashboard'))){location.hash='#/'+firstPage(workspaceProfile()?.role);return;}
   const flow = dispatchWorkflow(segments[0],params,state.workdate || todayStr());
   if (flow && supabaseMode() && !canOpenPage(workspaceProfile()?.role,flow.page)) { location.hash='#/'+firstPage(workspaceProfile()?.role); return; }
@@ -227,7 +231,7 @@ function route({ path, segments, params }) {
       const excelPages=['drivers','equipment','products','safety','safety-plans','safety-plan-center','sale-closing','purchase-closing','sale-rates','purchase-rates','settlement','commercial-trucks','commercial-volvo','destination-regions','engine','assign','fleet','vehicle-safety','driver-safety','formation','equipment-safety'];
       if(excelPages.includes(id)||(id==='board'&&(!supabaseMode()||editor)))await loadWorkbookLibrary();
       if(view.isConnected)return page.render(view,{tab:params.get('tab'),params,date:flow?.date});}).catch(err=>{if(!view.isConnected)return;console.error(err);view.innerHTML=`<div class="card card-pad"><h3>화면을 표시하지 못했습니다</h3><p>${esc(err.message)}</p><button class="btn btn-primary" id="route-retry">다시 조회</button></div>`;view.querySelector('#route-retry').onclick=renderRoute;});
-    if((id==='board'&&editor)||(id==='dashboard'&&params.has('detail')))loadRegionMappings().catch(e=>console.warn(e.message)).finally(()=>{if(view.isConnected&&location.hash===routeHash)renderPage();});
+    if(id==='board'&&editor)loadRegionMappings().catch(e=>console.warn(e.message)).finally(()=>{if(view.isConnected&&location.hash===routeHash)renderPage();});
       else if(['drivers','schedule','equipment','assign','engine','formation'].includes(id))refreshFleetClasses().catch(e=>console.warn(e.message)).finally(()=>{if(view.isConnected&&location.hash===routeHash)renderPage();});
       else renderPage();
   } catch (err) {

@@ -22,7 +22,7 @@ export function financeTable(rows,date){
     if(!count)return '<td><span class="dash-empty">마감 없음</span></td>';
     return `<td><b>${nf(amount)}</b><div class="dash-track" aria-hidden="true"><i class="${side}" style="width:${amount/peak*100}%"></i></div><small>${nf(count)}건</small></td>`;
   }
-  return `<div class="scroll-x"><table class="dash-table" aria-label="월별 확정 매출과 매입"><thead><tr><th>운송월</th><th>매출</th><th>매입</th></tr></thead><tbody>${[...rows].reverse().map(r=>`<tr><th scope="row">${esc(r.month)}${r.month===date.slice(0,7)?`<small>${Number(date.slice(-2))}일까지</small>`:''}</th>${value(r.sale,r.saleCount,'sale')}${value(r.purchase,r.purchaseCount,'purchase')}</tr>`).join('')}</tbody></table></div><p>운송일 기준으로 매출·매입 각각 마감이 확정된 공급가액을 합산합니다. 부가세는 제외합니다.</p>`;
+  return `<div class="scroll-x"><table class="dash-table" aria-label="월별 확정 매출과 매입"><thead><tr><th>운송월</th><th>매출</th><th>매입</th></tr></thead><tbody>${[...rows].reverse().map(r=>`<tr><th scope="row">${esc(r.month)}${r.month===date.slice(0,7)?`<small> · ${Number(date.slice(-2))}일까지</small>`:''}</th>${value(r.sale,r.saleCount,'sale')}${value(r.purchase,r.purchaseCount,'purchase')}</tr>`).join('')}</tbody></table></div><p>운송일 기준으로 매출·매입 각각 마감이 확정된 공급가액을 합산합니다. 부가세는 제외합니다.</p>`;
 }
 
 export function loadFinanceTrend(view,date){

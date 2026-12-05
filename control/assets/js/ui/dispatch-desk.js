@@ -1,0 +1,156 @@
+import {esc,nf,addDays,todayStr,normalizePlate} from '../core/utils.js';
+import {REGIONS,destinationRegion} from '../core/destination-regions.js';
+import {loadRegionMappings} from '../core/destination-regions-store.js';
+import {transportBrand} from '../core/brand-policy.js';
+import {pendingReview,loadDispatchReview} from '../core/dispatch-review.js';
+import {assignedDriver,carrierAssigned,createDispatchLedger} from '../core/dispatch-metrics.js';
+import {needsAttention} from '../core/dispatch-changes.js';
+import {workspaceAction,workspaceRpc,workspaceProfile,workspaceSession} from '../core/supabase-session.js';
+import {canOpenPage} from '../core/workspace-access.js';
+import {readServerPeriod} from '../core/supabase-cloud.js';
+import {resolveDashboardLedger} from '../core/dashboard-ledger.js';
+import {readSheetStatus,koreaTime} from '../core/workspace-freshness.js';
+import {state} from '../core/data.js';
+import {fleetClass,refreshFleetClasses} from '../core/fleet.js';
+import {yardIndex,yardMatch} from '../core/product-yard.js';
+import {retryWorkspaceRead,requireSameRevision} from '../core/workspace-read-recovery.js';
+
+const brands=['TESLA','MBK','BYD','VOLVO','POLSTAR','GM','ZEEKR','KGM','기타'];
+const units=rows=>rows.reduce((n,r)=>n+Number(r.count),0);
+const href=(page,params={})=>'#/'+page+(Object.keys(params).length?'?'+new URLSearchParams(params):'');
+const link=(url,label)=>'<a href="'+esc(url)+'">'+esc(String(label))+'</a>';
+const panel=(title,body)=>'<section class="desk-panel"><h3>'+esc(title)+'</h3>'+body+'</section>';
+const validDate=d=>/^20\d\d-\d\d-\d\d$/.test(d)&&Number.isFinite(Date.parse(d))&&new Date(d).toISOString().slice(0,10)===d;
+const dayLink=d=>href('dashboard',{date:d});
+export function trendChart(rows,date){
+ const peak=Math.max(1,...rows.map(r=>Number(r.units)));
+ return '<svg class="desk-trend" viewBox="0 0 336 126" aria-label="날짜별 운송 대수">'+rows.map((r,i)=>{
+  const x=i*24,height=82*r.units/peak,label=r.date+' · '+nf(r.units)+'대';
+  return '<a href="'+esc(dayLink(r.date))+'" aria-label="'+esc(label)+'"><title>'+esc(label)+'</title><rect class="desk-hit" x="'+x+'" y="0" width="24" height="126"/><rect class="'+(r.date===date?'desk-selected':'desk-bar')+'" x="'+(x+3)+'" y="'+(96-height)+'" width="18" height="'+Math.max(1,height)+'"/><text x="'+(x+12)+'" y="116">'+esc(r.date.slice(-2))+'</text></a>';
+ }).join('')+'</svg>';
+}
+export function matrixHtml(rows,assigned,date,focus){
+ const matrix=new Map([...brands,'합계'].map(b=>[b,{total:0,assigned:0,cells:new Map()}]));
+ for(const row of rows){
+  const reg=destinationRegion(row),n=Number(row.count),done=assigned.has(row.id);
+  for(const key of [transportBrand(row),'합계']){
+   const group=matrix.get(key);group.total+=n;if(done)group.assigned+=n;
+   const cell=group.cells.get(reg)||{all:0,pending:0};cell.all+=n;if(!done)cell.pending+=n;group.cells.set(reg,cell);
+  }
+ }
+ const tr=([brand,g])=>{
+  const args={date,assign:'effective'};if(brand!=='합계')args.brand=brand;
+  return '<tr><th scope="row">'+link(href('board',args),brand)+'</th><td>'+nf(g.total)+'</td><td>'+(g.total?Math.round(100*g.assigned/g.total)+'%':'—')+'</td>'+REGIONS.map(region=>{
+   const cell=g.cells.get(region),v=cell?.[focus?'pending':'all']||0;
+   return '<td>'+ (v?link(href('board',{...args,region,assign:focus?'pendingAll':'effective'}),nf(v)):'0')+'</td>';
+  }).join('')+'<td>'+link(href('board',{...args,assign:'pendingAll'}),nf(g.total-g.assigned))+'</td></tr>';
+ };
+ return '<div class="desk-scroll"><table class="dash-table"><thead><tr>'+['브랜드','총 운송','배정률',...REGIONS,'미확정'].map(x=>'<th scope="col">'+esc(x)+'</th>').join('')+'</tr></thead><tbody>'+[...matrix].map(tr).join('')+'</tbody></table></div>';
+}
+function card(title,value,detail,url){
+ return '<a class="desk-kpi" href="'+esc(url)+'"><span>'+esc(title)+'</span><strong>'+esc(value)+'</strong><small>'+esc(detail)+'</small></a>';
+}
+export async function renderDispatchDesk(view,attachSheets){
+ const requested=new URLSearchParams(location.hash.split('?')[1]).get('date'),date=validDate(requested)?requested:state.workdate||todayStr();
+ const board=(params={})=>href('board',{date,...params});
+ const role=workspaceProfile()?.role,nonce=workspaceSession()?.nonce,token=Symbol();view.deskToken=token;
+ const alive=()=>view.isConnected&&view.deskToken===token&&workspaceSession()?.nonce===nonce;
+ const go=d=>{if(validDate(d))location.hash=dayLink(d);};
+ view.innerHTML='<div class="dispatch-desk"><section class="desk-head"><nav class="desk-dates" aria-label="운송일">'+link(dayLink(addDays(date,-1)),'← 전날')+'<label>운송일 <input type="date" data-day value="'+esc(date)+'"></label>'+link(dayLink(addDays(date,1)),'다음날 →')+link(dayLink(todayStr()),'오늘')+'<label>자료 있는 날 <select data-days><option>최근 14일</option></select></label><button class="btn" data-refresh>다시 조회</button><small data-clock role="status">조회 중…</small></nav><nav class="desk-actions">'+link(board(),'배차판 열기')+link(href('formation',{date,tab:'packing'}),'배차 편성 · 묶음')+link(href('fleet',{date}),'가용 차량 · 기사')+'<button class="btn" id="dashboard-source-refresh">구글시트 즉시 대조</button></nav><nav class="desk-depts" aria-label="다른 부서 현황"></nav></section><div data-body role="region" aria-label="배차 현황"><p role="status">선택일 배차와 최근 추이를 확인하고 있습니다.</p></div><section class="desk-panel"><h3>구글시트 자동 연동</h3><p data-sync>금일·익일 갱신 기록 확인 중…</p><details id="dashboard-sources"><summary>갱신 기록 · 연결 설정</summary></details></section></div>';
+ view.querySelector('[data-day]').onchange=e=>go(e.target.value);
+ view.querySelector('[data-days]').onchange=e=>go(e.target.value);
+ view.querySelector('[data-refresh]').onclick=()=>renderDispatchDesk(view,attachSheets);
+ const allowed=page=>canOpenPage(role,page);
+ let extras=null;
+ const departments=()=>{view.querySelector('.desk-depts').innerHTML=[['commercial-trucks','상용트럭',extras?'진행 '+nf(extras.trucks)+' · 입항·하역 대기 '+nf(extras.arrivals):''],['kgm','KGM',extras?'당일 '+nf(extras.kgm)+' · 미배차 '+nf(extras.pending):''],['forwarding','포워딩',extras?.forwarding!=null?'진행 '+nf(extras.forwarding):'']].filter(([p])=>allowed(p)).map(([p,l,v])=>link(href(p,p==='kgm'?{date}:{}),l+' · '+(v||'현황 열기'))).join('');};
+ departments();
+ void attachSheets(date);
+ readSheetStatus().then(d=>{if(alive())view.querySelector('[data-sync]').textContent=(d.enabled?'자동 갱신 사용':'자동 갱신 중지')+' · '+(d.days||[]).map(x=>x.day+' '+(x.status==='verified'?'대조 완료':x.status==='no_tab'?'탭 없음':'상태 확인')+' / 문제 '+(x.issues||[]).length+'행').join(' · ');}).catch(()=>{if(alive())view.querySelector('[data-sync]').textContent='서버 기록 조회 필요';});
+ const classes=refreshFleetClasses().then(()=>true,()=>false);
+ const reviews=loadDispatchReview(date,date).catch(()=>null),regions=loadRegionMappings().then(()=>true,()=>false);
+ const host=view.querySelector('[data-body]');
+ let latestSummary;
+ try{
+  const {d,raw,m}=await retryWorkspaceRead(async()=>{
+   const summary=workspaceAction('dashboard.summary',{date,view:'full'}).then(value=>{
+    latestSummary=value;
+    if(alive()&&value.date===date)host.textContent='유효 운송 '+nf(value.summary.units)+'대 · 배정 완료 '+nf(value.summary.assignedUnits)+'대 · 선택일 상세 대조 중…';
+    return value;
+   });
+   const [d,period]=await Promise.all([summary,readServerPeriod(date,date,()=>{},['dispatch'])]);
+   const raw=period.records.dispatch;
+   requireSameRevision(d.revision,period.revision);
+   const m=resolveDashboardLedger(raw,{assignments:state.assignments,drivers:state.drivers},d,{date,revision:period.revision});
+   return {d,raw,m};
+  },msg=>{if(alive())host.textContent=msg;});
+  if(!alive())return;
+  const [review,mapped,classesReady]=await Promise.all([reviews,regions,classes]);if(!alive())return;
+  const selector=view.querySelector('[data-days]');selector.innerHTML='<option value="">최근 14일</option>'+d.trend.filter(x=>x.rawRecords||x.units).slice().reverse().map(x=>'<option value="'+esc(x.date)+'">'+esc(x.date)+'</option>').join('');
+  view.querySelector('[data-clock]').textContent='조회 '+koreaTime(new Date().toISOString())+' · 시트 대조 '+koreaTime(d.ledger.sourceChecked,'기록 없음');
+  const assigned=new Set(m.assigned.map(r=>r.id)),pending=new Set(m.pending.map(r=>r.id));
+  const company=units(m.assigned.filter(carrierAssigned)),other=review?units(m.pending.filter(r=>pendingReview(r,review))):null;
+  const staff=new Map(),sites=new Map(),ab={A:new Set(),B:new Set()},tesla=new Set();
+  for(const r of m.counted){
+   const n=Number(r.count),site=r.origin||r.position||'출발지 미입력',s=sites.get(site)||[0,0];
+   s[0]+=n;if(pending.has(r.id))s[1]+=n;sites.set(site,s);
+   if(!assigned.has(r.id))continue;
+   const plate=normalizePlate(r.vehicleNo),tier=fleetClass({vehicleNo:plate},[],state.settings?.fleet||{}).code;if(ab[tier])ab[tier].add(plate);
+   if(transportBrand(r)==='TESLA'&&plate)tesla.add(plate);
+   if(!assignedDriver(r)||carrierAssigned(r))continue;
+   const key=r.driverId||r.driver,driver=staff.get(key)||{name:r.driver,n:0};driver.n+=n;staff.set(key,driver);
+  }
+  const ledger=createDispatchLedger(raw,{assignments:state.assignments,drivers:state.drivers});
+  const attention=raw.filter(r=>needsAttention(r,ledger.byId.get(r.id))).length;
+  const rate=m.units?Math.round(100*m.assignedUnits/m.units)+'%':'—';
+  const number=(v,u)=>v==null?'확인 필요':nf(v)+u;
+  const queue=(label,url,n)=>'<li>'+link(url,label+(n==null?'':' · '+n))+'</li>';
+  host.innerHTML='<div class="desk-kpis">'+[
+   card('유효 운송 · 배차율',nf(m.units)+'대 · '+rate,'배정 '+nf(m.assignedUnits)+'대 · 제외 '+nf(m.excludedRecords)+'행',board({assign:'effective'})),
+   card('기사 섭외 필요',number(other==null?null:m.pendingUnits-other,'대'),'원본 대조 후 섭외할 운송',board({assign:'unassigned'})),
+   card('별도 확인',number(other==null?null:company+other,'대'),'업체 의뢰 '+company+'대 · 기타 '+number(other,'대'),board({assign:'deskReview'})),
+   card('투입 기사 · 가용 차량',nf(staff.size)+'명','가용·대기 차량 조회',href('fleet',{date})),
+   card('기사 앱 차량 미확인','조회 중','실기사 배정 건의 VIN 확인 기록','#/driver-notices'),
+   card('변경·취소·중복 검토',nf(attention)+'행','여러 사유가 겹친 행은 한 번 집계',board({assign:'attention'}))
+  ].join('')+'</div><div class="desk-core">'+panel('브랜드 × 도착 권역','<div class="desk-switch"><button data-focus="0" aria-pressed="true">전체</button><button data-focus="1" aria-pressed="false">미확정만 강조</button></div><div data-matrix></div>')+'<div>'+panel('출발 거점별 배정 대기','<ul>'+[...sites].sort((a,b)=>b[1][1]-a[1][1]||b[1][0]-a[1][0]).slice(0,6).map(([name,[all,wait]])=>'<li>'+esc(name)+' <b>'+nf(wait)+' / '+nf(all)+'대</b></li>').join('')+'</ul><small>미확정 / 전체 · 출발지 공란은 원장 위치 기준</small>')+panel('지금 처리할 배차 예외','<ol>'+queue('업체 의뢰 · 실기사 대기',board({assign:'carrier'}),company+'대')+queue('기타 확인',board({assign:'followup'}),number(other,'대'))+queue('변경·취소·중복 검토',board({assign:'attention'}),attention+'행')+queue('고객 안내 · 전시장 공유','#/customer-share')+'</ol>')+'</div></div><div class="desk-bottom">'+panel('최근 14일 배차 추이',trendChart(d.trend,date))+panel('기사별 배정 · 안전 확인','<p>고정 장비 용차A '+number(classesReady?ab.A.size:null,'대')+' · 용차B '+number(classesReady?ab.B.size:null,'대')+'</p><ul>'+[...staff.values()].sort((a,b)=>b.n-a.n).slice(0,3).map(v=>'<li>'+esc(v.name)+' <b>'+v.n+'대</b></li>').join('')+'</ul><p data-safety></p>')+'</div>';
+  const sitePanel=host.querySelector('.desk-core>div .desk-panel');
+  const places=document.createElement('details');
+  places.innerHTML='<summary>상품차량 위치별 대기 확인</summary><div role="status"></div>';
+  sitePanel.append(places);
+  places.addEventListener('toggle',async()=>{
+   if(!places.open||places.dataset.loaded)return;
+   places.dataset.loaded='loading';const content=places.querySelector('div');content.textContent='선택일 위치 조회 중…';
+   try{
+    const positions=yardIndex(await workspaceRpc('mm_staff_yard',{p_day:date}));if(!alive())return;
+    const groups=new Map();
+    for(const row of m.counted){
+     const position=yardMatch(positions,row)?.position||row.position||'위치 미등록',name=(row.origin||'출발지 미입력')+' · '+position;
+     const item=groups.get(name)||[0,0];item[0]+=Number(row.count);if(pending.has(row.id))item[1]+=Number(row.count);groups.set(name,item);
+    }
+    content.innerHTML='<ul>'+[...groups].sort((a,b)=>b[1][1]-a[1][1]||b[1][0]-a[1][0]).map(([name,[all,wait]])=>'<li>'+esc(name)+' <b>'+nf(wait)+' / '+nf(all)+'대</b></li>').join('')+'</ul>';
+    places.dataset.loaded='yes';
+   }catch{if(alive()){delete places.dataset.loaded;content.textContent='위치 조회 실패 · 닫았다 다시 열어주세요.';}}
+  });
+  const draw=focus=>{host.querySelector('[data-matrix]').innerHTML=mapped?matrixHtml(m.counted,assigned,date,focus):'도착 권역 전환표를 확인하지 못했습니다. 다시 조회해 주세요.';
+   host.querySelectorAll('[data-focus]').forEach(b=>b.setAttribute('aria-pressed',String((b.dataset.focus==='1')===focus)));};
+  draw(false);host.querySelector('.desk-switch').onclick=e=>{if(e.target.matches('[data-focus]'))draw(e.target.dataset.focus==='1');};
+  const sheetPanel=view.querySelector('[data-sync]').parentElement;
+  host.querySelector('.desk-bottom').append(sheetPanel);
+  const people=m.assigned.filter(r=>assignedDriver(r)&&!carrierAssigned(r));
+  const x=await workspaceRpc('mm_dispatch_desk_counts',{p_day:date,p_assigned:people.map(r=>({id:r.id,driver:r.driverId||null})),p_tesla:[...tesla]}).catch(()=>null);
+  if(!alive())return;
+  extras=x;departments();
+  const linked=people.filter(r=>r.driverId);
+  const unconfirmed=x?linked.length-x.confirmed:null;
+  host.querySelectorAll('.desk-kpi small')[4].textContent='기사 ID 연결 '+linked.length+'건 · 연결 확인 '+(people.length-linked.length)+'건';
+  host.querySelectorAll('.desk-kpi strong')[4].textContent=number(unconfirmed,'건');
+  const safetyText='테슬라 차량번호 확인 '+tesla.size+'대 · 당일 셀프점검 양호 미확인 '+number(x?tesla.size-x.inspected:null,'대');
+  host.querySelector('[data-safety]').innerHTML=allowed('safety')?link('#/safety',safetyText):esc(safetyText);
+ }catch(error){
+  if(!alive())return;
+  const summary=latestSummary?.date===date&&latestSummary.summary;
+  host.innerHTML='<section class="desk-panel" role="alert"><h3>선택일 배차 상세를 확인하고 있습니다</h3><p>'+esc(error.message||'서버 연결 확인 필요')+'</p>'+
+   (summary?'<p>서버 집계 · 유효 '+nf(summary.units)+'대 / 배정 '+nf(summary.assignedUnits)+'대</p>':'')+
+   link(board(),'같은 날 배차판 열기')+'</section>';
+  view.querySelector('[data-clock]').textContent='상세 조회 실패 · 다시 조회 가능';
+ }
+}

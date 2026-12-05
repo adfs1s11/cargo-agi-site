@@ -26,3 +26,6 @@ export function summarizeDispatchChanges(rows,pending=[]){
  const units=kind=>pending.filter(r=>dispatchChanges(r)[kind]).reduce((n,r)=>n+Number(r.count||0),0);
  return {...counts,pendingDateChangedUnits:units('dateChanged'),pendingModifiedUnits:units('modified'),pendingAssignmentClearedUnits:units('assignmentCleared')};
 }
+export function needsAttention(row,item){
+ return item?.kind==='held'||!!item?.duplicate||dispatchChanges(row).labels.length>0;
+}

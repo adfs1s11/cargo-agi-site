@@ -5,7 +5,8 @@ import {loadClosingStatus} from '../../core/closing-status.js';
 import {operatingBadges,operatingLegend} from '../operating-status-view.js';
 import {destinationRegion} from '../../core/destination-regions.js';
 import {regionLoadError} from '../../core/destination-regions-store.js';
-import {dispatchChanges,CHANGE_FILTERS} from '../../core/dispatch-changes.js';
+import {dispatchChanges,CHANGE_FILTERS,needsAttention} from '../../core/dispatch-changes.js';
+import {transportBrand} from '../../core/brand-policy.js';
 import {changeBadges} from '../dispatch-change-view.js';
 import {createDispatchLedger,dispatchUnits,carrierAssigned} from '../../core/dispatch-metrics.js';
 import {supabaseMode,workspaceProfile} from '../../core/supabase-session.js';
@@ -114,8 +115,8 @@ export default async function renderBoard(view, ctx = {}) {
     q: qParam,
     status: '',
     change:CHANGE_FILTERS.some(([k])=>k===params.get('change'))?params.get('change'):'',
-    assign:['pendingAll','unassigned','followup','carrier','assigned','planned','exception','review','duplicate','closed'].includes(params.get('assign'))?params.get('assign'):'',
-    closing: '', region: '',
+    assign:['effective','attention','deskReview','pendingAll','unassigned','followup','carrier','assigned','planned','exception','review','duplicate','closed'].includes(params.get('assign'))?params.get('assign'):'',
+    closing: '', region: params.get('region')||'',brand:params.get('brand')||'',
     sort: 'date',
     dir: 'asc',
     limit: CHUNK,
@@ -160,6 +161,7 @@ export default async function renderBoard(view, ctx = {}) {
         </div>
         <select class="select select-sm" id="f-assign">
           <option value="">전체 배차</option>
+          <option value="effective">유효 운송</option><option value="deskReview">업체 의뢰 및 별도 확인</option><option value="attention">변경·취소·중복 검토</option>
           <option value="pendingAll">배정 미확정 전체</option><option value="unassigned">기사 섭외 필요</option><option value="followup">별도 확인</option><option value="carrier">업체 의뢰 · 실기사 입력 대기</option>
           <option value="assigned">배차 완료</option><option value="closed">매출·매입 마감 포함</option>
           <option value="planned">가배차 확정</option>
@@ -250,8 +252,14 @@ export default async function renderBoard(view, ctx = {}) {
     finally{preparation=null;}
   }
   if(scoped)$('#board-read-time').textContent='조회 완료 '+new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date());
-  $('#board-read').onclick=()=>{const from=$('#f-from').value,to=$('#f-to').value;if(!validDate(from)||!validDate(to)||from>to)return toast('조회 시작일과 종료일을 확인하세요.','warn');const params=new URLSearchParams({date:to,from,view:'manage',q:ui.q,assign:ui.assign,change:ui.change});history.replaceState(null,'','#/board?'+params);renderBoard(view,{...ctx,params,refreshRange:true});};
+  $('#board-read').onclick=()=>{const from=$('#f-from').value,to=$('#f-to').value;if(!validDate(from)||!validDate(to)||from>to)return toast('조회 시작일과 종료일을 확인하세요.','warn');const params=new URLSearchParams({date:to,from,view:'manage',q:ui.q,assign:ui.assign,change:ui.change,region:ui.region,brand:ui.brand});history.replaceState(null,'','#/board?'+params);renderBoard(view,{...ctx,params,refreshRange:true});};
   $('#f-assign').value=ui.assign;
+  const brandFilter=document.createElement('select');
+  brandFilter.className='select select-sm';brandFilter.setAttribute('aria-label','브랜드');
+  for(const name of ['','TESLA','MBK','BYD','VOLVO','POLSTAR','GM','ZEEKR','KGM','기타'])brandFilter.add(new Option(name||'전체 브랜드',name));
+  brandFilter.value=ui.brand;ui.brand=brandFilter.value;
+  $('#f-region').before(brandFilter);
+  brandFilter.onchange=()=>{ui.brand=brandFilter.value;resetView();};
   if (!scoped&&!state.dispatch.length) $('#page-banner').innerHTML = banner('아직 배차 데이터가 없습니다. 기존 배차판 파일을 업로드하면 바로 분석과 가배차를 사용할 수 있습니다.', 'warn');
   else if (lastImport) $('#page-banner').innerHTML = `<div class="insight" style="margin-bottom:10px;padding:8px 11px">${icon('check')}<div class="small">최근 <b>${esc(lastImport.fileName)}</b> · 신규 ${nf(lastImport.inserted)} · 갱신 ${nf(lastImport.updated)} · <span class="tiny">${esc(lastImport.sheets?.slice(0, 2).join(', ') || '')}</span></div></div>`;
 
@@ -271,9 +279,13 @@ export default async function renderBoard(view, ctx = {}) {
   const filtered = () => {
     const q = ui.q.trim().toLowerCase();
     let rows = period.rows.slice();
+    if(ui.brand)rows=rows.filter(r=>transportBrand(r)===ui.brand);
+    if(ui.assign==='attention')rows=rows.filter(r=>needsAttention(r,ledger.byId.get(r.id)));
+    if(ui.assign==='effective')rows=rows.filter(r=>{const item=ledger.byId.get(r.id);return !item?.duplicate&&['assigned','pending'].includes(item?.kind);});
+    if(ui.assign==='deskReview')rows=rows.filter(r=>{const item=ledger.byId.get(r.id);return !item?.duplicate&&((item?.kind==='assigned'&&carrierAssigned(effectiveRow(r)))||(item?.kind==='pending'&&queueReason(r)));});
     if(ui.change)rows=rows.filter(r=>dispatchChanges(r)[ui.change]);
     if (ui.status) rows = rows.filter((r) => r.status === ui.status);
-    if (ui.assign === 'carrier') rows=rows.filter(r=>ledger.byId.get(r.id)?.kind==='assigned'&&carrierAssigned(effectiveRow(r)));
+    if (ui.assign === 'carrier') rows=rows.filter(r=>ledger.byId.get(r.id)?.kind==='assigned'&&!ledger.byId.get(r.id)?.duplicate&&carrierAssigned(effectiveRow(r)));
     if(ui.assign==='pendingAll')rows=rows.filter(r=>ledger.byId.get(r.id)?.kind==='pending'&&!ledger.byId.get(r.id)?.duplicate);
     if (ui.assign === 'unassigned') rows = rows.filter(eligible);
     if(ui.assign==='followup')rows=rows.filter(r=>ledger.byId.get(r.id)?.kind==='pending'&&!ledger.byId.get(r.id)?.duplicate&&queueReason(r));
@@ -893,7 +905,7 @@ export default async function renderBoard(view, ctx = {}) {
     if(scoped && (from!==ui.from||to!==ui.to)){
       if(validDate(from)&&validDate(to)&&from<=to){
         const query=new URLSearchParams({view:'manage',date:to,from});
-        for(const k of ['q','change','assign'])if(ui[k])query.set(k,ui[k]);
+        for(const k of ['q','change','assign','region','brand'])if(ui[k])query.set(k,ui[k]);
         location.hash='#/board?'+query;
         return;
       }
@@ -1214,8 +1226,10 @@ export default async function renderBoard(view, ctx = {}) {
   /* ---------------- init ---------------- */
   refreshOverlay();
   const regionSet = new Set();
+  if(ui.region)regionSet.add(ui.region);
   for (const r of state.dispatch) regionSet.add(destinationRegion(r));
   $('#f-region').innerHTML = `<option value="">전체 권역</option>${[...regionSet].filter(Boolean).sort().map((x) => `<option value="${esc(x)}">${esc(x)}</option>`).join('')}`;
+  $('#f-region').value=ui.region;
   resetView();
   renderImports();
   if(supabaseMode()&&!['admin','dispatch'].includes(workspaceProfile()?.role))$('#btn-historical-upload').hidden=true;

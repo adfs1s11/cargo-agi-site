@@ -18,31 +18,43 @@ import {supabaseMode,workspaceProfile,workspaceSession,workspaceAction} from '..
 import {displayedWorkspaceBasis,supabaseReviewBasis,reloadSupabase,workspaceStoresReady,dashboardDay,ensureWorkspaceStores} from '../../core/supabase-cloud.js';
 import {createDashboardLoader,resolveDashboardLedger} from '../../core/dashboard-ledger.js';
 import renderServerDashboard from './server-dashboard.js';
+import {renderDispatchDesk} from '../dispatch-desk.js';
 const loadDashboard=createDashboardLoader(workspaceAction);
 
 async function attachSheetControls(view,date,staffView){
   const button=view.querySelector('#dashboard-source-refresh');
   button.disabled=true;
   try{
-    const [{mountServerSheetStatus},{mountSheetSync},{openSheetImport}]=await Promise.all([
-      import('../server-sheet-status.js'),import('../sheet-sync-panel.js'),import('../sheet-import-modal.js')
-    ]);
+    const {mountServerSheetStatus}=await import('../server-sheet-status.js');
     if(!button.isConnected)return;
     const sources=view.querySelector('#dashboard-sources');
     const panel=mountServerSheetStatus(sources);
-    mountSheetSync(sources,date);
-    const sync=view.querySelector('[data-sheet-sync]');
-    if(sync){
-      const details=document.createElement('details');details.className='op-source-details';
-      details.innerHTML='<summary>원본 구글시트 연결 · 가져오기 설정</summary>';
-      sync.before(details);details.appendChild(sync);
-    }
+    const mountSettings=async()=>{
+      if(!sources.open||sources.dataset.mounted)return;
+      sources.dataset.mounted='loading';
+      try{
+        const {mountSheetSync}=await import('../sheet-sync-panel.js');
+        if(!sources.isConnected)return;
+        const details=document.createElement('details');details.className='op-source-details';
+        details.innerHTML='<summary>원본 구글시트 연결 · 가져오기 설정</summary>';
+        sources.append(details);mountSheetSync(details,date);sources.dataset.mounted='yes';
+      }catch{delete sources.dataset.mounted;}
+    };
+    sources.addEventListener('toggle',mountSettings);
+    void mountSettings();
     if(staffView&&!panel)return;
     button.disabled=false;
     if(staffView){
       button.removeAttribute('title');button.textContent='자동 갱신 현황';
       button.onclick=()=>{if(sources.tagName==='DETAILS')sources.open=true;panel.scrollIntoView({block:'center'});panel.querySelector('[data-check]').click();};
-    }else button.onclick=()=>openSheetImport({from:date,to:date,onImported:()=>renderDashboard(view)});
+    }else button.onclick=async()=>{
+      button.disabled=true;
+      try{
+        const {openSheetImport}=await import('../sheet-import-modal.js');
+        if(button.isConnected)openSheetImport({from:date,to:date,onImported:()=>renderDashboard(view)});
+      }catch{if(button.isConnected)toast('시트 대조 도구를 열지 못했습니다. 다시 눌러주세요.','warn');}
+      finally{button.disabled=false;}
+    };
   }catch{
     if(button.isConnected){
       button.textContent='시트 연결 도구 로딩 실패';
@@ -73,8 +85,9 @@ export function dashboardBrandRegions(rows,overlay=new Map(),assignedIds=null){
 
 export default async function renderDashboard(view,{refreshSummary=false}={}) {
   const role=workspaceProfile()?.role,staffView=supabaseMode()&&role==='dispatch';
-  if(supabaseMode()&&(!['admin','dispatch'].includes(role)||!new URLSearchParams(location.hash.split('?')[1]).has('detail'))){
-    return renderServerDashboard(view,['admin','dispatch'].includes(role)?(day)=>attachSheetControls(view,day,staffView):null);
+  if(supabaseMode()){
+    if(['admin','dispatch'].includes(role))return renderDispatchDesk(view,day=>attachSheetControls(view,day,staffView));
+    return renderServerDashboard(view);
   }
   const date = state.workdate || todayStr();
   let canonical=null,canonicalMetrics=null,data=state;
