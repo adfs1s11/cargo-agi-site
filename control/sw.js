@@ -1,6 +1,6 @@
 /* M&M 통합 운송 관제 — 오프라인 앱 셸 */
 const CACHE_PREFIX = 'mmtc-control-';
-const CACHE = CACHE_PREFIX + 'v258-session-security';
+const CACHE = CACHE_PREFIX + 'v259-driver-crew-history';
 const ASSETS = [
   "./apps-script/MainBoardReadOnly.gs",
   "./assets/NotoSansKR-ui.woff2",
@@ -203,7 +203,7 @@ const ASSETS = [
   "./assets/js/ui/pages/driver-order-links.js",
   "./assets/js/ui/pages/driver-safety.js?v=20261204-daily",
   "./assets/js/ui/pages/driver-task-management.js",
-  "./assets/js/ui/pages/drivers.js?v=20261206-directory-rates",
+  "./assets/js/ui/pages/drivers.js?v=20261207-crew-history",
   "./assets/js/ui/pages/engine.js",
   "./assets/js/ui/pages/equipment-card.js?v=20261203-equipment-input",
   "./assets/js/ui/pages/equipment-report-inbox.js",

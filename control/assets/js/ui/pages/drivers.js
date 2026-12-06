@@ -217,7 +217,11 @@ export default function renderDrivers(view,ctx={}) {
           ${field('기사 이름', `<input class="input" id="d-name" value="${esc(data.name)}" placeholder="예: 김민준">`, { req: true })}
           ${field('소속회사',`<input class="input" id="d-company" maxlength="160" value="${esc(affiliation(data))}">`)}
           ${field('연락처', `<input class="input" id="d-phone" value="${esc(data.phone)}" placeholder="010-0000-0000">`)}
-          ${d?'<p class="field full small muted">승무 변경: 장비 관리 → 차량 수정 → 배정 기사에서 변경일·사유를 입력하세요.</p>':''}${crewHistoryView(data.vehicleHistory,'driver')}${field('차량번호', `<input class="input" id="d-vehicle" ${d?'readonly title="승무 변경은 장비 관리에서 변경일·사유와 함께 기록합니다."':''} value="${esc(data.vehicleNo)}" placeholder="경기12가3456">`)}
+          ${field('차량번호', `<input class="input" id="d-vehicle" ${d?'readonly title="승무 변경은 장비 관리에서 변경일·사유와 함께 기록합니다."':''} value="${esc(data.vehicleNo)}" placeholder="경기12가3456">`)}
+          ${d ? `<div class="field full">
+            <button type="button" class="btn btn-ghost" id="d-crew-history" aria-haspopup="dialog">승무 변경 이력 보기 · ${nf(data.vehicleHistory?.length || 0)}건</button>
+            <small>승무 변경은 장비 관리 → 차량 수정 → 배정 기사에서 입력하세요.</small>
+          </div>` : ''}
           ${field('고용 유형', `<select class="select" id="d-type">${['개별', '협력', '직영', '용차'].map((t) => `<option ${t === data.type ? 'selected' : ''}>${t}</option>`).join('')}</select>`)}
           ${field('활동 상태', `<select class="select" id="d-status"><option value="active" ${data.status === 'active' ? 'selected' : ''}>활동</option><option value="inactive" ${data.status !== 'active' ? 'selected' : ''}>비활동</option></select>`)}
           ${directoryPhotoField('기사 사진')}
@@ -253,6 +257,25 @@ export default function renderDrivers(view,ctx={}) {
       foot: `${d ? '<button class="btn btn-danger" id="d-del" style="margin-right:auto">삭제</button>' : ''}
         <p id="d-save-status" role="status" style="flex-basis:100%;margin:0"></p><button class="btn btn-ghost" data-close>닫기</button><button class="btn btn-primary" id="d-save">저장</button>`,
       onMount(_el, _close) {
+        const historyButton = _el.querySelector('#d-crew-history');
+        if (historyButton) historyButton.onclick = () => {
+          openModal({
+            title: `${d.name} 기사`,
+            sub: [affiliation(d), d.vehicleNo ? `현재 차량 ${d.vehicleNo}` : '현재 배정 차량 없음'].filter(Boolean).join(' · '),
+            size: 'wide',
+            body: crewHistoryView(d.vehicleHistory, 'driver'),
+            foot: '<button type="button" class="btn btn-primary" data-close>기사 수정으로 돌아가기</button>',
+            onMount(history) {
+              _el.inert = true;
+              history.querySelector('[role="dialog"]').setAttribute('aria-label', `${d.name} 기사 승무 변경 이력`);
+              history.querySelector('.modal-foot button').focus();
+            },
+            onClose() {
+              _el.inert = false;
+              historyButton.focus();
+            },
+          });
+        };
         const selectedPhoto=bindDirectoryPhoto(_el,d);
         const fleetSelect=_el.querySelector('#d-fleet-class'),reasonWrap=_el.querySelector('#d-fleet-reason-wrap');
         if(fleetSelect)fleetSelect.onchange=()=>{reasonWrap.style.display=fleetSelect.value===currentFleet.code?'none':'';};
