@@ -1,7 +1,9 @@
 /* M&M 통합 운송 관제 — 오프라인 앱 셸 */
 const CACHE_PREFIX = 'mmtc-control-';
-const CACHE = CACHE_PREFIX + 'v256-fleet-links';
+const CACHE = CACHE_PREFIX + 'v257-port-transport';
 const ASSETS = [
+  "./assets/js/ui/pages/port-transport.js?v=20261206-port-transport",
+  "./assets/js/core/port-transport.js?v=20261206-port-transport",
   "./assets/css/executive-dashboard.css?v=20261205-board-pages",
   "./assets/js/executive-dashboard.js?v=20261205-board-pages",
   "./assets/js/ui/dispatch-desk.js?v=20261206-origin-status",
@@ -10,7 +12,7 @@ const ASSETS = [
   "./assets/js/core/crew-history.js?v=20261203-fleet",
   "./assets/js/core/equipment-management.js?v=20261203-equipment-input",
   "./assets/js/core/equipment-safety.js?v=20261203-fleet",
-  "./assets/js/core/workspace-lazy.js?v=20261206-directory-rates",
+  "./assets/js/core/workspace-lazy.js?v=20261206-port-transport",
   "./assets/js/ui/equipment-safety-fields.js?v=20261203-fleet",
   "./assets/js/ui/freight-statement.js?v=20261203-fleet",
   "./assets/js/ui/pages/equipment-card.js?v=20261203-equipment-input",
@@ -64,7 +66,7 @@ const ASSETS = [
   "./assets/js/core/directory-photo.js",
   "./assets/js/ui/directory-photo-field.js",
   "./assets/js/ui/directory-thumbnails.js",
-  "./assets/js/core/workspace-access.js?v=20261205-board-pages",
+  "./assets/js/core/workspace-access.js?v=20261206-port-transport",
   "./assets/js/ui/closing-queue.js?v=20261204-closing-review",
   "./assets/js/ui/pages/settlement.js?v=20261206-directory-rates",
   "./assets/js/ui/operating-status-view.js?v=20261129-order-close",
@@ -292,13 +294,13 @@ const ASSETS = [
   "./assets/js/core/workspace-period.js?v=20261205-board-day",
   "./assets/js/ui/pages/admin.js?v=20261204-report-read",
   "./assets/js/ui/sheet-sync-panel.js?v=20261204-dispatch-review",
-  "./assets/js/app.js?v=20261205-board-pages",
+  "./assets/js/app.js?v=20261206-port-transport",
   "./assets/js/core/brand-policy.js?v=20261204-showrooms",
   "./assets/js/core/utils.js?v=20261204-showrooms",
   "./assets/js/ui/board-period-report.js?v=20261204-dispatch-review",
   "./assets/js/ui/board-views.js?v=20261205-unified-yard",
   "./assets/js/ui/pages/dashboard.js?v=20261205-dispatch-desk",
-  "./assets/js/ui/menu-catalog.js?v=20261205-board-pages",
+  "./assets/js/ui/menu-catalog.js?v=20261206-port-transport",
   "./assets/js/ui/pages/customer-share.js?v=20261204-sms-stages",
   "./assets/js/ui/kgm-notifications.js?v=20261204-showrooms",
   "./assets/js/ui/delivery-sms.js?v=20261204-sms-stages",

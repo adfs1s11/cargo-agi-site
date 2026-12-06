@@ -68,6 +68,7 @@ function progressLabel(p){
  return (names[p.store]||'자료 준비')+' · '+p.loaded.toLocaleString()+' / '+p.total.toLocaleString()+'건'+(p.retry?' · 자동 재시도 '+p.retry+'/2':p.secondsLeft>0?' · 약 '+p.secondsLeft+'초 남음':'');
 }
 const renderDashboard=loadPage(()=>import('./ui/pages/dashboard.js'));
+const renderPortTransport=loadPage(()=>import('./ui/pages/port-transport.js'));
 const renderAssign=loadPage(()=>import('./ui/pages/assign.js'));
 const renderFormation=loadPage(()=>import('./ui/pages/formation.js'));
 const renderDrivers=loadPage(()=>import('./ui/pages/drivers.js'));
@@ -84,6 +85,7 @@ const renderSchedule=loadPage(()=>import('./ui/pages/schedule.js'));
 const renderEngine=loadPage(()=>import('./ui/pages/engine.js'));
 
 const PAGES = {
+ ...Object.fromEntries([['port-import','입항차 보세운송'],['port-export','KGM 수출운송'],['port-closing','보세·수출운송 마감']].map(([id,title])=>[id,{render:(view,options)=>renderPortTransport(view,{...options,section:id}),title,sub:'별도 운송 일정 · 매출·매입 마감 · 주간 실적'}])),
  executive:{render:loadPage(()=>import('./executive-dashboard.js')),title:'경영진 대시보드',sub:'운송·손익·장비 및 사업계획'},
  'work-menu':{render:renderWorkMenu,title:'업무 메뉴 찾기',sub:'업무명이나 예전 메뉴 이름으로 검색해 바로 이동하세요.'},
  'load-efficiency':{render:renderLoadEfficiency,title:'적재 대수별 운영 효율',sub:'장비 정원·상품차종별 배차 실적과 2대 장비 전환 검토'},
