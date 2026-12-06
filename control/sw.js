@@ -1,6 +1,6 @@
 /* M&M 통합 운송 관제 — 오프라인 앱 셸 */
 const CACHE_PREFIX = 'mmtc-control-';
-const CACHE = CACHE_PREFIX + 'v255-common-fleet';
+const CACHE = CACHE_PREFIX + 'v256-fleet-links';
 const ASSETS = [
   "./assets/css/executive-dashboard.css?v=20261205-board-pages",
   "./assets/js/executive-dashboard.js?v=20261205-board-pages",
@@ -32,7 +32,7 @@ const ASSETS = [
   "./assets/js/ui/registry-batch.js?v=20261202-reg-freight",
   "./assets/js/ui/shell.js?v=20261205-board-pages",
   "./assets/js/ui/work-menu.js?v=20261202-menu-guide",
-  "./assets/js/ui/pages/kgm.js?v=20261206-common-fleet",
+  "./assets/js/ui/pages/kgm.js?v=20261206-fleet-links",
   "./assets/css/workspace-navigation.css?v=20261203-closing-list",
   "./assets/js/ui/pages/equipment.js?v=20261202-district-form",
   "./assets/js/core/district-contract.js?v=20261202-district-form",
