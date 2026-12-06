@@ -1,6 +1,6 @@
 /* M&M 통합 운송 관제 — 오프라인 앱 셸 */
 const CACHE_PREFIX = 'mmtc-control-';
-const CACHE = CACHE_PREFIX + 'v254-directory-rates';
+const CACHE = CACHE_PREFIX + 'v255-common-fleet';
 const ASSETS = [
   "./assets/css/executive-dashboard.css?v=20261205-board-pages",
   "./assets/js/executive-dashboard.js?v=20261205-board-pages",
@@ -32,7 +32,7 @@ const ASSETS = [
   "./assets/js/ui/registry-batch.js?v=20261202-reg-freight",
   "./assets/js/ui/shell.js?v=20261205-board-pages",
   "./assets/js/ui/work-menu.js?v=20261202-menu-guide",
-  "./assets/js/ui/pages/kgm.js?v=20261202-menu-guide",
+  "./assets/js/ui/pages/kgm.js?v=20261206-common-fleet",
   "./assets/css/workspace-navigation.css?v=20261203-closing-list",
   "./assets/js/ui/pages/equipment.js?v=20261202-district-form",
   "./assets/js/core/district-contract.js?v=20261202-district-form",
@@ -138,7 +138,7 @@ const ASSETS = [
   "./assets/js/core/operation-profile.js",
   "./assets/js/core/shared-fleet.js",
   "./assets/js/core/driver-account-preview.js",
-  "./assets/js/ui/operation-profile-fields.js",
+  "./assets/js/ui/operation-profile-fields.js?v=20261206-common-fleet",
   "./assets/js/ui/pages/driver-account-batch.js",
   "./driver-app/safety-plans.js",
   "./driver-app/vin-barcode.js",

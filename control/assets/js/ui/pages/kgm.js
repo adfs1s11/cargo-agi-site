@@ -1,5 +1,6 @@
 import {reviewShift,sheetState} from '../../core/kgm-shifts.js';
 import {renderNotices,noticeTable,openNotice} from '../kgm-notifications.js';
+import {operationLabel} from '../../core/operation-profile.js';
 import {equipmentStructure} from '../../core/equipment-policy.js';
 import {normalizePlate,norm} from '../../core/utils.js';
 import {workspaceRpc,workspaceAction} from '../../core/supabase-session.js';
@@ -47,8 +48,17 @@ export default async function renderKgm(view,{section='kgm',params=new URLSearch
  function history(){return `<ul class="kgm-subtle">${data.imports.map(r=>`<li>${esc(r.filename)} / ${esc(r.sheet)} · ${historyCounts(r.result)} · ${esc(new Date(r.createdAt).toLocaleString('ko-KR'))}</li>`).join('')||'<li>업로드 기록 없음</li>'}</ul><ul class="kgm-subtle">${data.events.map(r=>`<li>${esc(({import:'업로드',resource:'KGM 차량 수정',availability:'가용 변경',assign:'배차',status:'상태 변경',edit:'배차 내용 수정'})[r.action]||r.action)} · ${esc(r.actor)} · ${esc(new Date(r.created_at).toLocaleString('ko-KR'))}</li>`).join('')}</ul>`;}
  function commonRosterPanel(){
  const registered=new Set(data.resources.map(r=>normalizePlate(r.vehicleNo)).filter(Boolean));
- const rows=(commonRoster?.equipment||[]).filter(e=>(e.operationProfile?.primary==='kgm'||(e.operationProfile?.preferred||[]).includes('kgm')||/KG|KGM/i.test(e.sourceRoster?.department||''))&&!registered.has(normalizePlate(e.plateNo))).map(e=>({equipment:e,driver:(commonRoster.drivers||[]).find(d=>d.id===e.driverId)})).filter(r=>!query||[r.driver?.name,r.driver?.phone,r.equipment.plateNo].some(v=>text(v).toLowerCase().includes(query.toLowerCase())));
- return '<section class="kgm-panel"><h3>공통 명부에 등록된 KGM 기사·차량 '+rows.length+'대</h3><p class="kgm-note">전체 기사·운송차량에 등록된 KGM 장비입니다. 적재 한도·TP·당일 가용 상태는 추후 설정할 수 있으며 미입력 상태로 배차를 확정하지 않습니다.</p>'+(commonRosterError?'<p class="kgm-error">공통 명부 조회 실패: '+esc(commonRosterError)+'</p>':'')+table(['기사 / 연락처','전체 차량번호','장비 구분 / 주력 업무','설정'],rows.map((r,i)=>'<tr><td><b>'+esc(r.driver?.name||r.equipment.driverName||'연결 확인 필요')+'</b><small>'+esc(r.driver?.phone||r.equipment.sourceRoster?.phone||'')+'</small></td><td>'+esc(r.equipment.plateNo)+'</td><td>'+esc(equipmentStructure(r.equipment))+'<small>KGM '+esc(r.equipment.operationProfile?.team||'')+'</small></td><td>'+(data.canWrite?button('KGM 배차 설정','common-resource',r.equipment.id):'추가 설정 필요')+'</td></tr>'))+'</section>';
+ const drivers=new Map((commonRoster?.drivers||[]).map(d=>[d.id,d]));
+ const rows=(commonRoster?.equipment||[]).filter(e=>{
+   if(!normalizePlate(e.plateNo)||registered.has(normalizePlate(e.plateNo))||e.retiredKind||['idle','inactive'].includes(e.status))return false;
+   const profile=e.operationProfile||{};
+   const dedicated=['commercial','forwarding'].includes(profile.primary)||(!profile.primary&&/IT운송|상용트럭|컨테이너|포워딩/.test(e.sourceRoster?.department||''));
+   return !dedicated||(profile.preferred||[]).some(d=>['import','kgm','gm'].includes(d));
+ }).map(e=>({equipment:e,driver:drivers.get(e.driverId)}))
+ .filter(r=>r.driver?.status!=='inactive')
+ .filter(r=>!query||[r.driver?.name,r.driver?.phone,r.equipment.plateNo,operationLabel(r.equipment)].some(v=>text(v).toLowerCase().includes(query.toLowerCase())))
+ .sort((a,b)=>Number(b.equipment.operationProfile?.primary==='kgm')-Number(a.equipment.operationProfile?.primary==='kgm')||a.equipment.plateNo.localeCompare(b.equipment.plateNo,'ko'));
+ return '<section class="kgm-panel"><h3>완성차 공통 명부 · KGM 추가 설정 대상 '+rows.length+'대</h3><p class="kgm-note">수입차·KGM·GM이 함께 쓰는 명부에서 KGM 설정이 필요한 차량을 표시합니다. KGM 주력 차량이 먼저 보입니다. 적재 한도·TP·당일 가용 상태는 추후 설정할 수 있으며 미입력 상태로 배차를 확정하지 않습니다.</p>'+(commonRosterError?'<p class="kgm-error">공통 명부 조회 실패: '+esc(commonRosterError)+'</p>':'')+table(['기사 / 연락처','전체 차량번호','장비 구분 / 주력 업무','설정'],rows.map((r,i)=>'<tr><td><b>'+esc(r.driver?.name||r.equipment.driverName||'연결 확인 필요')+'</b><small>'+esc(r.driver?.phone||r.equipment.sourceRoster?.phone||'')+'</small></td><td>'+esc(r.equipment.plateNo)+'</td><td>'+esc(equipmentStructure(r.equipment))+'<small>'+esc(operationLabel(r.equipment))+'</small></td><td>'+(!r.driver?'기사 연결 필요':data.canWrite?button('KGM 배차 설정','common-resource',r.equipment.id):'추가 설정 필요')+'</td></tr>'))+'</section>';
  }
  function commonResourceEditor(id){const e=commonRoster?.equipment.find(e=>e.id===id),d=commonRoster?.drivers.find(d=>d.id===e?.driverId);if(!e||!d)throw Error('공통 명부에서 기사·차량 연결을 확인하세요.');const tps=[...new Set(data.orders.filter(o=>norm(o.sourceDriver)===norm(d.name)||(d.aliases||[]).map(norm).includes(norm(o.sourceDriver))).map(o=>text(o.sourceTp)).filter(Boolean))];resourceEditor({masterDriverId:d.id,driverName:d.name,phone:d.phone||'',vehicleNo:e.plateNo,capacity:Number(e.capacity)||0,tp:tps.length===1?tps[0]:''});}
  function resources(){
