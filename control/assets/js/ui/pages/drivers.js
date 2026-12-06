@@ -10,7 +10,8 @@ import {operationProfileFields,readOperationProfile,operationBadge} from '../ope
 import {canImportContacts} from '../../core/driver-contact-store.js';
 import {openContactImport} from './driver-contact-import-ui.js';
 import {createFleetLinks} from '../../core/operating-status.js';
-import {ensureWorkspaceStores,ensureReferenceHistory,confirmSupabaseSaved,retrySupabase} from '../../core/supabase-cloud.js';
+import {retryWorkspaceRead} from "../../core/workspace-read-recovery.js";
+import {readServerPeriod,ensureWorkspaceStores,ensureReferenceHistory,confirmSupabaseSaved,retrySupabase} from '../../core/supabase-cloud.js';
 import {canOpenPage} from '../../core/workspace-access.js';
 import {workspaceRpc,workspaceProfile,supabaseMode} from '../../core/supabase-session.js';
 import {performancePanel} from '../performance-summary.js';
@@ -41,9 +42,17 @@ export default function renderDrivers(view,ctx={}) {
   let metroIds=new Set();
   const vehicleLink=(plate,label=plate)=>!supabaseMode()||canOpenPage(workspaceProfile()?.role,'equipment')?`<a class="link" href="#/equipment?q=${encodeURIComponent(plate)}">${esc(label)}</a>`:esc(label);
   const range = evaluationMonthRange(todayStr().slice(0,7));
-  const ev = evaluate(range);
-  const scoreMap = new Map(ev.results.filter(r=>r.driverId).map((r) => [r.driverId, r]));
+  let ev;
+  let scoreMap = new Map();
+  const applyScores = result => {
+    ev = result;
+    scoreMap = new Map(result.results.filter(r=>r.driverId).map(r=>[r.driverId,r]));
+  };
+  if(!supabaseMode())applyScores(evaluate(range));
 
+  const evalCards = () => ev ? `      ${kpi({ label: '평가 평균', value: `${ev.summary.avgScore}`, unit: '점', iconName: 'chart', foot: `이번 달 · ${nf(ev.summary.activeDrivers)}명` })}
+      ${kpi({ label: 'A등급 이상', value: nf(ev.summary.distribution.S + ev.summary.distribution.A), unit: '명', iconName: 'target', tone: 'good', foot: `S ${ev.summary.distribution.S} · A ${ev.summary.distribution.A}` })}
+      ${kpi({ label: '사고·클레임', value: nf(ev.summary.incidents), unit: '건', iconName: 'alert', tone: ev.summary.incidents ? 'warn' : '', foot: `비용 ${nf(ev.summary.incidentCost / 10000)}만원` })}` : ['평가 평균','A등급 이상','사고·클레임'].map(label=>kpi({label,value:'—',foot:'이번 달 조회 중',iconName:'chart'})).join('');
   view.innerHTML = `
     ${pageHead('기사 관리', '기사 정보와 선호 권역, 평가등급, 사고 이력을 함께 관리합니다.', `
 
@@ -58,10 +67,9 @@ export default function renderDrivers(view,ctx={}) {
       <button class="btn btn-ghost" id="btn-export">${icon('download')} 내보내기</button></div></details>`)}
     <div class="grid grid-4" style="margin-bottom:14px">
       ${kpi({ label: '등록 기사', value: nf(state.drivers.length), unit: '명', iconName: 'users', foot: `활동 <b>${nf(state.drivers.filter((d) => d.status === 'active').length)}</b>명` })}
-      ${kpi({ label: '평가 평균', value: `${ev.summary.avgScore}`, unit: '점', iconName: 'chart', foot: `이번 달 · ${nf(ev.summary.activeDrivers)}명` })}
-      ${kpi({ label: 'A등급 이상', value: nf(ev.summary.distribution.S + ev.summary.distribution.A), unit: '명', iconName: 'target', tone: 'good', foot: `S ${ev.summary.distribution.S} · A ${ev.summary.distribution.A}` })}
-      ${kpi({ label: '사고·클레임', value: nf(ev.summary.incidents), unit: '건', iconName: 'alert', tone: ev.summary.incidents ? 'warn' : '', foot: `비용 ${nf(ev.summary.incidentCost / 10000)}만원` })}
+      ${evalCards()}
     </div>
+    <div data-score-status role="status" class="small muted"></div>
     <div class="toolbar" style="margin-bottom:12px">
       ${searchInput('f-q', '이름·연락처·차량번호 검색',ui.q)}
       ${canReadMetro?`<select class="select select-sm" id="f-metro" aria-label="수도권 고정 기사 필터" disabled><option value="">전체 운영 구분</option><option value="metro">수도권 고정 기사</option></select><a class="btn btn-ghost btn-sm" href="#/dispatch-reference">고정차량 운영 순번</a><span class="small muted" id="f-metro-status" role="status">순번표 확인 중…</span>`:''}
@@ -89,8 +97,17 @@ export default function renderDrivers(view,ctx={}) {
     </div>
   `;
 
+  const statusBox=view.querySelector('[data-score-status]');
+  const exportButton=view.querySelector('#btn-export');
+  exportButton.disabled=!ev;
+  const withDispatch = async action => {
+    try {
+      if(supabaseMode())await ensureWorkspaceStores(['dispatch']);
+      if(statusBox.isConnected)action();
+    } catch(error){toast(error.message,'warn');}
+  };
   $('#f-status').value=ui.status;
-  $('#btn-period-review').onclick=()=>openDriverReviews();
+  $('#btn-period-review').onclick=()=>withDispatch(()=>openDriverReviews());
   const renderRows = () => {
     const q = ui.q.trim().toLowerCase();
     let rows = state.drivers.filter((d) => (!ui.status || d.status === ui.status) && (!ui.fleet || fleetClass(d,state.equipment,state.settings.fleet).code===ui.fleet));
@@ -119,9 +136,9 @@ export default function renderDrivers(view,ctx={}) {
         <td class="mono small">${d.vehicleNo?vehicleLink(d.vehicleNo):'<span class="muted">명부 차량 미입력</span>'}${linked.vehicles.filter(e=>normalizePlate(e.plateNo)!==normalizePlate(d.vehicleNo)).map(e=>`<div>${vehicleLink(e.plateNo,'현황: '+e.plateNo)}</div>`).join('')}${linked.vehicles.map(e=>'<div style="margin:4px 0">'+operationBadge(e)+'</div>').join('')}${linked.issues.map(message=>`<div class="op-link-warning">${esc(message)}</div>`).join('')}</td>
         <td><span class="tag">${esc(d.type || '-')}</span><div class="small strong">${esc(fleetClass(d,state.equipment,state.settings.fleet).label)}</div></td>
         <td>${(d.preferred || []).slice(0, 3).map((r) => `<span class="tag" style="margin-right:3px">${esc(r)}</span>`).join('') || '<span class="muted small">-</span>'}</td>
-        <td class="num"><b>${nf(s?.count || 0)}</b><span class="tiny muted">대</span><div class="tiny muted">${nf(s?.days || 0)}일 · 기록상 ${nf(s?.turns||0)}배차</div><div class="tiny muted">미확인 ${nf(s?.performance?.unclassifiedRecords||0)}건 · 회전당 ${s?.performance?.avgPerTrip??'-'}대</div></td>
+        ${!ev ? '<td class="num">—</td><td>—</td><td class="num">—</td>' : `<td class="num"><b>${nf(s?.count || 0)}</b><span class="tiny muted">대</span><div class="tiny muted">${nf(s?.days || 0)}일 · 기록상 ${nf(s?.turns||0)}배차</div><div class="tiny muted">미확인 ${nf(s?.performance?.unclassifiedRecords||0)}건 · 회전당 ${s?.performance?.avgPerTrip??'-'}대</div></td>
         <td>${rated ? `<span class="strong">${s.total}</span><span class="tiny muted">점</span>` : '<span class="muted small">-</span>'}</td>
-        <td class="num">${s?.incidents ? `<span class="badge red">${s.incidents}</span>` : '<span class="muted">0</span>'}</td>
+        <td class="num">${s?.incidents ? `<span class="badge red">${s.incidents}</span>` : '<span class="muted">0</span>'}</td>`}
         <td><span class="badge ${d.status === 'active' ? 'green' : 'gray'}">${d.status === 'active' ? '활동' : '비활동'}</span></td>
         <td><button class="icon-btn" data-edit="${esc(d.id)}" title="수정" aria-label="수정">${icon('edit')}</button></td>
       </tr>`;
@@ -178,7 +195,7 @@ export default function renderDrivers(view,ctx={}) {
       onMount(el, close) {
         if(canCheckUsage())el.querySelector('#driver-use').onclick=()=>{close();openUsageEditor(()=>renderDrivers(view,ctx),{driverId:d.id});};
         el.querySelector('#d-close').onclick = close;
-        el.querySelector('#d-period-review').onclick=()=>{close();openDriverReviews(d.id);};
+        el.querySelector('#d-period-review').onclick=()=>{close();withDispatch(()=>openDriverReviews(d.id));};
         el.querySelector('#d-edit').onclick = () => { close(); openEditor(d); };
       },
     });
@@ -325,7 +342,7 @@ export default function renderDrivers(view,ctx={}) {
   view.querySelector('#btn-master-workbook')?.addEventListener('click',()=>import('../master-workbook.js').then(m=>m.openMasterWorkbook('drivers',()=>renderDrivers(view,ctx))).catch(e=>toast(e.message,'error')));
   $('#driver-changes').onclick=()=>openChangeHistory(state.drivers,'driver');
   $('#btn-add').onclick = () => openEditor();
-  $('#btn-auto').onclick = openAutoRegister;
+  $('#btn-auto').onclick = ()=>withDispatch(openAutoRegister);
   $('#btn-export').onclick = () => {
     const rows = [['평가시작일','평가종료일','주력운영부서','운영팀','지원부서','회사 용차 구분', '이름', '연락처', '차량번호', '유형', '상태', '선호권역', '기피권역', '등급', '점수', '선택월운송', '근무일', '사고','기록상배차건수','회전당운송','편성미확인건수','회전확인률','한도기록적재율','시스템 활용 점수','확인 사용일','확인 미사용일','사고·클레임 예상 감점','참고포함운송(검토용)','참고포함배차(검토용)']];
     for (const d of state.drivers) {
@@ -341,6 +358,33 @@ export default function renderDrivers(view,ctx={}) {
   $('#f-operation').onchange=e=>{ui.department=e.target.value;renderRows();};
   $('#f-fleet').onchange=e=>{ui.fleet=e.target.value;renderRows();};
   renderRows();
+  async function fetchScores(){
+    statusBox.textContent='이번 달 운송 실적을 조회하고 있습니다.';
+    try{
+      const {reportMasters}=await import('../board-period-report.js');
+      const data=await retryWorkspaceRead(async()=>{
+        const period=await readServerPeriod(range.from,range.to,()=>{},['dispatch']);
+        const masters=await reportMasters(period);
+        return {dispatch:period.records.dispatch,drivers:masters.drivers,assignments:masters.assignments,
+          settings:state.settings,incidents:state.incidents,transportHistory:state.transportHistory};
+      },()=>{if(statusBox.isConnected)statusBox.textContent='변경된 원장을 기준으로 실적을 다시 조회합니다.';});
+      if(!statusBox.isConnected)return;
+      applyScores(evaluate({...range,data}));
+      const grid=view.querySelector('.grid-4');
+      while(grid.children.length>1)grid.lastElementChild.remove();
+      grid.insertAdjacentHTML('beforeend',evalCards());
+      statusBox.textContent='';
+      exportButton.disabled=false;
+      renderRows();
+    }catch(error){
+      if(!statusBox.isConnected)return;
+      for(const foot of view.querySelectorAll('.grid-4 .kpi:not(:first-child) .kpi-foot'))foot.textContent='조회 필요';
+      statusBox.textContent='이번 달 실적을 조회하지 못했습니다. '+error.message+' ';
+      const retry=document.createElement('button');
+      retry.className='btn btn-sm';retry.textContent='실적 다시 조회';retry.onclick=fetchScores;statusBox.append(retry);
+    }
+  }
+  if(!ev)fetchScores();
   if(canReadMetro){
     const filter=view.querySelector('#f-metro'),status=view.querySelector('#f-metro-status');
     filter.onchange=()=>{

@@ -1,3 +1,4 @@
+import {ensureWorkspaceStores} from '../../core/supabase-cloud.js';
 import {renderPartyClosing} from '../party-closing.js';
 import {workspaceProfile,supabaseMode} from '../../core/supabase-session.js';
 import renderFinanceReview from './finance-review.js';
@@ -35,11 +36,30 @@ export default function renderSettlement(view, {rateSide = '', closingSide = ''}
   const run = (fn) => async (...args) => { try { await fn(...args); } catch (e) { toast(e.message, 'warn', 6000); } };
   const activeClosing = () => data.closings.find((c) => c.month === month && c.status === 'closed');
   const draftEntries = () => calculateSettlement(state.dispatch.filter((r) => r.date?.startsWith(month)), data.rates, data.settlements, state.assignments, state.products);
+  const rateOnly = () => rateSide && (tab==='rates'||(tab==='import'&&importKind==='rates'));
+  const ensureSettlement = async () => {
+    if(supabaseMode() && rateSide)await ensureWorkspaceStores(['settings','drivers','equipment','products','assignments','dispatch','rates','closings','settlements','settlementImports']);
+  };
+  let drawVersion=0;
   async function draw() {
-    data = await loadSettlementData();
-    entries = tab==='party'?[]:activeClosing()?.entries || draftEntries();
+    const version=++drawVersion,exportButton=view.querySelector('#st-export');
+    exportButton.disabled=true;
+    if(!rateOnly())await ensureSettlement();
+    if(version!==drawVersion||!body.isConnected)return;
+    let loaded;
+    if(rateOnly()){
+      loaded={rates:await db.getAll('rates'),closings:[]};
+      if(tab==='import'){
+        if(supabaseMode())await ensureWorkspaceStores(['settlementImports']);
+        loaded.settlementImports=await db.getAll('settlementImports');
+      }
+    }else loaded=await loadSettlementData();
+    if(version!==drawVersion||!body.isConnected)return;
+    data=loaded;
+    entries = tab==='party'||rateOnly()?[]:activeClosing()?.entries || draftEntries();
+    exportButton.disabled=false;
     view.querySelector('#st-export').hidden=tab==='party';
-    view.querySelector('#st-status').hidden=tab==='party';
+    view.querySelector('#st-status').hidden=tab==='party'||!!rateOnly();
     view.querySelector('#st-status').innerHTML = `<span class="badge ${activeClosing() ? 'green' : 'amber'}">${activeClosing() ? '마감 완료 · 금액 고정' : '검토 중'}</span>`;
     view.querySelectorAll('[data-st-tab]').forEach((b) => b.classList.toggle('active', b.dataset.stTab === tab));
     if (tab === 'party') await renderPartyClosing(body,{month,side:closingSide||'sale'});
@@ -112,7 +132,7 @@ export default function renderSettlement(view, {rateSide = '', closingSide = ''}
     });
   }
   function drawRates() {
-    renderRateTable(body,data.rates,{side:rateSide,edit:(row,side)=>editRate(row,null,side),upload:side=>{defaultSide=side;importKind='rates';tab='import';draw();}});
+    renderRateTable(body,data.rates,{side:rateSide,edit:(row,side)=>editRate(row,null,side),upload:run(async side=>{defaultSide=side;importKind='rates';tab='import';await draw();})});
   }
   function editRate(existing, proposal = null, initialSide = 'sale') {
     const r = existing || proposal || { side: initialSide, kind: 'base', basis: 'vehicle', price: '', vatPercent: 0, priority: 0, active: true };
@@ -159,7 +179,7 @@ export default function renderSettlement(view, {rateSide = '', closingSide = ''}
       mapping = guessMapping(grid[headerRow] || []); drawImport();
     });
     if (!matrix) return;
-    body.querySelector('#st-import-kind').onchange = (e) => { importKind = e.target.value; importPreview = null; drawImport(); };
+    body.querySelector('#st-import-kind').onchange = run(async e => { importKind=e.target.value; importPreview=null; await draw(); });
     body.querySelector('#st-default-side').onchange = (e) => { defaultSide = e.target.value; importPreview = null; };
     const remap = () => { const rows = XLSX.utils.sheet_to_json(workbook.Sheets[sheet], { header: 1, defval: '', raw: true }); mapping = guessMapping(rows[headerRow] || []); importPreview = null; drawImport(); };
     body.querySelector('#st-sheet').onchange = (e) => { sheet = e.target.value; headerRow = 0; remap(); };
@@ -167,7 +187,7 @@ export default function renderSettlement(view, {rateSide = '', closingSide = ''}
     body.querySelectorAll('[data-map]').forEach((el) => el.onchange = () => { mapping[el.dataset.map] = Number(el.value); importPreview = null; body.querySelector('#st-preview-result').innerHTML = ''; });
     body.querySelector('#st-preview').onclick = run(async () => {
       if (importKind === 'results' && activeClosing()) throw Error('마감된 월에는 가져올 수 없습니다.');
-      const effective = draftEntries().map((e) => ({ ...e, id: e.orderId }));
+      const effective = importKind==='rates'?[]:draftEntries().map((e) => ({ ...e, id: e.orderId }));
       importPreview = parseSettlementImport(matrix, mapping, importKind, { month, dispatch: effective, defaultSide, headerRow });
       const target = body.querySelector('#st-preview-result');
       target.innerHTML = `<div class="divider"></div><h3>미리보기 · 반영 ${importPreview.valid.length}건 / 제외 ${importPreview.invalid.length}행</h3><div class="scroll-x"><table class="data"><thead><tr><th>엑셀 행</th><th>자료</th><th>금액</th></tr></thead><tbody>${importPreview.valid.slice(0, 10).map((r) => `<tr><td>${r.rowNumber}</td><td>${esc(r.name || r.orderId)} ${esc(SIDE[r.side] || '')}</td><td>${importKind === 'rates' ? `${nf(r.price)}원 / ${BASIS[r.basis]}` : `매출 ${nf(r.saleAmount)} · 매입 ${nf(r.purchaseAmount)}`}</td></tr>`).join('')}</tbody></table></div>${importPreview.invalid.slice(0, 15).map((e) => `<p class="small" style="color:#a92d32">${e.row}행: ${esc(e.reason)}</p>`).join('')}${importPreview.invalid.length ? '<label class="check"><input type="checkbox" id="st-accept-invalid">오류 행을 제외하고 정상 자료만 반영합니다.</label>' : ''}<p class="small muted">단가 사전의 동일 조건은 갱신하며, 정산금액 가져오기는 연결된 운송건의 기존 정산 초안·조정값을 대체합니다. 원본 배차는 변경하지 않습니다.</p><button class="btn btn-primary" id="st-commit-import" ${importPreview.valid.length ? '' : 'disabled'}>검토한 자료 반영</button>`;
@@ -178,12 +198,23 @@ export default function renderSettlement(view, {rateSide = '', closingSide = ''}
           const unique = new Map(); for (const rate of importPreview.valid) { if (unique.has(rate.id) && (unique.get(rate.id).price !== rate.price || unique.get(rate.id).vatPercent !== rate.vatPercent)) throw Error('동일 조건에 서로 다른 단가가 있습니다. 엑셀을 수정하세요.'); unique.set(rate.id, rate); }
           const database = await db.openDb(); await new Promise((resolve, reject) => { const tx = database.transaction(['rates', 'settlementImports'], 'readwrite'); for (const rate of unique.values()) tx.objectStore('rates').put({ ...rate, sourceFile: filename, updatedAt: record.at }); tx.objectStore('settlementImports').put(record); tx.oncomplete = resolve; tx.onerror = () => reject(tx.error); tx.onabort = () => reject(tx.error || Error('가져오기 취소')); });
         } else await saveDrafts(month, importPreview.valid, record);
-        toast('검토한 자료를 반영했습니다.', 'success'); importPreview = null; tab = 'ledger'; await draw();
+        toast('검토한 자료를 반영했습니다.', 'success'); importPreview = null; tab = rateSide&&importKind==='rates'?'rates':'ledger'; await draw();
       });
     });
   }
   view.querySelector('#st-month').onchange = run(async (e) => { if (!e.target.value) return; month = e.target.value; page = 0; importPreview = null; await draw(); });
   view.querySelectorAll('[data-st-tab]').forEach((b) => b.onclick = run(async () => { tab = b.dataset.stTab; await draw(); }));
-  view.querySelector('#st-export').onclick = () => exportEntries(entries);
+  view.querySelector('#st-export').onclick = run(async () => {
+    if(!rateOnly())return exportEntries(entries);
+    const button=view.querySelector('#st-export'), version=drawVersion;
+    button.disabled=true;
+    try{
+      await ensureSettlement();
+      const full=await loadSettlementData();
+      if(version!==drawVersion||!body.isConnected)return;
+      const closed=full.closings.find(c=>c.month===month&&c.status==='closed');
+      exportEntries(closed?.entries||calculateSettlement(state.dispatch.filter(r=>r.date?.startsWith(month)),full.rates,full.settlements,state.assignments,state.products));
+    }finally{if(version===drawVersion)button.disabled=false;}
+  });
   run(draw)();
 }

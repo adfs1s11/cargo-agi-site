@@ -16,7 +16,8 @@ export function routeStores(id){
  if(id==='evaluation')return ['settings','drivers','equipment','incidents','assignments','dispatch','products','meta'];
  if(id==='assign')return ['settings','drivers','equipment','incidents','assignments','dispatch','products','historyImports','closings','settlements','meta'];
  if(id==='products')return ['settings','products'];
- if(id==='drivers')return ['settings','drivers','equipment','incidents','assignments','dispatch'];
+ if(id==='drivers')return ['settings','drivers','equipment','incidents','assignments'];
+ if(id==='sale-rates'||id==='purchase-rates')return ['settings','rates','products'];
  if(id==='equipment')return ['settings','drivers','equipment','safety','meta','incidents'];
  if(id==='driver-app-admin')return ['settings','drivers','equipment','assignments'];
  if(id==='mobile'||id==='fleet'||id==='dashboard'||id==='dispatch-reference'||id==='destination-regions'||id.startsWith('forwarding')||id.startsWith('kgm'))return STARTUP_STORES;
