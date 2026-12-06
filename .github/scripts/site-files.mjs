@@ -20,7 +20,15 @@ for (const name of [
   'delta-plan.js', 'import-file.js', 'migration-source.js',
 ]) files.add('control/supabase-pilot/' + name);
 
+export function publishableSecurityNotice(body) {
+  if (/TEMPLATE ONLY|example\.invalid/i.test(body)) return false;
+  const contact = /^Contact: (?:mailto:[^\s@]+@[^\s@]+\.[^\s@]+|https:\/\/[^\s]+)$/m.test(body);
+  const expiry = Date.parse(body.match(/^Expires: (.+)$/m)?.[1] || '');
+  return contact && expiry > Date.now() &&
+    /^Canonical: https:\/\/cargo-agi\.com\/\.well-known\/security\.txt$/m.test(body);
+}
 export function isPublic(file) {
+  if (file === '.well-known/security.txt') return true;
   if (file.split('/').some(part => !part || part.startsWith('.'))) return false;
   return files.has(file)
     || /^control\/assets\/(?:js\/[\w/-]+\.js|css\/[\w-]+\.css|icon-(?:192|512)\.png|logo(?:-mark)?\.png|NotoSansKR-ui\.woff2|NotoSansKR\.ttf|OFL\.txt)$/.test(file)

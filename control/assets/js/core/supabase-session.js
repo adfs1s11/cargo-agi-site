@@ -1,3 +1,4 @@
+import {purgeWorkspaceCache} from './db.js';
 import {deviceId,canRemember,withDeviceLock,readDevice,writeDevice,activateDevice,forgetDevice,onDeviceChange,reserveWorkspaceSlot,releaseWorkspaceSlot} from './staff-device.js';
 import {knownRole} from './workspace-access.js';
 import {requestPasswordRecovery} from './password-recovery.js';
@@ -9,7 +10,22 @@ export const resetWorkspacePassword=email=>requestPasswordRecovery(email,config)
 export const workspaceProfile=()=>profile;
 export const workspaceSession=()=>session;
 export const supabaseAuthenticated=()=>!!(session?.access_token&&profile&&session.expiresAt>Date.now());
-function persist(){sessionStorage.setItem(KEY,JSON.stringify(session));}
+let deadlineTimer, warningTimer, warnedDevice;
+function armDeviceDeadline(){
+ clearTimeout(deadlineTimer);
+ clearTimeout(warningTimer);
+ if(!session?.device||!Number.isFinite(session.deviceExpiresAt))return;
+ const id=session.device, remaining=session.deviceExpiresAt-Date.now();
+ if(remaining>0&&warnedDevice!==id)warningTimer=setTimeout(()=>{
+   if(session?.device!==id)return;
+   warnedDevice=id;
+   window.dispatchEvent(new Event('workspace-device-expiring'));
+ },Math.max(0,remaining-10*60*1000));
+ deadlineTimer=setTimeout(()=>{
+   if(session?.device&&session.deviceExpiresAt<=Date.now())void expireSession();
+ },Math.max(0,remaining));
+}
+function persist(){armDeviceDeadline();sessionStorage.setItem(KEY,JSON.stringify(session));}
 export const deviceLoginEnabled=()=>!!session?.device&&deviceId()===session.device;
 export {canRemember};
 export async function rememberThisBrowser(){
@@ -22,18 +38,61 @@ export async function rememberThisBrowser(){
    if(old&&old!==current.device)throw Error('이 브라우저에 저장된 다른 로그인부터 해제하세요.');
    if(current.device&&old===current.device)return;
    const id=crypto.randomUUID();
-   await writeDevice(id,current);
+   const deviceExpiresAt=await writeDevice(id,current);
    if(epoch!==generation||session!==current){forgetDevice(id);throw Error('로그인이 변경됐습니다. 다시 확인하세요.');}
    const nonce=await reserveWorkspaceSlot(current.nonce);
    if(epoch!==generation||session!==current){releaseWorkspaceSlot();forgetDevice(id);throw Error('로그인이 변경되었습니다.');}
-   activateDevice(id);session.device=id;session.deviceWorkspace=current.nonce;session.nonce=nonce;persist();
+   activateDevice(id);session.device=id;session.deviceExpiresAt=deviceExpiresAt;session.deviceWorkspace=current.nonce;session.nonce=nonce;persist();
  });
 }
-export function clearSupabaseSession(){releaseWorkspaceSlot();forgetDevice(session?.device);generation++;session=null;profile=null;refreshing=null;sessionStorage.removeItem(KEY);}
-function expireSession(){
+let cleaning = Promise.resolve();
+// Old remembered devices had no issuance date. Require a password and retain
+// only the workspace identifier so that pending edits can be recovered by its owner.
+const legacyWorkspace='mmtc.staff.reauth.workspace';
+function rememberRecoverySlot(userId,nonce){
+ if(typeof userId==='string'&&typeof nonce==='string'&&/^[a-f0-9-]{36}(?:-\d+)?$/i.test(nonce)){
+   sessionStorage.setItem(legacyWorkspace,JSON.stringify({userId,nonce}));
+ }
+}
+function recoverySlot(userId){
+ try{
+   const saved=JSON.parse(sessionStorage.getItem(legacyWorkspace));
+   return saved?.userId===userId?saved.nonce:null;
+ }catch{return null;}
+}
+async function purgeSessionDatabases(current,allSlots=false){
+ if(!current?.user?.id||!current.nonce||!indexedDB.databases)return;
+ const names=await indexedDB.databases();
+ await Promise.all(names.filter(({name})=>{
+   if(!name?.startsWith('mmtc-supabase-'))return false;
+   try{
+     const parts=decodeURIComponent(name.slice('mmtc-supabase-'.length)).split('|');
+     const slot=parts.at(-1);
+     const ownedSlot=slot===current.nonce||(allSlots&&slot.startsWith(current.nonce+'-')&&/^\d+$/.test(slot.slice(current.nonce.length+1)));
+     return parts[0]===current.user.id&&ownedSlot;
+   }catch{return false;}
+ }).map(({name})=>purgeWorkspaceCache(name)));
+}
+export function clearSupabaseSession(){
+ const current=session;
+ const marker=sessionStorage.getItem('mmtc.supabase.cache');
+ clearTimeout(deadlineTimer);clearTimeout(warningTimer);warnedDevice=null;
+ generation++;session=null;profile=null;refreshing=null;
+ for(const key of Object.keys(sessionStorage)){
+   if(key===KEY||key==='mmtc.login.notice'||key==='mmtc.shared.session.v1'||key==='mmtc.admin.session.v1'||key.startsWith('mmtc.supabase.action.'))sessionStorage.removeItem(key);
+ }
+ if(!current&&!marker)return cleaning;
+ const removal=Promise.all([purgeWorkspaceCache(marker||undefined),purgeSessionDatabases(current)]);
+ const forgotten=forgetDevice(current?.device);
+ cleaning=Promise.all([removal,forgotten]).then(()=>{}).finally(releaseWorkspaceSlot);
+ return cleaning;
+}
+async function expireSession(){
  const notify=!!profile;
- clearSupabaseSession();
- if(notify)window.dispatchEvent(new Event('workspace-auth-expired'));
+ if(notify){document.body?.classList.add('auth-pending');document.getElementById('modal-root')?.replaceChildren();}
+ try{await clearSupabaseSession();} finally{
+   if(notify)window.dispatchEvent(new Event('workspace-auth-expired'));
+ }
 }
 onDeviceChange(()=>{
  if(session?.device&&!deviceLoginEnabled())expireSession();
@@ -52,7 +111,22 @@ async function fetchJson(path,body,{auth=true,method='POST',timeoutMs=60000}={})
   const r=await fetch(PROJECT+path,{method,credentials:'omit',cache:'no-store',headers:{apikey:config.publishableKey,'Content-Type':'application/json',...(auth?{Authorization:'Bearer '+credential}:{})},...(method==='GET'?{}:{body:JSON.stringify(body||{})}),signal:controller.signal});
   const result=r.status===204?{}:r.ok?await r.json():await r.json().catch(()=>({}));
   if(epoch!==generation)throw Error('로그인 계정이 변경되었습니다.');
-  if(!r.ok){const e=Error(r.status===401?'로그인 시간이 만료됐습니다. 다시 로그인하세요.':r.status===403?'이 계정에 허용된 업무가 아닙니다.':result.error||result.message||result.msg||'서버 요청에 실패했습니다.');e.code=result.code||result.error_code||result.error;e.status=r.status;if(r.status===401&&auth&&session?.access_token===credential)expireSession();throw e;}
+  if(!r.ok){const e=Error(r.status===401?'로그인 시간이 만료됐습니다. 다시 로그인하세요.':r.status===403?'이 계정에 허용된 업무가 아닙니다.':result.error||result.message||result.msg||'서버 요청에 실패했습니다.');e.code=result.code||result.error_code||result.error;e.status=r.status;if(auth&&session?.access_token===credential){
+    if(r.status===401)await expireSession();
+    else if((r.status===403||e.code==='42501')&&profile){
+      const checkingProfile=['/rest/v1/rpc/tms_workspace_profile','/rest/v1/rpc/exec_dashboard_profile'].includes(path);
+      if(checkingProfile)await expireSession();
+      else {
+        const previous=profile;
+        try{
+          const verified=await loadProfile();
+          if(epoch===generation&&(verified.role!==previous.role||verified.accessRevision!==previous.accessRevision))await expireSession();
+        }catch(checkError){
+          if(epoch===generation&&(checkError.status===403||checkError.code==='42501'))await expireSession();
+        }
+      }
+    }
+  }throw e;}
   return result;
  }catch(e){
   if(e.name==='AbortError'||e instanceof TypeError)throw Error('로그인 또는 자료 서버에 연결하지 못했습니다. 연결 상태를 확인한 뒤 다시 시도하세요.');
@@ -61,7 +135,7 @@ async function fetchJson(path,body,{auth=true,method='POST',timeoutMs=60000}={})
 }
 async function ensureToken(){
  if(!session)throw Error('개인 이메일로 로그인하세요.');
- if(session.device&&!deviceLoginEnabled()){expireSession();throw Error('이 브라우저의 로그인 유지가 해제되었습니다.');}
+ if(session.device&&(!deviceLoginEnabled()||!(session.deviceExpiresAt>Date.now()))){await expireSession();throw Error('이 브라우저의 로그인 유지가 해제되었습니다.');}
  if(session.expiresAt>Date.now()+60000)return;
  if(!refreshing){
    const current=session,epoch=generation;
@@ -73,8 +147,8 @@ async function ensureToken(){
      const next=await fetchJson('/auth/v1/token?grant_type=refresh_token',{refresh_token:saved?.refresh||current.refresh_token},{auth:false,timeoutMs:15000});
      if(epoch!==generation||(id&&deviceId()!==id))throw Error('로그인 계정이 변경되었습니다.');
      if(!next.access_token||!next.refresh_token||!(next.expires_in>0)||next.user?.id!==current.user?.id)throw Error('로그인 갱신 응답을 확인할 수 없습니다.');
-     const renewed={...next,expiresAt:Date.now()+next.expires_in*1000,nonce:current.nonce,...(id?{device:id,deviceWorkspace:saved.first}:{})};
-     if(id)await writeDevice(id,renewed);
+     const renewed={...next,expiresAt:Date.now()+next.expires_in*1000,nonce:current.nonce,...(id?{device:id,deviceWorkspace:saved.first,deviceExpiresAt:saved.expiresAt}:{})};
+     if(id)await writeDevice(id,renewed,saved.issuedAt);
      if(epoch!==generation||(id&&deviceId()!==id)){if(id)forgetDevice(id);throw Error('로그인이 변경되었습니다.');}
      session=renewed;persist();
    };
@@ -103,28 +177,46 @@ export async function initSupabaseSession(settings){
  if(settings.supabase?.url!==PROJECT||typeof settings.supabase.publishableKey!=='string')throw Error('운영 DB 연결 설정 오류');
  config=settings.supabase;
  try{session=JSON.parse(sessionStorage.getItem(KEY)||'null');}catch{session=null;}
- if(session?.device&&session.device!==deviceId()){clearSupabaseSession();return true;}
+ if(session?.device&&!Number.isFinite(session.deviceExpiresAt)){
+   rememberRecoverySlot(session.user?.id,session.nonce);
+   const oldDevice=session.device;
+   session=null;profile=null;generation++;
+   sessionStorage.removeItem(KEY);
+   sessionStorage.removeItem('mmtc.supabase.cache');
+   await forgetDevice(oldDevice);
+   return true;
+ }
+ if(session?.device&&session.device!==deviceId()){await clearSupabaseSession();return true;}
+ if(!session&&sessionStorage.getItem('mmtc.supabase.cache'))await clearSupabaseSession();
  if(!session&&canRemember()){
    const id=deviceId();
    if(id){
-     const saved=await readDevice(id);
-     if(!saved?.userId||!saved.refresh){forgetDevice(id);return true;}
-     session={user:{id:saved.userId},nonce:saved.first,deviceWorkspace:saved.first,device:id,expiresAt:0};
+     const saved=await readDevice(id,old=>{
+       if(!Number.isFinite(old.issuedAt))return rememberRecoverySlot(old.userId,old.first);
+       return purgeSessionDatabases({user:{id:old.userId},nonce:old.first},true);
+     });
+     if(!saved?.userId||!saved.refresh){await forgetDevice(id);await clearSupabaseSession();return true;}
+     session={user:{id:saved.userId},nonce:saved.first,deviceWorkspace:saved.first,device:id,deviceExpiresAt:saved.expiresAt,expiresAt:0};
    }
  }
  if(session){
-   if(session.device)session.nonce=await reserveWorkspaceSlot(session.deviceWorkspace,session.nonce);
-   if((!session.device&&(!session.refresh_token||!session.access_token))||!session.nonce){clearSupabaseSession();return true;}
-   try{await loadProfile();}catch(e){
+   if(session.nonce&&navigator.locks){
+     const preferred=session.nonce;
+     session.nonce=await reserveWorkspaceSlot(session.deviceWorkspace||preferred,preferred);
+     if(session.nonce!==preferred)sessionStorage.removeItem('mmtc.supabase.cache');
+     persist();
+   }
+   if((!session.device&&(!session.refresh_token||!session.access_token))||!session.nonce){await clearSupabaseSession();return true;}
+   try{await loadProfile();armDeviceDeadline();}catch(e){
      profile=null;
-     if(rejectedCredential(e)||e.status===403||e.code==='42501'){clearSupabaseSession();sessionStorage.setItem('mmtc.login.notice',e.status===403||e.code==='42501'?'denied':'expired');}
+     if(rejectedCredential(e)||e.status===403||e.code==='42501'){await clearSupabaseSession();sessionStorage.setItem('mmtc.login.notice',e.status===403||e.code==='42501'?'denied':'expired');}
      else throw e;
    }
  }
  return true;
 }
 export async function supabaseLogin(email,password){
- clearSupabaseSession();
+ await clearSupabaseSession();
  const epoch=generation;let next;
  try{next=await fetchJson('/auth/v1/token?grant_type=password',{email:loginIdentity(email),password},{auth:false,timeoutMs:15000});}
  catch(e){
@@ -134,12 +226,39 @@ export async function supabaseLogin(email,password){
   throw e;
  }
  if(generation!==epoch)throw Error('다른 로그인 요청이 진행되었습니다.');
+ const previousSlot=recoverySlot(next.user?.id);
  session={...next,expiresAt:Date.now()+next.expires_in*1000,nonce:crypto.randomUUID()};
- try{await loadProfile();persist();return true;}catch(e){if(epoch===generation)clearSupabaseSession();throw e;}
+ try{
+   await loadProfile();
+   // cacheScope also checks the current role and permission revision.
+   session.nonce=previousSlot||session.nonce;
+   if(navigator.locks)session.nonce=await reserveWorkspaceSlot(session.nonce);
+   persist();
+   if(previousSlot===session.nonce)sessionStorage.removeItem(legacyWorkspace);
+   return true;
+ }catch(e){if(epoch===generation)await clearSupabaseSession();throw e;}
 }
-export async function supabaseLogout(){try{if(session)await fetchJson('/auth/v1/logout?scope=local',{},{timeoutMs:15000});}finally{clearSupabaseSession();}}
+export async function supabaseLogout(){
+ const token=session?.access_token;
+ if(token&&config){
+   // Allow sign-out to reach the server after navigation, even on a slow connection.
+   void fetch(PROJECT+'/auth/v1/logout?scope=local',{
+     method:'POST',credentials:'omit',cache:'no-store',keepalive:true,
+     headers:{apikey:config.publishableKey,Authorization:'Bearer '+token},
+   }).catch(()=>{});
+ }
+ await clearSupabaseSession();
+}
 export async function workspaceAction(action,payload={}){
- if(action==='auth.check')return loadProfile();
+ if(action==='auth.check'){
+   const previous=profile;
+   try{const next=await loadProfile();
+     if(previous&&(next.role!==previous.role||next.accessRevision!==previous.accessRevision)){
+       await expireSession();throw Error('업무 권한이 변경되었습니다. 다시 로그인하세요.');
+     }
+     return next;
+   }catch(error){if(profile&&(error.status===403||error.code==='42501'))await expireSession();throw error;}
+ }
  if(action==='auth.logout')return supabaseLogout();
  if(action==='auth.change')throw Error('개인 비밀번호는 이메일 재설정 메뉴에서 변경하세요.');
  const sort=v=>Array.isArray(v)?v.map(sort):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,sort(v[k])])):v;

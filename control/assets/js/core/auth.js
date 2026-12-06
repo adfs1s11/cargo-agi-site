@@ -48,7 +48,21 @@ export async function login(username, password) {
   sessionStorage.setItem(SESSION_KEY, JSON.stringify({ revision: account.revision, expires: Date.now() + MAX_AGE }));
   return true;
 }
-export async function logout() { if(supabaseMode()&&hasPendingSupabase()){await flushSupabase();if(hasPendingSupabase()){alert('서버 저장 확인이 끝나지 않았습니다. 화면 하단 저장 상태를 확인하고 작업을 백업하세요.');return;}}if(sharedMode()){try{await sharedCall('auth.logout');}catch{}clearSharedSession();}sessionStorage.removeItem(SESSION_KEY);location.reload(); }
+export async function logout() {
+  if (supabaseMode() && hasPendingSupabase()) {
+    try { await flushSupabase(); } catch { /* The pending flag also covers failed saves. */ }
+    if (hasPendingSupabase()) {
+      alert('서버 저장 확인이 끝나지 않았습니다. 화면 하단 저장 상태를 확인하고 작업을 백업하세요.');
+      return;
+    }
+  }
+  if (sharedMode()) {
+    await sharedCall('auth.logout');
+    await clearSharedSession();
+  }
+  sessionStorage.removeItem(SESSION_KEY);
+  location.reload();
+}
 export async function changeAccount({ currentPassword, username, password }) {
   if(sharedMode()){if(!sharedAuthenticated())throw Error('다시 로그인하세요.');return sharedChange({currentPassword,username,password});}
   if (!isAuthenticated()) throw Error('다시 로그인해 주세요.');
@@ -56,7 +70,7 @@ export async function changeAccount({ currentPassword, username, password }) {
   if (await derive(currentPassword, account.salt) !== account.hash) throw Error('현재 비밀번호가 일치하지 않습니다.');
   username = username.trim();
   if (!/^[A-Za-z0-9_-]{3,40}$/.test(username)) throw Error('아이디는 영문·숫자·밑줄·하이픈 3~40자로 입력하세요.');
-  if (password && (password.length < 4 || password.length > 128)) throw Error('새 비밀번호는 4~128자로 입력하세요.');
+  if (password && (password.length < 10 || password.length > 128)) throw Error('새 비밀번호는 10~128자로 입력하세요.');
   const updated = password ? await makeAccount(username, password) : { ...account, username, revision: crypto.randomUUID() };
   localStorage.setItem(ACCOUNT_KEY, JSON.stringify(updated));
   sessionStorage.removeItem(SESSION_KEY);

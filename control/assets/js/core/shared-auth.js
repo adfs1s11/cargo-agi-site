@@ -7,8 +7,8 @@ export function sharedSession(){
  const profile=workspaceProfile();
  return profile?{username:profile.name,role:profile.role,expires:workspaceSession()?.expiresAt}:null;
 }
-export function clearSharedSession(){
- if(supabaseMode())clearSupabaseSession();
+export async function clearSharedSession(){
+ if(supabaseMode())await clearSupabaseSession();
  sessionStorage.removeItem('mmtc.shared.session.v1');
 }
 export async function initSharedAccess(){

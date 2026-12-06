@@ -81,6 +81,6 @@ begin
  insert into tms_private.port_transport_audit(job,revision,actor,action,previous,saved) values(p_id,n,auth.uid(),p_action,old_data,new_data);
  return n;
 end $f$;
-revoke all on function public.mm_port_transport_read(date,date),public.mm_port_transport_save(uuid,integer,text,jsonb) from public,anon;
+revoke all on function public.mm_port_transport_read(date,date),public.mm_port_transport_save(uuid,integer,text,jsonb) from public,anon,authenticated;
 grant execute on function public.mm_port_transport_read(date,date),public.mm_port_transport_save(uuid,integer,text,jsonb) to authenticated;
 commit;

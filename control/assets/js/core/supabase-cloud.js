@@ -22,7 +22,14 @@ let fastStart=false;
 export function enableFastWorkspaceStart(){fastStart=true;}
 let pollFailures=0,nextPollAt=0;
 let snapshot=null,busy=false,dirty=false,refresh=()=>{},timer,pollTimer,writeEpoch=0,unsubscribe,lastSaveError=null,lastSaveStatus=null;
-export const hasPendingSupabase=()=>dirty||busy;
+export const hasPendingSupabase=()=>dirty||busy||db.workspaceWriting();
+// Browser shutdown is best effort. Never discard a queued change or BFCache session.
+window.addEventListener('pagehide',e=>{
+ const current=workspaceSession();
+ if(!e.persisted&&snapshot&&current&&!current.device&&!hasPendingSupabase()){
+   void db.purgeWorkspaceCache().catch(()=>{});
+ }
+});
 export function displayedWorkspaceBasis(){
  const manifest=snapshot?.manifest;
  return manifest?{revision:manifest.revision,baseImportId:manifest.baseImportId,counts:manifest.counts}:null;
@@ -60,7 +67,7 @@ async function persistStartup(){const database=await db.openDb();return new Prom
 async function startupLocal(stores){return cleanRecords(Object.fromEntries(await Promise.all(stores.map(async store=>[store,store==='settings'?[await db.get('settings','settings')].filter(Boolean):await db.getAll(store)]))));}
 async function localQueue(value){const database=await db.openDb();return new Promise((resolve,reject)=>{const tx=db.quietTransaction(database,['settings'],'readwrite');tx.objectStore('settings').put({key:'_supabaseOutgoing',value});tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error||Error('저장 요청 보관 실패'));});}
 export async function bootSupabase(view){
- view.innerHTML='<section class="card card-pad"><h2>운영 자료 불러오기</h2><p data-load-stage role="status"></p><p data-basis></p><p data-sheets style="white-space:pre-line"></p></section>';
+ view.innerHTML='<section class="card card-pad"><h2>운영 자료 불러오기</h2><p data-load-stage role="status"></p><p data-basis></p><p data-sheets class="sheet-lines"></p></section>';
  const tracker=showQueryProgress(view.querySelector('[data-load-stage]'),'이 PC에 보관한 작업과 로그인 권한 확인 중…');
  const basisHost=view.querySelector('[data-basis]');
  const basis=m=>showRevisionTime(basisHost,m,'조회 대상 원장');

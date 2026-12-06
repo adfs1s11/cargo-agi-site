@@ -135,7 +135,7 @@ const MOBILE = {
 function topbarFor(id) {
   const g = state.settings.google;
   const sync = g?.url
-    ? `<button class="chip" data-sync title="Google Sheets 동기화" style="cursor:pointer;border:1px solid var(--line);height:32px;padding:0 10px;border-radius:9px;background:#fff;font-size:11.5px;display:inline-flex;align-items:center;gap:5px">${icon('cloud')} ${g.lastSync ? '동기화됨' : '연동 대기'}</button>`
+    ? `<button class="chip sheet-sync-chip" data-sync title="Google Sheets 동기화">${icon('cloud')} ${g.lastSync ? '동기화됨' : '연동 대기'}</button>`
     : '';
   setTopbarActions(`
     ${state.settings.demo ? '<span class="badge amber" title="샘플 데이터가 포함되어 있습니다">샘플</span>' : ''}
@@ -153,7 +153,7 @@ function topbarFor(id) {
     remember.disabled=deviceLoginEnabled();
     remember.onclick=async()=>{
       remember.disabled=true;
-      try{await rememberThisBrowser();remember.textContent='이 PC 로그인 유지 중';toast('이 브라우저에 로그인을 유지합니다. 로그아웃하면 해제됩니다.');}
+      try{await rememberThisBrowser();remember.textContent='이 PC 로그인 유지 중';toast('이 PC에서는 최초 설정일부터 최대 14일간 로그인을 유지합니다.');}
       catch(error){remember.disabled=false;toast(error.message,'error');}
     };
   }
@@ -240,7 +240,7 @@ function route({ path, segments, params }) {
       else renderPage();
   } catch (err) {
     console.error(err);
-    view.innerHTML = `<div class="empty card" style="padding:60px 20px">
+    view.innerHTML = `<div class="empty card boot-error">
       <div class="icon">${icon('warning')}</div>
       <h4>화면을 표시하지 못했습니다</h4>
       <p>${esc(err.message)}</p>
@@ -285,7 +285,7 @@ async function boot() {
     document.body.classList.remove('auth-pending');
     if(checkingLogin)document.body.classList.add('auth-mode');
     console.error(err);
-    $('#view').innerHTML = `<div class="empty card" style="padding:60px 20px;margin-top:40px">
+    $('#view').innerHTML = `<div class="empty card boot-error boot-error-spaced">
       <div class="icon">${icon('database')}</div>
       <h4>${esc(checkingLogin?'직원 로그인 상태를 확인하지 못했습니다':readFailureReason(err)||'데이터 저장소를 열 수 없습니다')}</h4>
       <p>${esc(err.message)}<br>잠시 후 다시 조회해 주세요. 반복되면 이 문구와 발생 시각을 관리자에게 알려주세요.</p>
@@ -295,6 +295,15 @@ async function boot() {
   }
 }
 
+window.addEventListener('workspace-device-expiring',()=>{
+ toast('이 PC의 14일 로그인 유지 기간이 10분 이내에 끝납니다. 저장을 확인하고 미전송 작업은 백업하세요.');
+});
+window.addEventListener('workspace-purge-blocked',()=>{
+ document.body.classList.add('auth-pending');
+ const message=document.createElement('p');message.setAttribute('role','alert');
+ message.textContent='이 PC의 업무 자료를 지우고 있습니다. 다른 관제 탭을 닫으면 완료됩니다.';
+ document.body.replaceChildren(message);
+});
 window.addEventListener('workspace-auth-expired',()=>{
  document.body.classList.add('auth-pending');document.getElementById('modal-root')?.replaceChildren();
  sessionStorage.setItem('mmtc.login.notice','expired');location.reload();

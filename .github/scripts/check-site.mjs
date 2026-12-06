@@ -1,7 +1,7 @@
 import {createHash} from 'node:crypto';
 import {readdir, readFile} from 'node:fs/promises';
 import path from 'node:path';
-import {isPublic} from './site-files.mjs';
+import {isPublic, publishableSecurityNotice} from './site-files.mjs';
 
 const root = process.argv[2];
 if (!root) throw Error('Pass the assembled directory.');
@@ -17,6 +17,8 @@ async function inspect(dir = '') {
   }
 }
 await inspect();
+if (files.has('.well-known/security.txt') && !publishableSecurityNotice(await readFile(path.join(root,'.well-known/security.txt'),'utf8')))
+  throw Error('Invalid or expired security contact notice.');
 const text = file => readFile(path.join(root,file),'utf8');
 function requireFile(file, source) {
   if (!files.has(file)) throw Error(source+' requires missing file '+file);
@@ -113,7 +115,10 @@ if (approvedStyles.size !== requiredStyles.size || [...requiredStyles].some(valu
 const worker = 'control/sw.js';
 const cacheList = (await text(worker)).match(/const ASSETS = (\[[\s\S]*?\]);/);
 if (!cacheList) throw Error('Could not validate service worker files.');
-for (const ref of JSON.parse(cacheList[1])) checkRef(ref,worker);
+const resources = JSON.parse(cacheList[1]);
+if(new Set(resources.map(url=>url.split('?')[0])).size!==resources.length)throw Error('Duplicate service worker paths.');
+for(const value of Object.values(JSON.parse(staffPage.match(/<script type="importmap">([\s\S]*?)<\/script>/)[1]).imports))if(!resources.includes(value))throw Error('Service worker and import map versions differ: '+value);
+for(const ref of resources) checkRef(ref,worker);
 for (const file of ['control/manifest.webmanifest','control/driver-app/manifest.json']) {
   const manifest = JSON.parse(await text(file));
   for (const {src} of manifest.icons) checkRef(src,file);

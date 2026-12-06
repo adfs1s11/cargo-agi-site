@@ -25,16 +25,64 @@ export const STORES = {
 const writeListeners=new Set(),quietTransactions=new WeakSet();
 export const onWrite=fn=>{writeListeners.add(fn);return ()=>writeListeners.delete(fn);};
 export function quietTransaction(database,names,mode){const transaction=database.transaction(names,mode);quietTransactions.add(transaction);return transaction;}
-function observeDatabase(database){return new Proxy(database,{get(target,key){if(key==='transaction')return (...args)=>{const tx=target.transaction(...args);if(args[1]==='readwrite')tx.addEventListener('complete',()=>{if(!quietTransactions.has(tx))for(const fn of writeListeners)fn([...tx.objectStoreNames]);});return tx;};const value=Reflect.get(target,key,target);return typeof value==='function'?value.bind(target):value;}});}
+function observeDatabase(database) {
+  return new Proxy(database, {
+    get(target, key) {
+      if (key !== 'transaction') {
+        const value = Reflect.get(target, key, target);
+        return typeof value === 'function' ? value.bind(target) : value;
+      }
+      return (...args) => {
+        const transaction = target.transaction(...args);
+        if (transaction.mode === 'readwrite') {
+          activeWrites++;
+          transaction.addEventListener('abort', () => { activeWrites--; });
+          transaction.addEventListener('complete', () => {
+            activeWrites--;
+            if (!quietTransactions.has(transaction)) {
+              for (const listener of writeListeners) listener([...transaction.objectStoreNames]);
+            }
+          });
+        }
+        return transaction;
+      };
+    }
+  });
+}
 let dbPromise = null;
+let ownedDatabase = null;
+let cacheClosed = false;
+let activeWrites = 0;
+export const workspaceWriting = () => activeWrites > 0;
+const cacheMarker = 'mmtc.supabase.cache';
+export function purgeWorkspaceCache(name = sessionStorage.getItem(cacheMarker) || DB_NAME) {
+  if (!name?.startsWith('mmtc-supabase-')) return Promise.resolve();
+  if (name === DB_NAME) {
+    cacheClosed = true;
+    ownedDatabase?.close();
+    ownedDatabase = null;
+    dbPromise = null;
+  }
+  return new Promise((resolve,reject) => {
+    const req = indexedDB.deleteDatabase(name);
+    req.onsuccess = () => {
+      if (sessionStorage.getItem(cacheMarker) === name) sessionStorage.removeItem(cacheMarker);
+      resolve();
+    };
+    req.onerror = () => reject(req.error);
+    req.onblocked = () => window.dispatchEvent(new Event('workspace-purge-blocked'));
+  });
+}
 export async function selectWorkspaceCache(name){
  if(typeof name!=='string'||!name.startsWith('mmtc-supabase-'))throw Error('개인 작업 저장소 이름 오류');
- if(name===DB_NAME)return;
+ if(name===DB_NAME&&!cacheClosed)return;
  if(dbPromise)(await dbPromise).close();
- DB_NAME=name;dbPromise=null;
+ DB_NAME=name;dbPromise=null;ownedDatabase=null;cacheClosed=false;sessionStorage.setItem(cacheMarker,name);
 }
 export function openDb() {
+  if (cacheClosed) return Promise.reject(Error('로그인이 종료되었습니다.'));
   if (dbPromise) return dbPromise;
+  const openingName=DB_NAME;
   dbPromise = new Promise((resolve, reject) => {
     const req = indexedDB.open(DB_NAME, DB_VERSION);
     req.onupgradeneeded = () => {
@@ -48,7 +96,12 @@ export function openDb() {
         }
       }
     };
-    req.onsuccess = () => { req.result.onversionchange = () => { req.result.close(); dbPromise = null; }; resolve(observeDatabase(req.result)); };
+    req.onsuccess = () => { if (cacheClosed || DB_NAME !== openingName) { req.result.close(); reject(Error('작업 공간이 닫혔습니다.')); return; }
+      ownedDatabase = req.result;
+      req.result.onversionchange = event => {
+        req.result.close();
+        if (ownedDatabase === req.result) { dbPromise = null; ownedDatabase = null; if(event.newVersion===null)cacheClosed=true; }
+      }; resolve(observeDatabase(req.result)); };
     req.onerror = () => reject(req.error);
     req.onblocked = () => reject(new Error('다른 탭에서 DB를 사용 중입니다. 모든 탭을 닫고 다시 시도하세요.'));
   });

@@ -2,6 +2,7 @@ const marker='mmtc.staff.device.v1';
 export const deviceId=()=>localStorage.getItem(marker);
 export const canRemember=()=>!!(globalThis.isSecureContext&&navigator.locks&&crypto.subtle&&globalThis.indexedDB);
 export const withDeviceLock=fn=>navigator.locks.request(marker,fn);
+const maxDeviceAge = 14 * 24 * 60 * 60 * 1000;
 let connection;
 function open(){
   if(!connection)connection=new Promise((resolve,reject)=>{
@@ -20,25 +21,35 @@ async function store(mode,operation){
     tx.onabort=()=>reject(tx.error||Error('이 브라우저의 로그인 설정을 저장하지 못했습니다.'));
   });
 }
-export async function readDevice(id){
+export async function readDevice(id,onExpired){
   if(!id||deviceId()!==id)return null;
   const row=await store('readonly',s=>s.get(id));
   if(!row)return null;
   const bytes=await crypto.subtle.decrypt({name:'AES-GCM',iv:row.iv},row.key,row.data);
-  return JSON.parse(new TextDecoder().decode(bytes));
+  const saved=JSON.parse(new TextDecoder().decode(bytes));
+  if(!Number.isSafeInteger(saved.issuedAt)||saved.issuedAt>Date.now()||
+     saved.expiresAt!==saved.issuedAt+maxDeviceAge||saved.expiresAt<=Date.now()){
+    await forgetDevice(id);
+    if(onExpired)await onExpired(saved);
+    return null;
+  }
+  return saved;
 }
-export async function writeDevice(id,session){
+export async function writeDevice(id,session,issuedAt=Date.now()){
+  const expiresAt=issuedAt+maxDeviceAge;
+  if(expiresAt<=Date.now())throw Object.assign(Error("로그인 유지 기간이 끝났습니다."),{code:"session_not_found"});
   const key=await crypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt']);
   const iv=crypto.getRandomValues(new Uint8Array(12));
-  const bytes=new TextEncoder().encode(JSON.stringify({userId:session.user.id,first:session.deviceWorkspace||session.nonce,refresh:session.refresh_token}));
+  const bytes=new TextEncoder().encode(JSON.stringify({issuedAt,expiresAt,userId:session.user.id,first:session.deviceWorkspace||session.nonce,refresh:session.refresh_token}));
   const data=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,bytes);
   await store('readwrite',s=>s.put({key,iv,data},id));
+  return expiresAt;
 }
 export function activateDevice(id){localStorage.setItem(marker,id);}
 export function forgetDevice(id){
   if(!id)return;
   if(deviceId()===id)localStorage.removeItem(marker);
-  void store('readwrite',s=>s.delete(id)).catch(()=>{});
+  return store('readwrite',s=>s.delete(id));
 }
 export function onDeviceChange(check){
   window.addEventListener('storage',e=>{if(e.key===marker||e.key===null)check();});

@@ -21,8 +21,8 @@ export const sectionHead = (title, count = null, actions = '', hint = '') => `
   </div>`;
 
 export const banner = (text, tone = 'info', actions = '') => `
-  <div class="insight ${tone === 'warn' ? 'warn' : ''}" style="margin-bottom:14px">
-    ${icon(tone === 'warn' ? 'warning' : 'info')}<div style="flex:1">${text}</div>${actions}
+  <div class="insight ${tone === 'warn' ? 'warn' : ''}" data-insight-banner>
+    ${icon(tone === 'warn' ? 'warning' : 'info')}<div class="notice-content">${text}</div>${actions}
   </div>`;
 
 export const field = (label, input, { help = '', full = false, req = false } = {}) => `
@@ -43,9 +43,9 @@ export function pager(container, total, page, pageSize, onPage) {
   if (pages <= 7) for (let i = 1; i <= pages; i++) push(i);
   else {
     push(1);
-    if (cur > 3) nums.push('<span class="muted" style="padding:0 3px">…</span>');
+    if (cur > 3) nums.push('<span class="muted pager-ellipsis">…</span>');
     for (let i = Math.max(2, cur - 1); i <= Math.min(pages - 1, cur + 1); i++) push(i);
-    if (cur < pages - 2) nums.push('<span class="muted" style="padding:0 3px">…</span>');
+    if (cur < pages - 2) nums.push('<span class="muted pager-ellipsis">…</span>');
     push(pages);
   }
   container.innerHTML = `
@@ -82,7 +82,7 @@ export function barChart(items, { height = 150, color = '#1487c9', unit = '' } =
       ${it.showValue ? `<text x="${(x + bwid / 2).toFixed(1)}" y="${(yy - 4).toFixed(1)}" text-anchor="middle" font-size="8" font-weight="700" fill="#324158">${nf(it.value)}</text>` : ''}
     </g>`;
   }).join('');
-  return `<svg viewBox="0 0 ${w} ${h}" class="chart" style="width:100%;height:${h}px">${grid}${bars}</svg>`;
+  return `<svg viewBox="0 0 ${w} ${h}" class="chart" width="100%" height="${h}">${grid}${bars}</svg>`;
 }
 
 export function donutChart(segments, { size = 132, thickness = 15, center = '', centerSub = '' } = {}) {
@@ -97,14 +97,14 @@ export function donutChart(segments, { size = 132, thickness = 15, center = '', 
     return el;
   }).join('');
   return `<div class="donut-wrap">
-    <div style="position:relative;width:${size}px;height:${size}px;flex:0 0 auto">
-      <svg viewBox="0 0 ${size} ${size}" style="width:${size}px;height:${size}px">
+    <div class="donut-plot">
+      <svg viewBox="0 0 ${size} ${size}" width="${size}" height="${size}">
         <circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="#eef2f8" stroke-width="${thickness}"/>
         ${rings}
       </svg>
-      <div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center">
-        <strong style="font-size:22px;font-weight:800;letter-spacing:-.04em">${center}</strong>
-        ${centerSub ? `<small style="font-size:9.5px;color:var(--muted);margin-top:2px">${esc(centerSub)}</small>` : ''}
+      <div class="donut-center">
+        <strong class="donut-value">${center}</strong>
+        ${centerSub ? `<small class="donut-caption">${esc(centerSub)}</small>` : ''}
       </div>
     </div>
     <div class="donut-legend">
