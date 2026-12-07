@@ -102,7 +102,7 @@ begin
  person:=tms_private.require_driver();
  if p_day is null then raise exception '운송일을 선택하세요';end if;
  if p_action='list' then
-  return (select coalesce(jsonb_agg(jsonb_build_object('job',v1.job,'vin',v1.vin,'day',v1.day,'model',v1.model,'origin',v1.origin,'destination',v1.destination,'stage',j1.stage)
+  return (select coalesce(jsonb_agg(jsonb_build_object('job',v1.job,'vin',v1.vin,'day',v1.day,'model',v1.model,'origin',v1.origin,'destination',v1.destination,'stage',j1.stage,'equipment_plate',to_jsonb(v1)->>'equipment_plate')
    order by v1.day,v1.origin,v1.destination,v1.vin),'[]') from tms_private.port_vin v1 join tms_private.port_transport j1 on j1.id=v1.job
    where v1.driver=person.driver_id and (v1.day=p_day or (j1.stage='moving' and p_day=(ts at time zone 'Asia/Seoul')::date)) and j1.stage<>'cancelled');
  end if;

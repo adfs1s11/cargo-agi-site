@@ -1,7 +1,9 @@
-import {esc,loadWorkbookLibrary,todayStr} from '../core/utils.js';
+import {esc,icon,loadWorkbookLibrary,todayStr} from '../core/utils.js';
 import {workspaceRpc} from '../core/supabase-session.js';
 import {brands} from '../core/port-transport.js';
 import {mountPortCounts} from './port-counts.js';
+
+import {mountPortCrew} from './port-crew.js';
 
 const headers=['차종','차대번호','도착지'];
 const states={planned:'예정',moving:'운송 중',done:'완료',cancelled:'취소'};
@@ -38,52 +40,67 @@ async function readVehicles(file){
 }
 
 export function mountManifest(host,{edit,from,to,onSaved}){
- let directory=null,vehicles=[],pending=[],version=0,saving=false;
+ let crew,vehicles=[],pending=[],version=0,saving=false;
  const get=k=>host.querySelector('[data-'+k+']');
+ host.classList.add('port-board');
  host.innerHTML='<div data-totals></div>'+
- (edit?'<details class="card-pad"><summary><strong>차량 일괄 등록</strong></summary><form data-entry>'+
+ (edit?'<div class="port-tools"><details class="card-pad"><summary>'+icon('upload')+' <strong>상품차량 운송 리스트 업로드</strong></summary><form data-entry>'+
  '<div class="toolbar"><label>운송일<input class="input" type="date" name="day" required></label>'+
  '<label>업무<select class="select" name="service"><option value="pls">PLS</option><option value="ph">PH선광</option></select></label>'+
  '<label>브랜드<input class="input" name="brand" list="port-brand-names" maxlength="60" required></label><datalist id="port-brand-names"></datalist></div>'+
  '<div class="toolbar"><label>출발지<input class="input" name="origin" maxlength="160" list="port-stop-names" required></label>'+
  '<span data-legacy-dest hidden><label>기존 양식의 공통 도착지<input class="input" name="destination" maxlength="160" list="port-stop-names"></label></span><datalist id="port-stop-names"></datalist></div>'+
  '<p class="small">운송일·브랜드·출발지가 같은 차량을 한 파일에 담고, 도착지는 차량마다 엑셀에 입력하세요.</p>'+
- '<div class="toolbar"><button type="button" class="btn" data-template>차량 양식 다운로드</button>'+
- '<label>차량 파일 선택<input type="file" data-file accept=".xlsx,.csv"></label><button class="btn btn-primary" data-save disabled>차량 등록</button></div>'+
+ '<div class="toolbar"><button type="button" class="btn" data-template>'+icon('download')+' 엑셀 양식 다운로드</button>'+
+ '<label>상품차량 파일 선택<input type="file" data-file accept=".xlsx,.csv"></label><button class="btn btn-primary" data-save disabled>상품차량 등록</button></div>'+
  '<p data-preview role="status"></p></form></details>'+
- '<details class="card-pad"><summary>거점 이름 등록</summary><form class="toolbar" data-stop-form><label>거점명<input class="input" name="stop" maxlength="160" required></label><button class="btn">등록</button></form></details>':'')+
- '<details class="card-pad" data-roster><summary>차량 명단'+(edit?' · 기사 지정':'')+'</summary><button class="btn" data-refresh-list>명단 새로고침</button><div data-list></div></details><p data-message role="status"></p>';
+ '<details class="card-pad"><summary>'+icon('pin')+' 거점 이름 등록</summary><form class="toolbar" data-stop-form><label>거점명<input class="input" name="stop" maxlength="160" required></label><button class="btn">등록</button></form></details></div>':'')+
+ '<div class="port-workspace"><section class="port-products" data-roster><header><h3>'+icon('car')+' 상품차량 명단</h3><button class="btn btn-sm" data-refresh-list>새로고침</button></header><div data-list></div></section>'+
+ (edit?'<section class="port-carriers" data-crew></section>':'')+'</div><p data-message role="status"></p>';
  const counts=mountPortCounts(get('totals'),from,to),msg=t=>{get('message').textContent=t;};
  let directoryRequest;
  async function getDirectory(){
   if(!directoryRequest)directoryRequest=workspaceRpc('mm_port_directory',{}).then(r=>{
-   directory=r;
    const stops=host.querySelector('#port-stop-names');
    if(stops)stops.innerHTML=r.stops.filter(s=>s.active).map(s=>'<option value="'+esc(s.name)+'"></option>').join('');
    return r;
   }).catch(e=>{directoryRequest=null;throw e;});
   return directoryRequest;
  }
- let listVersion=0;
+ let listVersion=0,page=0;
+ function drawList(){
+   const pages=Math.max(1,Math.ceil(vehicles.length/25));page=Math.min(page,pages-1);
+   const rows=vehicles.slice(page*25,(page+1)*25).map(r=>'<tr><td>'+esc(r.day)+'</td><td>'+esc(r.brand)+' · '+esc(r.model)+'<br>'+esc(r.vin)+'</td><td>'+esc(r.origin)+' → '+esc(r.destination)+'</td><td>'+esc(states[r.stage])+'</td><td>'+esc(r.driver_name||'기사 미지정')+'<br>'+esc(r.equipment_plate||'화물차 미지정')+'</td>'+(edit?'<td>'+(r.stage==='planned'?'<button class="btn" data-assign="'+esc(r.job)+'" aria-pressed="false">선택</button>':'')+'</td>':'')+'</tr>').join('');
+   get('list').innerHTML=rows?'<div class="table-scroll"><table class="data"><thead><tr><th>운송일</th><th>상품차종 · 차대번호</th><th>구간</th><th>상태</th><th>기사 · 화물차번호</th>'+(edit?'<th>배정</th>':'')+'</tr></thead><tbody>'+rows+'</tbody></table></div>':'선택 기간에 등록된 상품차량이 없습니다.';
+   if(pages>1){
+    get('list').insertAdjacentHTML('beforeend','<div class="toolbar"><button class="btn" data-prev>이전</button><span>'+(page+1)+' / '+pages+'</span><button class="btn" data-next>다음</button></div>');
+    get('prev').disabled=page===0;get('next').disabled=page+1===pages;
+    get('prev').onclick=()=>{page--;drawList();};get('next').onclick=()=>{page++;drawList();};
+   }
+ }
  async function loadList(){
   const seq=++listVersion;
   try{
    const result=await workspaceRpc('mm_port_vin_read',{p_from:from,p_to:to});if(!host.isConnected||seq!==listVersion)return;
-   vehicles=result;
-   const rows=vehicles.map(r=>'<tr><td>'+esc(r.day)+'</td><td>'+esc(r.brand)+' · '+esc(r.model)+'<br>'+esc(r.vin)+'</td><td>'+esc(r.origin)+' → '+esc(r.destination)+'</td><td>'+esc(states[r.stage])+'</td><td>'+esc(r.driver_name||'미지정')+'</td>'+(edit?'<td>'+(r.stage==='planned'?'<button class="btn" data-assign="'+esc(r.job)+'">기사 지정</button>':'')+'</td>':'')+'</tr>').join('');
-   get('list').innerHTML=rows?'<div class="table-scroll"><table class="data"><thead><tr><th>운송일</th><th>차량</th><th>구간</th><th>상태</th><th>기사</th>'+(edit?'<th>배정</th>':'')+'</tr></thead><tbody>'+rows+'</tbody></table></div>':'선택 기간의 차량 명단이 없습니다.';
-  }catch(e){msg('차량 명단 조회 실패 · '+e.message);}
+   vehicles=result;drawList();
+  }catch(e){msg('상품차량 명단 조회 실패 · '+e.message);}
  }
- get('roster').ontoggle=()=>{if(get('roster').open)loadList();};
- get('refresh-list').onclick=loadList;
+ get('refresh-list').onclick=()=>{crew?.select(null);loadList();};
+ loadList();
  if(!edit)return counts.stop;
+ crew=mountPortCrew(get('crew'),{reload:loadList,onSaved});
+ get('list').onclick=e=>{
+  const button=e.target.closest('[data-assign]');if(!button)return;
+  const row=vehicles.find(r=>r.job===button.dataset.assign);if(!row||!crew.select(row))return;
+  get('list').querySelectorAll('[data-assign]').forEach(b=>b.setAttribute('aria-pressed',String(b===button)));
+ };
  const form=get('entry'),file=get('file'),save=get('save'),preview=get('preview');
  get('stop-form').onsubmit=async e=>{
   e.preventDefault();const f=e.currentTarget,field=f.elements.stop,button=f.querySelector('button'),name=field.value.trim();
   if(!name||button.disabled)return;button.disabled=true;
   try{
    const r=await workspaceRpc('mm_port_directory',{p_name:name,p_active:true});
-   directory=r;directoryRequest=Promise.resolve(r);
+   directoryRequest=Promise.resolve(r);
    form.querySelector('#port-stop-names').innerHTML=r.stops.filter(s=>s.active).map(s=>'<option value="'+esc(s.name)+'"></option>').join('');
    field.value='';msg('거점 등록 완료 · '+name);
   }catch(err){msg(err.message);}finally{button.disabled=false;}
@@ -120,23 +137,8 @@ export function mountManifest(host,{edit,from,to,onSaved}){
    const r=await workspaceRpc('mm_port_vehicle_batch',{p_day:day,p_service:service,p_brand:brand.trim(),p_origin:origin.trim(),p_destination:fallback,p_vehicles:pending});
    pending=[];file.value='';directoryRequest=null;
    msg('신규 '+r.added+'대 · 기존 일치 '+r.unchanged+'건 · '+day+' '+origin+' 출발');
-   counts.refresh();if(get('roster').open)await loadList();await onSaved(day);
+   counts.refresh();await loadList();await onSaved(day);
   }catch(err){msg(err.message);}finally{saving=false;for(const input of form.elements)input.disabled=false;updatePreview();}
- };
- get('list').onclick=async e=>{
-  const id=e.target.closest('[data-assign]')?.dataset.assign;if(!id)return;
-  const row=vehicles.find(r=>r.job===id);if(!row)return;
-  try{await getDirectory();}catch(err){msg(err.message);return;}if(!host.isConnected)return;
-  const dialog=document.createElement('dialog');dialog.className='card card-pad kgm-dialog';
-  dialog.innerHTML='<h3>실제 운송 기사 지정</h3><p>'+esc(row.vin)+' · '+esc(row.origin)+' → '+esc(row.destination)+'</p>'+
-   '<label>기사 <select class="select"><option value="">배정 해제</option>'+directory.drivers.map(d=>'<option value="'+esc(d.id)+'" '+(d.id===row.driver?'selected':'')+'>'+esc([d.name,d.plate,d.app?'앱 연결':'앱 미연결',d.id].filter(Boolean).join(' · '))+'</option>').join('')+'</select></label><p role="alert"></p><button class="btn" data-dismiss>닫기</button><button class="btn btn-primary" data-commit>배정 저장</button>';
-  host.append(dialog);dialog.onclose=()=>dialog.remove();dialog.showModal();
-  dialog.querySelector('[data-dismiss]').onclick=()=>dialog.close();
-  dialog.querySelector('[data-commit]').onclick=async ev=>{
-   const b=ev.currentTarget;b.disabled=true;
-   try{await workspaceRpc('mm_port_assign',{p_job:id,p_revision:row.revision,p_driver:dialog.querySelector('select').value||null});dialog.close();await loadList();await onSaved(row.day);}
-   catch(err){dialog.querySelector('[role=alert]').textContent=err.message;}finally{b.disabled=false;}
-  };
  };
  return counts.stop;
 }

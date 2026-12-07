@@ -181,6 +181,7 @@ export default function renderEquipment(view,ctx={}) {
       size: 'wide',
       body: `${saf ? `<div class="insight" style="margin-bottom:12px">${icon('shield')}<div><b>안전점검 연동</b> · ${esc(saf.row.company || '')} · ${esc(saf.sum.label)} · 완료율 ${saf.sum.completion}% <a class="link" href="#/safety?plate=${encodeURIComponent(d.plateNo)}" data-link>상세 →</a></div></div>` : ''}<div class="form-grid">
         ${field('차량번호', `<input class="input" id="e-plate" value="${esc(d.plateNo)}" placeholder="경기12가3456">`, { req: true })}
+        <label class="check"><input type="checkbox" id="e-port-primary" ${d.portPrimary?'checked':''}> 항작업 주력 화물차량</label>
         ${fleetFields.map(([key,label])=>field(label,`<input class="input" id="e-${key}" maxlength="200" value="${esc(initial[key])}">`)).join('')}
         ${field('장비 구조·용도', `<select class="select" id="e-type"><option value="">확인 필요</option>${TYPES.map((t) => `<option ${t === equipmentStructure(d) ? 'selected' : ''}>${t}</option>`).join('')}</select>`)}
         ${field('상품차 적재 가능 대수', `<select class="select" id="e-capacity-category"><option value="unset">미설정</option>${CAPACITY_CATEGORIES.map(([v,l])=>`<option value="${v}" ${v===capacityCategory(d.capacity)?'selected':''}>${l}</option>`).join('')}${capacityCategory(d.capacity)==='review'?'<option value="review" selected>기존 적재량 유지 · 분류 확인 필요</option>':''}</select>`)}
@@ -254,7 +255,7 @@ export default function renderEquipment(view,ctx={}) {
           await saveEquipment({
             ...(e || {}), ...changed,
             equipmentSafety:readEquipmentSafety(el),operationProfile:readOperationProfile(el),
-            plateNo,
+            plateNo,portPrimary:el.querySelector('#e-port-primary').checked,
             structure, type:structure==='세이프티로더'?'세이프티로더':'카캐리어',
             manufacturer:el.querySelector('#e-manufacturer').value.trim(),
             model: el.querySelector('#e-model').value.trim(),

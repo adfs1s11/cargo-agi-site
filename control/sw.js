@@ -1,9 +1,11 @@
 /* M&M 통합 운송 관제 — 오프라인 앱 셸 */
 const CACHE_PREFIX = 'mmtc-control-';
-const CACHE = CACHE_PREFIX + 'v264-port-destinations';
+const CACHE = CACHE_PREFIX + 'v265-port-crew';
 const ASSETS = [
-  "./assets/js/ui/port-manifest.js?v=20261207-port-destinations",
-  "./assets/js/ui/port-counts.js?v=20261207-port-brands",
+  "./assets/css/port-workspace.css?v=20261207-port-crew",
+  "./assets/js/ui/port-crew.js?v=20261207-port-crew",
+  "./assets/js/ui/port-manifest.js?v=20261207-port-crew",
+  "./assets/js/ui/port-counts.js?v=20261207-port-crew",
   "./apps-script/MainBoardReadOnly.gs",
   "./assets/NotoSansKR-ui.woff2",
   "./assets/css/app.css?v=20261206-session-security",
@@ -29,7 +31,7 @@ const ASSETS = [
   "./assets/js/core/crew-set.js?v=20261127-crew2",
   "./assets/js/core/customer-endpoint.js",
   "./assets/js/core/dashboard-ledger.js",
-  "./assets/js/core/data.js?v=20261204-report-read",
+  "./assets/js/core/data.js?v=20261207-port-crew",
   "./assets/js/core/db.js?v=20261206-session-security",
   "./assets/js/core/demo.js",
   "./assets/js/core/destination-regions-store.js",
@@ -205,11 +207,11 @@ const ASSETS = [
   "./assets/js/ui/pages/driver-order-links.js",
   "./assets/js/ui/pages/driver-safety.js?v=20261204-daily",
   "./assets/js/ui/pages/driver-task-management.js",
-  "./assets/js/ui/pages/drivers.js?v=20261207-crew-history",
+  "./assets/js/ui/pages/drivers.js?v=20261207-port-crew",
   "./assets/js/ui/pages/engine.js",
   "./assets/js/ui/pages/equipment-card.js?v=20261203-equipment-input",
   "./assets/js/ui/pages/equipment-report-inbox.js",
-  "./assets/js/ui/pages/equipment.js?v=20261205-board-pages",
+  "./assets/js/ui/pages/equipment.js?v=20261207-port-crew",
   "./assets/js/ui/pages/essential-batch.js",
   "./assets/js/ui/pages/evaluation.js?v=20261203-menu-actions",
   "./assets/js/ui/pages/finance-review.js?v=20261206-directory-rates",

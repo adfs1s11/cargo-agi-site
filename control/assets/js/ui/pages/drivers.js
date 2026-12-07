@@ -226,6 +226,7 @@ export default function renderDrivers(view,ctx={}) {
           ${field('활동 상태', `<select class="select" id="d-status"><option value="active" ${data.status === 'active' ? 'selected' : ''}>활동</option><option value="inactive" ${data.status !== 'active' ? 'selected' : ''}>비활동</option></select>`)}
           ${directoryPhotoField('기사 사진')}
           ${!d&&canManageEquipment()?'<label class="field full"><span><input type="checkbox" id="d-link-after"> 저장 후 이 차량의 승무 연결 열기</span></label>':''}
+          <label class="check"><input type="checkbox" id="d-port-primary" ${data.portPrimary?'checked':''}> 항작업 주력 기사</label>
           ${operationProfileFields(data)}
           <details class="full ops-fields" ${d?'open':''}><summary>배차 선호·운행 조건 및 추가 정보</summary><div class="form-grid">
           ${d&&closingContactAccess()?field('기사 앱 정산 공개',`<a class="btn btn-ghost" href="#/purchase-closing?freightDriver=${encodeURIComponent(d.id)}" data-link data-close>소속회사별 내역·금액 공개 설정</a>`):''}
@@ -295,7 +296,7 @@ export default function renderDrivers(view,ctx={}) {
 
           savedDriver=await saveDriver({
             ...(d || {}),
-            name,company:_el.querySelector('#d-company').value.trim(),
+            name,company:_el.querySelector('#d-company').value.trim(),portPrimary:_el.querySelector('#d-port-primary').checked,
             skillLevel: num(_el.querySelector('#d-skill').value), baseOrigin: _el.querySelector('#d-base').value.trim(), supportedClasses: _el.querySelector('#d-classes').value.split(',').map(s=>s.trim()).filter(Boolean), availableFrom: _el.querySelector('#d-from').value, availableTo: _el.querySelector('#d-to').value,
             operationProfile: readOperationProfile(_el),
             qualifications: collectDriverQualifications(_el),
@@ -317,6 +318,7 @@ export default function renderDrivers(view,ctx={}) {
           _close();
           toast(supabaseMode()?'기사 정보의 서버 저장을 확인했습니다.':'기사 정보를 이 PC에 저장했습니다.', 'success');
           if(_el.querySelector('#d-link-after')?.checked)location.hash='#/equipment?linkDriver='+encodeURIComponent(savedDriver.id);
+          else if(!d&&ctx.params?.get('create')==='port')location.hash='#/port-import';
           else renderDrivers(view);
           }catch(error){status.textContent=error.message;status.style.color='var(--danger,#b42318)';button.textContent=savedDriver?'서버 저장 다시 확인':'저장';}
           finally{saving=false;button.disabled=false;}
@@ -365,6 +367,7 @@ export default function renderDrivers(view,ctx={}) {
   view.querySelector('#btn-master-workbook')?.addEventListener('click',()=>import('../master-workbook.js').then(m=>m.openMasterWorkbook('drivers',()=>renderDrivers(view,ctx))).catch(e=>toast(e.message,'error')));
   $('#driver-changes').onclick=()=>openChangeHistory(state.drivers,'driver');
   $('#btn-add').onclick = () => openEditor();
+  if(ctx.params?.get('create')==='port'&&!view.querySelector('#btn-add').hidden)openEditor();
   $('#btn-auto').onclick = ()=>withDispatch(openAutoRegister);
   $('#btn-export').onclick = () => {
     const rows = [['평가시작일','평가종료일','주력운영부서','운영팀','지원부서','회사 용차 구분', '이름', '연락처', '차량번호', '유형', '상태', '선호권역', '기피권역', '등급', '점수', '선택월운송', '근무일', '사고','기록상배차건수','회전당운송','편성미확인건수','회전확인률','한도기록적재율','시스템 활용 점수','확인 사용일','확인 미사용일','사고·클레임 예상 감점','참고포함운송(검토용)','참고포함배차(검토용)']];

@@ -35,7 +35,7 @@ export function renderPortWork(host,{rpc,today,esc}){
  host.innerHTML='<section><h1>항작업</h1><label>운송일<input data-day type="date"></label><button data-refresh class="secondary">내 항작업 조회</button><label>차량 QR · 바코드 촬영<input data-photo type="file" accept="image/*" capture="environment"></label><label>차대번호<input data-vin autocomplete="off" maxlength="17" placeholder="VIN 17자리"></label><button data-check>내 운송 명단과 대조</button><p role="status"></p><div data-list></div></section>';
  const q=s=>host.querySelector(s),day=q('[data-day]'),vin=q('[data-vin]'),message=t=>q('[role=status]').textContent=t;day.value=today;
  function draw(){
-  q('[data-list]').innerHTML=rows.map(r=>'<article><strong>'+esc(r.model)+' · '+esc(r.vin)+'</strong><p>'+esc(r.day)+' · '+esc(r.origin)+' → '+esc(r.destination)+'</p>'+
+  q('[data-list]').innerHTML=rows.map(r=>'<article><strong>상품차량 · '+esc(r.model)+' · '+esc(r.vin)+'</strong><p>'+esc(r.day)+' · '+esc(r.origin)+' → '+esc(r.destination)+'</p><p>운송 화물차량 · '+esc(r.equipment_plate||'미지정')+'</p>'+
    (r.stage==='planned'?(verified===r.vin?'<button data-job="'+esc(r.job)+'" data-action="depart">일치 · 상차 확인 및 출발</button>':'상차 대기 · VIN 확인 필요'):r.stage==='moving'?'<span class="tag">운송 중</span><button data-job="'+esc(r.job)+'" data-action="arrive">도착 완료</button>':'<span class="tag">도착 완료</span>')+'</article>').join('')||'배정된 항작업이 없습니다.';
  }
  async function load(){

@@ -1,0 +1,21 @@
+.port-metrics,.port-tools,.port-workspace,.port-pickers{display:grid;gap:12px}
+.port-metrics{grid-template-columns:repeat(4,minmax(0,1fr));margin:12px 0}
+.port-metric{padding:10px 14px;border-left:4px solid #365773;background:#f1f5f8;border-radius:7px;color:#18354c}
+.port-metric.remaining{border-color:#bc8108;background:#fff7dc}.port-metric.moving{border-color:#0079bd;background:#edf7ff}.port-metric.done{border-color:#238268;background:#edf8f3}
+.port-metric span,.port-choice small{display:block;font-size:13px}.port-metric strong{font-size:24px;font-variant-numeric:tabular-nums}.port-metric small{font-size:13px}
+.port-tools{grid-template-columns:2fr 1fr;margin:14px 0;align-items:start}
+.port-tools details,.port-products,.port-carriers{border:1px solid #c9d8e3;border-radius:10px;background:white;padding:14px;min-width:0}
+.port-board summary{cursor:pointer;color:#154b70;font-weight:700}.port-board svg{width:19px;height:19px;vertical-align:middle}
+.port-workspace{grid-template-columns:minmax(0,1.4fr) minmax(300px,1fr);align-items:start}
+.port-products{border-top:4px solid #1876a4}.port-carriers{border-top:4px solid #43654a}
+.port-workspace header,.port-workspace nav{display:flex;align-items:center;justify-content:space-between;gap:7px;flex-wrap:wrap}
+.port-workspace h3,.port-workspace h4{margin:3px 0 10px}
+.port-products [data-list]{overflow-x:auto}.port-products .data td{padding:7px 6px}.port-products .data{min-width:0}
+.port-pickers{grid-template-columns:1fr 1fr;margin:14px 0}.port-pickers>div{min-width:0}
+.port-pickers [data-people],.port-pickers [data-trucks]{max-height:190px;overflow:auto;display:grid;align-content:start;gap:4px}
+.port-choice{border:1px solid #bdcfdc;border-radius:6px;text-align:left;background:white;color:#162c3c;padding:7px;cursor:pointer;overflow-wrap:anywhere}
+.port-board [aria-pressed=true]{background:#164f74;color:#fff;border-color:#164f74}
+.port-review{padding:10px;background:#f1f5f9;border-radius:6px}.port-review p{margin:4px 0 8px}
+.port-carriers nav a{color:#125b90;text-decoration:underline}.port-workspace:has(.port-products:only-child){grid-template-columns:1fr}
+@media(max-width:1100px){.port-workspace{grid-template-columns:1fr}.port-pickers [data-people],.port-pickers [data-trucks]{max-height:150px}}
+@media(max-width:600px){.port-tools{grid-template-columns:1fr}.port-metrics{grid-template-columns:1fr 1fr}.port-tools,.port-workspace,.port-pickers,.port-metrics{gap:7px}}

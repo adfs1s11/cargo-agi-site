@@ -16,7 +16,9 @@ function renderTable(rows){
   }
   body+='<td>'+esc(row.destination)+'</td>'+cells(row)+'</tr>';previous=row.brand;
  }
- return '<div class="table-scroll"><table class="data"><thead><tr><th>브랜드</th><th>도착지</th><th>예정</th><th>운송 중</th><th>완료</th><th>합계</th></tr></thead><tbody>'+
+ const names={total:'전체 상품차량',remaining:'출발 예정',moving:'운송 중',done:'도착 완료'};
+ const summary='<div class="port-metrics">'+['total','remaining','moving','done'].map(key=>'<div class="port-metric '+key+'"><span>'+names[key]+'</span><strong>'+nf(total[key])+'<small> 대</small></strong></div>').join('')+'</div>';
+ return summary+'<div class="table-scroll"><table class="data"><thead><tr><th>브랜드</th><th>도착지</th><th>예정</th><th>운송 중</th><th>완료</th><th>합계</th></tr></thead><tbody>'+
   (body||'<tr><td colspan="6">이 기간에 등록된 입항차 운송이 없습니다.</td></tr>')+
   '</tbody><tfoot><tr><th colspan="2">전체 합계</th>'+cells(total)+'</tr></tfoot></table></div>';
 }
