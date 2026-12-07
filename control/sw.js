@@ -1,6 +1,6 @@
 /* M&M 통합 운송 관제 — 오프라인 앱 셸 */
 const CACHE_PREFIX = 'mmtc-control-';
-const CACHE = CACHE_PREFIX + 'v265-port-crew';
+const CACHE = CACHE_PREFIX + 'v266-next-orders';
 const ASSETS = [
   "./assets/css/port-workspace.css?v=20261207-port-crew",
   "./assets/js/ui/port-crew.js?v=20261207-port-crew",
@@ -192,7 +192,7 @@ const ASSETS = [
   "./assets/js/ui/operation-profile-fields.js?v=20261206-common-fleet",
   "./assets/js/ui/pages/admin.js?v=20261204-report-read",
   "./assets/js/ui/pages/assign.js?v=20261204-dispatch-routing",
-  "./assets/js/ui/pages/board.js?v=20261206-origin-status",
+  "./assets/js/ui/pages/board.js?v=20261207-next-orders",
   "./assets/js/ui/pages/commercial-trucks.js?v=20261205-stability",
   "./assets/js/ui/pages/customer-share.js?v=20261204-sms-stages",
   "./assets/js/ui/pages/dashboard.js?v=20261205-dispatch-desk",

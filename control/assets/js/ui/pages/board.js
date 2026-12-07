@@ -9,7 +9,7 @@ import {dispatchChanges,CHANGE_FILTERS,needsAttention} from '../../core/dispatch
 import {transportBrand} from '../../core/brand-policy.js';
 import {changeBadges} from '../dispatch-change-view.js';
 import {createDispatchLedger,dispatchUnits,dispatchOrigin,carrierAssigned} from '../../core/dispatch-metrics.js';
-import {supabaseMode,workspaceProfile} from '../../core/supabase-session.js';
+import {supabaseMode,workspaceProfile,workspaceRpc} from '../../core/supabase-session.js';
 import {summarizePerformance} from '../../core/transport-performance.js';
 import { reviewDuplicates, restoreDuplicateArchive } from '../../core/dispatch-duplicates.js';
 import {
@@ -90,9 +90,12 @@ export default async function renderBoard(view, ctx = {}) {
   const prefs = loadPrefs();
   const params = ctx.params || new URLSearchParams();
   const selectedDate=params.get('date');
-  const base = validDate(selectedDate)?selectedDate:state.workdate||todayStr();
+  let base = validDate(selectedDate)?selectedDate:state.workdate||todayStr();
   const qParam = params.get('q') || '';
-  const rangeStart=validDate(params.get('from'))&&params.get('from')<=base?params.get('from'):qParam?addDays(base,-90):base;
+  let rangeStart=validDate(params.get('from'))&&params.get('from')<=base?params.get('from'):qParam?addDays(base,-90):base;
+  const autoRange=!selectedDate&&!params.has('from')&&!qParam;
+  let lastSheetChange=null;
+  const defaultWindow=()=>workspaceRpc('mm_board_default_window',{});
   let scoped=supabaseMode();
   const yardAccess=supabaseMode()&&['admin','dispatch'].includes(workspaceProfile()?.role);
   async function rangeData(from,to,progress){
@@ -105,6 +108,15 @@ export default async function renderBoard(view, ctx = {}) {
   if(scoped){
     view.innerHTML='<section class="card card-pad"><h2>배차 편집 · 업로드</h2><p role="status">선택 기간 배차 조회 중…</p></section>';
     const loading=view.firstElementChild;
+    if(autoRange){
+      try{
+        const window=await defaultWindow();
+        if(validDate(window?.from)&&validDate(window?.to)&&window.from<=window.to){
+          rangeStart=window.from;base=window.to;lastSheetChange=window.changedAt??null;
+        }
+      }catch{ /* Keep the board available if the suggested dates cannot be read. */ }
+      if(!loading.isConnected)return;
+    }
     try{state=await rangeData(rangeStart,base,p=>{loading.querySelector('p').textContent=p.retry?'배차 연결 재시도 중…':'배차 조회 중 · '+nf(p.loaded)+'행 수신';});}
     catch(e){if(loading.isConnected){loading.querySelector('p').textContent='배차 조회 실패 · '+e.message;const b=document.createElement('button');b.className='btn';b.textContent='다시 조회';b.onclick=()=>renderBoard(view,ctx);loading.append(b);}return;}
     if(!loading.isConnected)return;
@@ -251,6 +263,35 @@ export default async function renderBoard(view, ctx = {}) {
     finally{preparation=null;}
   }
   if(scoped)$('#board-read-time').textContent='조회 완료 '+new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date());
+  if(scoped&&autoRange){
+    const stamp=view.querySelector('#board-read-time');
+    if(rangeStart!==base)stamp.append(' · 다음 운송일까지');
+    let interacted=false;
+    function noteInteraction(){interacted=true;}
+    const panel=stamp.closest('.board-toolbar').parentElement;
+    panel.addEventListener('pointerdown',noteInteraction,{once:true});
+    panel.addEventListener('keydown',noteInteraction,{once:true});
+    async function checkWindow(){
+      if(!stamp.isConnected)return;
+      try{
+        if(!document.hidden){
+          const next=await defaultWindow();
+          if(!stamp.isConnected)return;
+          if(validDate(next?.from)&&validDate(next?.to)&&(next.from!==rangeStart||next.to!==base||(next.changedAt??null)!==lastSheetChange)){
+            if(!interacted&&!document.querySelector('[aria-modal="true"],dialog[open]')){
+              await renderBoard(view,ctx);return;
+            }
+            const shortcut=document.createElement('a');
+            shortcut.className='btn btn-sm';shortcut.textContent='최신 배차 조회 · '+shortDate(next.to)+'까지';
+            shortcut.href='#/board?'+new URLSearchParams({view:'manage',from:next.from,date:next.to});
+            stamp.replaceChildren(shortcut);
+          }
+        }
+      }catch{ /* Try again on the next date check. */ }
+      if(stamp.isConnected)setTimeout(checkWindow,120000);
+    }
+    setTimeout(checkWindow,120000);
+  }
   $('#board-read').onclick=()=>{const from=$('#f-from').value,to=$('#f-to').value;if(!validDate(from)||!validDate(to)||from>to)return toast('조회 시작일과 종료일을 확인하세요.','warn');const params=new URLSearchParams({date:to,from,view:'manage',q:ui.q,assign:ui.assign,change:ui.change,region:ui.region,brand:ui.brand,origin:ui.origin});history.replaceState(null,'','#/board?'+params);renderBoard(view,{...ctx,params,refreshRange:true});};
   $('#f-assign').value=ui.assign;
   const brandFilter=document.createElement('select');
