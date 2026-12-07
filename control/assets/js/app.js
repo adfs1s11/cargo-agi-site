@@ -263,16 +263,24 @@ async function boot() {
     document.body.classList.remove('auth-mode', 'auth-pending');
     if(supabaseMode()&&workspaceProfile()?.role==='field_inspector'){
       const canonical='#/m/agent?task=yard';
-      const stayInYard=()=>{if(location.hash!==canonical)history.replaceState(null,'',canonical);};
-      stayInYard();
-      window.addEventListener('hashchange',stayInYard);
       document.body.classList.add('role-mode');
-      document.title='현장검차 담당 · 차량 위치';
       const view=$('#view');
-      view.innerHTML='<div class="role-card"><div class="row-between"><h1>현장검차 담당</h1><button class="btn" type="button" data-logout>로그아웃</button></div><p>상품차량 QR을 촬영해 배차를 확인하고 위치를 입력하세요.</p></div><section class="agent-yard"></section>';
-      view.querySelector('[data-logout]').onclick=logout;
       const {mountAgentYard}=await import('./ui/agent-yard.js');
-      mountAgentYard(view.querySelector('.agent-yard'));
+      const showInspectorRoute=()=>{
+        if(parseHash().path==='m/driver'){
+          document.title='접근 제한 · 현장검차 담당';
+          view.innerHTML='<section class="role-card"><h1>기사 화면 접근 제한</h1><p>현장검차 담당 계정은 상품차량 위치 입력 화면을 이용해 주세요.</p><a class="btn btn-primary" href="'+canonical+'">차량 위치 입력으로 이동</a> <button class="btn" type="button" data-logout>로그아웃</button></section>';
+        }else{
+          if(location.hash!==canonical)history.replaceState(null,'',canonical);
+          if(view.querySelector('.agent-yard'))return;
+          document.title='현장검차 담당 · 차량 위치';
+          view.innerHTML='<div class="role-card"><div class="row-between"><h1>현장검차 담당</h1><button class="btn" type="button" data-logout>로그아웃</button></div><p>상품차량 QR을 촬영해 배차를 확인하고 위치를 입력하세요.</p></div><section class="agent-yard"></section>';
+          mountAgentYard(view.querySelector('.agent-yard'));
+        }
+        view.querySelector('[data-logout]').onclick=logout;
+      };
+      window.addEventListener('hashchange',showInspectorRoute);
+      showInspectorRoute();
       document.body.dataset.ready='1';
       return;
     }
