@@ -1,6 +1,6 @@
 /* M&M 통합 운송 관제 — 오프라인 앱 셸 */
 const CACHE_PREFIX = 'mmtc-control-';
-const CACHE = CACHE_PREFIX + 'v259-driver-crew-history';
+const CACHE = CACHE_PREFIX + 'v260-zeekr-showroom-form';
 const ASSETS = [
   "./apps-script/MainBoardReadOnly.gs",
   "./assets/NotoSansKR-ui.woff2",
@@ -248,7 +248,8 @@ const ASSETS = [
   "./assets/js/ui/sheet-import-modal.js?v=20261204-dispatch-review",
   "./assets/js/ui/sheet-sync-panel.js?v=20261204-dispatch-review",
   "./assets/js/ui/shell.js?v=20261205-board-pages",
-  "./assets/js/ui/showroom-notices.js?v=20261205-stability",
+  "./assets/js/ui/showroom-notices.js?v=20261207-zeekr-form",
+  "./assets/js/ui/zeekr-contact-import.js",
   "./assets/js/ui/system-use.js",
   "./assets/js/ui/tesla-pool-export.js?v=20261128-registry",
   "./assets/js/ui/training-common-ui.js",
