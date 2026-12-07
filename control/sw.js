@@ -1,8 +1,8 @@
 /* M&M 통합 운송 관제 — 오프라인 앱 셸 */
 const CACHE_PREFIX = 'mmtc-control-';
-const CACHE = CACHE_PREFIX + 'v263-port-brands';
+const CACHE = CACHE_PREFIX + 'v264-port-destinations';
 const ASSETS = [
-  "./assets/js/ui/port-manifest.js?v=20261207-port-brands",
+  "./assets/js/ui/port-manifest.js?v=20261207-port-destinations",
   "./assets/js/ui/port-counts.js?v=20261207-port-brands",
   "./apps-script/MainBoardReadOnly.gs",
   "./assets/NotoSansKR-ui.woff2",

@@ -19,27 +19,35 @@ begin
  ) g);
 end$$;
 
--- Route fields come from the staff form. Only model and VIN come from the spreadsheet.
+-- Older two-column workbooks supply a common destination. New workbooks supply one per VIN.
 create or replace function public.mm_port_vehicle_batch(p_day date,p_service text,p_brand text,p_origin text,p_destination text,p_vehicles jsonb)
 returns jsonb language plpgsql security definer set search_path='' as $$
-declare orig text:=btrim(p_origin); dest text:=btrim(p_destination); items jsonb;
+declare orig text:=btrim(p_origin); items jsonb; stops text[];
 begin
  perform tms_private.require_staff(array['admin','dispatch']);
- if nullif(orig,'') is null or nullif(dest,'') is null or orig=dest or greatest(length(orig),length(dest))>160 then
-  raise exception '서로 다른 출발지와 도착지 이름을 입력하세요';
+ if nullif(orig,'') is null or length(orig)>160 then
+  raise exception '출발지 이름을 입력하세요';
  end if;
  if p_day is null or p_service is null or p_service not in ('pls','ph') or coalesce(length(btrim(p_brand)),0) not between 1 and 60 then
   raise exception '운송일, 업무, 브랜드를 확인하세요';
  end if;
  if jsonb_typeof(p_vehicles) is distinct from 'array' then raise exception '차량 명단을 선택하세요';end if;
  if jsonb_array_length(p_vehicles) not between 1 and 2000 then raise exception '한 파일에 1~2,000대를 등록하세요';end if;
- insert into tms_private.port_stop(name,active) select n,true from (values(orig),(dest)) s(n) order by n
+ select jsonb_agg(jsonb_build_object('day',p_day,'service',p_service,'brand',btrim(p_brand),'origin',orig,
+  'destination',btrim(case when v ? 'destination' then v->>'destination' else p_destination end),
+  'model',v->>'model','vin',v->>'vin')) into items from jsonb_array_elements(p_vehicles) v;
+ if exists(select from jsonb_array_elements(items) r where coalesce(length(r->>'destination'),0) not between 1 and 160 or r->>'destination'=orig) then
+  raise exception '차량마다 출발지와 다른 도착지를 입력하세요';
+ end if;
+ if exists(select from jsonb_array_elements(items) r group by upper(btrim(r->>'vin')) having count(distinct r->>'destination')>1) then
+  raise exception '같은 차대번호에 서로 다른 도착지가 입력되었습니다';
+ end if;
+ select array(select orig union select r->>'destination' from jsonb_array_elements(items) r) into stops;
+ insert into tms_private.port_stop(name,active) select n,true from unnest(stops) n order by n
  on conflict(name) do nothing;
- if exists(select from tms_private.port_stop where name in (orig,dest) and not active) then
+ if exists(select from tms_private.port_stop where name=any(stops) and not active) then
   raise exception '중지된 거점이 있습니다. 거점 이름 등록에서 다시 등록하세요';
  end if;
- select jsonb_agg(jsonb_build_object('day',p_day,'service',p_service,'brand',btrim(p_brand),'origin',orig,
-  'destination',dest,'model',v->>'model','vin',v->>'vin')) into items from jsonb_array_elements(p_vehicles) v;
  return public.mm_port_manifest(items);
 end$$;
 revoke all on function public.mm_port_brand_totals(date,date),public.mm_port_vehicle_batch(date,text,text,text,text,jsonb) from public,anon,authenticated;
