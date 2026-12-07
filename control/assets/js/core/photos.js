@@ -3,40 +3,39 @@ import * as db from './db.js';
 import { state } from './data.js';
 import { uid } from './utils.js';
 
-export async function compressImage(file, { maxWidth = 1600, quality = 0.72, maxBytes = 420000 } = {}) {
+export async function compressPhotoBlob(file, { maxWidth = 1600, quality = 0.72, maxBytes = 420000 } = {}) {
   if (!file?.type?.startsWith('image/')) throw new Error('이미지 파일만 첨부할 수 있습니다.');
-  const dataUrl = await new Promise((resolve, reject) => {
-    const r = new FileReader();
-    r.onload = () => resolve(r.result);
-    r.onerror = () => reject(r.error);
-    r.readAsDataURL(file);
-  });
-  const img = await new Promise((resolve, reject) => {
-    const i = new Image();
-    i.onload = () => resolve(i);
-    i.onerror = () => reject(new Error('이미지를 열 수 없습니다.'));
-    i.src = dataUrl;
-  });
-  let scale = Math.min(1, maxWidth / Math.max(img.width, img.height));
-  let q = quality;
-  let out = '';
-  for (let attempt = 0; attempt < 4; attempt++) {
-    const w = Math.max(1, Math.round(img.width * scale));
-    const h = Math.max(1, Math.round(img.height * scale));
-    const canvas = document.createElement('canvas');
-    canvas.width = w;
-    canvas.height = h;
-    const ctx = canvas.getContext('2d');
-    ctx.fillStyle = '#fff';
-    ctx.fillRect(0, 0, w, h);
-    ctx.drawImage(img, 0, 0, w, h);
-    out = canvas.toDataURL('image/jpeg', q);
-    const bytes = Math.round((out.length * 3) / 4);
-    if (bytes <= maxBytes) break;
-    scale *= 0.82;
-    q = Math.max(0.45, q - 0.08);
+  const url=URL.createObjectURL(file), img=new Image(), canvas=document.createElement('canvas');
+  try {
+    img.src=url;
+    await img.decode().catch(()=>{throw Error('이미지를 열 수 없습니다.');});
+    let scale=Math.min(1,Math.min(maxWidth,4096)/Math.max(img.naturalWidth,img.naturalHeight));
+    let q=quality;
+    for(let attempt=0;attempt<6;attempt++){
+      canvas.width=Math.max(1,Math.round(img.naturalWidth*scale));
+      canvas.height=Math.max(1,Math.round(img.naturalHeight*scale));
+      const ctx=canvas.getContext('2d');
+      ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);
+      ctx.drawImage(img,0,0,canvas.width,canvas.height);
+      const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',q));
+      if(!blob)throw Error('사진을 변환하지 못했습니다.');
+      if(blob.size<=maxBytes)return {blob,width:canvas.width,height:canvas.height};
+      scale*=0.82;q=Math.max(0.45,q-0.08);
+    }
+    throw Error('압축 후에도 사진이 큽니다. 해상도를 줄여 다시 첨부하세요.');
+  } finally {
+    URL.revokeObjectURL(url);canvas.width=canvas.height=0;
   }
-  return { dataUrl: out, width: img.width, height: img.height, bytes: Math.round((out.length * 3) / 4) };
+}
+
+export async function compressImage(file, options) {
+  const {blob,width,height}=await compressPhotoBlob(file,options);
+  const dataUrl=await new Promise((resolve,reject)=>{
+    const reader=new FileReader();
+    reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(reader.error);
+    reader.readAsDataURL(blob);
+  });
+  return {dataUrl,width,height,bytes:blob.size};
 }
 
 export async function savePhoto(incidentId, file) {
@@ -72,9 +71,19 @@ export async function photosFor(ids = []) {
 }
 
 export async function photoUsage() {
-  const photos = await db.getAll('photos');
-  const bytes = photos.reduce((s, p) => s + (p.bytes || 0), 0);
-  return { count: photos.length, bytes };
+  const database=await db.openDb();
+  return new Promise((resolve,reject)=>{
+    const tx=database.transaction('photos','readonly');
+    let count=0,bytes=0;
+    const request=tx.objectStore('photos').openCursor();
+    request.onsuccess=()=>{
+      const c=request.result;if(!c)return;
+      count++;bytes+=Number(c.value.bytes)||0;c.continue();
+    };
+    tx.oncomplete=()=>resolve({count,bytes});
+    tx.onabort=()=>reject(tx.error||Error('사진 용량 조회가 중단됐습니다.'));
+    tx.onerror=()=>reject(tx.error);
+  });
 }
 
 export async function cleanupPhotos({ keepDays = 180 } = {}) {

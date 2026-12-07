@@ -1,12 +1,12 @@
 import {uploadTrainingFile,trainingFileUrl,supabaseMode} from './supabase-session.js';
-import {compressImage} from './photos.js';
+import {compressPhotoBlob} from './photos.js';
 import * as db from './db.js';
 export async function prepareTrainingFiles(files,kind,sessionId){
  if(files.length>10)throw Error('한 번에 파일 10개까지 선택하세요.');const out=[];
  for(const file of files){let blob=file,ext;
   if(file.size>16*1024*1024)throw Error(file.name+'은 16MB 이하로 선택하세요.');
   if(kind==='material'){if(!/\.pdf$/i.test(file.name)||new TextDecoder().decode(await file.slice(0,5).arrayBuffer())!=='%PDF-')throw Error('교육자료는 PDF 파일을 선택하세요.');blob=new Blob([await file.arrayBuffer()],{type:'application/pdf'});ext='pdf';}
-  else{if(!['image/jpeg','image/png','image/webp'].includes(file.type))throw Error('교육사진은 JPG·PNG·WebP 파일을 선택하세요.');const image=await compressImage(file,{maxWidth:1400,quality:.8,maxBytes:220000});blob=await(await fetch(image.dataUrl)).blob();ext='jpg';}
+  else{if(!['image/jpeg','image/png','image/webp'].includes(file.type))throw Error('교육사진은 JPG·PNG·WebP 파일을 선택하세요.');({blob}=await compressPhotoBlob(file,{maxWidth:1400,quality:.8,maxBytes:220000}));ext='jpg';}
   const id=crypto.randomUUID(),bytes=new Uint8Array(await blob.arrayBuffer()),sha256=[...new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))].map(v=>v.toString(16).padStart(2,'0')).join(''),name=kind==='photo'?file.name.replace(/\.[^.]*$/,'').slice(0,190)+'.jpg':file.name.slice(0,200);out.push({id,sessionId,name,kind,ext,mime:blob.type,bytes:blob.size,sha256,blob,path:''});
  }return out;
 }

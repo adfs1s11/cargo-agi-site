@@ -1,6 +1,6 @@
 /* M&M 통합 운송 관제 — 오프라인 앱 셸 */
 const CACHE_PREFIX = 'mmtc-control-';
-const CACHE = CACHE_PREFIX + 'v267-yard-common';
+const CACHE = CACHE_PREFIX + 'v268-photo-capacity';
 const ASSETS = [
   "./assets/css/port-workspace.css?v=20261207-port-crew",
   "./assets/js/ui/port-crew.js?v=20261207-port-crew",
@@ -91,7 +91,7 @@ const ASSETS = [
   "./assets/js/core/operating-status.js",
   "./assets/js/core/operation-profile.js",
   "./assets/js/core/password-recovery.js",
-  "./assets/js/core/photos.js",
+  "./assets/js/core/photos.js?v=20261207-photo-capacity",
   "./assets/js/core/port-transport.js?v=20261206-port-transport",
   "./assets/js/core/product-family.js",
   "./assets/js/core/product-history-store.js",
@@ -128,7 +128,7 @@ const ASSETS = [
   "./assets/js/core/system-use.js",
   "./assets/js/core/tesla-pool-report.js?v=20261203-equipment-input",
   "./assets/js/core/test-account-identity.js",
-  "./assets/js/core/training-assets.js",
+  "./assets/js/core/training-assets.js?v=20261207-photo-capacity",
   "./assets/js/core/training-default.js",
   "./assets/js/core/training-model.js",
   "./assets/js/core/training-store.js?v=20261201-review",
@@ -190,7 +190,7 @@ const ASSETS = [
   "./assets/js/ui/mobile.js?v=20261205-yard",
   "./assets/js/ui/operating-status-view.js?v=20261203-menu-actions",
   "./assets/js/ui/operation-profile-fields.js?v=20261206-common-fleet",
-  "./assets/js/ui/pages/admin.js?v=20261204-report-read",
+  "./assets/js/ui/pages/admin.js?v=20261207-photo-capacity",
   "./assets/js/ui/pages/assign.js?v=20261204-dispatch-routing",
   "./assets/js/ui/pages/board.js?v=20261207-next-orders",
   "./assets/js/ui/pages/commercial-trucks.js?v=20261205-stability",
@@ -236,7 +236,7 @@ const ASSETS = [
   "./assets/js/ui/pages/safety.js?v=20261204-daily",
   "./assets/js/ui/pages/schedule.js",
   "./assets/js/ui/pages/server-dashboard.js?v=20261205-dispatch-desk",
-  "./assets/js/ui/pages/settings.js?v=20261205-stability",
+  "./assets/js/ui/pages/settings.js?v=20261207-photo-capacity",
   "./assets/js/ui/pages/settlement.js?v=20261206-directory-rates",
   "./assets/js/ui/pages/shared-fleet.js?v=20261204-daily",
   "./assets/js/ui/pages/truck-share.js",

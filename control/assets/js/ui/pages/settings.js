@@ -354,17 +354,14 @@ export default function renderSettings(view, ctx = {}) {
             ${field('첨부 차단 기준 (%)', `<input class="input" type="number" id="ph-block" value="${Math.round(s.photo.blockAt * 100)}">`)}
           </div>
           <div class="row" style="margin-top:12px"><button class="btn btn-sm btn-primary" id="ph-save">저장</button></div>
-          <div class="insight" style="margin-top:12px">${icon('info')}<div>사진은 업로드 시 자동 압축되어 기기에 저장됩니다. 운영 데이터가 커지면 Google Drive·Cloud Storage로 옮기는 2단계를 권장합니다.</div></div>
+          <div class="insight" style="margin-top:12px">${icon('info')}<div>위 경고·차단 기준은 이 브라우저의 저장공간에 적용됩니다. 회사 전체 파일 용량은 관리자 페이지에서 확인하세요.</div></div>
         </div>
       </div>
       <div class="section">
         <div class="card card-pad">
-          <h3 style="font-size:13.5px;font-weight:750;margin-bottom:8px">용량 대책</h3>
-          <div class="grid grid-3">
-            <div><div class="small strong">1단계 · 현재</div><p class="tiny muted" style="line-height:1.65;margin-top:3px">구글시트 원장 + 브라우저 로컬. 사진은 압축 보관, 180일 후 정리.</p></div>
-            <div><div class="small strong">2단계 · 확장</div><p class="tiny muted" style="line-height:1.65;margin-top:3px">사고·증빙 사진을 Drive 폴더로 업로드하고 시트에는 링크만 저장.</p></div>
-            <div><div class="small strong">3단계 · 모바일</div><p class="tiny muted" style="line-height:1.65;margin-top:3px">기사·주재원·고객 앱 분리, 사진은 오브젝트 스토리지로 이전.</p></div>
-          </div>
+          <h3>운영 파일 저장소</h3>
+          <p>기사 작업·장비 보고 사진과 조직도·교육 첨부파일은 비공개 파일 저장소를 사용합니다. 사고·차량 안전점검 화면의 첨부 사진은 원장 사진으로 별도 집계합니다.</p>
+          <a class="btn btn-ghost" href="#/admin">관리자 페이지 열기</a>
         </div>
       </div>`;
     $('#photo-clean').onclick = async () => {
