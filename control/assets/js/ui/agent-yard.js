@@ -6,11 +6,15 @@ const cameraIcon='<svg width="26" height="26" viewBox="0 0 24 24" fill="none" st
 const zoneButton=(zone,selected)=>'<button type="button" class="btn" data-zone="'+zone+'" aria-pressed="'+(selected===zone)+'">'+zone+'</button>';
 
 export function mountAgentYard(host,request=args=>workspaceRpc('mm_agent_yard',args)){
- host.innerHTML='<div class="role-card"><button class="btn btn-primary yard-camera" type="button" data-camera>'+cameraIcon+' QR 촬영</button><input data-photo type="file" accept="image/*" capture="environment" hidden><details><summary>차대번호 직접 입력</summary><form><label>차대번호 17자리<input autocomplete="off" autocapitalize="characters" maxlength="17" required></label><button class="btn" type="submit">배차 확인</button></form></details></div><p role="status" aria-live="polite"></p><div data-match></div><div data-picker></div>';
+ host.innerHTML='<div class="role-card"><button class="btn btn-primary yard-camera" type="button" data-camera>'+cameraIcon+' QR 실시간 촬영</button><div data-live hidden><div class="yard-preview"><video muted playsinline autoplay></video><span aria-hidden="true"></span></div><button class="btn" type="button" data-stop>촬영 닫기</button></div><button class="btn" type="button" data-album>사진에서 QR 읽기</button><input data-photo type="file" accept="image/*" hidden><details><summary>차대번호 직접 입력</summary><form><label>차대번호 17자리<input autocomplete="off" autocapitalize="characters" maxlength="17" required></label><button class="btn" type="submit">배차 확인</button></form></details></div><p role="status" aria-live="polite"></p><div data-match></div><div data-picker></div>';
  const q=s=>host.querySelector(s),status=q('[role=status]'),match=q('[data-match]'),picker=q('[data-picker]');
  let seq=0,vin='',orders=[],order=null,zone='',ten='',saving=false;
+ const live=q('[data-live]'),video=q('video'),camera=q('[data-camera]');
+ const canvas=document.createElement('canvas');
+ let closeCamera=()=>{};
  const current=n=>seq===n&&host.isConnected;
  function reset(message){
+  closeCamera();
   seq++;vin='';orders=[];order=null;zone='';ten='';match.replaceChildren();picker.replaceChildren();status.textContent=message;
   return seq;
  }
@@ -47,16 +51,56 @@ export function mountAgentYard(host,request=args=>workspaceRpc('mm_agent_yard',a
    if(res?.position!==position)throw Error('저장 결과를 확인할 수 없습니다.');
    reset('배차판에 '+position+' 저장 완료 · 다음 차량의 QR을 촬영하세요.');q('form').reset();
   }catch(e){if(current(n))reset((e.message||'저장 결과 확인 필요')+' 차대번호를 다시 확인하세요.');}
-  finally{saving=false;q('[data-camera]').disabled=false;q('[data-photo]').disabled=false;q('form input').disabled=false;q('form button').disabled=false;}
+  finally{saving=false;camera.disabled=false;q('[data-album]').disabled=false;q('[data-photo]').disabled=false;q('form input').disabled=false;q('form button').disabled=false;}
  }
- q('[data-camera]').onclick=()=>{if(!saving)q('[data-photo]').click();};
+ const scanner=()=>import('../../../driver-app/port-work.js?v=20261208-yard-qr');
+ camera.onclick=async()=>{
+  if(saving)return;
+  const n=reset('카메라를 여는 중…');
+  let stream,timer,stopped=false;
+  const observer=new MutationObserver(()=>{if(!video.isConnected)stop();});
+  function stop(){
+   if(stopped)return;stopped=true;clearTimeout(timer);observer.disconnect();
+   window.removeEventListener('pagehide',stop);document.removeEventListener('visibilitychange',background);
+   stream?.getTracks().forEach(track=>track.stop());video.srcObject=null;
+   live.hidden=true;camera.hidden=false;closeCamera=()=>{};
+  }
+  function cancel(){stop();if(current(n))status.textContent='다시 촬영하거나 사진을 선택하세요.';}
+  function background(){if(document.hidden)cancel();}
+  closeCamera=stop;live.hidden=false;camera.hidden=true;q('[data-stop]').onclick=cancel;
+  observer.observe(document.body,{childList:true,subtree:true});
+  window.addEventListener('pagehide',stop);document.addEventListener('visibilitychange',background);
+  try{
+   if(!navigator.mediaDevices?.getUserMedia)throw Error('unavailable');
+   stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}}});
+   if(stopped||!current(n)){stream.getTracks().forEach(track=>track.stop());return;}
+   video.srcObject=stream;await video.play();
+   const {scanYardFrame}=await scanner();
+   if(stopped||!current(n))return;
+   status.textContent='네모 안에 차량 한 대의 QR을 맞추세요. 인식되면 자동으로 배차를 확인합니다.';
+   async function frame(){
+    if(stopped||!current(n))return;
+    try{
+     const vins=await scanYardFrame(video,canvas);if(stopped||!current(n))return;
+     if(vins.length===1){stop();await lookup(vins[0],n);return;}
+     if(vins.length>1)status.textContent='여러 차량이 보입니다. 한 대의 QR만 맞추세요.';
+     timer=setTimeout(frame,350);
+    }catch{if(!stopped&&current(n)){stop();status.textContent='카메라 영상을 읽지 못했습니다. 사진에서 QR 읽기를 이용하세요.';}}
+   }
+   await frame();
+  }catch(e){
+   if(stopped||!current(n))return;stop();
+   status.textContent=e.name==='NotAllowedError'?'카메라 권한을 허용하거나 사진에서 QR 읽기를 선택하세요.':'카메라를 열 수 없습니다. 사진에서 QR 읽기를 선택하세요.';
+  }
+ };
+ q('[data-album]').onclick=()=>{if(!saving){reset('사진을 선택하세요.');q('[data-photo]').click();}};
  q('[data-photo]').onchange=async e=>{
   const file=e.target.files[0];e.target.value='';if(!file||saving)return;
   const n=reset('QR 판독 중…');q('form').reset();
   try{
-   const {scanPortPhoto}=await import('../../../driver-app/port-work.js');
+   const {scanPortPhoto}=await scanner();
    const vins=await scanPortPhoto(file);if(!current(n))return;
-   if(vins.length!==1){status.textContent='한 차량의 차대번호 QR을 가까이에서 다시 촬영하세요.';return;}
+   if(vins.length!==1){status.textContent=vins.length?'차량 QR이 여러 개입니다. 한 대만 촬영하세요.':'사진에서 차대번호를 읽지 못했습니다. QR을 가까이 촬영하거나 17자리를 입력하세요.';return;}
    await lookup(vins[0],n);
   }catch(e){if(current(n))status.textContent=e.message||'사진을 읽을 수 없습니다.';}
  };

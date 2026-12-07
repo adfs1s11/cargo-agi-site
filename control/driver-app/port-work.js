@@ -1,32 +1,71 @@
 import {vinCandidates,normalizeVin,validVin} from './domain.js';
 
-let decoder;
+let decoder, nativeDetector;
 export function extractVins(text){
  const normalized=normalizeVin(text);
  return validVin(normalized)?[normalized]:vinCandidates(text);
+}
+async function bundledReader(){
+ if(window.ZXing)return window.ZXing;
+ decoder??=new Promise((resolve,reject)=>{
+  const script=document.createElement('script');
+  script.src=new URL('../vendor/port-barcode/zxing-0.21.3.min.js',import.meta.url);
+  script.onload=()=>resolve(window.ZXing);
+  script.onerror=()=>{decoder=null;script.remove();reject(Error('바코드 판독기를 열지 못했습니다. 다시 시도하세요.'));};
+  document.head.append(script);
+ });
+ return decoder;
+}
+async function detector(){
+ if(!globalThis.BarcodeDetector)return null;
+ nativeDetector??=BarcodeDetector.getSupportedFormats().then(supported=>{
+  const formats=['qr_code','data_matrix','pdf417','aztec','code_128','code_39'].filter(f=>supported.includes(f));
+  return formats.length?new BarcodeDetector({formats}):null;
+ }).catch(()=>null);
+ return nativeDetector;
+}
+function region(canvas,image,x,y,w,h,limit){
+ const scale=Math.min(1,limit/Math.max(w,h));
+ canvas.width=Math.max(1,Math.round(w*scale));canvas.height=Math.max(1,Math.round(h*scale));
+ canvas.getContext('2d',{willReadFrequently:true}).drawImage(image,x,y,w,h,0,0,canvas.width,canvas.height);
+}
+async function decode(canvas,qrOnly){
+ const native=await detector();
+ if(native){
+  try{
+   const hits=[...new Set((await native.detect(canvas)).flatMap(r=>extractVins(r.rawValue)))];
+   if(hits.length)return hits;
+  }catch{/* Some devices expose a detector that fails on camera frames. */}
+ }
+ const z=await bundledReader();
+ const reader=qrOnly?new z.QRCodeReader():new z.MultiFormatReader();
+ const bitmap=new z.BinaryBitmap(new z.HybridBinarizer(new z.HTMLCanvasElementLuminanceSource(canvas)));
+ try{return extractVins(reader.decode(bitmap,new Map([[z.DecodeHintType.TRY_HARDER,true]])).getText());}
+ catch{return [];}finally{reader.reset();}
+}
+export async function scanYardFrame(video,canvas){
+ const w=video.videoWidth,h=video.videoHeight,side=Math.min(w,h)*0.72;
+ if(!side||video.readyState<2)return [];
+ region(canvas,video,(w-side)/2,(h-side)/2,side,side,720);
+ return decode(canvas,true);
 }
 export async function scanPortPhoto(file){
  if(file.size>25*1024*1024)throw Error('사진 용량이 큽니다. 코드 가까이에서 다시 촬영하세요.');
  const url=URL.createObjectURL(file);
  try{
   const img=new Image();img.src=url;await img.decode();
-  const ratio=Math.min(1,2200/Math.max(img.width,img.height)),canvas=document.createElement('canvas');
-  canvas.width=Math.round(img.width*ratio);canvas.height=Math.round(img.height*ratio);
-  const ctx=canvas.getContext('2d',{willReadFrequently:true});ctx.drawImage(img,0,0,canvas.width,canvas.height);
-  if(globalThis.BarcodeDetector){
-   try{const supported=await BarcodeDetector.getSupportedFormats(),formats=['qr_code','data_matrix','pdf417','aztec','code_128','code_39'].filter(f=>supported.includes(f));
-    if(formats.length){const found=await new BarcodeDetector({formats}).detect(canvas);const vins=[...new Set(found.flatMap(r=>extractVins(r.rawValue)))];if(vins.length)return vins;}
-   }catch{/* Try the bundled QR decoder when native detection fails. */}
+  const w=img.naturalWidth,h=img.naturalHeight,canvas=document.createElement('canvas');
+  region(canvas,img,0,0,w,h,2200);
+  const full=await decode(canvas,false);if(full.length)return full;
+  // Overlap the tiles so a small tilted label on a busy windshield survives resizing and binarization.
+  const hits=new Set(),tileW=w*0.46,tileH=h*0.46;
+  for(const y of [0.5,0,1])for(const x of [0.5,0,1]){
+   region(canvas,img,(w-tileW)*x,(h-tileH)*y,tileW,tileH,960);
+   for(const vin of await decode(canvas,true))hits.add(vin);
+   if(hits.size>1)return [...hits];
+   await new Promise(resolve=>setTimeout(resolve,0));
   }
-  if(!window.ZXing){
-   decoder??=new Promise((resolve,reject)=>{
-    const script=document.createElement('script');script.src=new URL('../vendor/port-barcode/zxing-0.21.3.min.js',import.meta.url);
-    script.onload=resolve;script.onerror=()=>{decoder=null;reject(Error('바코드 판독기를 열지 못했습니다.'));};document.head.append(script);
-   });await decoder;
-  }
-  const z=window.ZXing,reader=new z.MultiFormatReader();
-  const bitmap=new z.BinaryBitmap(new z.HybridBinarizer(new z.HTMLCanvasElementLuminanceSource(canvas)));
-  try{return extractVins(reader.decode(bitmap).getText());}catch{return [];}finally{reader.reset();}
+  return [...hits];
  }finally{URL.revokeObjectURL(url);}
 }
 

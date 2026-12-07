@@ -1,15 +1,15 @@
 /* M&M 통합 운송 관제 — 오프라인 앱 셸 */
 const CACHE_PREFIX = 'mmtc-control-';
-const CACHE = CACHE_PREFIX + 'v274-field-driver-block';
+const CACHE = CACHE_PREFIX + 'v275-yard-qr';
 const ASSETS = [
-  "./assets/js/ui/agent-yard.js?v=20261207-agent-yard",
+  "./assets/js/ui/agent-yard.js?v=20261208-yard-qr",
   "./assets/css/port-workspace.css?v=20261207-port-crew",
   "./assets/js/ui/port-crew.js?v=20261207-port-crew",
   "./assets/js/ui/port-manifest.js?v=20261207-port-crew",
   "./assets/js/ui/port-counts.js?v=20261207-port-crew",
   "./apps-script/MainBoardReadOnly.gs",
   "./assets/NotoSansKR-ui.woff2",
-  "./assets/css/app.css?v=20261207-agent-yard",
+  "./assets/css/app.css?v=20261208-yard-qr",
   "./assets/css/dashboard-ci.css?v=20261206-origin-status",
   "./assets/css/executive-dashboard.css?v=20261205-board-pages",
   "./assets/css/fonts.css?v=20261205-stability",

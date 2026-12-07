@@ -823,6 +823,11 @@ body.auth-mode .main{min-height:100vh}
 .donut-center{line-height:normal}
 
 .agent-yard .yard-camera{width:100%;min-height:60px;font-size:1.15rem}
+.agent-yard [data-live][hidden],.agent-yard .yard-camera[hidden]{display:none}
+.agent-yard .yard-preview{position:relative;margin:0 auto;width:min(100%,26rem);aspect-ratio:1;background:#101820;overflow:hidden}
+.agent-yard .yard-preview video{width:100%;height:100%;object-fit:cover}
+.agent-yard .yard-preview span{position:absolute;inset:14%;border:3px solid #ffd24a;border-radius:.7rem;box-shadow:0 0 0 50vmax #0005;pointer-events:none}
+.agent-yard [data-album],.agent-yard [data-stop]{width:100%;margin-top:.5rem}
 .agent-yard summary{cursor:pointer;padding:.8rem 0}.agent-yard form{display:grid;gap:.5rem}
 .agent-yard .yard-keys{display:grid;grid-template-columns:repeat(auto-fit,minmax(48px,1fr));gap:.4rem}
 .agent-yard button{min-height:46px}.agent-yard [aria-pressed=true]{background:#144d79;color:white}
