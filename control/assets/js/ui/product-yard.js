@@ -6,7 +6,7 @@ import {parseYardWorkbook,yardIndex,yardMatch} from '../core/product-yard.js';
 export const readYard=day=>workspaceRpc('mm_staff_yard',{p_day:day});
 export function openProductYard(day,onSaved=()=>{},mobile=false){
  const body='<label>운송일<input type="date" data-day value="'+esc(day)+'"></label><label>상품차량 차대번호<input data-vin maxlength="17" autocomplete="off" placeholder="VIN 17자리"></label><button class="btn" data-find>차량 확인</button><p data-vehicle></p><div data-entry hidden><label>현재 위치<input data-pos maxlength="120" placeholder="구역-열-칸"></label><button class="btn btn-primary" data-save>현장 위치 저장</button></div>'+
- (mobile?'':'<hr><label>MBK 출고 리스트 (.xlsx)<input type="file" accept=".xlsx" data-file></label><div data-preview></div><button class="btn btn-primary" data-import disabled>미리 본 위치 반영</button>')+'<p data-status role="status"></p>';
+ (mobile?'':'<hr><h3>브랜드 공통 위치 업로드</h3><a class="btn" href="./templates/product-yard.xlsx" download="상품차량_위치_공통양식.xlsx">공통 엑셀 양식 다운로드</a><p>운송일, 차대번호 17자리, 차량위치를 입력하세요. 한 파일에 여러 날짜와 브랜드를 함께 넣을 수 있습니다.</p><label>공통 양식 또는 기존 MBK 출고 리스트 (.xlsx)<input type="file" accept=".xlsx" data-file></label><div data-preview></div><button class="btn btn-primary" data-import disabled>미리 본 위치 반영</button>')+'<p data-status role="status"></p>';
  openModal({title:'상품차량 위치',body,foot:'<button class="btn" data-close>닫기</button>',onMount(el){
   const q=s=>el.querySelector(s),status=q('[data-status]');let found=null,plan=[],version=0,busy=false;
   const invalidate=()=>{version++;found=null;q('[data-entry]').hidden=true;q('[data-vehicle]').textContent='';};
@@ -30,18 +30,25 @@ export function openProductYard(day,onSaved=()=>{},mobile=false){
   let fileSeq=0;
   file.onchange=async()=>{const seq=++fileSeq;plan=[];q('[data-import]').disabled=true;q('[data-preview]').replaceChildren();const src=file.files[0];if(!src)return;
    try{status.textContent='날짜별 위치 대조 중…';const lib=await loadWorkbookLibrary(),book=lib.read(await src.arrayBuffer(),{type:'array'}),{days,issues}=parseYardWorkbook(book,lib);
-    const preview=[],next=[];
+    const preview=[],next=[],common=book.SheetNames.includes('차량위치');
     for(const batch of days){if(seq!==fileSeq)return;
-     const index=yardIndex(await readYard(batch.day)),rows=batch.rows.map(r=>({...r,revision:index.get(r.vin)?.revision||0}));
-     preview.push('<details><summary>'+esc(batch.day)+' · 위치 '+rows.length+'건 · 위치 공란 '+batch.blank+'건 · 현장 확인 '+batch.review+'건</summary>'+rows.map(r=>'<div>'+esc(r.vin)+' · '+esc(r.position)+(index.get(r.vin)?.source==='field'?' · 현장 입력 우선':'')+'</div>').join('')+'</details>');
-     if(rows.length)next.push({day:batch.day,rows});
+     const [locations,period]=batch.rows.length?await Promise.all([readYard(batch.day),common?readServerPeriod(batch.day,batch.day,()=>{},['dispatch']):null]):[[],null];
+     const index=yardIndex(locations),linked=new Set();
+     if(period)for(const order of period.records.dispatch){
+      if(order.archivedAt||order.duplicateOf)continue;
+      linked.add(yardMatch(index,order)?.vin||String(order.vin||'').trim().toUpperCase());
+     }
+     const rows=batch.rows.map(r=>({...r,revision:index.get(r.vin)?.revision||0}));
+     const matched=rows.filter(r=>linked.has(r.vin)).length;
+     preview.push('<details><summary>'+esc(batch.day)+' · 위치 '+rows.length+'건'+(common?' · 배차 연결 '+matched+'대 · 연결 대기 '+(rows.length-matched)+'대':'')+' · 공란 '+batch.blank+'건 · 중복 '+batch.duplicates+'건 · 확인 필요 '+batch.review+'건</summary>'+rows.map(r=>'<div>'+esc(r.vin)+' · '+esc(r.position)+(index.get(r.vin)?.source==='field'?' · 현장 입력 우선':'')+'</div>').join('')+'</details>');
+     for(let offset=0;offset<rows.length;offset+=1000)next.push({day:batch.day,rows:rows.slice(offset,offset+1000)});
     }
     if(seq!==fileSeq)return;plan=next;q('[data-preview]').innerHTML=preview.join('')+issues.map(msg=>'<p>'+esc(msg)+'</p>').join('');
-    status.textContent='공란과 오류 행은 제외합니다. 현장 입력 위치를 우선합니다.';q('[data-import]').disabled=!plan.length;
+    status.textContent='현장 입력 위치를 우선합니다. 연결 대기 차량은 같은 운송일과 차대번호의 배차가 등록되면 표시됩니다.';q('[data-import]').disabled=!plan.length;
    }catch(e){if(seq===fileSeq)status.textContent=e.message;}
   };
   bind('[data-import]',async()=>{file.disabled=true;let saved=0,same=0;try{while(plan.length){const batch=plan[0];status.textContent=batch.day+' 반영 중…';const res=await workspaceRpc('mm_staff_yard',{p_day:batch.day,p_rows:batch.rows,p_source:'workbook'});plan.shift();saved+=res.saved;same+=res.unchanged;onSaved(batch.day);}
    status.textContent='반영 완료 · 저장 '+saved+'건 · 기존 유지 '+same+'건';
-  }catch(e){throw Error('이미 완료한 날짜는 보존했습니다. 남은 첫 날짜 '+plan[0]?.day+' · '+e.message);}finally{file.disabled=false;}});
+  }catch(e){throw Error('완료한 묶음은 저장됐습니다. 남은 운송일 '+plan[0]?.day+' · '+e.message);}finally{file.disabled=false;}});
  }});
 }

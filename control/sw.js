@@ -1,6 +1,6 @@
 /* M&M 통합 운송 관제 — 오프라인 앱 셸 */
 const CACHE_PREFIX = 'mmtc-control-';
-const CACHE = CACHE_PREFIX + 'v266-next-orders';
+const CACHE = CACHE_PREFIX + 'v267-yard-common';
 const ASSETS = [
   "./assets/css/port-workspace.css?v=20261207-port-crew",
   "./assets/js/ui/port-crew.js?v=20261207-port-crew",
@@ -98,7 +98,7 @@ const ASSETS = [
   "./assets/js/core/product-history.js",
   "./assets/js/core/product-spec-model.js",
   "./assets/js/core/product-spec-store.js",
-  "./assets/js/core/product-yard.js",
+  "./assets/js/core/product-yard.js?v=20261207-yard-common",
   "./assets/js/core/query-progress.js",
   "./assets/js/core/rotation-bookings.js?v=20261201-groups",
   "./assets/js/core/route-packing.js",
@@ -245,7 +245,7 @@ const ASSETS = [
   "./assets/js/ui/performance-summary.js",
   "./assets/js/ui/plan-training-ui.js",
   "./assets/js/ui/product-spec-ui.js",
-  "./assets/js/ui/product-yard.js?v=20261205-unified-yard",
+  "./assets/js/ui/product-yard.js?v=20261207-yard-common",
   "./assets/js/ui/rate-table.js?v=20261205-board-pages",
   "./assets/js/ui/registry-batch.js?v=20261202-reg-freight",
   "./assets/js/ui/route-packing.js?v=20261204-dispatch-review",

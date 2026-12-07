@@ -5,6 +5,7 @@ const files = new Set([
   'control/shared-access.json', 'control/gov24-helper.zip',
   'control/templates/district-contract-v1.xlsx',
   'control/templates/zeekr-showroom-contacts.xlsx',
+  'control/templates/product-yard.xlsx',
   'control/apps-script/MainBoardReadOnly.gs',
   'control/driver/config.json', 'control/driver-app/config.json',
   'control/driver-app/manifest.json', 'control/supabase-pilot/config.json',
