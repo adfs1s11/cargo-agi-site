@@ -1,6 +1,6 @@
 /* M&M 통합 운송 관제 — 오프라인 앱 셸 */
 const CACHE_PREFIX = 'mmtc-control-';
-const CACHE = CACHE_PREFIX + 'v268-photo-capacity';
+const CACHE = CACHE_PREFIX + 'v269-private-evidence';
 const ASSETS = [
   "./assets/css/port-workspace.css?v=20261207-port-crew",
   "./assets/js/ui/port-crew.js?v=20261207-port-crew",
@@ -91,7 +91,7 @@ const ASSETS = [
   "./assets/js/core/operating-status.js",
   "./assets/js/core/operation-profile.js",
   "./assets/js/core/password-recovery.js",
-  "./assets/js/core/photos.js?v=20261207-photo-capacity",
+  "./assets/js/core/photos.js?v=20261207-private-evidence",
   "./assets/js/core/port-transport.js?v=20261206-port-transport",
   "./assets/js/core/product-family.js",
   "./assets/js/core/product-history-store.js",
@@ -124,7 +124,7 @@ const ASSETS = [
   "./assets/js/core/staff-device.js?v=20261206-session-security",
   "./assets/js/core/startup-parts.js?v=20261204-daily",
   "./assets/js/core/supabase-cloud.js?v=20261206-session-security",
-  "./assets/js/core/supabase-session.js?v=20261206-session-security",
+  "./assets/js/core/supabase-session.js?v=20261207-private-evidence",
   "./assets/js/core/system-use.js",
   "./assets/js/core/tesla-pool-report.js?v=20261203-equipment-input",
   "./assets/js/core/test-account-identity.js",
@@ -140,7 +140,7 @@ const ASSETS = [
   "./assets/js/core/vehicle-registration-store.js?v=20261201-vehicle-registry",
   "./assets/js/core/vehicle-registration.js?v=20261202-reg-freight",
   "./assets/js/core/vehicle-safety-policy.js",
-  "./assets/js/core/vehicle-safety.js?v=20261203-sds-check",
+  "./assets/js/core/vehicle-safety.js?v=20261207-private-evidence",
   "./assets/js/core/workspace-access.js?v=20261206-port-transport",
   "./assets/js/core/workspace-cache.js?v=20261204-daily",
   "./assets/js/core/workspace-freshness.js?v=20261204-daily",
@@ -220,7 +220,7 @@ const ASSETS = [
   "./assets/js/ui/pages/forwarding.js",
   "./assets/js/ui/pages/historical-upload.js",
   "./assets/js/ui/pages/historical-workbook-worker.js",
-  "./assets/js/ui/pages/incidents.js?v=20261204-daily",
+  "./assets/js/ui/pages/incidents.js?v=20261207-private-evidence",
   "./assets/js/ui/pages/kgm.js?v=20261206-fleet-links",
   "./assets/js/ui/pages/load-efficiency.js?v=20261205-stability",
   "./assets/js/ui/pages/monthly-history.js",
@@ -240,7 +240,7 @@ const ASSETS = [
   "./assets/js/ui/pages/settlement.js?v=20261206-directory-rates",
   "./assets/js/ui/pages/shared-fleet.js?v=20261204-daily",
   "./assets/js/ui/pages/truck-share.js",
-  "./assets/js/ui/pages/vehicle-safety.js?v=20261204-daily",
+  "./assets/js/ui/pages/vehicle-safety.js?v=20261207-private-evidence",
   "./assets/js/ui/party-closing.js?v=20261205-stability",
   "./assets/js/ui/performance-summary.js",
   "./assets/js/ui/plan-training-ui.js",

@@ -285,6 +285,44 @@ export async function workspaceTaskPhoto(path){
  return PROJECT+'/storage/v1'+result.signedURL;
 }
 
+const evidencePath=/^[0-9a-f-]{36}\/(incident|front|rear|evidence)\/([a-f0-9]{64})\.jpg$/;
+async function evidenceRequest(path,blob) {
+ if(!evidencePath.test(path)||!['admin','safety'].includes(profile?.role))throw Error('사진 조회·등록 권한을 확인하세요.');
+ const epoch=generation;
+ await ensureToken();
+ if(epoch!==generation)throw Error('로그인이 변경됐습니다.');
+ const options={method:blob?'POST':'GET',credentials:'omit',cache:'no-store',signal:AbortSignal.timeout(60000),
+   headers:{apikey:config.publishableKey,Authorization:'Bearer '+session.access_token}};
+ if(blob){options.body=blob;options.headers['Content-Type']='image/jpeg';options.headers['x-upsert']='false';}
+ const response=await fetch(PROJECT+'/storage/v1/object/'+(blob?'':'authenticated/')+'staff-evidence/'+path,options);
+ if(epoch!==generation)throw Error('로그인이 변경됐습니다.');
+ return response;
+}
+async function evidenceHash(blob) {
+ const digest=await crypto.subtle.digest('SHA-256',await blob.arrayBuffer());
+ return Array.from(new Uint8Array(digest),byte=>byte.toString(16).padStart(2,'0')).join('');
+}
+export async function readEvidenceFile(path) {
+ const response=await evidenceRequest(path);
+ if(!response.ok)throw Error('비공개 사진을 열지 못했습니다. 연결과 권한을 확인한 뒤 다시 조회하세요.');
+ const blob=await response.blob();
+ if(await evidenceHash(blob)!==evidencePath.exec(path)[2])throw Error('저장된 사진의 내용이 일치하지 않습니다.');
+ return blob;
+}
+export async function uploadEvidenceFile(role,blob) {
+ if(!['incident','front','rear','evidence'].includes(role)||blob?.type!=='image/jpeg'||!blob.size||blob.size>420000)throw Error('첨부 사진 형식과 용량을 확인하세요.');
+ const actor=session?.user?.id;
+ const path=actor+'/'+role+'/'+await evidenceHash(blob)+'.jpg';
+ if(!actor||actor!==session?.user?.id)throw Error('다시 로그인하세요.');
+ const response=await evidenceRequest(path,blob);
+ if(!response.ok){
+   const body=await response.json().catch(()=>({}));
+   if(response.status!==409 && body.error!=='Duplicate' && body.code!=='ResourceAlreadyExists')throw Error('사진을 올리지 못했습니다. 연결과 권한을 확인한 뒤 다시 저장하세요.');
+ }
+ // Verify even on a duplicate or retried upload before linking it to a record.
+ await readEvidenceFile(path);
+ return 'ev1:'+path;
+}
 const trainingPath=p=>/^[0-9a-f-]{36}\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.(pdf|jpg|png|webp)$/.test(p);
 export async function uploadTrainingFile(courseId,fileId,blob,ext){
  if(profile?.role!=='admin'||![courseId,fileId].every(v=>/^[0-9a-f-]{36}$/.test(v))||!['pdf','jpg','png','webp'].includes(ext)||blob.size>16777216)throw Error('교육 첨부자료와 관리자 권한을 확인하세요.');await ensureToken();const path=session.user.id+'/'+courseId+'/'+fileId+'.'+ext;

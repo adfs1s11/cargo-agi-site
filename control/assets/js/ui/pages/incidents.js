@@ -107,7 +107,7 @@ export default function renderIncidents(view) {
         <div class="grid grid-2" style="gap:0 18px;margin-top:12px">
           ${[['기사', i.driverName || '-'], ['연락처', driver?.phone || '-'], ['차량번호', i.vehicleNo || '-'], ['차대번호', i.vin || '-'], ['거래처', i.customer || '-'], ['도착지', i.destination || '-'], ['비용', i.cost ? `${nf(i.cost)}원` : '-'], ['등록', timeAgo(i.createdAt)]].map(([k, v]) => `<div style="display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid var(--line-2)"><span class="small muted">${k}</span><span class="small strong" style="text-align:right">${esc(v)}</span></div>`).join('')}
         </div>
-        ${photos.length ? `<div class="section"><div class="section-head"><h3>첨부 사진</h3><span class="hint">${photos.length}장</span></div><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:7px">${photos.map((p) => `<img src="${p.dataUrl}" data-photo="${p.id}" style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:9px;cursor:zoom-in;border:1px solid var(--line)">`).join('')}</div></div>` : ''}
+        ${photos.length ? `<div class="section"><div class="section-head"><h3>첨부 사진</h3><span class="hint">${photos.length}장</span></div><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:7px">${photos.map((p) => p.unavailable ? '<span>사진을 열지 못했습니다. 다시 조회하세요.</span>' : `<img src="${esc(p.dataUrl)}" data-photo="${esc(p.id)}" style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:9px;cursor:zoom-in;border:1px solid var(--line)">`).join('')}</div></div>` : ''}
       `,
       foot: `
         ${i.status !== 'closed' ? `<button class="btn btn-ghost" id="st-processing">처리중</button><button class="btn btn-primary" id="st-close">${icon('check')} 완료 처리</button>` : '<button class="btn btn-ghost" id="st-reopen" style="margin-left:auto">다시 열기</button>'}
@@ -115,7 +115,7 @@ export default function renderIncidents(view) {
       onMount(el, close) {
         el.querySelectorAll('[data-photo]').forEach((img) => img.onclick = () => {
           const p = photos.find((x) => x.id === img.dataset.photo);
-          if (p) openModal({ title: '첨부 사진', body: `<img src="${p.dataUrl}" style="width:100%;border-radius:10px">` });
+          if (p) openModal({ title: '첨부 사진', body: `<img src="${esc(p.dataUrl)}" style="width:100%;border-radius:10px">` });
         });
         const update = async (status, msg) => { await setIncidentStatus(i.id, status); close(); toast(msg, 'success'); renderIncidents(view); };
         el.querySelector('#st-processing')?.addEventListener('click', () => update('processing', '처리중으로 변경했습니다.'));
@@ -133,7 +133,7 @@ export default function renderIncidents(view) {
     const id = d.id;
     const { el, close } = openModal({
       title: item ? '이슈 수정' : '사고·클레임 등록',
-      sub: '사진은 자동 압축되어 기기에 저장됩니다.',
+      sub: '사진은 자동 압축됩니다. 운영 사진은 권한이 있는 직원만 열 수 있습니다.',
       size: 'wide',
       body: `<div class="form-grid">
         ${field('발생일', `<input class="input" type="date" id="i-date" value="${esc(d.date)}">`, { req: true })}
@@ -165,14 +165,14 @@ export default function renderIncidents(view) {
         const drawThumbs = async () => {
           const old = await photosFor(existing);
           thumbs.innerHTML = [
-            ...old.map((p) => `<div style="position:relative"><img src="${p.dataUrl}" style="width:76px;height:76px;object-fit:cover;border-radius:8px;border:1px solid var(--line)"><button type="button" data-old="${p.id}" style="position:absolute;top:-5px;right:-5px;width:18px;height:18px;border-radius:50%;background:#333;color:#fff;font-size:11px;line-height:1">×</button></div>`),
+            ...old.map((p) => p.unavailable ? '<span>기존 첨부 유지 · 사진 조회 실패</span>' : `<div style="position:relative"><img src="${esc(p.dataUrl)}" style="width:76px;height:76px;object-fit:cover;border-radius:8px;border:1px solid var(--line)"><button type="button" data-old="${esc(p.id)}" style="position:absolute;top:-5px;right:-5px;width:18px;height:18px;border-radius:50%;background:#333;color:#fff;font-size:11px;line-height:1">×</button></div>`),
             ...newPhotos.map((p, idx) => `<div style="position:relative"><img src="${p.preview}" style="width:76px;height:76px;object-fit:cover;border-radius:8px;border:1px solid var(--line)"><button type="button" data-new="${idx}" style="position:absolute;top:-5px;right:-5px;width:18px;height:18px;border-radius:50%;background:#333;color:#fff;font-size:11px;line-height:1">×</button></div>`),
           ].join('') || '<span class="tiny muted">첨부된 사진이 없습니다.</span>';
           thumbs.querySelectorAll('[data-new]').forEach((b) => b.onclick = () => { newPhotos.splice(Number(b.dataset.new), 1); drawThumbs(); });
           thumbs.querySelectorAll('[data-old]').forEach((b) => b.onclick = async () => {
             const pid = b.dataset.old;
             existing.splice(existing.indexOf(pid), 1);
-            await deletePhoto(pid);
+            // Apply removals only after the edited record is saved.
             drawThumbs();
           });
         };
@@ -227,6 +227,7 @@ export default function renderIncidents(view) {
               photos: [...existing, ...savedIds],
               request: _el.querySelector('#i-req').value.trim(),
             });
+            for(const pid of item?.photos||[]){if(!existing.includes(pid)&&!pid.startsWith('ev1:'))await deletePhoto(pid);}
             _close();
             toast('사고·클레임을 저장했습니다. 평가에 반영됩니다.', 'success');
             renderIncidents(view);

@@ -2,6 +2,7 @@
 import * as db from './db.js';
 import { state } from './data.js';
 import { uid } from './utils.js';
+import {supabaseMode,uploadEvidenceFile,readEvidenceFile} from './supabase-session.js';
 
 export async function compressPhotoBlob(file, { maxWidth = 1600, quality = 0.72, maxBytes = 420000 } = {}) {
   if (!file?.type?.startsWith('image/')) throw new Error('이미지 파일만 첨부할 수 있습니다.');
@@ -30,16 +31,22 @@ export async function compressPhotoBlob(file, { maxWidth = 1600, quality = 0.72,
 
 export async function compressImage(file, options) {
   const {blob,width,height}=await compressPhotoBlob(file,options);
-  const dataUrl=await new Promise((resolve,reject)=>{
+  return {dataUrl:await imageDataUrl(blob),width,height,bytes:blob.size};
+}
+function imageDataUrl(blob) {
+  return new Promise((resolve,reject)=>{
     const reader=new FileReader();
     reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(reader.error);
     reader.readAsDataURL(blob);
   });
-  return {dataUrl,width,height,bytes:blob.size};
 }
 
 export async function savePhoto(incidentId, file) {
   const cfg = state.settings.photo || {};
+  if(supabaseMode()){
+    const {blob}=await compressPhotoBlob(file,{maxWidth:cfg.maxWidth||1600,quality:cfg.quality||0.72});
+    return {id:await uploadEvidenceFile('incident',blob),bytes:blob.size};
+  }
   const est = await db.estimateStorage();
   if (est && est.ratio > (cfg.blockAt || 0.88)) {
     throw new Error(`저장 공간이 부족합니다(${Math.round(est.ratio * 100)}%). 사진 정리 후 다시 시도하세요.`);
@@ -58,14 +65,21 @@ export async function savePhoto(incidentId, file) {
 }
 
 export async function getPhoto(id) {
+  if(typeof id==='string'&&id.startsWith('ev1:')){
+    const path=id.slice(4);
+    const blob=await readEvidenceFile(path);
+    return {id,role:path.split('/')[1],dataUrl:await imageDataUrl(blob),bytes:blob.size};
+  }
   return db.get('photos', id);
 }
 
 export async function photosFor(ids = []) {
   const out = [];
   for (const id of ids) {
-    const p = await getPhoto(id);
-    if (p) out.push(p);
+    try{
+      const p=await getPhoto(id);
+      out.push(p||{id,unavailable:true});
+    }catch{out.push({id,unavailable:true});}
   }
   return out;
 }

@@ -2,7 +2,8 @@ import {safetyLoadCheck} from './safety-load.js';
 import * as db from './db.js';
 import {uid,todayStr,addDays} from './utils.js';
 import {state,reloadAll} from './data.js';
-import {compressImage} from './photos.js';
+import {compressImage,compressPhotoBlob} from './photos.js';
+import {supabaseMode,uploadEvidenceFile} from './supabase-session.js';
 import {inspectionResult,nextQuarterEnd} from './vehicle-safety-policy.js';
 export const TEMPLATE_KEY='vehicleSafetyTemplates:v1', SOURCE_KEY='vehicleSafetySources:v1';
 export const isVehicleSafety=r=>r?.recordType==='vehicleSafety';
@@ -11,12 +12,31 @@ export async function safetyDocuments(){return (await db.getAll('safety')).filte
 export function latestDocuments(rows){const roots=new Map();for(const r of [...rows].sort((a,b)=>a.createdAt.localeCompare(b.createdAt)))if(['daily','periodic','plan'].includes(r.kind))roots.set(r.rootId||r.id,r);return [...roots.values()];}
 export async function prepareSafetyPhotos(files=[],roles=[]){
   if(files.length>6)throw Error('사진은 한 번에 6장까지 등록하세요.');
-  const photos=[];for(let i=0;i<files.length;i++){const f=files[i];if(!f.type.startsWith('image/'))throw Error('이미지 파일을 선택하세요.');const image=await compressImage(f,{maxWidth:1280,quality:.65,maxBytes:180000});if(image.bytes>200000)throw Error('사진 용량이 큽니다. 더 작은 사진을 선택하세요.');photos.push({id:uid('vsp'),ownerType:'vehicleSafety',dataUrl:image.dataUrl,bytes:image.bytes,originalName:f.name,role:roles[i]||'evidence',createdAt:new Date().toISOString()});}return photos;
+  const photos=[];
+  const options={maxWidth:1280,quality:.65,maxBytes:180000};
+  for(const [i,file] of files.entries()){
+    const role=roles[i]||'evidence';
+    if(supabaseMode()){
+      const {blob}=await compressPhotoBlob(file,options);
+      photos.push({role,blob});
+    }else{
+      const image=await compressImage(file,options);
+      photos.push({id:uid('vsp'),ownerType:'vehicleSafety',dataUrl:image.dataUrl,bytes:image.bytes,originalName:file.name,role,createdAt:new Date().toISOString()});
+    }
+  }
+  return photos;
 }
 async function writeDocument(row,photos=[],updateEquipment){
+  const remote=supabaseMode();
+  if(remote){
+    const links=[];
+    for(const photo of photos)links.push(await uploadEvidenceFile(photo.role,photo.blob));
+    row.photos=links;
+  }
   const database=await db.openDb();
   await new Promise((resolve,reject)=>{const tx=database.transaction(['safety','photos','equipment'],'readwrite');tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error||Error('안전기록 저장 취소'));
-    tx.objectStore('safety').add(row);for(const photo of photos)tx.objectStore('photos').add({...photo,ownerId:row.id});
+    tx.objectStore('safety').add(row);
+    if(!remote)for(const photo of photos)tx.objectStore('photos').add({...photo,ownerId:row.id});
     if(updateEquipment){const s=tx.objectStore('equipment'),request=s.get(row.vehicleId);request.onsuccess=()=>{if(!request.result){tx.abort();return;}s.put(updateEquipment(request.result));};}
   });await reloadAll();return row;
 }
