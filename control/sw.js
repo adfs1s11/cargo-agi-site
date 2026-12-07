@@ -1,6 +1,6 @@
 /* M&M 통합 운송 관제 — 오프라인 앱 셸 */
 const CACHE_PREFIX = 'mmtc-control-';
-const CACHE = CACHE_PREFIX + 'v272-agent-yard';
+const CACHE = CACHE_PREFIX + 'v273-field-inspectors';
 const ASSETS = [
   "./assets/js/ui/agent-yard.js?v=20261207-agent-yard",
   "./assets/css/port-workspace.css?v=20261207-port-crew",
@@ -19,7 +19,7 @@ const ASSETS = [
   "./assets/css/workspace-navigation.css?v=20261203-closing-list",
   "./assets/icon-192.png",
   "./assets/icon-512.png",
-  "./assets/js/app.js?v=20261207-agent-yard",
+  "./assets/js/app.js?v=20261208-inspectors",
   "./assets/js/core/assign.js?v=20261204-dispatch-routing",
   "./assets/js/core/auth.js?v=20261206-session-security",
   "./assets/js/core/brand-policy.js?v=20261204-showrooms",
@@ -142,7 +142,7 @@ const ASSETS = [
   "./assets/js/core/vehicle-registration.js?v=20261202-reg-freight",
   "./assets/js/core/vehicle-safety-policy.js",
   "./assets/js/core/vehicle-safety.js?v=20261207-private-evidence",
-  "./assets/js/core/workspace-access.js?v=20261207-import-home",
+  "./assets/js/core/workspace-access.js?v=20261208-inspectors",
   "./assets/js/core/workspace-cache.js?v=20261204-daily",
   "./assets/js/core/workspace-freshness.js?v=20261204-daily",
   "./assets/js/core/workspace-lazy.js?v=20261206-port-transport",

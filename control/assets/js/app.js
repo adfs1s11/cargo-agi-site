@@ -261,6 +261,21 @@ async function boot() {
     checkingLogin=false;
     if (!isAuthenticated()) { renderLogin($('#view')); return; }
     document.body.classList.remove('auth-mode', 'auth-pending');
+    if(supabaseMode()&&workspaceProfile()?.role==='field_inspector'){
+      const canonical='#/m/agent?task=yard';
+      const stayInYard=()=>{if(location.hash!==canonical)history.replaceState(null,'',canonical);};
+      stayInYard();
+      window.addEventListener('hashchange',stayInYard);
+      document.body.classList.add('role-mode');
+      document.title='현장검차 담당 · 차량 위치';
+      const view=$('#view');
+      view.innerHTML='<div class="role-card"><div class="row-between"><h1>현장검차 담당</h1><button class="btn" type="button" data-logout>로그아웃</button></div><p>상품차량 QR을 촬영해 배차를 확인하고 위치를 입력하세요.</p></div><section class="agent-yard"></section>';
+      view.querySelector('[data-logout]').onclick=logout;
+      const {mountAgentYard}=await import('./ui/agent-yard.js');
+      mountAgentYard(view.querySelector('.agent-yard'));
+      document.body.dataset.ready='1';
+      return;
+    }
     const forwardingOnly=supabaseMode()&&workspaceProfile()?.role==='forwarding';
     const executiveHome=supabaseMode()&&(openingExecutive()||workspaceProfile()?.role==='executive_dashboard');
     if(executiveHome&&workspaceProfile()?.role==='executive_dashboard'&&parseHash().path!=='executive')history.replaceState(null,'','#/executive');
