@@ -1,9 +1,9 @@
 /* M&M 통합 운송 관제 — 오프라인 앱 셸 */
 const CACHE_PREFIX = 'mmtc-control-';
-const CACHE = CACHE_PREFIX + 'v262-port-vin';
+const CACHE = CACHE_PREFIX + 'v263-port-brands';
 const ASSETS = [
-  "./assets/js/ui/port-manifest.js?v=20261207-port-vin",
-  "./assets/js/ui/port-counts.js?v=20261207-port-vin",
+  "./assets/js/ui/port-manifest.js?v=20261207-port-brands",
+  "./assets/js/ui/port-counts.js?v=20261207-port-brands",
   "./apps-script/MainBoardReadOnly.gs",
   "./assets/NotoSansKR-ui.woff2",
   "./assets/css/app.css?v=20261206-session-security",
@@ -222,7 +222,7 @@ const ASSETS = [
   "./assets/js/ui/pages/kgm.js?v=20261206-fleet-links",
   "./assets/js/ui/pages/load-efficiency.js?v=20261205-stability",
   "./assets/js/ui/pages/monthly-history.js",
-  "./assets/js/ui/pages/port-transport.js?v=20261207-port-vin",
+  "./assets/js/ui/pages/port-transport.js?v=20261207-port-brands",
   "./assets/js/ui/pages/products.js?v=20261207-product-upload",
   "./assets/js/ui/product-upload.js",
   "./assets/js/core/product-upload.js",

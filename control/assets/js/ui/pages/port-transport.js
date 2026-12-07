@@ -15,8 +15,9 @@ export default async function renderPort(view,{section='port-import'}={}){
  let manifestPeriod='',stopCounts,vehicles=new Map();
  let rows=[],loaded=false,request=0,closingFilter='',stageFilter='',partyLookup;
  view.innerHTML=`<section class="card card-pad"><div class="toolbar"><label>시작일 <input class="input" type="date" data-from value="${from}"></label><label>종료일 <input class="input" type="date" data-to value="${to}"></label><button class="btn btn-primary" data-load>기간 조회</button><span role="status" data-msg></span></div>
+ ${section==='port-import'?'<div data-manifest></div><details class="card-pad" data-legacy><summary>운송 일정 · 마감 · 주간 실적</summary>':''}
  <div class="toolbar"><label>업무 <select class="select" data-scope>${options({'':'전체','imports':'수입 보세 전체',...services},scope)}</select></label><button class="btn" data-export disabled>엑셀 다운로드</button>${edit?'<button class="btn btn-primary" data-add>운송 일정 등록</button>':''}</div>
- ${section==='port-import'?'<div data-manifest></div>':''}<nav class="toolbar" aria-label="업무 보기" data-tabs></nav><div data-result></div></section>`;
+ <nav class="toolbar" aria-label="업무 보기" data-tabs></nav><div data-result></div>${section==='port-import'?'</details>':''}</section>`;
  const el=k=>view.querySelector('[data-'+k+']'),msg=t=>{el('msg').textContent=t;};
  const within=d=>d&&d>=from&&d<=to;
  const scoped=()=>rows.filter(r=>!scope||(scope==='imports'?r.service!=='kgm':r.service===scope));
@@ -51,11 +52,24 @@ export default async function renderPort(view,{section='port-import'}={}){
  async function load(){
   const a=el('from').value,b=el('to').value,days=(Date.parse(b)-Date.parse(a))/86400000;
   if(!Number.isInteger(days)||days<0||days>92){msg('조회 기간을 1~93일로 지정하세요.');return;}
-  const seq=++request;msg('운송 일정을 조회하고 있습니다…');
+  const seq=++request;
+  if(section==='port-import'){
+   from=a;to=b;
+   if(manifestPeriod!==a+b){
+    stopCounts?.();manifestPeriod=a+b;
+    const panel=document.createElement('section');el('manifest').replaceChildren(panel);
+    stopCounts=mountManifest(panel,{edit,from:a,to:b,onSaved:async day=>{
+     if(!panel.isConnected)return;
+     if(day<a||day>b){el('from').value=day;el('to').value=day;}
+     await load();
+    }});
+   }
+   if(!el('legacy').open){msg('');return;}
+  }
+  msg('운송 일정을 조회하고 있습니다…');
   try{const next=await workspaceRpc('mm_port_transport_read',{p_from:a,p_to:b});
    if(seq!==request||!view.isConnected)return;
    rows=next;from=a;to=b;loaded=true;draw();msg(a+' ~ '+b+' 조회 완료');
-   if(section==='port-import'&&manifestPeriod!==a+b){stopCounts?.();manifestPeriod=a+b;stopCounts=mountManifest(el('manifest'),{edit,from:a,to:b,onSaved:load});}
    if(section!=='port-export'){
     try{const items=await workspaceRpc('mm_port_vin_read',{p_from:a,p_to:b});if(seq!==request||!view.isConnected)return;vehicles=new Map(items.map(r=>[r.job,r]));draw();}
     catch(err){if(seq===request)msg('일정 조회 완료 · 차량별 기사 조회 지연 · '+err.message);}
@@ -116,6 +130,7 @@ export default async function renderPort(view,{section='port-import'}={}){
    }catch(err){saving=false;buttons.forEach(b=>b.disabled=false);d.querySelector('[data-error]').textContent=err.message;}
   };d.showModal();
  }
+ if(el('legacy'))el('legacy').ontoggle=()=>{if(el('legacy').open)load();};
  el('load').onclick=()=>{manifestPeriod='';return load();};el('scope').onchange=e=>{scope=e.target.value;draw();};if(edit)el('add').onclick=()=>dialog(null);
  el('tabs').onclick=e=>{if(e.target.dataset.mode){mode=e.target.dataset.mode;draw();}};
  el('result').onchange=e=>{if(e.target.hasAttribute('data-closefilter'))closingFilter=e.target.value;else if(e.target.hasAttribute('data-stagefilter'))stageFilter=e.target.value;else return;draw();};
