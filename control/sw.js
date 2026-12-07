@@ -1,6 +1,6 @@
 /* M&M 통합 운송 관제 — 오프라인 앱 셸 */
 const CACHE_PREFIX = 'mmtc-control-';
-const CACHE = CACHE_PREFIX + 'v269-private-evidence';
+const CACHE = CACHE_PREFIX + 'v270-product-display';
 const ASSETS = [
   "./assets/css/port-workspace.css?v=20261207-port-crew",
   "./assets/js/ui/port-crew.js?v=20261207-port-crew",
@@ -93,7 +93,7 @@ const ASSETS = [
   "./assets/js/core/password-recovery.js",
   "./assets/js/core/photos.js?v=20261207-private-evidence",
   "./assets/js/core/port-transport.js?v=20261206-port-transport",
-  "./assets/js/core/product-family.js",
+  "./assets/js/core/product-family.js?v=20261207-product-display",
   "./assets/js/core/product-history-store.js",
   "./assets/js/core/product-history.js",
   "./assets/js/core/product-spec-model.js",
@@ -225,7 +225,7 @@ const ASSETS = [
   "./assets/js/ui/pages/load-efficiency.js?v=20261205-stability",
   "./assets/js/ui/pages/monthly-history.js",
   "./assets/js/ui/pages/port-transport.js?v=20261207-port-brands",
-  "./assets/js/ui/pages/products.js?v=20261207-product-upload",
+  "./assets/js/ui/pages/products.js?v=20261207-product-display",
   "./assets/js/ui/product-upload.js",
   "./assets/js/core/product-upload.js",
   "./assets/js/ui/pages/registration-editor.js?v=20261202-reg-freight",

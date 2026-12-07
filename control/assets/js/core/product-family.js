@@ -29,6 +29,12 @@ export function productFamily(product={}){
  return {held:true,reason:'제조사·대표 모델 확인 필요',sourceModel:original};
 }
 export function familyId(key){let n=2166136261;for(const c of key)n=Math.imul(n^c.charCodeAt(0),16777619);return 'prd_rep_'+(n>>>0).toString(16);}
+// Staff projections omit recordType and familyKey but preserve the canonical ID.
+export function displayProduct(row){
+ if(row.recordType || !row.id?.startsWith('prd_rep_') || !row.brand || !row.model)return row;
+ const familyKey=row.brand+':'+row.model.toUpperCase();
+ return row.id===familyId(familyKey)?{...row,recordType:'representative',familyKey}:row;
+}
 export function representativeRows(products=[]){
  const groups=new Map();for(const p of products){if(p.active===false||p.status==='inactive')continue;const f=p.recordType==='representative'?{key:p.familyKey,brand:p.brand,model:p.model}:productFamily(p);if(f.held||!f.key)continue;if(!groups.has(f.key))groups.set(f.key,{...f,members:[],record:null});const g=groups.get(f.key);if(p.recordType==='representative')g.record=p;else g.members.push(p);}
  return [...groups.values()].map(g=>({...g.record,id:g.record?.id||familyId(g.key),brand:g.brand,model:g.model,familyKey:g.key,recordType:'representative',sourceMembers:g.members,trim:'대표 모델 · 세부 출고명 '+g.members.length+'개',registered:!!g.record}));

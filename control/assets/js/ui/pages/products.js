@@ -1,10 +1,10 @@
 import {openProductUpload} from '../product-upload.js';
 import {uploadHeaders,exportProduct} from '../../core/product-upload.js';
-import {productFamily,representativeRows} from '../../core/product-family.js';
+import {productFamily,representativeRows,displayProduct} from '../../core/product-family.js';
 import {SPEC_FIELDS,rangeLabel,specComplete} from '../../core/product-spec-model.js';
 import {openProductSpecUpdate,specDetails,sourceLinks} from '../product-spec-ui.js';
 import {ensureWorkspaceStores,ensureReferenceHistory,confirmSupabaseSaved} from '../../core/supabase-cloud.js';
-import {supabaseMode} from '../../core/supabase-session.js';
+import {supabaseMode,workspaceProfile} from '../../core/supabase-session.js';
 import {analyzeProductHistory} from '../../core/product-history.js';
 import {saveProductsFromHistory} from '../../core/product-history-store.js';
 import {flushShared} from '../../core/cloud.js';
@@ -30,24 +30,27 @@ const BRAND_SITES = {
 };
 
 export default function renderProducts(view) {
+  const products=state.products.map(displayProduct);
+  const fullAccess=!supabaseMode()||workspaceProfile()?.role==='admin';
   const ui = { q: '', brand: '', staleOnly: false,mode:'representatives' };let shownProducts=[];
-  const stale = staleProducts(31).filter(p=>p.recordType!=='representative');
+  const stale = fullAccess?staleProducts(31).filter(p=>p.recordType!=='representative'):[];
 
   view.innerHTML = `
     ${pageHead('상품차량', '대표 모델 제원과 세부 출고명·운송 이력을 함께 관리합니다.', `
       <button class="btn btn-primary" id="btn-specs">공식 제원·대표 모델 반영</button><button class="btn btn-primary" id="btn-history">배차 이력에서 추출·검토</button><button class="btn btn-ghost" id="btn-import">${icon('upload')} 상품차량 파일 업로드</button>
       <button class="btn btn-ghost" id="btn-export">${icon('download')} 내보내기</button>
       <button class="btn btn-primary" id="btn-add">${icon('plus')} 모델 추가</button>`)}
+    ${fullAccess?'<p class="small muted">기존 차량을 수정할 때는 ‘내보내기’로 받은 양식의 등록ID와 등록구분을 유지해 주세요. 같은 이름의 대표 모델과 세부 출고명을 구분하는 데 사용합니다.</p>':''}
     <div class="grid grid-4" style="margin-bottom:14px">
-      ${kpi({ label: '대표 모델', value: nf(representativeRows(state.products).length), unit: '개', iconName: 'car', foot: `세부 출고명 ${nf(state.products.filter(p=>p.recordType!=='representative').length)}개 보존` })}
-      ${kpi({ label: '주요 제원 확인', value: nf(representativeRows(state.products).filter(specComplete).length), unit: '개', iconName: 'refresh', tone: stale.length ? 'warn' : 'good', foot:'중량·전장·차체폭·전고 참고값' })}
-      ${kpi({ label: '등급 검토 후보', value: nf(state.products.filter(p=>p.historyEvidence?.segment?.candidate).length), unit:'개', iconName:'chart', foot:'5대 적재 장비 · 월별 회전 기준' })}
-      ${kpi({ label: '최근 최신화', value: state.products.length ? shortDate([...state.products].sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)))[0].updatedAt) : '-', iconName: 'calendar', foot: '가장 최근 갱신일' })}
+      ${kpi({ label: '대표 모델', value: nf(representativeRows(products).length), unit: '개', iconName: 'car', foot: `세부 출고명 ${nf(products.filter(p=>p.recordType!=='representative').length)}개 보존` })}
+      ${kpi({ label: '주요 제원 확인', value: nf(representativeRows(products).filter(specComplete).length), unit: '개', iconName: 'refresh', tone: stale.length ? 'warn' : 'good', foot:'중량·전장·차체폭·전고 참고값' })}
+      ${kpi({ label: '등급 검토 후보', value: nf(products.filter(p=>p.historyEvidence?.segment?.candidate).length), unit:'개', iconName:'chart', foot:'5대 적재 장비 · 월별 회전 기준' })}
+      ${kpi({ label: '최근 최신화', value: !fullAccess?'—':products.length ? shortDate([...products].sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)))[0].updatedAt) : '-', iconName: 'calendar', foot: '가장 최근 갱신일' })}
     </div>
     ${stale.length ? banner(`<b>${stale.length}개 모델</b>의 시세 확인일이 없거나 31일 이상 지났습니다. 브랜드 공식 사이트·딜러 시세를 확인하고 최신화하세요.<br><span class="tiny">정적 웹앱은 브랜드 사이트의 자동 수집이 차단(CORS·이용약관)되어 있어, 확인 후 일괄 반영하는 방식이 안전합니다.</span>`, 'warn', `<button class="btn btn-sm btn-ghost" id="btn-monthly" style="margin-left:auto">${icon('refresh')} 월간 최신화</button>`) : ''}
     <div class="toolbar" style="margin-bottom:12px">
       ${searchInput('f-q', '브랜드·대표 모델·세부 출고명 검색')}
-      <select class="select select-sm" id="f-mode" aria-label="상품차량 보기"><option value="representatives">대표 모델·제원</option><option value="details">세부 출고명 원본</option><option value="held">모델명 확인 필요</option></select><select class="select select-sm" id="f-brand"><option value="">전체 브랜드</option>${[...new Set([...state.products.map(p=>p.brand),...representativeRows(state.products).map(p=>p.brand)])].sort().map((b) => `<option>${esc(b)}</option>`).join('')}</select>
+      <select class="select select-sm" id="f-mode" aria-label="상품차량 보기"><option value="representatives">대표 모델·제원</option><option value="details">세부 출고명 원본</option><option value="held">모델명 확인 필요</option></select><select class="select select-sm" id="f-brand"><option value="">전체 브랜드</option>${[...new Set([...products.map(p=>p.brand),...representativeRows(products).map(p=>p.brand)])].sort().map((b) => `<option>${esc(b)}</option>`).join('')}</select>
       <label class="check"><input type="checkbox" id="f-stale"> 중량·크기 미확인만</label>
       <div style="flex:1"></div>
       <span class="small muted" id="cnt"></span>
@@ -70,7 +73,7 @@ export default function renderProducts(view) {
 
   const renderRows = () => {
     const q = ui.q.trim().toLowerCase();
-    let rows = (ui.mode==='representatives'?representativeRows(state.products):state.products.filter(p=>p.recordType!=='representative'&&(ui.mode!=='held'||productFamily(p).held))).filter((p) => (!ui.brand || p.brand === ui.brand) && (!ui.staleOnly || !specComplete(p)));
+    let rows = (ui.mode==='representatives'?representativeRows(products):products.filter(p=>p.recordType!=='representative'&&(ui.mode!=='held'||productFamily(p).held))).filter((p) => (!ui.brand || p.brand === ui.brand) && (!ui.staleOnly || !specComplete(p)));
     if (q) rows = rows.filter((p) => `${p.brand} ${p.model} ${p.trim} ${p.dealer} ${p.note} ${(p.sourceMembers||[]).map(m=>m.model).join(" ")}`.toLowerCase().includes(q));
     rows.sort((a, b) => a.brand.localeCompare(b.brand, 'ko') || a.model.localeCompare(b.model, 'ko'));
     shownProducts=rows;$('#cnt').textContent = `${rows.length}개 · ${ui.mode==='representatives'?'대표 모델':ui.mode==='held'?'모델명 확인 대상':'세부 출고명 원본'}`;
@@ -85,10 +88,10 @@ export default function renderProducts(view) {
       return `<tr class="clickable" data-id="${esc(p.id)}">
         <td><div class="t-title">${esc(p.brand)}</div>${BRAND_SITES[p.brand] ? `<a href="${BRAND_SITES[p.brand]}" target="_blank" rel="noopener" class="tiny link">공식 사이트 ↗</a>` : ''}</td>
         <td><button class="row-detail" type="button" title="차종 정보 열기">${esc(p.model)}</button><div class="tiny muted">${esc(p.trim || '-')}</div></td>
-        <td class="num">${esc(rangeLabel(p,'weightKg'))}</td><td>${esc([rangeLabel(p,'lengthMm'),rangeLabel(p,'widthMm'),rangeLabel(p,'heightMm')].join(' × '))}<div class="tiny muted">${p.specStatus==='reference'?'공식 대표 검토 범위 · 실제 차량 대조':p.specStatus==='partial'?'일부 제원 확인 필요':'제원·출처 확인 필요'}</div></td><td class="small">접음 ${esc(rangeLabel(p,'widthFoldedMm'))}<br>펼침 ${esc(rangeLabel(p,'widthWithMirrorsMm'))}<br>${sourceLinks(p.specSources||[])}<div class="tiny muted">${esc(p.specVerifiedAt||'')}</div></td>
+        <td class="num">${esc(rangeLabel(p,'weightKg'))}</td><td>${esc([rangeLabel(p,'lengthMm'),rangeLabel(p,'widthMm'),rangeLabel(p,'heightMm')].join(' × '))}<div class="tiny muted">${p.specStatus==='reference'?'공식 대표 검토 범위 · 실제 차량 대조':p.specStatus==='partial'?'일부 제원 확인 필요':!fullAccess&&specComplete(p)?'등록된 주요 제원':'제원·출처 확인 필요'}</div></td><td class="small">접음 ${esc(rangeLabel(p,'widthFoldedMm'))}<br>펼침 ${esc(rangeLabel(p,'widthWithMirrorsMm'))}<br>${sourceLinks(p.specSources||[])}<div class="tiny muted">${esc(p.specVerifiedAt||'')}</div></td>
         <td class="small">${p.recordType==='representative'?(p.registered?'공통 대표 모델':'대표 연결 전'):'세부 출고명'}</td>
         <td><span class="tag">${esc(p.sourceMembers?.length??'원본')}</span></td>
-        <td><span class="badge ${isStale ? 'amber' : 'gray'}">${esc(p.specVerifiedAt||'미확인')}</span>${!specComplete(p) ? '<div class="tiny" style="color:#a86a10">제원 확인 필요</div>' : ''}</td>
+        <td><span class="badge ${isStale ? 'amber' : 'gray'}">${esc(p.specVerifiedAt||(fullAccess?'미확인':specComplete(p)?'주요 제원 등록':'일부 미입력'))}</span>${!specComplete(p) ? '<div class="tiny" style="color:#a86a10">제원 확인 필요</div>' : ''}</td>
         <td><button class="icon-btn" aria-label="상품차량 수정" data-edit="${esc(p.id)}">${icon('edit')}</button></td>
       </tr>`;
     }).join('');
@@ -186,9 +189,11 @@ export default function renderProducts(view) {
 
   $('#btn-add').onclick = () => openEditor();
   $('#btn-monthly')?.addEventListener('click', openMonthly);
-  $('#btn-import').onclick = () => openProductUpload(()=>renderProducts(view));
+  $('#btn-import').disabled=!fullAccess;
+  $('#btn-import').title=fullAccess?'상품차량 원장에 반영':'전체 항목 파일 대조·반영은 관리자 계정에서 가능합니다.';
+  $('#btn-import').onclick = () => {if(fullAccess)openProductUpload(()=>renderProducts(view));};
   $('#btn-export').onclick = () => {
-    const rows = [uploadHeaders,...state.products.map(exportProduct)];
+    const rows = [uploadHeaders,...products.map(exportProduct)];
     exportXlsx({ 상품차량: rows }, 'M&M_상품차량.xlsx');
   };
   $('#f-q').addEventListener('input', debounce((e) => { ui.q = e.target.value; renderRows(); }, 180));
