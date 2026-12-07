@@ -1,6 +1,7 @@
 import { sharedOnlineMode } from '../core/shared-auth.js';
 import { login, sharedMode, needsLocalSetup, createLocalAccount } from '../core/auth.js';
-import {supabaseMode,resetWorkspacePassword} from '../core/supabase-session.js';
+import {supabaseMode,resetWorkspacePassword,workspaceProfile} from '../core/supabase-session.js';
+import {firstPage} from '../core/workspace-access.js';
 
 export default function renderLogin(view) {
   document.body.classList.add('auth-mode');
@@ -15,6 +16,7 @@ export default function renderLogin(view) {
       <div class="login-note">${sharedMode()?(sharedOnlineMode()?'직원 공용 로그인 · 온라인 공용 원장<br>로그인 후 회사의 같은 배차·기사 자료를 사용합니다.':'직원 공용 로그인 · 공용 원장 연결 준비 중'):'실제 기사와 배차 자료를 등록해 운영을 시작하세요.<br>계정은 로그인 후 관리자 페이지에서 변경하세요.'}</div>
     <div class="wm-login-links"><a href="driver-app/">기사 앱 접속</a><a href="customer/">고객사 배차 조회</a></div></form></section></div>`;
   document.body.dataset.loginReady = '1';
+  let resumeExpiredSession=false;
   if(supabaseMode()){
     view.querySelector('h2').textContent='직원 개인 로그인';
     view.querySelector('h2 + p').textContent='회사 이메일 또는 관리자가 발급한 직원 아이디로 로그인하세요.';
@@ -22,6 +24,7 @@ export default function renderLogin(view) {
     const input=view.querySelector('#login-id');input.type='text';input.maxLength=254;input.placeholder='회사 이메일 또는 발급받은 아이디';input.autocapitalize='none';input.spellcheck=false;
     view.querySelector('.login-note').textContent='공용 PC에서는 사용 후 로그아웃하세요. 비밀번호 재설정은 발급 관리자에게 문의하세요.';
     const notice=sessionStorage.getItem('mmtc.login.notice');sessionStorage.removeItem('mmtc.login.notice');
+    resumeExpiredSession=notice==='expired';
     if(notice)view.querySelector('#login-error').textContent=notice==='denied'?'직원 접근 권한을 확인해 주세요. 관리자에게 문의하세요.':'로그인 유효기간이 끝났습니다. 다시 로그인하면 선택한 메뉴로 돌아갑니다.';
     const recovery=document.createElement('button');recovery.type='button';recovery.id='login-recovery';recovery.className='btn btn-ghost';recovery.textContent='비밀번호 재설정 메일 받기';
     view.querySelector('#login-submit').after(recovery);
@@ -52,6 +55,9 @@ export default function renderLogin(view) {
         error.textContent = '아이디 또는 비밀번호가 일치하지 않습니다.';
         view.querySelector('#login-password').value = '';
         return;
+      }
+      if(supabaseMode()&&!resumeExpiredSession&&(!location.hash||/^#\/?(?:port-import)?(?:\?|$)/.test(location.hash))){
+        history.replaceState(null,'','#/'+firstPage(workspaceProfile()?.role));
       }
       location.reload();
     } catch (e) { error.textContent = e.message || '로그인에 실패했습니다. 연결 상태를 확인하세요.'; }

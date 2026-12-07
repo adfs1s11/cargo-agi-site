@@ -8,8 +8,7 @@ const group = (workspace, group, ...tasks) => ({workspace, group, tasks});
 export const catalog = [
   group('executive','경영 관리',task('경영진 대시보드',item('executive','경영진 대시보드','chart','운송·손익·장비와 사업계획 목표를 확인합니다.'))),
   group('import', '수입차 운영',
-    task('대시보드', item('dashboard','대시보드','dashboard','오늘의 운송량과 미배차 건수를 확인합니다.')),
-    task('입항차 보세운송',item('port-import','입항차 보세운송','calendar','PLS·PH선광의 별도 운송 일정과 실제 완료 물량을 관리합니다.')),
+    task('수입차 운영 대시보드', item('dashboard','수입차 운영 대시보드','dashboard','오늘의 운송량과 미배차 건수를 확인합니다.')),
     task('배차판·편성',
       item('board','배차판','board','배차 리스트와 회전별 편성 묶음, 가용 기사를 확인합니다.'),
       item('board','운송 이력 조회','calendar','기간별 배차를 브랜드·권역·도착지별로 조회하고 엑셀로 내려받습니다.','?view=period'),
@@ -19,6 +18,7 @@ export const catalog = [
       item('customer-share','거래처 배차 안내','link','고객사·딜러 조회 링크를 관리하고 브랜드별 배송 문자 대상과 문안을 검토합니다.'),
       item('customer-share','배송 문자 발송','link','브랜드와 배차 도착지를 연결하고 담당자에게 배정·출발을 안내합니다.','?tab=showrooms'),
       item('destination-regions','도착지·권역 전환표','route','도착지의 권역을 지정해 배차판과 고객 조회에 반영합니다.')),
+    task('입항차 보세운송',item('port-import','입항차 보세운송','calendar','PLS·PH선광의 별도 운송 일정과 실제 완료 물량을 관리합니다.')),
     task('운송이력·분석',
       item('monthly-history','월별 운송이력','calendar','과거 배차판 엑셀을 대조하고 누락된 운송을 등록합니다.'),
       item('load-efficiency','적재 대수별 운영 효율','chart','장비 정원별 실적과 2대 적재 장비의 활용 가능 구간을 봅니다.'))),
