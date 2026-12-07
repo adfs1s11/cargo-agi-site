@@ -75,13 +75,14 @@ function siteList(groups,date,openBoard){
 function card(title,value,detail,url){
  return '<a class="desk-kpi" href="'+esc(url)+'"><span>'+esc(title)+'</span><strong>'+esc(value)+'</strong><small>'+esc(detail)+'</small></a>';
 }
+import {mountPortCounts} from './port-counts.js';
 export async function renderDispatchDesk(view,attachSheets){
  const requested=new URLSearchParams(location.hash.split('?')[1]).get('date'),date=validDate(requested)?requested:state.workdate||todayStr();
  const board=(params={})=>href('board',{date,...params});
  const role=workspaceProfile()?.role,nonce=workspaceSession()?.nonce,token=Symbol();view.deskToken=token;
  const alive=()=>view.isConnected&&view.deskToken===token&&workspaceSession()?.nonce===nonce;
  const go=d=>{if(validDate(d))location.hash=dayLink(d);};
- view.innerHTML='<div class="dispatch-desk"><section class="desk-head"><nav class="desk-dates" aria-label="운송일">'+link(dayLink(addDays(date,-1)),'← 전날')+'<label>운송일 <input type="date" data-day value="'+esc(date)+'"></label>'+link(dayLink(addDays(date,1)),'다음날 →')+link(dayLink(todayStr()),'오늘')+'<label>자료 있는 날 <select data-days><option>최근 14일</option></select></label><button class="btn" data-refresh>다시 조회</button><small data-clock role="status">조회 중…</small></nav><nav class="desk-actions">'+link(board(),'배차판 열기')+link(href('formation',{date,tab:'packing'}),'배차 편성 · 묶음')+link(href('fleet',{date}),'가용 차량 · 기사')+'<button class="btn" id="dashboard-source-refresh">구글시트 즉시 대조</button></nav><nav class="desk-depts" aria-label="다른 부서 현황"></nav></section><div data-body role="region" aria-label="배차 현황"><p role="status">선택일 배차와 최근 추이를 확인하고 있습니다.</p></div><section class="desk-panel"><h3>구글시트 자동 연동</h3><p data-sync>금일·익일 갱신 기록 확인 중…</p><details id="dashboard-sources"><summary>갱신 기록 · 연결 설정</summary></details></section></div>';
+ view.innerHTML='<div class="dispatch-desk"><section class="desk-head"><nav class="desk-dates" aria-label="운송일">'+link(dayLink(addDays(date,-1)),'← 전날')+'<label>운송일 <input type="date" data-day value="'+esc(date)+'"></label>'+link(dayLink(addDays(date,1)),'다음날 →')+link(dayLink(todayStr()),'오늘')+'<label>자료 있는 날 <select data-days><option>최근 14일</option></select></label><button class="btn" data-refresh>다시 조회</button><small data-clock role="status">조회 중…</small></nav><nav class="desk-actions">'+link(board(),'배차판 열기')+link(href('formation',{date,tab:'packing'}),'배차 편성 · 묶음')+link(href('fleet',{date}),'가용 차량 · 기사')+'<button class="btn" id="dashboard-source-refresh">구글시트 즉시 대조</button></nav><nav class="desk-depts" aria-label="다른 부서 현황"></nav></section><div data-body role="region" aria-label="배차 현황"><p role="status">선택일 배차와 최근 추이를 확인하고 있습니다.</p></div><section class="desk-panel" data-port-counts></section><section class="desk-panel"><h3>구글시트 자동 연동</h3><p data-sync>금일·익일 갱신 기록 확인 중…</p><details id="dashboard-sources"><summary>갱신 기록 · 연결 설정</summary></details></section></div>';
  view.querySelector('[data-day]').onchange=e=>go(e.target.value);
  view.querySelector('[data-days]').onchange=e=>go(e.target.value);
  view.querySelector('[data-refresh]').onclick=()=>renderDispatchDesk(view,attachSheets);
@@ -93,6 +94,8 @@ export async function renderDispatchDesk(view,attachSheets){
  readSheetStatus().then(d=>{if(alive())view.querySelector('[data-sync]').textContent=(d.enabled?'자동 갱신 사용':'자동 갱신 중지')+' · '+(d.days||[]).map(x=>x.day+' '+(x.status==='verified'?'대조 완료':x.status==='no_tab'?'탭 없음':'상태 확인')+' / 문제 '+(x.issues||[]).length+'행').join(' · ');}).catch(()=>{if(alive())view.querySelector('[data-sync]').textContent='서버 기록 조회 필요';});
  const classes=refreshFleetClasses().then(()=>true,()=>false);
  const reviews=loadDispatchReview(date,date).catch(()=>null),regions=loadRegionMappings().then(()=>true,()=>false);
+ const portPanel=view.querySelector('[data-port-counts]');
+ if(allowed('port-import'))mountPortCounts(portPanel,date,date);else portPanel.hidden=true;
  const host=view.querySelector('[data-body]');
  let latestSummary;
  try{

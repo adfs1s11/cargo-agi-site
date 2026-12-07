@@ -1,7 +1,9 @@
 /* M&M 통합 운송 관제 — 오프라인 앱 셸 */
 const CACHE_PREFIX = 'mmtc-control-';
-const CACHE = CACHE_PREFIX + 'v261-product-upload';
+const CACHE = CACHE_PREFIX + 'v262-port-vin';
 const ASSETS = [
+  "./assets/js/ui/port-manifest.js?v=20261207-port-vin",
+  "./assets/js/ui/port-counts.js?v=20261207-port-vin",
   "./apps-script/MainBoardReadOnly.gs",
   "./assets/NotoSansKR-ui.woff2",
   "./assets/css/app.css?v=20261206-session-security",
@@ -164,7 +166,7 @@ const ASSETS = [
   "./assets/js/ui/directory-photo-field.js",
   "./assets/js/ui/directory-thumbnails.js",
   "./assets/js/ui/dispatch-change-view.js?v=20261204-dispatch-review",
-  "./assets/js/ui/dispatch-desk.js?v=20261206-origin-status",
+  "./assets/js/ui/dispatch-desk.js?v=20261207-port-vin",
   "./assets/js/ui/dispatch-workflow.js?v=20261130-ops-flow",
   "./assets/js/ui/driver-qualification-fields.js",
   "./assets/js/ui/driver-reviews.js",
@@ -220,7 +222,7 @@ const ASSETS = [
   "./assets/js/ui/pages/kgm.js?v=20261206-fleet-links",
   "./assets/js/ui/pages/load-efficiency.js?v=20261205-stability",
   "./assets/js/ui/pages/monthly-history.js",
-  "./assets/js/ui/pages/port-transport.js?v=20261206-port-transport",
+  "./assets/js/ui/pages/port-transport.js?v=20261207-port-vin",
   "./assets/js/ui/pages/products.js?v=20261207-product-upload",
   "./assets/js/ui/product-upload.js",
   "./assets/js/core/product-upload.js",

@@ -2,6 +2,7 @@ import {esc,exportXlsx,nf,todayStr} from '../../core/utils.js';
 import {workspaceProfile,workspaceRpc} from '../../core/supabase-session.js';
 import {services,brands,stages,sides,monday,weekly} from '../../core/port-transport.js';
 
+import {mountManifest} from '../port-manifest.js';
 const options=(map,selected)=>Object.entries(map).map(([k,label])=>`<option value="${esc(k)}" ${k===selected?'selected':''}>${esc(label)}</option>`).join('');
 const field=(name,label,value='',type='text',attrs='')=>`<label class="field">${label}<input class="input" name="${name}" type="${type}" value="${esc(value??'')}" ${attrs}></label>`;
 const table=(labels,body)=>`<div class="table-scroll"><table class="data"><thead><tr>${labels.map(x=>'<th scope="col">'+esc(x)+'</th>').join('')}</tr></thead><tbody>${body||'<tr><td colspan="'+labels.length+'">조회된 운송이 없습니다.</td></tr>'}</tbody></table></div>`;
@@ -11,10 +12,11 @@ export default async function renderPort(view,{section='port-import'}={}){
  const role=workspaceProfile()?.role,finance=['admin','settlement'].includes(role),edit=['admin','dispatch'].includes(role);
  const today=todayStr(),end=new Date(monday(today)+'T00:00:00Z');end.setUTCDate(end.getUTCDate()+6);
  let from=monday(today),to=end.toISOString().slice(0,10),mode=section==='port-closing'?'sale':'schedule',scope=section==='port-export'?'kgm':section==='port-closing'?'':'imports';
+ let manifestPeriod='',stopCounts,vehicles=new Map();
  let rows=[],loaded=false,request=0,closingFilter='',stageFilter='',partyLookup;
  view.innerHTML=`<section class="card card-pad"><div class="toolbar"><label>시작일 <input class="input" type="date" data-from value="${from}"></label><label>종료일 <input class="input" type="date" data-to value="${to}"></label><button class="btn btn-primary" data-load>기간 조회</button><span role="status" data-msg></span></div>
  <div class="toolbar"><label>업무 <select class="select" data-scope>${options({'':'전체','imports':'수입 보세 전체',...services},scope)}</select></label><button class="btn" data-export disabled>엑셀 다운로드</button>${edit?'<button class="btn btn-primary" data-add>운송 일정 등록</button>':''}</div>
- <nav class="toolbar" aria-label="업무 보기" data-tabs></nav><div data-result></div></section>`;
+ ${section==='port-import'?'<div data-manifest></div>':''}<nav class="toolbar" aria-label="업무 보기" data-tabs></nav><div data-result></div></section>`;
  const el=k=>view.querySelector('[data-'+k+']'),msg=t=>{el('msg').textContent=t;};
  const within=d=>d&&d>=from&&d<=to;
  const scoped=()=>rows.filter(r=>!scope||(scope==='imports'?r.service!=='kgm':r.service===scope));
@@ -23,10 +25,10 @@ export default async function renderPort(view,{section='port-import'}={}){
  const tabs={schedule:'운송 일정',...(finance?sides:{}),weekly:'주간 실적'};
  const moneyHeaders=finance?['매출 마감액','매입 마감액']:[];
  function totals(g){return [g.week,services[g.service],g.brand,g.planned,g.done,...(finance?[g.sale,g.purchase]:[])];}
- function listHeaders(){return ['운송 예정일','업무 / 브랜드','출발지 → 도착지','선박 / 항차·참조','대수','운송 상태',...(sides[mode]?['거래처','공급가액','마감 상태']:[])];}
+ function listHeaders(){return ['운송 예정일','업무 / 브랜드','출발지 → 도착지','선박 / 참조 · 차종 · 기사','대수','운송 상태',...(sides[mode]?['거래처','공급가액','마감 상태']:[])];}
  function values(r){
   const c=r.charges?.[mode];
-  return [r.planned,services[r.service]+' / '+r.brand,r.origin+' → '+r.destination,[r.vessel,r.reference].filter(Boolean).join(' / '),r.units,stages[r.stage]+(r.completed?' · '+r.completed:''),
+  return [r.planned,services[r.service]+' / '+r.brand,r.origin+' → '+r.destination,[r.vessel,r.reference,vehicles.get(r.id)?.model,vehicles.get(r.id)?.driver_name].filter(Boolean).join(' / '),r.units,stages[r.stage]+(r.completed?' · '+r.completed:''),
   ...(sides[mode]?[c?.party||'',c?.amount??'',c?.closed_on?'마감 · '+c.closed_on:'미마감']:[])];
  }
  function draw(){
@@ -53,6 +55,11 @@ export default async function renderPort(view,{section='port-import'}={}){
   try{const next=await workspaceRpc('mm_port_transport_read',{p_from:a,p_to:b});
    if(seq!==request||!view.isConnected)return;
    rows=next;from=a;to=b;loaded=true;draw();msg(a+' ~ '+b+' 조회 완료');
+   if(section==='port-import'&&manifestPeriod!==a+b){stopCounts?.();manifestPeriod=a+b;stopCounts=mountManifest(el('manifest'),{edit,from:a,to:b,onSaved:load});}
+   if(section!=='port-export'){
+    try{const items=await workspaceRpc('mm_port_vin_read',{p_from:a,p_to:b});if(seq!==request||!view.isConnected)return;vehicles=new Map(items.map(r=>[r.job,r]));draw();}
+    catch(err){if(seq===request)msg('일정 조회 완료 · 차량별 기사 조회 지연 · '+err.message);}
+   }
   }catch(e){if(seq===request&&view.isConnected)msg('조회 실패 · '+e.message+(loaded?' · 직전 조회 결과를 표시합니다.':''));}
  }
  function dialog(r,account=false){
@@ -109,7 +116,7 @@ export default async function renderPort(view,{section='port-import'}={}){
    }catch(err){saving=false;buttons.forEach(b=>b.disabled=false);d.querySelector('[data-error]').textContent=err.message;}
   };d.showModal();
  }
- el('load').onclick=load;el('scope').onchange=e=>{scope=e.target.value;draw();};if(edit)el('add').onclick=()=>dialog(null);
+ el('load').onclick=()=>{manifestPeriod='';return load();};el('scope').onchange=e=>{scope=e.target.value;draw();};if(edit)el('add').onclick=()=>dialog(null);
  el('tabs').onclick=e=>{if(e.target.dataset.mode){mode=e.target.dataset.mode;draw();}};
  el('result').onchange=e=>{if(e.target.hasAttribute('data-closefilter'))closingFilter=e.target.value;else if(e.target.hasAttribute('data-stagefilter'))stageFilter=e.target.value;else return;draw();};
  el('result').onclick=e=>{const id=e.target.closest('[data-row]')?.dataset.row,r=rows.find(x=>x.id===id);if(r)dialog(r,!!sides[mode]);};

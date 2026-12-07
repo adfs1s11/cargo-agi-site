@@ -1,6 +1,7 @@
 import {vinNotice,vehicleCard,bindVinConfirmation} from './yard.js?v=20261205-unified-yard';
 import {touchFields} from './touch-controls.js';
-import {driverMenu,bindMenu} from './touch-menu.js';
+import {driverMenu,bindMenu} from './touch-menu.js?v=20261207-port-vin';
+import {renderPortWork} from './port-work.js';
 import {renderFreight,tripControls} from './transport.js?v=20261204-zeekr-gate';
 import {renderRegistration} from './registration.js?v=20261203-touch';
 import {readVinBarcode} from './vin-barcode.js';
@@ -42,6 +43,7 @@ function shell(){if(page==='orders'&&data?.features?.orders!==true)page='notices
  if(page!=='photos'&&!data){document.querySelector('#content').innerHTML='<section><h2>기사 인증이 필요합니다</h2><p>본인 점검·입력 요청·처리 결과는 휴대폰 번호로 로그인한 후 이용할 수 있습니다.</p></section>';return;}
  if(page==='registration'&&data&&!demo){registrationController=new AbortController();renderRegistration(document.querySelector('#content'),{vehicles:data.vehicles||[],onDirty:v=>{dirty=v;},signal:registrationController.signal});}
  else if(page==='daily'){const generation=epoch;renderDailyCheck(document.querySelector('#content'),{data,demo,onDirty:value=>{if(epoch===generation)dirty=value;}});}
+ else if(page==='port'){renderPortWork(document.querySelector('#content'),{rpc:api.rpc,today:today(),esc});}
  else if(page==='freight'){renderFreight(document.querySelector('#content'),{rpc:api.rpc,demo,today:today()});}
  else if(page==='tasks'){const generation=epoch;renderDriverTasks(document.querySelector('#content'),{data,demo,onDirty:value=>{if(generation===epoch)dirty=value;},onCount:result=>{if(generation===epoch)updateTaskIndicator(result);}}).catch(error=>{if(generation===epoch)alert(error.message);});}
  else if(page==='plans'){renderSafetyPlans(document.querySelector('#content'),{demo,onTasks:()=>{page='tasks';shell();},onReport:()=>{page='reports';shell();}});}
