@@ -53,7 +53,7 @@ export function mountAgentYard(host,request=args=>workspaceRpc('mm_agent_yard',a
   }catch(e){if(current(n))reset((e.message||'저장 결과 확인 필요')+' 차대번호를 다시 확인하세요.');}
   finally{saving=false;camera.disabled=false;q('[data-album]').disabled=false;q('[data-photo]').disabled=false;q('form input').disabled=false;q('form button').disabled=false;}
  }
- const scanner=()=>import('../../../driver-app/port-work.js?v=20261208-yard-qr');
+ const scanner=()=>import('../../../driver-app/port-work.js?v=20261208-yard-scan-r2');
  camera.onclick=async()=>{
   if(saving)return;
   const n=reset('카메라를 여는 중…');
