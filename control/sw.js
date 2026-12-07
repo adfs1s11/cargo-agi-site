@@ -1,14 +1,15 @@
 /* M&M 통합 운송 관제 — 오프라인 앱 셸 */
 const CACHE_PREFIX = 'mmtc-control-';
-const CACHE = CACHE_PREFIX + 'v271-import-home';
+const CACHE = CACHE_PREFIX + 'v272-agent-yard';
 const ASSETS = [
+  "./assets/js/ui/agent-yard.js?v=20261207-agent-yard",
   "./assets/css/port-workspace.css?v=20261207-port-crew",
   "./assets/js/ui/port-crew.js?v=20261207-port-crew",
   "./assets/js/ui/port-manifest.js?v=20261207-port-crew",
   "./assets/js/ui/port-counts.js?v=20261207-port-crew",
   "./apps-script/MainBoardReadOnly.gs",
   "./assets/NotoSansKR-ui.woff2",
-  "./assets/css/app.css?v=20261206-session-security",
+  "./assets/css/app.css?v=20261207-agent-yard",
   "./assets/css/dashboard-ci.css?v=20261206-origin-status",
   "./assets/css/executive-dashboard.css?v=20261205-board-pages",
   "./assets/css/fonts.css?v=20261205-stability",
@@ -18,7 +19,7 @@ const ASSETS = [
   "./assets/css/workspace-navigation.css?v=20261203-closing-list",
   "./assets/icon-192.png",
   "./assets/icon-512.png",
-  "./assets/js/app.js?v=20261206-session-security",
+  "./assets/js/app.js?v=20261207-agent-yard",
   "./assets/js/core/assign.js?v=20261204-dispatch-routing",
   "./assets/js/core/auth.js?v=20261206-session-security",
   "./assets/js/core/brand-policy.js?v=20261204-showrooms",
@@ -98,7 +99,7 @@ const ASSETS = [
   "./assets/js/core/product-history.js",
   "./assets/js/core/product-spec-model.js",
   "./assets/js/core/product-spec-store.js",
-  "./assets/js/core/product-yard.js?v=20261207-yard-common",
+  "./assets/js/core/product-yard.js?v=20261207-agent-yard",
   "./assets/js/core/query-progress.js",
   "./assets/js/core/rotation-bookings.js?v=20261201-groups",
   "./assets/js/core/route-packing.js",
@@ -155,7 +156,7 @@ const ASSETS = [
   "./assets/js/ui/board-period-report.js?v=20261204-dispatch-review",
   "./assets/js/ui/board-trip-groups.js?v=20261129-fleet-order",
   "./assets/js/ui/board-views.js?v=20261205-unified-yard",
-  "./assets/js/ui/board-yard.js?v=20261205-unified-yard",
+  "./assets/js/ui/board-yard.js?v=20261207-agent-yard",
   "./assets/js/ui/closing-contacts.js",
   "./assets/js/ui/closing-overview.js",
   "./assets/js/ui/closing-queue.js?v=20261204-closing-review",
@@ -187,7 +188,7 @@ const ASSETS = [
   "./assets/js/ui/master-workbook.js?v=20261201-masterbook",
   "./assets/js/ui/menu-catalog.js?v=20261207-import-home",
   "./assets/js/ui/metro-fixed-reference.js",
-  "./assets/js/ui/mobile.js?v=20261205-yard",
+  "./assets/js/ui/mobile.js?v=20261207-agent-yard",
   "./assets/js/ui/operating-status-view.js?v=20261203-menu-actions",
   "./assets/js/ui/operation-profile-fields.js?v=20261206-common-fleet",
   "./assets/js/ui/pages/admin.js?v=20261207-photo-capacity",

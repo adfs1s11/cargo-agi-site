@@ -821,3 +821,10 @@ body.auth-mode .main{min-height:100vh}
 .insight[data-insight-banner]{margin-bottom:14px}
 .donut-plot{position:relative;flex:0 0 auto;line-height:0}
 .donut-center{line-height:normal}
+
+.agent-yard .yard-camera{width:100%;min-height:60px;font-size:1.15rem}
+.agent-yard summary{cursor:pointer;padding:.8rem 0}.agent-yard form{display:grid;gap:.5rem}
+.agent-yard .yard-keys{display:grid;grid-template-columns:repeat(auto-fit,minmax(48px,1fr));gap:.4rem}
+.agent-yard button{min-height:46px}.agent-yard [aria-pressed=true]{background:#144d79;color:white}
+.agent-yard [role=status]{font-weight:700;color:#144d79}.agent-yard [data-match]{overflow-wrap:anywhere}
+.agent-yard [data-picker] h3{margin-top:1rem}.agent-yard [data-picker] p{margin:.65rem 0 .35rem}

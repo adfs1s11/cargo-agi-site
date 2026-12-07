@@ -1,4 +1,4 @@
-import {openProductYard} from './product-yard.js';
+import {mountAgentYard} from './agent-yard.js';
 import {workspaceProfile,supabaseMode} from '../core/supabase-session.js';
 import {canOpenPage} from '../core/workspace-access.js';
 import {effectiveOrders} from '../core/schedule.js';
@@ -19,11 +19,10 @@ export function renderMobileHub(view) {
  view.innerHTML=`${pageHead('현장 모바일','기사와 현장 직원의 접속 경로를 구분해 안내합니다.','')}
  <div class="grid grid-3">
  <a href="driver-app/" class="card card-pad"><h3>기사 앱</h3><p>본인 휴대폰 번호와 관리자 발급 비밀번호로 로그인합니다.</p><p>공지 · 내 배차 · 안전작업계획서 · 점검 · 사진 제출 · 피드백</p><span class="badge blue">기사에게 공유할 링크</span></a>
- ${['admin','dispatch'].includes(workspaceProfile()?.role)?'<a href="#/m/agent?task=yard" class="card card-pad"><h3>상품차량 위치 입력</h3><p>운송일과 차대번호로 차량을 확인하고 현재 위치를 저장합니다.</p></a>':''}
- <a href="#/m/agent" data-link class="card card-pad"><h3>주재원용</h3><p>직원 계정으로 현장 도착·출고·차대번호를 확인합니다.</p></a>
+ <a href="#/m/agent" data-link class="card card-pad"><h3>주재원용</h3><p>QR로 배차를 확인하고 상품차량 위치를 입력합니다.</p></a>
  <a href="#/customer-share" data-link class="card card-pad"><h3>고객 조회 링크 관리</h3><p>허용 거래처·브랜드·기간을 선택해 고객별 읽기 전용 링크를 발급합니다.</p></a></div>
  <section class="card card-pad" style="margin-top:16px"><h3>기사 앱 전달</h3><p><a href="driver-app/">${esc(new URL('driver-app/',location.href).href)}</a></p><p>로그인 후 ‘본인 휴대폰에서 35일 동안 로그인 유지’를 선택하면 다음 접속이 편리합니다. 기사별 계정으로 본인에게 연결된 자료만 조회합니다.</p><a class="btn" href="driver-app/notices.html">로그인 없이 공지 보기</a> <a class="btn" href="#/driver-app-admin" data-link>기사 계정·제출·피드백 관리</a></section>`;
- if(supabaseMode())for(const link of view.querySelectorAll('a[href^="#/"]')){if(!canOpenPage(workspaceProfile()?.role,link.hash.slice(2)))link.remove();}
+ if(supabaseMode())for(const link of view.querySelectorAll('a[href^="#/"]')){if(!canOpenPage(workspaceProfile()?.role,link.hash.slice(2).split('?')[0]))link.remove();}
 }
 
 const rolePreview = (title, sub, hash, ic) => `
@@ -209,11 +208,9 @@ function openMobileReport(driverName, date) {
 
 /* ---------------- agent ---------------- */
 export function renderAgentMobile(view,params=new URLSearchParams()) {
-  if(params.get('task')==='yard'){
-    const day=state.workdate||todayStr();
-    view.innerHTML=roleShell({title:'상품차량 위치',sub:'운송일 · 실차 VIN 확인',active:'agent',body:'<div class="role-card"><button class="btn btn-primary" data-field>차대번호 확인 · 위치 입력</button> <a class="btn" href="#/m/agent">현장 목록</a></div>'});
-    view.querySelector('[data-field]').onclick=()=>openProductYard(day,()=>{},true);
-    view.querySelector('[data-field]').click();
+  if(params.get('task')!=='list'&&['admin','dispatch'].includes(workspaceProfile()?.role)){
+    view.innerHTML=roleShell({title:'상품차량 위치',sub:'오늘 배차 · 내일 도착 예정',active:'agent',body:'<section class="agent-yard"></section><a class="btn" href="#/m/agent?task=list">현장 목록</a>'});
+    mountAgentYard(view.querySelector('.agent-yard'));
     return;
   }
   let limit=30;
@@ -241,7 +238,8 @@ export function renderAgentMobile(view,params=new URLSearchParams()) {
     `,
   });
 
-  view.querySelector('[data-yard]').onclick=()=>openProductYard(date,()=>{},true);
+  if(!['admin','dispatch'].includes(workspaceProfile()?.role))view.querySelector('[data-yard]').hidden=true;
+  view.querySelector('[data-yard]').onclick=()=>{location.hash='#/m/agent?task=yard';};
   const list=view.querySelector('#ag-list'),more=view.querySelector('#ag-more');
   function drawList(){
     list.innerHTML=agentList(rows.slice(0,limit),date);

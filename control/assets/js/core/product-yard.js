@@ -2,11 +2,13 @@ const vinPattern=/^[A-HJ-NPR-Z0-9]{17}$/;
 const clean=value=>String(value??'').trim();
 export function yardMatch(index,row){
  const key=clean(row.vin).toUpperCase();
+ const linked=index.get('ORDER:'+row.id);
+ if(linked&&linked.vin.slice(-7)===key&&/테슬라|tesla/i.test([row.brand,row.customer].join(' ')))return linked;
  return index.get(key)||(/^\d{9,10}$/.test(key)&&/벤츠|MBK|MERCEDES|BENZ/i.test([row.brand,row.customer].join(' '))?index.get('MBK:'+key):null);
 }
 export function yardIndex(rows){
  const map=new Map();
- for(const row of rows){map.set(row.vin,row);if(row.commission)map.set('MBK:'+row.commission,row);}
+ for(const row of rows){map.set(row.vin,row);if(row.field_order_key)map.set('ORDER:'+row.field_order_key,row);if(row.commission)map.set('MBK:'+row.commission,row);}
  return map;
 }
 export function parseYardWorkbook(book,XLSX){
