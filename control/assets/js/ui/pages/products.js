@@ -1,3 +1,5 @@
+import {openProductUpload} from '../product-upload.js';
+import {uploadHeaders,exportProduct} from '../../core/product-upload.js';
 import {productFamily,representativeRows} from '../../core/product-family.js';
 import {SPEC_FIELDS,rangeLabel,specComplete} from '../../core/product-spec-model.js';
 import {openProductSpecUpdate,specDetails,sourceLinks} from '../product-spec-ui.js';
@@ -7,7 +9,7 @@ import {analyzeProductHistory} from '../../core/product-history.js';
 import {saveProductsFromHistory} from '../../core/product-history-store.js';
 import {flushShared} from '../../core/cloud.js';
 import {
-  $, esc, icon, nf, num, openModal, confirmBox, toast, exportXlsx, debounce, todayStr, addDays, readFile, shortDate, timeAgo, str,
+  $, esc, icon, nf, num, openModal, confirmBox, toast, exportXlsx, debounce, todayStr, addDays, shortDate,
 } from '../../core/utils.js';
 import { state, saveProduct, deleteProduct, markProductsUpdated, staleProducts } from '../../core/data.js';
 import { pageHead, searchInput, kpi, banner, field, sectionHead } from '../components.js';
@@ -33,7 +35,7 @@ export default function renderProducts(view) {
 
   view.innerHTML = `
     ${pageHead('상품차량', '대표 모델 제원과 세부 출고명·운송 이력을 함께 관리합니다.', `
-      <button class="btn btn-primary" id="btn-specs">공식 제원·대표 모델 반영</button><button class="btn btn-primary" id="btn-history">배차 이력에서 추출·검토</button><button class="btn btn-ghost" id="btn-import">${icon('upload')} 시세 CSV</button>
+      <button class="btn btn-primary" id="btn-specs">공식 제원·대표 모델 반영</button><button class="btn btn-primary" id="btn-history">배차 이력에서 추출·검토</button><button class="btn btn-ghost" id="btn-import">${icon('upload')} 상품차량 파일 업로드</button>
       <button class="btn btn-ghost" id="btn-export">${icon('download')} 내보내기</button>
       <button class="btn btn-primary" id="btn-add">${icon('plus')} 모델 추가</button>`)}
     <div class="grid grid-4" style="margin-bottom:14px">
@@ -108,7 +110,7 @@ export default function renderProducts(view) {
       title: p ? '모델 수정' : '모델 추가',
       sub:'대표 제원은 확인한 공식 자료의 참고 범위입니다. 출고 연식·트림·미러 상태를 실제 차량과 대조하세요.',
       size: 'wide',
-      body: `${specDetails(d)}${p?.sourceMembers?.length?'<details style="margin:12px 0"><summary>원본 세부 출고명 '+p.sourceMembers.length+'개</summary>'+p.sourceMembers.map(m=>'<p>'+esc(m.brand)+' / '+esc(m.model)+' / '+esc(m.trim||'')+'</p>').join('')+'</details>':''}${evidenceHtml(p?.historyEvidence)}<div class="form-grid">
+      body: `${specDetails(d)}${d.representativeModel?'<p>대표 모델 · '+esc(d.representativeModel)+'</p>':''}${d.uploadReview?'<details><summary>파일에서 반영한 검토 참고값</summary>'+Object.entries(d.uploadReview).map(([k,v])=>'<p>'+esc(k)+' · '+esc(v)+'</p>').join('')+'</details>':''}${p?.sourceMembers?.length?'<details style="margin:12px 0"><summary>원본 세부 출고명 '+p.sourceMembers.length+'개</summary>'+p.sourceMembers.map(m=>'<p>'+esc(m.brand)+' / '+esc(m.model)+' / '+esc(m.trim||'')+'</p>').join('')+'</details>':''}${evidenceHtml(p?.historyEvidence)}<div class="form-grid">
         ${field('브랜드', `<input class="input" id="p-brand" ${d.recordType==='representative'?'readonly':''} list="brand-list" value="${esc(d.brand)}" placeholder="테슬라"><datalist id="brand-list">${Object.keys(BRAND_SITES).map((b) => `<option value="${esc(b)}">`).join('')}</datalist>`, { req: true })}
         ${field('모델', `<input class="input" id="p-model" ${d.recordType==='representative'?'readonly':''} value="${esc(d.model)}" placeholder="Model Y">`, { req: true })}
         ${field('상품차량 분류', `<input class="input" id="p-class" value="${esc(d.cargoClass || '')}" placeholder="세단 / SUV / 대형SUV 등">`)}
@@ -182,53 +184,11 @@ export default function renderProducts(view) {
     });
   }
 
-  function openImport() {
-    const input = document.createElement('input');
-    input.type = 'file';
-    input.accept = '.xlsx,.xls,.csv';
-    input.onchange = async () => {
-      const f = input.files?.[0];
-      if (!f) return;
-      try {
-        const buf = await readFile(f);
-        const wb = XLSX.read(buf, { type: 'array', cellDates: true });
-        const ws = wb.Sheets[wb.SheetNames[0]];
-        const matrix = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
-        const header = (matrix[0] || []).map((h) => str(h));
-        const find = (...names) => header.findIndex((h) => names.some((n) => h.replace(/\s/g, '').includes(n)));
-        const bi = find('브랜드'), mi = find('모델'), ti = find('트림'), pi = find('가격', '시세'), di = find('판매처', '딜러'), ri = find('지역'), ui2 = find('URL', '출처');
-        if (bi < 0 || mi < 0) throw new Error('브랜드·모델 열을 찾지 못했습니다. 첫 행에 헤더가 있어야 합니다.');
-        let added = 0, updated = 0;
-        for (const row of matrix.slice(1)) {
-          const brand = str(row[bi]), model = str(row[mi]);
-          if (!brand || !model) continue;
-          const existing = state.products.find((p) => p.brand === brand && p.model === model && str(p.trim) === str(ti >= 0 ? row[ti] : ''));
-          await saveProduct({
-            ...(existing || {}), brand, model,
-            trim: ti >= 0 ? str(row[ti]) : '',
-            price: pi >= 0 ? num(row[pi]) : 0,
-            dealer: di >= 0 ? str(row[di]) : '',
-            region: ri >= 0 ? str(row[ri]) : '전국',
-            sourceUrl: ui2 >= 0 ? str(row[ui2]) : '',
-            updatedAt: todayStr(),
-          });
-          existing ? updated++ : added++;
-        }
-        toast(`시세 ${added}개 추가 · ${updated}개 갱신`, 'success');
-        renderProducts(view);
-      } catch (err) {
-        toast(`가져오기 실패: ${err.message}`, 'error');
-      }
-    };
-    input.click();
-  }
-
   $('#btn-add').onclick = () => openEditor();
   $('#btn-monthly')?.addEventListener('click', openMonthly);
-  $('#btn-import').onclick = openImport;
+  $('#btn-import').onclick = () => openProductUpload(()=>renderProducts(view));
   $('#btn-export').onclick = () => {
-    const rows = [['브랜드', '모델', '트림', '시세(만원)', '판매처', '지역', '출처', '최신화일', '메모','대표모델','공차중량kg','전장mm','차체전폭mm','전고mm','미러접음mm','미러펼침mm','제원확인일','공식출처','이력운송대수','확인5대장비회전','검토등급','기준월','장비구조','엔진적용상태']];
-    for (const p of state.products) rows.push([p.brand, p.model, p.trim, p.price, p.dealer, p.region, p.sourceUrl, p.updatedAt, p.note,p.representativeModel||productFamily(p).model||'',p.weightKg||'',p.lengthMm||'',p.widthMm||'',p.heightMm||'',p.widthFoldedMm||'',p.widthWithMirrorsMm||'',p.specVerifiedAt||'',(p.specSources||[]).join(' / '),p.historyEvidence?.units||0,p.historyEvidence?.eligibleTrips||0,p.historyEvidence?.segment?.candidate?.grade||'미확인',p.historyEvidence?.segment?.candidate?.month||'',p.historyEvidence?.segment?.candidate?.structure||'','검토용']);
+    const rows = [uploadHeaders,...state.products.map(exportProduct)];
     exportXlsx({ 상품차량: rows }, 'M&M_상품차량.xlsx');
   };
   $('#f-q').addEventListener('input', debounce((e) => { ui.q = e.target.value; renderRows(); }, 180));

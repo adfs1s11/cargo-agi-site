@@ -1,6 +1,6 @@
 /* M&M 통합 운송 관제 — 오프라인 앱 셸 */
 const CACHE_PREFIX = 'mmtc-control-';
-const CACHE = CACHE_PREFIX + 'v260-zeekr-showroom-form';
+const CACHE = CACHE_PREFIX + 'v261-product-upload';
 const ASSETS = [
   "./apps-script/MainBoardReadOnly.gs",
   "./assets/NotoSansKR-ui.woff2",
@@ -221,7 +221,9 @@ const ASSETS = [
   "./assets/js/ui/pages/load-efficiency.js?v=20261205-stability",
   "./assets/js/ui/pages/monthly-history.js",
   "./assets/js/ui/pages/port-transport.js?v=20261206-port-transport",
-  "./assets/js/ui/pages/products.js?v=20261203-menu-actions",
+  "./assets/js/ui/pages/products.js?v=20261207-product-upload",
+  "./assets/js/ui/product-upload.js",
+  "./assets/js/core/product-upload.js",
   "./assets/js/ui/pages/registration-editor.js?v=20261202-reg-freight",
   "./assets/js/ui/pages/safety-plan-center.js?v=20261204-daily",
   "./assets/js/ui/pages/safety-plan-enhance.js",
