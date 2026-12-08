@@ -463,23 +463,27 @@ export default async function renderBoard(view, ctx = {}) {
   };
 
   const visibleCols = () => DEFAULT_COLS.filter((k) => ui.cols.has(k)).concat([...ui.cols].filter((k) => !DEFAULT_COLS.includes(k) && COLS[k]));
+  const compactWidths={date:70,status:108,customer:98,route:155,vehicle:154,yard:103,driver:109,formation:110,count:48,region:64};
+  let useCompact=false;
+  const colWidth=key=>(useCompact&&compactWidths[key])||COLS[key].w;
   const stickyLeft = () => {
     const map = {};
     let left = 38;
     for (const k of visibleCols()) {
-      if (COLS[k].sticky) { map[k] = left; left += COLS[k].w; }
+      if (COLS[k].sticky) { map[k] = left; left += colWidth(k); }
     }
     return map;
   };
   const renderHeader = () => {
     const cols = visibleCols();
+    useCompact=$('#board-scroll').clientWidth<=1200;
     columnOffsets = stickyLeft();
-    const widths = [38, ...cols.map((k) => COLS[k].w)];
+    const widths = [38, ...cols.map(colWidth)];
     $('#cols').innerHTML = widths.map((w) => `<col style="width:${w}px">`).join('');
     let left = 38;
     const sticky = {};
     for (const k of cols) {
-      if (COLS[k].sticky) { sticky[k] = left; left += COLS[k].w; }
+      if (COLS[k].sticky) { sticky[k] = left; left += colWidth(k); }
     }
     const th = (k) => {
       const c = COLS[k];
@@ -487,7 +491,7 @@ export default async function renderBoard(view, ctx = {}) {
       const arrow = ui.sort === k ? (ui.dir === 'asc' ? '↑' : '↓') : '';
       const cls = [c.num ? 'num' : '', c.sticky ? 'sticky-col' : ''].filter(Boolean).join(' ');
       const style = c.sticky ? `left:${sticky[k]}px` : '';
-      return `<th class="${cls}" style="width:${c.w}px;${style}"><button class="th-sort" data-sort="${k}">${c.label}<span>${arrow}</span></button></th>`;
+      return `<th class="${cls}" style="width:${colWidth(k)}px;${style}"><button class="th-sort" data-sort="${k}">${c.label}<span>${arrow}</span></button></th>`;
     };
     $('#thead').innerHTML = `<tr>
       <th class="sel sticky-col" style="width:38px;left:0"><input type="checkbox" id="select-all" title="현재 결과 전체 선택"></th>
@@ -519,9 +523,9 @@ export default async function renderBoard(view, ctx = {}) {
     switch (k) {
       case 'date': return `<td class="nowrap ${COLS[k].sticky ? 'sticky-col' : ''}" ${COLS[k].sticky ? `style="left:${sl[k]}px"` : ''}><div class="t-title num">${shortDate(r.date)}</div>${r.arrivalDate?`<div class="tiny muted">도착 ${esc(r.arrivalDate)}</div>`:''}<div class="tiny muted">${esc(r.sheet || '')}</div></td>`;
       case 'customer': return `<td class="${COLS[k].sticky ? 'sticky-col' : ''}" ${COLS[k].sticky ? `style="left:${sl[k]}px"` : ''}><div class="t-title ellipsis" style="max-width:146px">${hl(r.customer || '-', ui.q)}</div><div class="tiny muted">${esc(brandOf(r)==='지커'?'지커':r.brand || brandOf(r))}</div></td>`;
-      case 'route': return `<td><div class="ellipsis" style="max-width:244px"><span class="muted">${esc(r.origin || '-')}</span> <span class="muted">→</span> <b>${hl(r.destination || '-', ui.q)}</b></div><div class="tiny muted ellipsis" style="max-width:244px">${esc(r.model || '')}</div></td>`;
+      case 'route': return `<td title="${esc([r.origin,r.destination].filter(Boolean).join(' → '))}"><div class="ellipsis" style="max-width:244px"><span class="muted">${esc(r.origin || '-')}</span> <span class="muted">→</span> <b>${hl(r.destination || '-', ui.q)}</b></div><div class="tiny muted ellipsis" style="max-width:244px">${esc(r.model || '')}</div></td>`;
       case 'yard': return '<td>'+yard.slot(r)+'</td>';
-      case 'vehicle': return `<td><div class="small ellipsis" style="max-width:180px">${esc(r.model || '-')}</div><div class="tiny muted mono ellipsis" style="max-width:180px">${hl(r.vin || '', ui.q)}</div></td>`;
+      case 'vehicle': return `<td title="${esc([r.model,r.vin].filter(Boolean).join(' · '))}"><div class="small ellipsis" style="max-width:180px">${esc(r.model || '-')}</div><div class="tiny muted mono ellipsis" style="max-width:180px">${hl(r.vin || '', ui.q)}</div></td>`;
       case 'driver': { const links=fleetLinks.dispatch(r);return `<td>${record?.kind==='held'?`<span class="badge amber">자료 확인</span><div class="tiny muted">${esc(record.reason)}</div>`:record?.kind==='excluded'?'<span class="badge gray">집계 제외</span>':record?.kind==='assigned'?`<div class="t-title">${hl(r.driver,ui.q)}</div>${carrierAssigned(r)?'<span class="badge blue">업체 의뢰 · 실기사 입력 대기</span>':''}<div class="tiny muted mono">${esc(r.vehicleNo||'-')}</div>${plan?`<span class="badge blue">${plan.formation?'편성 확정':'가배차 확정'}</span>`:''}`:`<span class="badge amber">${esc(reviewBasis?(reviewLabels[queueReason(r)]||'기사 섭외 필요'):'대조 중')}</span>${r.manualAssignmentClearedAt?'<div class="tiny text-amber">사용자 배차 해제</div>':''}`}${record?.duplicate?'<div class="tiny text-amber">동일 중복 · 대수 제외</div>':''}<div class="tiny muted">${group?`${group.turn}회전 · 묶음 ${nf(group.units)}대`:'회전·차량 정보 확인'}</div>${links.issues.length?`<details class="op-link-check"><summary>현재 명부 대조 ${links.issues.length}건</summary>${links.issues.map(message=>`<div>${esc(message)}</div>`).join('')}<small>과거 배차의 기사·차량을 현재 명부로 자동 변경하지 않습니다.</small></details>`:''}</td>`;
       }
       case 'formation':return `<td>${group?`<b>${group.turn}회전 · 1배차</b><div class="tiny muted">전체 묶음 ${nf(group.units)}대 · ${esc(stopSummary(group.orders))} · ${group.confirmed?'편성 확정':'기록 기준 검토'}</div>${group.utilization==null?'<span class="tiny muted">과거 한도 기록 없음</span>':`<span class="tiny muted">적재 ${group.units}/${group.capacity}대 (${group.utilization}%)</span>`}`:'<span class="badge amber">편성 정보 미확인</span>'}</td>`;

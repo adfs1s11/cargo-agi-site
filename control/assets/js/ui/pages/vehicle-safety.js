@@ -4,7 +4,7 @@ import {canManageEquipment} from '../../core/equipment-service-store.js';
 import {openEquipmentCard,confirmEquipmentSync} from './equipment-card.js';
 import renderSafetyPlans from './safety-plan-center.js';
 import {state} from '../../core/data.js';
-import {reloadSupabase} from '../../core/supabase-cloud.js';
+import {reloadSupabase,ensureWorkspaceStores} from '../../core/supabase-cloud.js';
 import {supabaseMode} from '../../core/supabase-session.js';
 import {getPhoto} from '../../core/photos.js';
 import * as db from '../../core/db.js';
@@ -113,6 +113,9 @@ export default function renderVehicleSafety(view,{params}={}){
       ${r.status==='submitted'?section('확인·조치 기록 추가',`<form id="vs-event"><div class="vs-grid"><label class="vs-field">기록 종류<select name="eventType"><option value="review">검토 확인</option>${r.kind==='plan'?'<option value="approve">내부 승인 확인</option><option value="external">SDS 확인 기록</option>':'<option value="correction">시정조치 및 증빙</option><option value="release">제한 해제 확인</option>'}</select></label>${input('inspector','실제 확인자 이름')}</div><p class="vs-hint">외부 확인은 실제 받은 내용과 근거를 기록하세요. 공용 계정으로 직원별 권한이나 서명을 증명하지 않습니다.</p>${area('note','확인 내용 / 근거 / 시정조치 사유')}<label class="vs-field">제한 해제 시 검토 완료된 양호 재점검<select name="recheckId"><option value="">선택</option>${docs.filter(d=>d.recheckOf===r.id&&d.status==='submitted'&&d.result?.outcome==='pass').map(d=>`<option value="${esc(d.id)}">${esc(d.date)} · ${esc(d.inspector)}</option>`).join('')}</select></label>${files('evidence','조치·확인 증빙 사진',true)}<p data-error class="vs-error" role="alert"></p><button class="btn btn-primary" type="submit">확인·조치 기록 저장</button></form>`):''}`);
     view.querySelectorAll('[data-history]').forEach(b=>b.onclick=()=>detail(docs.find(d=>d.id===b.dataset.history)));view.querySelector('#vs-back').onclick=back;view.querySelector('#vs-edit')?.addEventListener('click',()=>form(r.kind,r));view.querySelector('#vs-recheck')?.addEventListener('click',()=>form(r.kind,null,r.kind==='plan'?null:r));
     const showPhotos=async(ids,target)=>{
+      if(supabaseMode()&&ids?.some(id=>!String(id).startsWith('ev1:'))){
+        try{await ensureWorkspaceStores(['photos']);}catch{target.textContent='기존 사진을 불러오지 못했습니다. 상세 화면을 다시 열어주세요.';return;}
+      }
       for(const id of ids||[]){
         const photo=await getPhoto(id).catch(()=>null);
         if(!target?.isConnected)return;

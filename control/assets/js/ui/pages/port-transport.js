@@ -58,7 +58,7 @@ export default async function renderPort(view,{section='port-import'}={}){
    if(manifestPeriod!==a+b){
     stopCounts?.();manifestPeriod=a+b;
     const panel=document.createElement('section');el('manifest').replaceChildren(panel);
-    stopCounts=mountManifest(panel,{edit,from:a,to:b,onSaved:async day=>{
+    stopCounts=mountManifest(panel,{edit,from:a,to:b,onSchedule:()=>{const details=el('legacy');details.open=true;mode='schedule';stageFilter='planned';draw();details.scrollIntoView({block:'start'});},onSaved:async day=>{
      if(!panel.isConnected)return;
      if(day<a||day>b){el('from').value=day;el('to').value=day;}
      await load();

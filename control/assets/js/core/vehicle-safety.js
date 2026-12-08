@@ -1,7 +1,7 @@
 import {safetyLoadCheck} from './safety-load.js';
 import * as db from './db.js';
 import {uid,todayStr,addDays} from './utils.js';
-import {state,reloadAll} from './data.js';
+import {state,reloadStores} from './data.js';
 import {compressImage,compressPhotoBlob} from './photos.js';
 import {supabaseMode,uploadEvidenceFile} from './supabase-session.js';
 import {inspectionResult,nextQuarterEnd} from './vehicle-safety-policy.js';
@@ -38,7 +38,7 @@ async function writeDocument(row,photos=[],updateEquipment){
     tx.objectStore('safety').add(row);
     if(!remote)for(const photo of photos)tx.objectStore('photos').add({...photo,ownerId:row.id});
     if(updateEquipment){const s=tx.objectStore('equipment'),request=s.get(row.vehicleId);request.onsuccess=()=>{if(!request.result){tx.abort();return;}s.put(updateEquipment(request.result));};}
-  });await reloadAll();return row;
+  });await reloadStores(updateEquipment?['safety','equipment']:['safety']);return row;
 }
 export async function saveSafetyDocument(input,photos=[]){
   const template=await safetyTemplate(),eq=state.equipment.find(e=>e.id===input.vehicleId);

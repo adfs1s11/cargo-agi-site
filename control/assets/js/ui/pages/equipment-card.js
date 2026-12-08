@@ -9,13 +9,14 @@ import {esc,nf,openModal,todayStr,toast,exportXlsx} from '../../core/utils.js';
 import {equipmentAlerts,EQUIPMENT_STATUS,SERVICE_TYPES} from '../../core/equipment-management.js';
 import {equipmentServiceRecords,addEquipmentService,canManageEquipment} from '../../core/equipment-service-store.js';
 import {supabaseMode} from '../../core/supabase-session.js';
-import {confirmSupabaseSaved} from '../../core/supabase-cloud.js';
+import {confirmSupabaseSaved,ensureWorkspaceStores} from '../../core/supabase-cloud.js';
 import {REGISTRATION_FIELDS,registrationValues} from '../../core/vehicle-registration.js';
 export async function confirmEquipmentSync(){
  if(!supabaseMode())return;
  await confirmSupabaseSaved();
 }
 export async function openEquipmentCard(equipment,{focusCounts=false,onSafetySaved}={}){
+ if(supabaseMode())await ensureWorkspaceStores(['equipment','drivers','safety','incidents','meta']);
  const editable=canManageEquipment(),records=await equipmentServiceRecords(equipment.id);
  const matching=safetyForPlate(equipment.plateNo).filter(r=>r.recordType!=='vehicleSafety'),legacy=matching.length===1?matching[0]:null,safetyValues=equipmentSafetyValues(equipment,legacy);
  const alerts=editable?equipmentAlerts(equipment,todayStr()):[];

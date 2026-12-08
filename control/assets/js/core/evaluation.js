@@ -45,7 +45,7 @@ const canonicalName = (name) => {
   return master ? master.name : str(name);
 };
 
-export function evaluate({ from, to, includeHistory=false, data=state } = {}) {
+export function evaluate({ from, to, includeHistory=false, data=state, performanceSummary } = {}) {
   const fromDate = from || addDays(todayStr(), -181);
   const toDate = to || todayStr();
   const spanDays = Math.max(1, diffDays(fromDate, toDate) + 1);
@@ -60,7 +60,7 @@ export function evaluate({ from, to, includeHistory=false, data=state } = {}) {
     customers: cfg.standards.customers || 3,
   };
 
-  const performance=summarizePerformance(data,{from:fromDate,to:toDate,includeHistory});
+  const performance=performanceSummary??summarizePerformance(data,{from:fromDate,to:toDate,includeHistory});
   const historyPerformance=includeHistory?performance:summarizePerformance(data,{from:fromDate,to:toDate,includeHistory:true});
   const rows=performance.rows;
   const driverMap = new Map();

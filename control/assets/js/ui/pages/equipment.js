@@ -4,7 +4,7 @@ import {openFleetIntegrity} from '../fleet-integrity-view.js';
 import {openChangeHistory} from '../fleet-change-view.js';
 import {affiliation} from '../../core/fleet-lifecycle.js';
 import {crewHistoryView} from '../crew-history-view.js';
-import {ensureWorkspaceStores} from '../../core/supabase-cloud.js';
+import {ensureWorkspaceStores,workspaceStoresReady} from '../../core/supabase-cloud.js';
 import {operationProfileFields,readOperationProfile,operationBadge} from '../operation-profile-fields.js';
 import {OPERATIONS,departmentMatch} from '../../core/operation-profile.js';
 import {SAFETY_COUNTS,equipmentSafetyValues} from '../../core/equipment-safety.js';
@@ -38,18 +38,24 @@ export default function renderEquipment(view,ctx={}) {
   const editable=canManageEquipment(), planAccess=!supabaseMode()||canOpenPage(workspaceProfile()?.role,'vehicle-safety');
   let filteredRows=[];
   const ui = { q: ctx.params?.get('q')||new URLSearchParams(location.hash.split('?')[1]).get('q')||'', status: '', structure:'', capacity:'', attention:'',operation:'' };
-  const surveys = new Map(state.safety.filter(r=>r.recordType!=='vehicleSafety').map(r=>[r.id,r]));
-  const summaries = new Map();
-  const planLabels=new Map();
-  for(const row of safetyFleet(state.equipment,state.safety,state.drivers,undefined,planAccess?state.vehicleSafetyDocuments:[])){
-    if(row.savedPlan)planLabels.set(row.equipmentId,savedPlanDescription(row.savedPlan));
-    if(row.equipmentId&&!row.noSafetyRecord) summaries.set(row.equipmentId,{row,sum:safetySummary(row),survey:surveys.get(row.safetyRecordId)});
+  let safetyReady=!supabaseMode()||workspaceStoresReady(['safety']);
+  const summaries=new Map(),planLabels=new Map();
+  const safetyFor=e=>summaries.get(e.id);
+  function indexInspections(){
+    const surveys=new Map(state.safety.map(row=>[row.id,row]));
+    summaries.clear();planLabels.clear();
+    for(const row of safetyFleet(state.equipment,state.safety,state.drivers,undefined,planAccess?state.vehicleSafetyDocuments:[])){
+      if(row.savedPlan)planLabels.set(row.equipmentId,savedPlanDescription(row.savedPlan));
+      if(row.equipmentId&&!row.noSafetyRecord)summaries.set(row.equipmentId,{row,sum:safetySummary(row),survey:surveys.get(row.safetyRecordId)});
+    }
   }
-  const safetyFor = e => summaries.get(e.id);
-  const safetyAttention = state.equipment.filter((e) => {
-    const s = safetyFor(e);
-    return s && s.sum.attention > 0;
-  }).length;
+  if(safetyReady)indexInspections();
+  const attentionCount=()=>Array.from(summaries.values()).filter(entry=>entry.sum.attention>0).length;
+  const safetyNotice=()=>{
+    if(!safetyReady)return '<button class="btn btn-ghost" type="button" data-load-inspections>안전점검 · 계획서 현황 불러오기</button>';
+    const count=attentionCount();
+    return count?banner('Tesla 안전점검에서 확인·조치가 필요한 차량이 <b>'+count+'대</b> 있습니다. <a class="link" href="#/safety" data-link>안전점검 열기 →</a>','warn'):'';
+  };
   const expiring = state.equipment.filter((e) => {
     const a = dday(e.insuranceExpiry), b = dday(e.inspectionExpiry);
     return (a !== null && a <= 30) || (b !== null && b <= 30);
@@ -80,7 +86,7 @@ export default function renderEquipment(view,ctx={}) {
       ${kpi({ label: '정비·휴차', value: nf(state.equipment.filter((e) => ['maintenance','idle'].includes(e.status)).length), unit: '대', iconName: 'clock', foot: '가배차에서 제외' })}
     </div>
     ${expiring.length ? banner(`보험·검사가 30일 이내인 차량이 <b>${expiring.length}대</b> 있습니다. 만료 전 갱신해 주세요.`, 'warn') : ''}
-    ${safetyAttention ? banner(`Tesla 안전점검에서 확인·조치가 필요한 차량이 <b>${safetyAttention}대</b> 있습니다. <a class="link" href="#/safety" data-link>안전점검 열기 →</a>`, 'warn') : ''}
+    <div data-inspection-note role="status">${safetyNotice()}</div>
     <div class="toolbar" style="margin-bottom:12px">
       ${searchInput('f-q', '차량번호·모델·기사 검색',ui.q)}
       <select class="select select-sm" id="f-operation" aria-label="주력·지원 운영 부서"><option value="">전체 운영 부서</option>${Object.entries(OPERATIONS).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select><select class="select select-sm" id="f-status">
@@ -143,9 +149,9 @@ export default function renderEquipment(view,ctx={}) {
         <td>${linked.name?`<a data-fleet-link class="link" href="#/drivers?q=${encodeURIComponent(linked.name)}">${esc(linked.name)}</a>`:'<span class="muted small">미배정</span>'}${linked.issues.map(message=>`<div class="op-link-warning">${esc(message)}</div>`).join('')}</td>
         <td>${ins === null ? '<span class="muted small">-</span>' : `<span class="badge ${ins < 0 ? 'red' : ins <= 30 ? 'amber' : 'gray'}">${ins < 0 ? `${Math.abs(ins)}일 경과` : `${ins}일 남음`}</span><div class="tiny muted">${esc(e.insuranceExpiry)}</div>`}</td>
         <td>${insp === null ? '<span class="muted small">-</span>' : `<span class="badge ${insp < 0 ? 'red' : insp <= 30 ? 'amber' : 'gray'}">${insp < 0 ? `${Math.abs(insp)}일 경과` : `${insp}일 남음`}</span><div class="tiny muted">${esc(e.inspectionExpiry)}</div>`}</td>
-        <td>${saf ? `<span class="badge ${saf.sum.status === 'risk' ? 'red' : saf.sum.status === 'ok' ? 'green' : 'amber'}" title="${esc(saf.row.company || '')}">${esc(saf.sum.label)}</span><div class="tiny muted">${saf.sum.completion}% 완료</div>` : '<span class="muted small">점검 미입력</span>'}</td>
+        <td>${saf ? `<span class="badge ${saf.sum.status === 'risk' ? 'red' : saf.sum.status === 'ok' ? 'green' : 'amber'}" title="${esc(saf.row.company || '')}">${esc(saf.sum.label)}</span><div class="tiny muted">${saf.sum.completion}% 완료</div>` : (safetyReady?'점검 미입력':'점검 조회 전')}</td>
         <td><span class="badge ${e.status === 'active' ? 'green' : e.status === 'maintenance' ? 'amber' : 'gray'}">${e.status === 'active' ? '가동' : e.status === 'maintenance' ? '정비' : e.status === 'pending' ? '확인 필요' : '휴차'}</span></td>
-        <td>${planAccess?`<a class="btn btn-sm btn-ghost" data-vehicle-safety href="#/vehicle-safety?plans=1&vehicle=${encodeURIComponent(e.id)}" data-link>계획서 확인·다운로드</a><div class="tiny muted">${esc(planLabels.get(e.id)||'저장된 계획서 없음')}</div>`:''}${vehicleSafetyBlock(e,todayStr())?`<span class="badge red" title="${esc(vehicleSafetyBlock(e,todayStr()))}">안전 확인 필요</span>`:''}<button type="button" class="btn btn-sm btn-ghost" data-edit="${esc(e.id)}" aria-label="${esc(e.plateNo)} 차량 정보 수정">차량 정보 수정</button></td>
+        <td>${planAccess?`<a class="btn btn-sm btn-ghost" data-vehicle-safety href="#/vehicle-safety?plans=1&vehicle=${encodeURIComponent(e.id)}" data-link>계획서 확인·다운로드</a><div class="tiny muted">${esc(safetyReady?(planLabels.get(e.id)||'저장된 계획서 없음'):'계획서 조회 전')}</div>`:''}${vehicleSafetyBlock(e,todayStr())?`<span class="badge red" title="${esc(vehicleSafetyBlock(e,todayStr()))}">안전 확인 필요</span>`:''}<button type="button" class="btn btn-sm btn-ghost" data-edit="${esc(e.id)}" aria-label="${esc(e.plateNo)} 차량 정보 수정">차량 정보 수정</button></td>
       </tr>`;
     }).join('');
     tbody.querySelectorAll('[data-fleet-link]').forEach(a=>a.addEventListener('click',e=>e.stopPropagation()));
@@ -158,7 +164,36 @@ export default function renderEquipment(view,ctx={}) {
     });
   };
 
-  function openEditor(e = null, incoming = null) {
+  async function prepareInspections(){
+    if(!safetyReady){
+      const note=view.querySelector('[data-inspection-note]');
+      try{
+        note.textContent='안전점검 · 계획서 조회 중…';
+        await ensureWorkspaceStores(['safety']);
+        if(!note.isConnected)return false;
+        if(!safetyReady){indexInspections();safetyReady=true;note.innerHTML=safetyNotice();renderRows();}
+      }catch(error){
+        if(note.isConnected){note.innerHTML=safetyNotice();toast(error.message,'error');}
+        return false;
+      }
+    }
+    return true;
+  }
+  view.querySelector('[data-inspection-note]').onclick=event=>{
+    if(event.target.closest('[data-load-inspections]'))void prepareInspections();
+  };
+  for(const button of view.querySelectorAll('.ops-tools button,#btn-master-workbook,#btn-directory,#btn-ocr-vehicles,#btn-registry,#btn-registry-batch,#district-contracts')){
+    button.addEventListener('click',async event=>{
+      if(safetyReady)return;
+      event.stopImmediatePropagation();
+      button.disabled=true;
+      try{if(await prepareInspections()&&button.isConnected){button.disabled=false;button.click();}}
+      finally{button.disabled=false;}
+    },true);
+  }
+  async function openEditor(e = null, incoming = null) {
+    if(!await prepareInspections())return;
+    if(e){e=state.equipment.find(item=>item.id===e.id);if(!e)return toast('차량 목록을 다시 조회하세요.','warn');}
     if(!editable)return toast('장비 정보 변경은 관리자에게 요청하세요.','warn');
     const d = e || { plateNo: incoming?.vehicleNo || '', type: '', structure:'', model: '', capacity: 0, driverId: '', driverName: '', insuranceExpiry: '', inspectionExpiry: '', status: 'pending', memo: '' };
     const saf = e ? safetyFor(e) : null;

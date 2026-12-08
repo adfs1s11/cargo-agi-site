@@ -14,7 +14,7 @@ async function pageDatabase(){
 }
 // Cached pages are scoped to the authenticated workspace, revision and exact query.
 // The caller still validates row identity, totals and the final server revision.
-export async function bufferedPage(api,args,manifest,{cache=true,onRetry=()=>{}}={}){
+export async function bufferedPage(api,args,manifest,{cache=true,resizeOnTimeout=false,onRetry=()=>{}}={}){
  let database,key,previous;
  if(cache){
    try{
@@ -29,6 +29,7 @@ export async function bufferedPage(api,args,manifest,{cache=true,onRetry=()=>{}}
  for(let attempt=0;;attempt++){
    try{page=await api.page(args);break;}
    catch(e){
+     if(resizeOnTimeout&&e.code==='57014')throw e;
      const transient=e.code==='57014'||e.name==='AbortError'||e instanceof TypeError||[408,429,500,502,503,504].includes(e.status)||/네트워크|연결하지 못|시간 초과|statement timeout|failed to fetch/i.test(e.message||'');
      if(!transient)throw e;
      if(attempt===2){e.pageRetriesExhausted=true;throw e;}

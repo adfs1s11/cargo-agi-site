@@ -87,9 +87,13 @@ export async function initData(initialStores) {
     await db.put('meta', { key: 'operationalReadyV1', at: new Date().toISOString() });
   }
   if(!supabaseMode())await db.put('meta', { key: 'publicDemoBootstrap', value: 1 });
-  const dates = state.dispatch.map((r) => r.date).filter(Boolean).sort();
-  const stored = await db.getSetting('workdate');
-  state.workdate = stored && (dates.includes(stored)||(supabaseMode()&&!dates.length&&/^20\d{2}-\d{2}-\d{2}$/.test(stored))) ? stored : (dates[dates.length - 1] || todayStr());
+  if(supabaseMode()){
+    state.workdate=operatingWorkdate();
+  }else{
+    const dates=state.dispatch.map(r=>r.date).filter(Boolean).sort();
+    const stored=await db.getSetting('workdate');
+    state.workdate=dates.includes(stored)?stored:(dates.at(-1)||todayStr());
+  }
   state.ready = true;
   emit('ready');
 }
@@ -122,9 +126,19 @@ export async function saveSettings(patch) {
   emit('settings', state.settings);
   return state.settings;
 }
+export const seoulWorkday=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+const workdateKey=()=>'mmtc.selected-workdate.'+workspaceProfile()?.id;
+export function operatingWorkdate(){
+    const today=seoulWorkday();
+    let selected;
+    try{selected=JSON.parse(sessionStorage.getItem(workdateKey()));}catch{}
+    return selected?.day===today&&/^20\d{2}-\d{2}-\d{2}$/.test(selected.date)?selected.date:today;
+}
 export async function setWorkdate(date) {
   state.workdate = date;
-  await db.setSetting('workdate', date);
+  if(supabaseMode()){
+    try{sessionStorage.setItem(workdateKey(),JSON.stringify({day:seoulWorkday(),date}));}catch{}
+  }else await db.setSetting('workdate',date);
   emit('workdate', date);
 }
 
@@ -413,7 +427,7 @@ export async function saveSafety(item) {
 }
 export async function deleteSafety(id) {
   await db.del('safety', id);
-  await reloadAll();
+  await reloadStores(['safety']);
 }
 export async function commitSafety(rows, { replace = false, fileName = '' } = {}) {
   let inserted = 0, updated = 0;
@@ -440,7 +454,7 @@ export async function commitSafety(rows, { replace = false, fileName = '' } = {}
   }
   if (replace) await db.bulkDel('safety', state.safety.map(r=>r.id));
   await db.bulkPut('safety', out);
-  await reloadAll();
+  await reloadStores(['safety']);
   return { inserted, updated, total: out.length };
 }
 

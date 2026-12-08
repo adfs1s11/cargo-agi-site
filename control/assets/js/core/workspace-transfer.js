@@ -14,13 +14,13 @@ export async function readWorkspace(api,{progress=()=>{},basis=()=>{},signal,sto
  async function loadStore(store){
   const expected=start.counts[store];
   if(!Number.isSafeInteger(expected)||expected<0)throw Error('원장 건수 확인 필요');
-  const rows=[],revs={},seen=new Set();let after='',limit=pageSize;const started=Date.now();
+  const rows=[],revs={},seen=new Set();let after='',limit=['safety','meta','photos'].includes(store)?Math.min(100,pageSize):pageSize;const started=Date.now();
   do{
    if(failed)return;
    signal?.throwIfAborted();
    let page;
-   try{page=await bufferedPage(api,{p_store:store,p_access_revision:start.profile.accessRevision,p_revision:start.revision,p_after:after,p_limit:limit},start,{cache:expected>pageSize&&typeof indexedDB!=='undefined',onRetry:retry=>progress({store,loaded:rows.length,total:expected,retry})});}
-   catch(e){if(reduceOnTimeout&&e.code==='57014'&&limit>500){limit=Math.max(500,Math.floor(limit/2));continue;}throw e;}
+   try{page=await bufferedPage(api,{p_store:store,p_access_revision:start.profile.accessRevision,p_revision:start.revision,p_after:after,p_limit:limit},start,{resizeOnTimeout:reduceOnTimeout&&limit>50,cache:expected>limit&&typeof indexedDB!=='undefined',onRetry:retry=>progress({store,loaded:rows.length,total:expected,retry})});}
+   catch(e){if(reduceOnTimeout&&e.code==='57014'&&limit>50){limit=Math.max(50,Math.floor(limit/2));continue;}throw e;}
    if(page.revision!==start.revision||page.role!==start.profile.role||!Array.isArray(page.rows)||page.rows.length>limit)throw Error('조회 중 자료·권한이 변경됐습니다');
    let last=after;
    for(const row of page.rows){
