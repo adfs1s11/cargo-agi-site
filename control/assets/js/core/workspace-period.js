@@ -15,7 +15,7 @@ export async function readWorkspacePeriod(api,manifest,{from,to,stores=['dispatc
    try{
     page=await bufferedPage(api,{p_store:store,p_access_revision:manifest.profile.accessRevision,p_revision:manifest.revision,p_after:after,p_limit:limit,p_from:from,p_to:to},manifest,{
      cache:to!==from&&typeof indexedDB!=='undefined',resizeOnTimeout:limit>50,
-     onRetry:retry=>progress({store,loaded:rows.length,done:false,retry})
+     onRetry:(retry,message)=>progress({store,loaded:rows.length,done:false,retry,message})
     });
    }catch(error){
     if(error.code!=='57014'||limit<=50)throw error;

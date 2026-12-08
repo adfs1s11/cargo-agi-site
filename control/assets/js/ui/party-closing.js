@@ -4,7 +4,7 @@ import {bindFreight} from './freight-statement.js';
 import {bindClosingOverview} from './closing-overview.js';
 import {state} from '../core/data.js';
 import {calculateSettlement,loadSettlementData} from '../core/settlement.js';
-import {workspaceRpc,workspaceProfile} from '../core/supabase-session.js';
+import {workspaceRpc,workspaceProfile,workspaceSession} from '../core/supabase-session.js';
 import {supabaseReviewBasis} from '../core/supabase-cloud.js';
 import {esc,nf,confirmBox} from '../core/utils.js';
 import {validDate} from '../core/schedule.js';
@@ -143,6 +143,7 @@ export async function renderPartyClosing(body,{month,side='sale'}){
      result.innerHTML=table(['구분','마감 대상','기간 내 운송일','건수','공급가','부가세'],rows.map(r=>[r.side==='sale'?'매출':'매입',r.party_name,r.first_day+' ~ '+r.last_day,nf(r.orders),nf(r.amount),nf(r.vat)]));
    }catch(e){if(version===ticket)msg.textContent=e.message;}
  };
+ let resume=null;
  async function preview(){
    invalidate();const ticket=version;
    try{
@@ -150,7 +151,36 @@ export async function renderPartyClosing(body,{month,side='sale'}){
      if(!target.value)throw Error('마감 대상을 선택하세요.');
      const args={...period(),p_mode:mode,p_target:target.value,p_revision:supabaseReviewBasis().revision};
      msg.textContent='선택 기간의 오더와 기존 마감 대조 중…';
-     const [{rows},data,reviews]=await Promise.all([workspaceRpc('tms_billing_period',args),loadSettlementData(),loadDispatchReview(args.p_from,args.p_to)]);
+     const nonce=workspaceSession()?.nonce,profile=workspaceProfile();
+     const key=JSON.stringify([nonce,profile?.id,profile?.accessRevision,args]);
+     const allowed=()=>version===ticket&&panel.isConnected&&workspaceSession()?.nonce===nonce&&workspaceProfile()?.id===profile?.id&&workspaceProfile()?.accessRevision===profile?.accessRevision;
+     const progress=resume?.key===key?resume:{key,cursor:args.p_from,through:null,rows:[],days:7};
+     resume=null;
+     while(progress.cursor){
+       let page;
+       try{
+         page=await workspaceRpc('tms_billing_preview_page',{...args,p_cursor:progress.cursor,p_days:progress.days});
+       }catch(e){
+         if(!allowed())return;
+         const timeout=e.code==='57014'||e.code==='read_timeout'||/시간 초과|timeout/i.test(e.message);
+         if(timeout&&progress.days>1){progress.days=Math.max(1,Math.floor(progress.days/2));continue;}
+         if(progress.through&&(timeout||e.status>=500)&&supabaseReviewBasis().revision===args.p_revision){
+           resume=progress;
+           msg.textContent='일부 자료만 표시 중 · '+args.p_from+' ~ '+progress.through+' 조회 완료 · '+nf(progress.rows.length)+'건';
+           result.innerHTML=table(['운송일','오더 거래처','차대번호','도착지'],progress.rows.map(r=>[r.day,r.customer,r.vin,r.destination]));
+           const retry=document.createElement('button');retry.type='button';retry.className='btn';retry.textContent=progress.cursor+'부터 이어서 조회';retry.onclick=()=>preview();result.append(retry);return;
+         }
+         throw e;
+       }
+       if(!allowed())return;
+       if(page.revision!==args.p_revision||!Array.isArray(page.rows)||!validDate(page.through)||page.through<progress.cursor||page.through>args.p_to
+        ||(page.next_cursor!==null&&(!validDate(page.next_cursor)||page.next_cursor<=page.through||page.next_cursor>args.p_to))
+        ||(!page.next_cursor&&page.through!==args.p_to))throw Error('마감 조회 기준이 변경됐습니다. 다시 조회하세요.');
+       progress.rows.push(...page.rows);progress.through=page.through;progress.cursor=page.next_cursor;
+       msg.textContent=page.through+'까지 조회 완료 · '+nf(progress.rows.length)+'건';
+     }
+     const rows=progress.rows;
+     const [data,reviews]=await Promise.all([loadSettlementData(),loadDispatchReview(args.p_from,args.p_to)]);
      if(version!==ticket||!panel.isConnected)return;
      if(supabaseReviewBasis().revision!==args.p_revision)throw Error('단가 또는 배차가 변경됐습니다. 다시 조회하세요.');
      const ids=new Set(rows.filter(r=>!r.closed).map(r=>r.id));

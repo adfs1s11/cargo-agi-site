@@ -1,4 +1,5 @@
 export function readFailureReason(error) {
+  if (error?.code === 'read_timeout') return '서버 응답 시간 초과';
   if (error?.code === '57014' && /statement timeout/i.test(error.message)) return '서버 조회 시간 초과';
   if (error?.status >= 500 && error.status < 600) return '자료 서버가 혼잡합니다';
   if (error?.code === '40001') return '조회 중 원장 변경';

@@ -32,8 +32,8 @@ export async function bufferedPage(api,args,manifest,{cache=true,resizeOnTimeout
      if(resizeOnTimeout&&e.code==='57014')throw e;
      const transient=e.code==='57014'||e.name==='AbortError'||e instanceof TypeError||[408,429,500,502,503,504].includes(e.status)||/네트워크|연결하지 못|시간 초과|statement timeout|failed to fetch/i.test(e.message||'');
      if(!transient)throw e;
-     if(attempt===2){e.pageRetriesExhausted=true;throw e;}
-     onRetry(attempt+1);
+     if(attempt>=(e.status>=500&&e.status<600?3:2)){e.pageRetriesExhausted=true;throw e;}
+     onRetry(attempt+1,e.status>=500&&e.status<600?'자료 서버가 혼잡합니다 (재시도 '+(attempt+1)+'/3)':'');
      await new Promise(ok=>setTimeout(ok,400*2**attempt));
    }
  }

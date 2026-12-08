@@ -97,9 +97,9 @@ export default function renderLoadEfficiency(view){
             attempt=number;
             return referencePeriod(from,to,p=>{
               if(!reading||attempt!==number||!view.isConnected)return;
-              status.textContent=month+' 조회 중 ('+(i+1)+'/3) · '+(p.store==='dispatch'?'운영 배차':'참고 이력')+' '+p.loaded.toLocaleString('ko-KR')+'행';
+              status.textContent=p.message||month+' 조회 중 ('+(i+1)+'/3) · '+(p.store==='dispatch'?'운영 배차':'참고 이력')+' '+p.loaded.toLocaleString('ko-KR')+'행';
             },includeHistory?['dispatch','transportHistory']:['dispatch']);
-          },reason=>{attempt++;status.textContent=month+' · '+reason+' · 해당 월 다시 조회 중';});
+          },(reason,retry)=>{attempt++;status.textContent=month+' · '+reason+(reason.includes('혼잡')?' (재시도 '+retry+'/3)':' · 해당 월 다시 조회 중');});
           if(!basis||period.baseImportId!==basis.baseImportId||period.revision!==basis.revision||period.profile?.id!==workspaceProfile()?.id||period.profile?.accessRevision!==workspaceProfile()?.accessRevision)throw Error('조회 중 기준 원장이 교체됐습니다. 메뉴를 다시 열어 조회하세요.');
           versions.push(month+' 원장 '+period.records.dispatch.length.toLocaleString('ko-KR')+'건');
           records=period.records;

@@ -120,7 +120,7 @@ export default async function renderBoard(view, ctx = {}) {
     view.innerHTML='<section class="card card-pad"><h2>배차 편집 · 업로드</h2><p role="status">선택 기간 배차 조회 중…</p></section>';
     const loading=view.firstElementChild;
     if(watchRange)defaultWindow().then(result=>{lastSheetChange=result?.changedAt??null;}).catch(()=>{});
-    try{state=await rangeData(rangeStart,base,p=>{loading.querySelector('p').textContent=p.retry?'배차 연결 재시도 중…':'배차 조회 중 · '+nf(p.loaded)+'행 수신';});}
+    try{state=await rangeData(rangeStart,base,p=>{loading.querySelector('p').textContent=p.retry?(p.message||'배차 연결 재시도 중…'):'배차 조회 중 · '+nf(p.loaded)+'행 수신';});}
     catch(e){if(loading.isConnected){loading.querySelector('p').textContent='배차 조회 실패 · '+e.message;const b=document.createElement('button');b.className='btn';b.textContent='다시 조회';b.onclick=()=>renderBoard(view,ctx);loading.append(b);}return;}
     if(!loading.isConnected)return;
   }

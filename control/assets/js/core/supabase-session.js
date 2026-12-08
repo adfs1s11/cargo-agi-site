@@ -113,7 +113,7 @@ async function fetchJson(path,body,{auth=true,method='POST',timeoutMs=60000}={})
   const r=await fetch(PROJECT+path,{method,credentials:'omit',cache:'no-store',headers:{apikey:config.publishableKey,'Content-Type':'application/json',...(auth?{Authorization:'Bearer '+credential}:{})},...(method==='GET'?{}:{body:JSON.stringify(body||{})}),signal:controller.signal});
   const result=r.status===204?{}:r.ok?await r.json():await r.json().catch(()=>({}));
   if(epoch!==generation)throw Error('로그인 계정이 변경되었습니다.');
-  if(!r.ok){const e=Error(r.status===401?'로그인 시간이 만료됐습니다. 다시 로그인하세요.':r.status===403?'이 계정에 허용된 업무가 아닙니다.':result.error||result.message||result.msg||'서버 요청에 실패했습니다.');e.code=result.code||result.error_code||result.error;e.status=r.status;if(auth&&session?.access_token===credential){
+  if(!r.ok){const e=Error(r.status===401?'로그인이 만료되었습니다. 다시 로그인하세요.':r.status===403?'이 계정에 허용된 업무가 아닙니다.':r.status>=500&&!result.code?'자료 서버가 혼잡합니다. 잠시 후 다시 시도하세요.':result.error||result.message||result.msg||'서버 요청에 실패했습니다.');e.code=result.code||result.error_code||result.error;e.status=r.status;if(auth&&session?.access_token===credential){
     if(r.status===401)await expireSession();
     else if((r.status===403||e.code==='42501')&&profile){
       const checkingProfile=['/rest/v1/rpc/tms_workspace_profile','/rest/v1/rpc/exec_dashboard_profile'].includes(path);
@@ -131,7 +131,8 @@ async function fetchJson(path,body,{auth=true,method='POST',timeoutMs=60000}={})
   }throw e;}
   return result;
  }catch(e){
-  if(e.name==='AbortError'||e instanceof TypeError)throw Error('로그인 또는 자료 서버에 연결하지 못했습니다. 연결 상태를 확인한 뒤 다시 시도하세요.');
+  if(e.name==='AbortError')throw Object.assign(Error('자료 서버 응답 시간 초과 · 다시 시도하세요.'),{code:'read_timeout'});
+  if(e instanceof TypeError)throw Error('로그인 또는 자료 서버에 연결하지 못했습니다. 연결 상태를 확인한 뒤 다시 시도하세요.');
   throw e;
  }finally{clearTimeout(timer);}
 }

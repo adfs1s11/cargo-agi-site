@@ -35,7 +35,9 @@ export function sheetRunLabel(day){
  if(day.status==='verified')return count?'대조 완료 · 원본 확인 '+count+'건':'대조 완료';
  if(day.status!=='failed')return ({no_tab:'날짜 탭 없음',queued:'실행 대기',running:'확인 중'})[day.status]||'상태 확인';
  const detail=[day.stage,day.error_code].filter(Boolean).join(' ');
- if(/57014|timeout|timed out|시간 초과/i.test(detail))return '시간 초과';
+ if(/57014/.test(detail))return '서버 쿼리 시간 초과';
+ if(/토큰.{0,10}만료/i.test(detail))return '시트 연결 토큰 만료';
+ if(/timeout|timed out|시간 초과/i.test(detail))return '시간 초과';
  if(/401|403|42501|권한|permission/i.test(detail))return '접근 권한 확인';
  if(/429|quota|rate.limit|할당량/i.test(detail))return '호출 한도 초과';
  if(/연결 오류|network|연결 실패|502|503|504/i.test(detail))return '연결·응답 오류';

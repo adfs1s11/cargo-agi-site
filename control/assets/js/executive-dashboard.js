@@ -43,11 +43,12 @@ function chart(title,rows,key,label,second){
 }
 function overview(d,a,b,admin,dept){
  const s=d.summary,f=d.fleet;
+ const missingMoney=s.sale==null&&s.purchase==null?'금액 미입력':'매출·매입 동시 확인 전';
  const daily=d.days.map(([offset,units])=>({day:new Date(Date.parse(a)+offset*86400000).toISOString().slice(0,10),units}));
  const dailyMax=Math.max(1,...daily.map(r=>Number(r.units)||0));
  const cardsBlock=cards([['배차 원장 유효 운송',fmt(s.units)+'대','배정 '+ratio(s.assigned,s.units)+' · 잔여 '+fmt(s.units-s.assigned)+'대'],
- ['양쪽 금액 확인',Number(s.matched)>0?ratio(s.matched,s.orders):'양쪽 금액 미확인','매출·매입 모두 마감 '+ratio(s.closed,s.orders)],
- ['양쪽 금액 확인분 차익',s.margin==null?'금액 미입력':fmt(s.margin)+'원','차익률 '+ratio(s.margin,s.paired_sale)+' · 미청구·회송 '+fmt(s.risk)+'건'],
+ ['양쪽 금액 확인',Number(s.matched)>0?ratio(s.matched,s.orders):missingMoney,'매출·매입 모두 마감 '+ratio(s.closed,s.orders)],
+ ['양쪽 금액 확인분 차익',s.margin==null?missingMoney:fmt(s.margin)+'원','차익률 '+ratio(s.margin,s.paired_sale)+' · 미청구·회송 '+fmt(s.risk)+'건'],
  ['전사 가동 장비',fmt(f.active)+'대','등록 '+fmt(f.registered)+'대 · 상태 확인 '+fmt(f.unknown)+'대'],
  ['전사 안전 현황',fmt(f.due)+'대','보험·검사 30일 이내 만료 · 미결 사고·클레임 '+fmt(d.open_incidents)+'건']]);
  const aux=[];
