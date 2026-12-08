@@ -1,8 +1,9 @@
+import {brandSearchText} from '../core/brand-policy.js';
 import {driverDisplayName} from '../core/driver-master.js';
 import {openProductYard,readYard} from './product-yard.js';
 import {yardIndex,yardMatch} from '../core/product-yard.js';
 import {loadDispatchReview,reviewNotice} from '../core/dispatch-review.js';
-import {addDays,esc,nf,norm} from '../core/utils.js';
+import {addDays,esc,nf} from '../core/utils.js';
 import {retryWorkspaceRead} from '../core/workspace-read-recovery.js';
 import {readServerPeriod} from '../core/supabase-cloud.js';
 import {destinationRegion} from '../core/destination-regions.js';
@@ -55,8 +56,8 @@ export function renderDailyBoard(view,date,params=new URLSearchParams()){
    const daily=items.filter(i=>i.row.date===selected);
    const units=predicate=>daily.filter(predicate).reduce((n,i)=>n+i.units,0);
    el('[data-queues]').innerHTML=[['','전체',units(()=>true)],['unassigned','기사 섭외 필요',units(i=>i.kind==='pending'&&!i.review)],['followup','별도 확인',units(i=>i.kind==='pending'&&i.review)],['carrier','의뢰 확정 · 실기사 대기',units(i=>i.kind==='assigned'&&carrierAssigned(i.row))]].map(([key,label,n])=>'<a class="btn dispatch-'+({unassigned:'pending',followup:'review',carrier:'assigned'}[key]||'all')+'" '+((assign||'')===key?'aria-current="page"':'')+' href="#/board?date='+selected+(key?'&assign='+key:'')+'">'+label+' '+nf(n)+'대</a>').join('');
-   const terms=norm(el('[data-search]').value);
-   const rows=items.filter(i=>i.row.date===selected&&matches(i)&&(!terms||[locationOf(i.row)?.vin,locationOf(i.row)?.position,i.row.customer,i.brand,i.row.model,i.row.vin,i.row.driver,i.row.vehicleNo,i.row.origin,i.destination,regionState==='ready'?i.region:''].some(v=>norm(v).includes(terms))));
+   const terms=el('[data-search]').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+   const rows=items.filter(i=>i.row.date===selected&&matches(i)&&(!terms.length||terms.every(t=>[brandSearchText(i.row),locationOf(i.row)?.vin,locationOf(i.row)?.position,i.row.customer,i.brand,i.row.model,i.row.vin,i.row.driver,i.row.vehicleNo,i.row.origin,i.destination,regionState==='ready'?i.region:''].some(v=>String(v||'').toLowerCase().includes(t)))));
    const pages=Math.max(1,Math.ceil(rows.length/size));
    el('[data-list]').innerHTML=`<h3>${selected} · ${nf(rows.length)}행</h3><div class="bo-table daily-table"><table><thead><tr>${['배차 상태','브랜드','거래처','출발지','도착지','권역','차종','차대번호','상품차량 위치','기사·업체','대수'].map(v=>'<th scope="col">'+v+'</th>').join('')}</tr></thead><tbody>${rows.slice(page*size,(page+1)*size).map(i=>'<tr><td><span class="dispatch-badge dispatch-'+(i.kind==='assigned'?'assigned':i.kind==='pending'&&!i.review?'pending':i.review||i.kind==='held'?'review':'inactive')+'">'+esc(i.label)+'</span></td>'+[i.brand,i.row.customer,i.row.origin,i.destination,regionState==='ready'?i.region:regionState==='error'?'조회 필요':'확인 중',i.row.model,locationOf(i.row)?.vin||i.row.vin,locationOf(i.row)?.position||i.row.position,driverDisplayName(i.row.driver)].map(v=>'<td>'+esc(v||'—')+'</td>').join('')+'<td class="num">'+esc(i.row.count??'—')+'</td></tr>').join('')||'<tr><td colspan="11">조회 조건에 해당하는 운송이 없습니다.</td></tr>'}</tbody></table></div>
    <div class="bo-tools"><button class="btn" data-prev ${page===0?'disabled':''}>이전</button> ${page+1} / ${pages}쪽 <button class="btn" data-next ${page+1>=pages?'disabled':''}>다음</button></div>`;

@@ -27,10 +27,11 @@ export function showDayWork(host,date,filter=''){
      const source=await workspaceRpc('tms_day_work_inputs',{p_day:date});
      if(!host.isConnected)return;
      const rows=dayWorkRows(source,date),issues=rows.filter(r=>r.problem);
-     status.textContent=date+' 기준 · 미마감 건 중 매출처 또는 기본단가를 확인할 건을 함께 표시합니다.';
+     const onlyRates=issues.length>0&&issues.every(r=>r.problem==='단가 없음');
+     status.textContent=date+' 기준 · 미마감 '+nf(rows.length)+'건 중 '+(onlyRates?'기본단가 미등록 ':'매출처·단가 확인 ')+nf(issues.length)+'건';
      if(!filter){
        const expiry=workspaceProfile()?.role==='admin'?'<a class="btn" href="'+link('safety',{tab:'calendar',filter:'vehicle30',date})+'">30일 내 차량 만료 '+nf(source.due)+'대</a>':'';
-       body.innerHTML='<div class="row">'+expiry+['open','issues'].map((key,i)=>'<a class="btn" href="'+link('sale-closing',{todo:key,date})+'">'+['매출 미마감','매출처·단가 미연결'][i]+' '+nf(i?issues.length:rows.length)+'건</a>').join('')+'</div>';
+       body.innerHTML='<div class="row">'+expiry+['open','issues'].map((key,i)=>'<a class="btn" href="'+link('sale-closing',{todo:key,date})+'">'+['매출 미마감','미마감 중 매출처·단가 확인'][i]+' '+nf(i?issues.length:rows.length)+'건</a>').join('')+'</div>';
        return;
      }
      const selected=filter==='issues'?issues:rows,groups=new Map();

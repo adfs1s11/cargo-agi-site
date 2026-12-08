@@ -24,5 +24,13 @@ export function transportBrand(row) {
 }
 
 
-export function canonicalProductBrand(value){const n=String(value||'').replace(/[\s_-]/g,'').toUpperCase();const aliases={MBK:'MBK','메르세데스벤츠':'MBK','메르세데스벤츠코리아':'MBK','벤츠':'MBK',TESLA:'TESLA','테슬라':'TESLA',VOLVO:'VOLVO','볼보':'VOLVO',POLSTAR:'POLSTAR',POLESTAR:'POLSTAR','폴스타':'POLSTAR',BYD:'BYD',KGM:'KGM','KG모빌리티':'KGM','쌍용':'KGM',GM:'GM','쉐보레':'GM','한국지엠':'GM',BMW:'BMW','아우디':'AUDI',AUDI:'AUDI','포르쉐':'PORSCHE',PORSCHE:'PORSCHE','혼다':'HONDA',HONDA:'HONDA','지커':'ZEEKR',ZEEKR:'ZEEKR','기타':'기타'};return aliases[n]||String(value||'').trim();}
+const aliases={MBK:'MBK','메르세데스':'MBK','MERCEDESBENZ':'MBK','메르세데스벤츠':'MBK','메르세데스벤츠코리아':'MBK','벤츠':'MBK',TESLA:'TESLA','테슬라':'TESLA',VOLVO:'VOLVO','볼보':'VOLVO',POLSTAR:'POLSTAR',POLESTAR:'POLSTAR','폴스타':'POLSTAR',BYD:'BYD','비야디':'BYD','비와이디':'BYD',KGM:'KGM','KG모빌리티':'KGM','쌍용':'KGM',GM:'GM','쉐보레':'GM','한국지엠':'GM',BMW:'BMW','아우디':'AUDI',AUDI:'AUDI','포르쉐':'PORSCHE',PORSCHE:'PORSCHE','혼다':'HONDA',HONDA:'HONDA','지커':'ZEEKR',ZEEKR:'ZEEKR','기타':'기타'};
+const searchNames=new Map();
+for(const [name,code] of Object.entries(aliases)){
+  searchNames.set(code,((searchNames.get(code)||'')+' '+name).trim());
+}
+export function brandSearchText(row){
+  return [searchNames.get(transportBrand(row)),searchNames.get(canonicalProductBrand(row.brand))].filter(Boolean).join(' ');
+}
+export function canonicalProductBrand(value){const n=String(value||'').replace(/[\s_-]/g,'').toUpperCase();return aliases[n]||String(value||'').trim();}
 export function productHistoryBrand(row){const byCustomer=transportBrand(row);return byCustomer!=='기타'?byCustomer:canonicalProductBrand(row.brand)||'기타';}

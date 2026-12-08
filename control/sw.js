@@ -1,9 +1,9 @@
 /* M&M 통합 운송 관제 — 오프라인 앱 셸 */
 const CACHE_PREFIX = 'mmtc-control-';
-const CACHE = CACHE_PREFIX + 'v291-driver-history';
+const CACHE = CACHE_PREFIX + 'v292-dispatch-refresh';
 const ASSETS = [
   "./assets/js/ui/driver-directory-review.js?v=20261209-operations",
-  "./assets/js/ui/day-work.js?v=20261209-operations",
+  "./assets/js/ui/day-work.js?v=20261209-dispatch-refresh",
   "./assets/js/core/driver-directory.js?v=20261209-operations",
   "./assets/js/ui/pages/driver-phone-links.js?v=20261208-driver-admin",
   "./assets/css/portal-layout.css?v=20261209-operations",
@@ -31,7 +31,7 @@ const ASSETS = [
   "./assets/js/app.js?v=20261209-operations",
   "./assets/js/core/assign.js?v=20261204-dispatch-routing",
   "./assets/js/core/auth.js?v=20261208-month-recovery",
-  "./assets/js/core/brand-policy.js?v=20261204-showrooms",
+  "./assets/js/core/brand-policy.js?v=20261209-dispatch-refresh",
   "./assets/js/core/closing-contacts.js",
   "./assets/js/core/closing-status.js?v=20261208-sale-identity",
   "./assets/js/core/cloud-model.js?v=20261201-review",
@@ -168,7 +168,7 @@ const ASSETS = [
   "./assets/js/ui/board-yard.js?v=20261207-agent-yard",
   "./assets/js/ui/closing-contacts.js",
   "./assets/js/ui/closing-overview.js?v=20261209-operations",
-  "./assets/js/ui/closing-queue.js?v=20261209-operations",
+  "./assets/js/ui/closing-queue.js?v=20261209-dispatch-refresh",
   "./assets/js/ui/components.js?v=20261209-operations",
   "./assets/js/ui/confirmed-export.js?v=20261130-confirmed-finance-2",
   "./assets/js/ui/crew-board.js?v=20261127-crew",
@@ -178,7 +178,7 @@ const ASSETS = [
   "./assets/js/ui/directory-photo-field.js?v=20261208-secure-layout",
   "./assets/js/ui/directory-thumbnails.js",
   "./assets/js/ui/dispatch-change-view.js?v=20261208-secure-layout",
-  "./assets/js/ui/dispatch-desk.js?v=20261209-operations",
+  "./assets/js/ui/dispatch-desk.js?v=20261209-dispatch-refresh",
   "./assets/js/ui/dispatch-workflow.js?v=20261130-ops-flow",
   "./assets/js/ui/driver-qualification-fields.js",
   "./assets/js/ui/driver-reviews.js?v=20261208-secure-layout",
@@ -201,7 +201,7 @@ const ASSETS = [
   "./assets/js/ui/operation-profile-fields.js?v=20261208-secure-layout",
   "./assets/js/ui/pages/admin.js?v=20261208-secure-layout",
   "./assets/js/ui/pages/assign.js?v=20261208-secure-layout",
-  "./assets/js/ui/pages/board.js?v=20261209-operations",
+  "./assets/js/ui/pages/board.js?v=20261209-dispatch-refresh",
   "./assets/js/ui/pages/commercial-trucks.js?v=20261208-secure-layout",
   "./assets/js/ui/pages/customer-share.js?v=20261208-secure-layout",
   "./assets/js/ui/pages/dashboard.js?v=20261208-secure-layout",
@@ -216,7 +216,7 @@ const ASSETS = [
   "./assets/js/ui/pages/driver-order-links.js?v=20261208-secure-layout",
   "./assets/js/ui/pages/driver-safety.js?v=20261208-secure-layout",
   "./assets/js/ui/pages/driver-task-management.js",
-  "./assets/js/ui/pages/drivers.js?v=20261209-operations",
+  "./assets/js/ui/pages/drivers.js?v=20261209-dispatch-refresh",
   "./assets/js/ui/pages/engine.js?v=20261208-secure-layout",
   "./assets/js/ui/pages/equipment-card.js?v=20261208-secure-layout",
   "./assets/js/ui/pages/equipment-report-inbox.js?v=20261208-secure-layout",
@@ -245,7 +245,7 @@ const ASSETS = [
   "./assets/js/ui/pages/schedule.js?v=20261208-secure-layout",
   "./assets/js/ui/pages/server-dashboard.js?v=20261209-operations",
   "./assets/js/ui/pages/settings.js?v=20261209-operations",
-  "./assets/js/ui/pages/settlement.js?v=20261209-operations",
+  "./assets/js/ui/pages/settlement.js?v=20261209-dispatch-refresh",
   "./assets/js/ui/pages/shared-fleet.js?v=20261208-secure-layout",
   "./assets/js/ui/pages/truck-share.js",
   "./assets/js/ui/pages/vehicle-safety.js?v=20261209-operations",
@@ -291,7 +291,7 @@ const ASSETS = [
   "./assets/css/vehicle-safety-view.css?v=20261208-closing-review",
   "./assets/js/core/billing-names.js?v=20261208-closing-review",
   "./assets/js/ui/closing-review.js?v=20261208-secure-layout",
-  "./assets/js/ui/board-daily.js?v=20261208-sale-identity",
+  "./assets/js/ui/board-daily.js?v=20261209-dispatch-refresh",
   "./assets/js/ui/document-deadlines.js?v=20261209-operations"
 ];
 

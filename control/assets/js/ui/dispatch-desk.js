@@ -118,15 +118,20 @@ export async function renderDispatchDesk(view,attachSheets){
 
 
  const host=view.querySelector('[data-body]');
+ const referenceData=Promise.all([
+   loadDispatchReview(date,date).catch(()=>null),
+   loadRegionMappings().then(()=>true,()=>false),
+   refreshFleetClasses().then(()=>true,()=>false)
+ ]);
  let latestSummary;
  try{
   const {d,raw,m}=await retryWorkspaceRead(async()=>{
-   const period=await readServerPeriod(date,date,stage=>{
-    if(alive())host.textContent=date+' 배차 '+nf(stage.loaded)+'행 확인 · 서버 집계 대조 중…';
-   },['dispatch']);
+   const [period,response]=await Promise.all([readServerPeriod(date,date,stage=>{
+    if(alive())host.textContent=stage.retry?'일부 자료를 다시 불러오는 중 · '+(stage.message||'조회 지연'):date+' 배차 '+nf(stage.loaded)+'행 확인 · 서버 집계 대조 중…';
+   },['dispatch']),latestSummary||workspaceAction('dashboard.summary',{date,view:'full'})]);
    if(!alive())throw Error('다른 화면으로 이동했습니다.');
-   const d=latestSummary?.revision===period.revision?latestSummary:await workspaceAction('dashboard.summary',{date,view:'full'});
-   latestSummary=d;
+   const d=response;
+   latestSummary=d.revision===period.revision?d:null;
    const raw=period.records.dispatch;
    requireSameRevision(d.revision,period.revision);
    const m=resolveDashboardLedger(raw,{assignments:state.assignments,drivers:state.drivers},d,{date,revision:period.revision});
@@ -134,11 +139,7 @@ export async function renderDispatchDesk(view,attachSheets){
   },msg=>{if(alive())host.textContent=msg;});
   if(!alive())return;
   host.innerHTML=panel('선택일 배차', '<p>유효 운송 '+nf(m.units)+'대 · 배정 '+nf(m.assignedUnits)+'대</p>'+link(board(),'일자별 배차 열기')+'<p role="status">권역·기사 구분 확인 중…</p>');
-  const [review,mapped,classesReady]=await Promise.all([
-   loadDispatchReview(date,date).catch(()=>null),
-   loadRegionMappings().then(()=>true,()=>false),
-   refreshFleetClasses().then(()=>true,()=>false)
-  ]);
+  const [review,mapped,classesReady]=await referenceData;
   if(!alive())return;
   const selector=view.querySelector('[data-days]');selector.innerHTML='<option value="">최근 14일</option>'+d.trend.filter(x=>x.rawRecords||x.units).slice().reverse().map(x=>'<option value="'+esc(x.date)+'">'+esc(x.date)+'</option>').join('');
   view.querySelector('[data-clock]').textContent='조회 '+koreaTime(new Date().toISOString());
@@ -161,7 +162,8 @@ export async function renderDispatchDesk(view,attachSheets){
   host.innerHTML='<div class="desk-kpis">'+[
    card('유효 운송 · 배차율',nf(m.units)+'대 · '+rate,'배정 '+nf(m.assignedUnits)+'대 · 제외 '+nf(m.excludedRecords)+'행',board({assign:'effective'})),
    card('기사 섭외 필요',number(other==null?null:m.pendingUnits-other,'대'),'원본 대조 후 섭외할 운송',board({assign:'unassigned'})),
-   card('별도 확인',number(other==null?null:company+other,'대'),'업체 의뢰 '+company+'대 · 기타 '+number(other,'대'),board({assign:'deskReview'})),
+   card('업체 의뢰',number(company,'대'),'의뢰 확정 · 실기사 대기',board({assign:'carrier'})),
+   card('별도 확인',number(other,'대'),'배정 미확정 중 추가 확인',board({assign:'followup'})),
    card('투입 기사 · 가용 차량',nf(staff.size)+'명','가용·대기 차량 조회',href('fleet',{date})),
    card('기사 앱 차량 미확인','조회 중','실기사 배정 건의 VIN 확인 기록','#/driver-notices'),
    card('변경·취소·중복 검토',nf(attention)+'행','여러 사유가 겹친 행은 한 번 집계',board({assign:'attention'}))
@@ -198,14 +200,14 @@ export async function renderDispatchDesk(view,attachSheets){
   const mastersReady=hasEquipment&&await ensureWorkspaceStores(['equipment']).then(()=>true,()=>false);
   if(!alive())return;
   const identify=mastersReady?indexDispatchDrivers(state.drivers,state.equipment):()=>null;
-  const resolved=people.map(r=>({id:r.id,driver:r.driverId||date>=seoulWorkday()?identify(r):null}));
+  const resolved=people.map(r=>({id:r.id,driver:r.driverId||(date>=seoulWorkday()?identify(r):null)}));
   const [x,confirmed]=await Promise.all([early,mastersReady&&resolved.some(r=>r.driver)?workspaceRpc('mm_dispatch_confirmation_count',{p_day:date,p_assigned:resolved},{timeoutMs:9000}).catch(()=>null):Promise.resolve(0)]);
   if(!alive())return;
   if(x){extras=x;departments();}
   const linked=resolved.filter(r=>r.driver);
   const unconfirmed=mastersReady&&confirmed!==null?linked.length-confirmed:null;
-  host.querySelectorAll('.desk-kpi small')[4].textContent=mastersReady?'기사 ID 연결 '+linked.length+'건(자동 식별 포함) · 미식별 '+(people.length-linked.length)+'건':'기사·차량 명부 확인 필요';
-  host.querySelectorAll('.desk-kpi strong')[4].textContent=number(unconfirmed,'건');
+  host.querySelector('.desk-kpi[href="#/driver-notices"] small').textContent=mastersReady?'기사 ID 연결 '+linked.length+'건(자동 식별 포함) · 미식별 '+(people.length-linked.length)+'건':'기사·차량 명부 확인 필요';
+  host.querySelector('.desk-kpi[href="#/driver-notices"] strong').textContent=number(unconfirmed,'건');
   const safetyText='테슬라 차량번호 확인 '+tesla.size+'대 · 당일 셀프점검 양호 미확인 '+number(x?tesla.size-x.inspected:null,'대');
   host.querySelector('[data-safety]').innerHTML=allowed('safety')?link('#/safety',safetyText):esc(safetyText);
  }catch(error){

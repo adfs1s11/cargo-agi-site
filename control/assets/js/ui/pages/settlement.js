@@ -34,6 +34,7 @@ export default function renderSettlement(view, {rateSide = '', closingSide = ''}
   const closingReview = createClosingReview();
   let month = (state.workdate || todayStr()).slice(0, 7), tab = rateSide ? 'rates' : supabaseMode()?'party':'ledger', data, entries = [], page = 0, q = '';
   let workbook = null, filename = '', fileHash = '', importPreview = null, sheet = '', headerRow = 0, importKind = 'rates', mapping = {}, defaultSide = 'sale';
+  if(rateSide&&new URLSearchParams(location.hash.split('?')[1]).get('upload')==='rates'){tab='import';defaultSide=rateSide;}
   view.innerHTML = `${pageHead(closingSide ? SIDE[closingSide]+' 마감' : '정산 · 마감', '매출은 오더 거래처, 매입은 기사 또는 소속회사 기준으로 기간을 정해 마감합니다.', '<button class="btn btn-primary" id="st-export">정산 엑셀 내보내기</button>')}
     <div class="card card-pad row layout-gap-16px-d5253a"><label>정산 월 <input class="input layout-width-170px-288879" id="st-month" type="month" value="${month}"></label><span id="st-status"></span><span class="small muted">원 단위 반올림 · 모든 금액 부가세 별도 · 과금 기준은 운송 원장 1행</span></div>
     <div class="tabs" id="st-tabs">${[...(supabaseMode()?[['party',closingSide ? SIDE[closingSide]+' 건별 마감' : '건별 마감']]:[]), ['ledger', '월별 단가·금액 검토'], ['rates', '단가 사전'], ['review', '표준 양식·마감자료 검토'], ['import', '기존 공용 가져오기'], ['exceptions', '기타 정산·기준화'], ['history', '마감 이력'], ...(closingContactAccess()?[['contacts','마감 연락처']]:[])].map(([k, v]) => `<button data-st-tab="${k}">${v}</button>`).join('')}</div><div id="st-body"></div>`;

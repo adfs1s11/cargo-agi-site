@@ -1,5 +1,5 @@
 import {openDirectoryReview} from '../driver-directory-review.js';
-import {directoryDrivers} from '../../core/driver-directory.js';
+import {directoryDrivers,directoryKey} from '../../core/driver-directory.js';
 import {driverIdentity,validDriverName} from '../../core/driver-master.js';
 import {openFleetIntegrity} from '../fleet-integrity-view.js';
 import {directoryPhotoField,bindDirectoryPhoto} from '../directory-photo-field.js';
@@ -114,7 +114,9 @@ export default function renderDrivers(view,ctx={}) {
   $('#btn-period-review').onclick=()=>withDispatch(()=>openDriverReviews());
   const renderRows = () => {
     const q = ui.q.trim().toLowerCase();
-    let rows = directoryDrivers(state.drivers).filter((d) => (!ui.status || d.status === ui.status) && (!ui.fleet || fleetClass(d,state.equipment,state.settings.fleet).code===ui.fleet));
+    const roster=directoryDrivers(state.drivers),names=new Map();
+    for(const d of roster){const k=directoryKey(d.name);names.set(k,(names.get(k)||0)+1);}
+    let rows = roster.filter((d) => (!ui.status || d.status === ui.status) && (!ui.fleet || fleetClass(d,state.equipment,state.settings.fleet).code===ui.fleet));
     if(ui.metro)rows=rows.filter(d=>metroIds.has(d.id));
     if(ui.department)rows=rows.filter(d=>departmentMatch(d,ui.department)||fleetLinks.driver(d).vehicles.some(e=>departmentMatch(e,ui.department)));
     if (q) rows = rows.filter((d) => `${d.name} ${affiliation(d)} ${d.phone} ${d.vehicleNo} ${d.type} ${(d.aliases || []).join(' ')}`.toLowerCase().includes(q));
@@ -135,7 +137,7 @@ export default function renderDrivers(view,ctx={}) {
       const rated=!!(s?.count||s?.usage.checked),grade=rated?s.grade:'-';
       return `<tr class="clickable" data-id="${esc(d.id)}">
         <td><span class="grade ${grade}" data-ui-layout="layout-width-24px-f8f31d">${grade}</span></td>
-        <td><button class="row-detail" type="button" title="기사 상세">${esc(identity.name)}</button> <small>${esc(identity.company)}</small>${metroIds.has(d.id)?'<span class="badge blue">수도권 고정</span>':''}<div class="small">${operationBadge(d)}</div><div class="tiny muted">${esc(d.type)}${d.aliases?.length ? ` · 별칭 ${d.aliases.length}` : ''}</div></td>
+        <td><button class="row-detail" type="button" title="기사 상세">${esc(identity.name)}</button> <small>${esc(identity.company)}</small>${names.get(directoryKey(d.name))>1?'<span class="badge amber">동명 기록 · 확인</span>':''}${metroIds.has(d.id)?'<span class="badge blue">수도권 고정</span>':''}<div class="small">${operationBadge(d)}</div><div class="tiny muted">${esc(d.type)}${d.aliases?.length ? ` · 별칭 ${d.aliases.length}` : ''}</div></td>
         <td class="small num">${esc(d.phone || '-')}</td>
         <td class="mono small">${d.vehicleNo?vehicleLink(d.vehicleNo):'<span class="muted">명부 차량 미입력</span>'}${linked.vehicles.filter(e=>normalizePlate(e.plateNo)!==normalizePlate(d.vehicleNo)).map(e=>`<div>${vehicleLink(e.plateNo,'현황: '+e.plateNo)}</div>`).join('')}${linked.vehicles.map(e=>'<div data-ui-layout="layout-margin-4px-0-17a868">'+operationBadge(e)+'</div>').join('')}${linked.issues.map(message=>`<div class="op-link-warning">${esc(message)}</div>`).join('')}</td>
         <td><span class="tag">${esc(d.type || '-')}</span><div class="small strong">${esc(fleetClass(d,state.equipment,state.settings.fleet).label)}</div></td>

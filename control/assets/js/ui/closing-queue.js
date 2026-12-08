@@ -32,6 +32,10 @@ export function renderClosingQueue(host,{rows,calculated,dispatchById,side,admin
     (purchase?'<button type="button" class="btn" data-picked-export>선택 건 엑셀</button>':'')+'</p>'+
     '<div data-selection><p data-total aria-live="polite"></p>'+(admin?'<button class="btn btn-primary" data-confirm>선택한 '+label+' 마감 확정</button>':'<p>마감 확정은 관리자가 진행합니다.</p>')+'</div>'+
     '<div data-orders></div><p><button class="btn" data-prev>이전</button> <span data-page></span> <button class="btn" data-next>다음</button></p><p role="status" data-notice></p>';
+  if(!purchase){
+    const missing=items.filter(r=>r.missingRate);
+    if(missing.length){const link=document.createElement('a');link.className='btn';link.href='#/sale-rates?upload=rates';link.textContent='기본단가 미등록 '+nf(missing.length)+'건 · '+new Set(missing.map(r=>r.customer)).size+'개 거래처 · 단가 일괄 등록';host.prepend(link);}
+  }
   const el=k=>host.querySelector('[data-'+k+']');
   const queueTable=el('orders');
   const selectors=Array.from(host.querySelectorAll('[data-filter]'));
