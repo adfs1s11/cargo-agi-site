@@ -1,4 +1,5 @@
-import {recordChanges,phoneChangeFields} from './fleet-lifecycle.js';
+import {recordChanges} from './fleet-lifecycle.js';
+import {phoneChangeFields} from './driver-phone-history.js';
 import * as db from './db.js';
 import {reloadAll} from './data.js';
 import {workspaceProfile,supabaseMode} from './supabase-session.js';

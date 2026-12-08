@@ -1,6 +1,6 @@
 /* M&M 통합 운송 관제 — 오프라인 앱 셸 */
 const CACHE_PREFIX = 'mmtc-control-';
-const CACHE = CACHE_PREFIX + 'v290-operations';
+const CACHE = CACHE_PREFIX + 'v291-driver-history';
 const ASSETS = [
   "./assets/js/ui/driver-directory-review.js?v=20261209-operations",
   "./assets/js/ui/day-work.js?v=20261209-operations",
@@ -41,7 +41,7 @@ const ASSETS = [
   "./assets/js/core/crew-set.js?v=20261127-crew2",
   "./assets/js/core/customer-endpoint.js",
   "./assets/js/core/dashboard-ledger.js",
-  "./assets/js/core/data.js?v=20261209-operations",
+  "./assets/js/core/data.js?v=20261209-driver-history",
   "./assets/js/core/db.js?v=20261206-session-security",
   "./assets/js/core/demo.js",
   "./assets/js/core/destination-regions-store.js",
@@ -60,7 +60,7 @@ const ASSETS = [
   "./assets/js/core/download-pages.js?v=20261208-billing-pages",
   "./assets/js/core/driver-account-preview.js?v=20261208-driver-admin",
   "./assets/js/core/driver-contact-import.js",
-  "./assets/js/core/driver-contact-store.js?v=20261209-operations",
+  "./assets/js/core/driver-contact-store.js?v=20261209-driver-history",
   "./assets/js/core/driver-master.js?v=20261209-operations",
   "./assets/js/core/driver-qualification.js",
   "./assets/js/core/driver-review.js",
@@ -75,7 +75,8 @@ const ASSETS = [
   "./assets/js/core/fixed-rotation.js?v=20261201-groups",
   "./assets/js/core/fleet-directory.js?v=20261130-manual-photo",
   "./assets/js/core/fleet-integrity.js",
-  "./assets/js/core/fleet-lifecycle.js?v=20261209-operations",
+  "./assets/js/core/driver-phone-history.js?v=20261209-driver-history",
+  "./assets/js/core/fleet-lifecycle.js?v=20261209-driver-history",
   "./assets/js/core/fleet-roster-registration.js",
   "./assets/js/core/fleet.js",
   "./assets/js/core/formation-policy.js?v=20261127-crew",
