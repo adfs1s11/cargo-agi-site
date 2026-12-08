@@ -102,7 +102,7 @@ onDeviceChange(()=>{
 function rejectedCredential(error){
  return error.status===401||['refresh_token_not_found','refresh_token_already_used','invalid_grant','session_not_found','user_banned'].includes(error.code);
 }
-async function fetchJson(path,body,{auth=true,method='POST',timeoutMs=60000}={}){
+async function fetchJson(path,body,{auth=true,method='POST',timeoutMs=60000,signal}={}){
  if(!config)throw Error('Supabase 연결 설정이 없습니다.');
  const epoch=generation;
  if(auth)await ensureToken();
@@ -110,7 +110,7 @@ async function fetchJson(path,body,{auth=true,method='POST',timeoutMs=60000}={})
  const credential=auth?session.access_token:null;
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),timeoutMs);
  try{
-  const r=await fetch(PROJECT+path,{method,credentials:'omit',cache:'no-store',headers:{apikey:config.publishableKey,'Content-Type':'application/json',...(auth?{Authorization:'Bearer '+credential}:{})},...(method==='GET'?{}:{body:JSON.stringify(body||{})}),signal:controller.signal});
+  const r=await fetch(PROJECT+path,{method,credentials:'omit',cache:'no-store',headers:{apikey:config.publishableKey,'Content-Type':'application/json',...(auth?{Authorization:'Bearer '+credential}:{})},...(method==='GET'?{}:{body:JSON.stringify(body||{})}),signal:signal?AbortSignal.any([signal,controller.signal]):controller.signal});
   const result=r.status===204?{}:r.ok?await r.json():await r.json().catch(()=>({}));
   if(epoch!==generation)throw Error('로그인 계정이 변경되었습니다.');
   if(!r.ok){const e=Error(r.status===401?'로그인이 만료되었습니다. 다시 로그인하세요.':r.status===403?'이 계정에 허용된 업무가 아닙니다.':r.status>=500&&!result.code?'자료 서버가 혼잡합니다. 잠시 후 다시 시도하세요.':result.error||result.message||result.msg||'서버 요청에 실패했습니다.');e.code=result.code||result.error_code||result.error;e.status=r.status;if(auth&&session?.access_token===credential){
@@ -164,7 +164,7 @@ async function ensureToken(){
  }
  await refreshing;
 }
-export const workspaceRpc=(name,args={}, {timeoutMs=60000}={})=>fetchJson('/rest/v1/rpc/'+name,args,{timeoutMs});
+export const workspaceRpc=(name,args={}, {timeoutMs=60000,signal}={})=>fetchJson('/rest/v1/rpc/'+name,args,{timeoutMs,signal});
 async function loadProfile(){
  await ensureToken();
  const options={timeoutMs:15000};
@@ -339,3 +339,9 @@ export async function uploadTrainingFile(courseId,fileId,blob,ext){
 export async function trainingFileUrl(path){if(profile?.role!=='admin'||!trainingPath(path))throw Error('교육 파일 권한·경로를 확인하세요.');const result=await fetchJson('/storage/v1/object/sign/safety-training/'+path,{expiresIn:120});if(typeof result.signedURL!=='string'||!result.signedURL.startsWith('/object/sign/safety-training/'))throw Error('교육 파일 응답 오류');return PROJECT+'/storage/v1'+result.signedURL;}
 
 export async function staffHancom(input){return fetchJson('/functions/v1/driver-registration-ocr',{...input,scope:'staff',provider:'hancom'},{timeoutMs:45000});}
+export async function credentialPhotoUrl(path){
+ if(!['admin','safety'].includes(profile?.role)||!/^[a-f0-9-]{36}\.jpg$/.test(path))throw Error('서류 열람 권한을 확인하세요.');
+ const result=await fetchJson('/storage/v1/object/sign/driver-credentials/'+path,{expiresIn:90});
+ if(!result.signedURL?.startsWith('/object/sign/driver-credentials/'))throw Error('서류 URL 발급 실패');
+ return PROJECT+'/storage/v1'+result.signedURL;
+}

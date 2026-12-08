@@ -13,6 +13,8 @@ import {retryWorkspaceRead} from '../../core/workspace-read-recovery.js';
 
 // Retain monthly summaries only for the same authenticated session and ledger revision.
 let cachedReport=null;
+const monthCache=new Map();
+let monthScope='';
 export default function renderLoadEfficiency(view){
   const now=todayStr();
   const previous=reportingMonths(now.slice(0,7))[1];
@@ -96,6 +98,8 @@ export default function renderLoadEfficiency(view){
         const head=await workspaceRpc('tms_workspace_head');
         if(!head.profile||head.profile.id!==workspaceProfile()?.id||head.profile.accessRevision!==workspaceProfile()?.accessRevision||head.profile.role!==workspaceProfile()?.role||head.revision!==basis.revision||head.baseImportId!==basis.baseImportId)throw Error('명부와 서버 기준이 달라졌습니다. 최신 자료를 다시 불러온 뒤 조회하세요.');
         cacheKey=JSON.stringify([workspaceSession()?.nonce,head.profile.id,head.profile.role,head.profile.accessRevision,head.baseImportId,head.revision,selected,includeHistory]);
+        const scope=JSON.stringify([identity,head.profile.id,head.profile.role,head.profile.accessRevision,head.baseImportId,head.revision,includeHistory]);
+        if(scope!==monthScope){monthCache.clear();monthScope=scope;}
         if(cachedReport?.key===cacheKey){
           failures.clear();activeKey=cacheKey;results.clear();months=cachedReport.months;for(const m of months)results.set(m.month,m);calculate();draw();status.textContent=selected[0]+' ~ '+selected[2]+' · '+revisionLabel(basis.revision)+' · 같은 기준의 집계를 다시 표시했습니다.';return;
         }
@@ -108,6 +112,7 @@ export default function renderLoadEfficiency(view){
         if(!view.isConnected)return;
         if(retryOnly&&month!==retryMonth)continue;
         try{
+        if(cacheKey&&monthCache.has(month)&&!retryOnly){results.set(month,monthCache.get(month));failures.delete(month);continue;}
         const {from,to}=monthRange(month);
         let attempt=0;
         status.textContent=month+' 배차와 참고 이력 대조 중 ('+(i+1)+'/3)';
@@ -132,7 +137,8 @@ export default function renderLoadEfficiency(view){
               parts.push(report.summary);ledgerCount+=report.ledgerCount;
             }
             versions.push(month+' 원장 '+ledgerCount.toLocaleString('ko-KR')+'건');
-            results.set(month,parts.length===1?parts[0]:mergeMonthlyParts(parts));failures.delete(month);continue;
+            results.set(month,parts.length===1?parts[0]:mergeMonthlyParts(parts));
+            if(identity===workspaceSession()?.nonce){monthCache.set(month,results.get(month));if(monthCache.size>6)monthCache.delete(monthCache.keys().next().value);}failures.delete(month);continue;
           }catch(error){
             if(error.code!=='report_gateway_unavailable'&&error.status!==404)throw error;
             useServer=false;

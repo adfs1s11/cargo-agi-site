@@ -1,3 +1,4 @@
+import {renderDocumentDeadlines} from '../document-deadlines.js';
 import {countPanel} from '../equipment-safety-fields.js';
 import {canManageEquipment} from '../../core/equipment-service-store.js';
 import {openEquipmentCard} from './equipment-card.js';
@@ -17,6 +18,7 @@ import { pageHead, searchInput, kpi, banner, field, sectionHead } from '../compo
 
 export default function renderSafety(view, ctx = {}, previousFilters = {}) {
   const params = ctx.params || new URLSearchParams();
+  if(params.get('tab')==='calendar')return renderDocumentDeadlines(view,state);
   const ui = {
     q: '',
     company: '',
@@ -46,7 +48,7 @@ export default function renderSafety(view, ctx = {}, previousFilters = {}) {
 
   view.innerHTML = `
     ${pageHead('안전점검', '운송차량에 등록된 모든 차량을 자동으로 연결합니다. 차량별 점검 이력과 안전작업계획서를 확인하세요.', `
-      ${planAccess?`<a class="btn btn-primary" href="#/vehicle-safety" data-link>기사 일일·분기 점검 결과</a><a class="btn btn-ghost" href="#/vehicle-safety?plans=1" data-link>관리자 안전작업계획서</a>`:''}<button class="btn btn-ghost" id="btn-export">${icon('download')} 내보내기</button>
+      <a class="btn btn-primary" href="#/safety?tab=calendar" data-link>만료 일정·기사 서류</a>${planAccess?`<a class="btn btn-primary" href="#/vehicle-safety" data-link>기사 일일·분기 점검 결과</a><a class="btn btn-ghost" href="#/vehicle-safety?plans=1" data-link>관리자 안전작업계획서</a>`:''}<button class="btn btn-ghost" id="btn-export">${icon('download')} 내보내기</button>
       <button class="btn btn-primary" id="btn-import">${icon('upload')} 안전점검 업로드</button>`)}
     <div class="grid grid-6 layout-margin-bottom-14px-42a6ce">
       ${kpi({ label: '등록 차량', value: nf(state.equipment.length), unit: '대', iconName: 'shield', foot: `전체 점검 대상 ${nf(fleet.length)}대 · 미점검 ${nf(unchecked)}대` })}

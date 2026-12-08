@@ -435,3 +435,4 @@
 [data-phase="transit"] { background:#7950c5; }
 [data-phase="completed"] { background:#218664; }
 [data-phase="hold"] { background:#c84b46; }
+.doc-evidence{max-width:100%;max-height:75vh;object-fit:contain}

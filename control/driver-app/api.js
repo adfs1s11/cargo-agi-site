@@ -46,3 +46,8 @@ export async function logout(){generation++;const old=session;clear();if(old)try
 
 if(typeof window!=='undefined')window.addEventListener('storage',event=>{if(event.key!==KEY||!remember)return;generation++;try{session=event.newValue?JSON.parse(event.newValue):null;}catch{session=null;}});
 export async function uploadTaskPhoto(path,blob){if(!sessionOwner()||!path.startsWith(sessionOwner()+'/')||blob.type!=='image/jpeg'||blob.size>262144)throw Error('사진을 확인하세요.');const response=await fetch(config.url+'/storage/v1/object/driver-task-photos/'+path,{method:'POST',credentials:'omit',headers:{apikey:config.publishableKey,Authorization:'Bearer '+await token(),'Content-Type':'image/jpeg','x-upsert':'false'},body:blob,signal:AbortSignal.timeout(45000)});const result=await response.json();if(!response.ok&&response.status!==409&&result.statusCode!=='409')throw Error('사진 전송 실패 · 다시 제출하면 이어서 전송합니다.');}
+export async function uploadCredential(path,blob){
+ if(!sessionOwner()||!/^[a-f0-9-]{36}\.jpg$/.test(path)||blob.type!=='image/jpeg'||blob.size>1000000)throw Error('서류 경로와 사진을 확인하세요.');
+ const res=await fetch(config.url+'/storage/v1/object/driver-credentials/'+path,{method:'POST',credentials:'omit',cache:'no-store',headers:{apikey:config.publishableKey,Authorization:'Bearer '+await token(),'Content-Type':'image/jpeg','x-upsert':'false'},body:blob,signal:AbortSignal.timeout(45000)});
+ if(!res.ok){const error=await res.json().catch(()=>({}));if(res.status!==409&&String(error.statusCode)!=='409'&&error.error!=='Duplicate')throw Error('서류 사진 전송 실패 · 같은 화면에서 다시 시도하세요.');}
+}

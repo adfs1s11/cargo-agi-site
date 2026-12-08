@@ -389,11 +389,13 @@ export default function renderDrivers(view,ctx={}) {
   renderRows();
   async function fetchScores(){
     statusBox.textContent='이번 달 운송 실적을 조회하고 있습니다.';
+    const signal=AbortSignal.timeout(15000);
     try{
       const {reportMasters}=await import('../board-period-report.js');
       const data=await retryWorkspaceRead(async()=>{
-        const period=await readServerPeriod(range.from,range.to,()=>{},['dispatch']);
-        const masters=await reportMasters(period);
+        signal.throwIfAborted();
+        const period=await readServerPeriod(range.from,range.to,()=>{},['dispatch'],2000,signal);
+        const masters=await reportMasters(period,signal);
         return {dispatch:period.records.dispatch,drivers:masters.drivers,assignments:masters.assignments,
           settings:state.settings,incidents:state.incidents,transportHistory:state.transportHistory};
       },()=>{if(statusBox.isConnected)statusBox.textContent='변경된 원장을 기준으로 실적을 다시 조회합니다.';});
@@ -408,7 +410,7 @@ export default function renderDrivers(view,ctx={}) {
     }catch(error){
       if(!statusBox.isConnected)return;
       for(const foot of view.querySelectorAll('.grid-4 .kpi:not(:first-child) .kpi-foot'))foot.textContent='조회 필요';
-      statusBox.textContent='이번 달 실적을 조회하지 못했습니다. '+error.message+' ';
+      statusBox.textContent=signal.aborted?'기사 명부를 먼저 표시합니다. 월 실적 조회가 지연됐습니다. ':'이번 달 실적을 조회하지 못했습니다. '+error.message+' ';
       const retry=document.createElement('button');
       retry.className='btn btn-sm';retry.textContent='실적 다시 조회';retry.onclick=fetchScores;statusBox.append(retry);
     }

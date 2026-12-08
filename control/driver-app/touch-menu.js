@@ -3,14 +3,14 @@ const pages=[
  ['orders','내 배차·운행','truck'],['daily','일일 셀프점검','shield'],['port','항작업','scan'],
  ['notices','공지함','bell'],['tasks','내 할 일·결과','list'],['plans','관리자 작성 계획서','plan'],
  ['safety','장비 현황 조사','scan'],['reports','고장 신고','tool'],['photos','사진','camera'],
- ['registration','등록증 OCR','scan'],['freight','내 정산','money']
+ ['credentials','내 서류·만료','list'],['registration','등록증 OCR','scan'],['freight','내 정산','money']
 ];
 export function driverMenu(data,demo,page){
  const visible=pages.filter(([id])=>{
    if(!data)return id==='photos';
    if(id==='port')return !demo;
    if(id==='orders'||id==='plans')return data.features?.[id]===true;
-   return id!=='registration'||!demo;
+   return !['registration','credentials'].includes(id)||!demo;
  });
  const primary=visible.filter(([id])=>['orders','daily','port'].includes(id));
  if(!primary.length)primary.push(visible[0]);

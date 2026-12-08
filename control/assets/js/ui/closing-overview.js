@@ -59,6 +59,15 @@ export function bindClosingOverview(host,{state,side,period,selectDriver,selecte
   const box=host.querySelector('[data-summary]'),customer=host.querySelector('[data-customer]'),day=host.querySelector('[data-day]');
   if(side==='purchase')host.querySelector('[data-hide]').onchange=e=>{onlyOpen=e.target.checked;draw();};
   else customer.onchange=day.onchange=()=>{page=0;draw();};
+  const mapping=document.createElement('details');
+  if(side==='sale')box.before(mapping);
+  function showMapping(){
+    if(side!=='sale'||!counts||!resolveParty){mapping.hidden=true;return;}
+    const pending=new Map();
+    for(const r of counts.values()){const reason=resolveParty(r.customer);if(['미등록','연결 중복 확인','원본 표기 확인'].includes(reason)){const key=r.customer;pending.set(key,(pending.get(key)||0)+r.total);}}
+    const pairs=[...pending].sort((a,b)=>b[1]-a[1]);
+    mapping.hidden=false;mapping.innerHTML='<summary>거래처 연결 확인 · '+nf(pairs.length)+'개 표기 / '+nf(pairs.reduce((n,r)=>n+r[1],0))+'건</summary>'+pairs.map(([name,count])=>'<p>'+esc(name||'거래처 미입력')+' · '+nf(count)+'건 · '+esc(resolveParty(name))+'</p>').join('');
+  }
   box.onclick=async e=>{
     const btn=e.target.closest('button');if(!btn)return;
     if(btn.hasAttribute('data-promote')){btn.disabled=true;try{await promote(btn.dataset.promote);}finally{btn.disabled=false;}return;}
@@ -78,6 +87,7 @@ export function bindClosingOverview(host,{state,side,period,selectDriver,selecte
     }
   };
   function draw(){
+    showMapping();
     if(side==='sale'){
       if(!counts){box.textContent=problem||'기간 마감 현황 조회 중…';return;}
       const rows=[...counts.values()].filter(r=>(!day.value||day.value===r.day)&&(!customer.value||customer.value===JSON.stringify(r.customer)))
@@ -120,9 +130,9 @@ export function bindClosingOverview(host,{state,side,period,selectDriver,selecte
         sourceChoices(groups.map(g=>g.customer));
         host.setAttribute('aria-label','서버 집계 완료 · '+Math.ceil((performance.now()-started)/1000)+'초');
       }else{
-        const flags=await loadClosingStatus(p_from,p_to);
+        const groups=await workspaceRpc('tms_purchase_overview',{p_from,p_to});
         if(seq!==epoch||!host.isConnected)return;
-        counts=closingGroups(state,flags,p_from,p_to,side);
+        counts=new Map(groups.map(row=>[row.driver_id,row]));
       }
       if(customer){
         const prevDay=day.value;

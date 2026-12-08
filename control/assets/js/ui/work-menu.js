@@ -26,8 +26,9 @@ export function renderWorkMenu(view) {
     let count = 0;
     const sections = groups.map(group => {
       const blocks = group.tasks.map(task => {
+        const oldNames={'drivers':'기사 관리·평가','evaluation':'기사 관리·평가','fleet':'가용 차량·스케줄','schedule':'가용 차량·스케줄','customer-share':'고객 안내·도착 권역','destination-regions':'고객 안내·도착 권역','vehicle-safety':'차량 점검·안전계획서','safety':'차량 점검·안전계획서'};
         const items = task.items.filter(item =>
-          searchable([group.group,task.label,item.label,item.description].join(' ')).includes(q));
+          searchable([group.group,task.label,item.label,item.description,oldNames[item.id]].join(' ')).includes(q));
         count += items.length;
         if (!items.length) return '';
         const title = task.items.length > 1 ? `<h4>${esc(task.label)}</h4>` : '';

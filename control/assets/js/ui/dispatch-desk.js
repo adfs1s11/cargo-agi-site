@@ -186,15 +186,20 @@ export async function renderDispatchDesk(view,attachSheets){
   host.querySelector('.desk-bottom').append(sheetPanel);
   const people=m.assigned.filter(r=>assignedDriver(r)&&!carrierAssigned(r));
   const hasEquipment=workspaceProfile()?.stores?.includes('equipment');
+  const countsAllowed=['admin','dispatch'].includes(workspaceProfile()?.role);
+  if(!countsAllowed)return;
+  const early=workspaceRpc('mm_dispatch_desk_counts',{p_day:date,p_assigned:[],p_tesla:[...tesla]},{timeoutMs:12000}).then(value=>{
+   if(alive()){extras=value;departments();}return value;
+  }).catch(()=>null);
   const mastersReady=hasEquipment&&await ensureWorkspaceStores(['equipment']).then(()=>true,()=>false);
   if(!alive())return;
   const identify=mastersReady?indexDispatchDrivers(state.drivers,state.equipment):()=>null;
   const resolved=people.map(r=>({id:r.id,driver:r.driverId||date>=seoulWorkday()?identify(r):null}));
-  const x=await workspaceRpc('mm_dispatch_desk_counts',{p_day:date,p_assigned:resolved,p_tesla:[...tesla]}).catch(()=>null);
+  const [x,confirmed]=await Promise.all([early,mastersReady&&resolved.some(r=>r.driver)?workspaceRpc('mm_dispatch_confirmation_count',{p_day:date,p_assigned:resolved},{timeoutMs:9000}).catch(()=>null):Promise.resolve(0)]);
   if(!alive())return;
-  extras=x;departments();
+  if(x){extras=x;departments();}
   const linked=resolved.filter(r=>r.driver);
-  const unconfirmed=x&&mastersReady?linked.length-x.confirmed:null;
+  const unconfirmed=mastersReady&&confirmed!==null?linked.length-confirmed:null;
   host.querySelectorAll('.desk-kpi small')[4].textContent=mastersReady?'기사 ID 연결 '+linked.length+'건(자동 식별 포함) · 미식별 '+(people.length-linked.length)+'건':'기사·차량 명부 확인 필요';
   host.querySelectorAll('.desk-kpi strong')[4].textContent=number(unconfirmed,'건');
   const safetyText='테슬라 차량번호 확인 '+tesla.size+'대 · 당일 셀프점검 양호 미확인 '+number(x?tesla.size-x.inspected:null,'대');

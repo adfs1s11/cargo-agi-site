@@ -217,7 +217,7 @@ export async function renderPartyClosing(body,{month,side='sale'}){
      }
      const rows=progress.rows;
      let orders=state.dispatch;
-     if(side==='sale'&&rows.length){
+     if(rows.length){
        msg.textContent='선택 기간의 운송 상세와 단가 조회 중…';
        await ensureWorkspaceStores(['rates','products','settlements','closings','settlementImports']);
        orders=[];

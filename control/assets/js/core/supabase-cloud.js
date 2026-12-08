@@ -296,11 +296,12 @@ export async function rotationDay(date){
  return result.records.dispatch;
 }
 // Period views never enter the writable whole-store cache.
-export async function readServerPeriod(from,to,progress=()=>{},stores,pageSize){
- const head=await api.head(),known=snapshot?.manifest;
+export async function readServerPeriod(from,to,progress=()=>{},stores,pageSize,signal){
+ const channel=signal?{head:()=>workspaceRpc('tms_workspace_head',{}, {signal}),manifest:()=>workspaceRpc('tms_workspace_manifest',{}, {signal}),page:args=>workspaceRpc('tms_workspace_page_fast',args,{signal})}:api;
+ const head=await channel.head(),known=snapshot?.manifest;
  const sameAccess=known?.baseImportId===head.baseImportId&&['id','role','accessRevision'].every(key=>known.profile[key]===head.profile[key]);
- const manifest=sameAccess?{...head,profile:{...head.profile,stores:known.profile.stores}}:await api.manifest();
- return readWorkspacePeriod(api,manifest,{from,to,progress,stores,pageSize});
+ const manifest=sameAccess?{...head,profile:{...head.profile,stores:known.profile.stores}}:await channel.manifest();
+ return readWorkspacePeriod(channel,manifest,{from,to,progress,stores,pageSize});
 }
 // Import and reconciliation callers still wait for outstanding local writes.
 export async function referencePeriod(from,to,progress,stores){

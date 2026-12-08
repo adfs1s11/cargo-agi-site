@@ -17,10 +17,10 @@ const dimensions = {destination:'도착지',region:'권역',brand:'브랜드'};
 const detailHeaders = ['운송일','권역','도착지','브랜드','거래처','출발지','차종','차대번호','기사·업체','운송차량','회전','배차 상태','원장 대수','집계 대수','자료 출처'];
 const summaryHeaders = ['원장 행','배정 대수','기사 섭외 필요','별도 확인 대수','유효 운송 대수'];
 const compare = new Intl.Collator('ko',{numeric:true}).compare;
-export async function reportMasters(period){
+export async function reportMasters(period,signal){
   const cached=committedReportMasters(period);
   if(cached)return cached;
-  const api={manifest:()=>workspaceRpc('tms_workspace_manifest'),page:args=>workspaceRpc('tms_workspace_page_fast',args)};
+  const api={manifest:()=>workspaceRpc('tms_workspace_manifest',{}, {signal}),page:args=>workspaceRpc('tms_workspace_page_fast',args,{signal})};
   const latest=await readWorkspace(api,{stores:['assignments','drivers'],pageSize:2000});
   if(latest.manifest.baseImportId!==period.baseImportId||!['id','role','accessRevision'].every(key=>latest.manifest.profile[key]===period.profile?.[key]))throw Error('원장 기준이 변경되었습니다. 다시 조회하세요.');
   requireSameRevision(period.revision,latest.manifest.revision);

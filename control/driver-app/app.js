@@ -1,6 +1,7 @@
+import {renderCredentials,deadlineText,koreaDay} from './credential-center.js';
 import {vinNotice,vehicleCard,bindVinConfirmation} from './yard.js?v=20261205-unified-yard';
 import {touchFields} from './touch-controls.js';
-import {driverMenu,bindMenu} from './touch-menu.js?v=20261207-port-vin';
+import {driverMenu,bindMenu} from './touch-menu.js?v=20261208-documents';
 import {renderPortWork} from './port-work.js?v=20261207-port-crew';
 import {renderFreight,tripControls} from './transport.js?v=20261204-zeekr-gate';
 import {renderRegistration} from './registration.js?v=20261203-touch';
@@ -10,7 +11,7 @@ import {renderDriverTasks} from './tasks.js?v=20261203-touch';
 import {taskNeedsInput,taskUnread} from './task-model.js';
 import {renderNoticeCenter} from './notices.js?v=20261203-touch';
 import {demoNotices} from './notice-demo.js';
-import * as api from './api.js?v=20261208-closing-review';
+import * as api from './api.js';
 import {bindGate} from './zeekr-gate.js';
 import {renderEquipmentReports} from './equipment-reports.js?v=20261203-touch';
 import {renderDailyCheck} from './daily-check.js?v=20261203-ci3';
@@ -35,13 +36,21 @@ function login(){registrationController?.abort();epoch++;data=null;orders=[];dir
  document.querySelector('#camera-only').onclick=()=>{demo=false;data=null;page='photos';shell();};
 }
 async function load(){data=await api.rpc('tms_driver_home');shell();}
-function shell(){if(page==='orders'&&data?.features?.orders!==true)page='notices';registrationController?.abort();epoch++;cleanPhoto();root.innerHTML=`${demo?'<p class="notice">체험 화면 · 아래 자료는 가상 예시이며 제출·확인은 서버에 저장되지 않습니다.</p>':''}<p class="driver-identity"><strong>${esc(data?.name||'워터마크 사진 도구')}</strong> <span class="tag">${data?'기사 전용':'사진은 이 휴대폰에서만 처리'}</span></p>${driverMenu(data,demo,page)}<div id="notice-attention"></div><div id="content" data-screen="${esc(page)}"></div><p id="message" role="alert" class="error"></p><button id="exit" class="secondary">${data?'로그아웃':'처음으로'}</button>`;
+function shell(){if(page==='orders'&&data?.features?.orders!==true)page='notices';registrationController?.abort();epoch++;cleanPhoto();root.innerHTML=`${demo?'<p class="notice">체험 화면 · 아래 자료는 가상 예시이며 제출·확인은 서버에 저장되지 않습니다.</p>':''}<p class="driver-identity"><strong>${esc(data?.name||'워터마크 사진 도구')}</strong> <span class="tag">${data?'기사 전용':'사진은 이 휴대폰에서만 처리'}</span></p>${driverMenu(data,demo,page)}<div id="notice-attention"></div><div id="credential-attention"></div><div id="content" data-screen="${esc(page)}"></div><p id="message" role="alert" class="error"></p><button id="exit" class="secondary">${data?'로그아웃':'처음으로'}</button>`;
  bindMenu(root);
  document.querySelectorAll('[data-page]').forEach(button=>{button.setAttribute('aria-current',button.dataset.page===page?'page':'false');button.onclick=()=>{if(dirty&&!confirm('작성 중인 화면을 닫을까요? 입력은 임시 저장 상태를 확인하세요.'))return;dirty=false;page=button.dataset.page;shell();window.scrollTo(0,0);};});
  updateNoticeIndicator();if(data&&!demo){const generation=epoch;api.rpc('tms_driver_tasks').then(result=>{if(generation===epoch)updateTaskIndicator(result);}).catch(()=>{const nav=document.querySelector('#task-nav');if(nav&&generation===epoch)nav.querySelector('.menu-label').textContent='내 할 일·결과 확인';});}
  document.querySelector('#exit').onclick=run(async()=>{if(dirty&&!confirm('입력 내용을 닫고 로그아웃할까요?'))return;await api.logout();demo=false;login();});
  if(page!=='photos'&&!data){document.querySelector('#content').innerHTML='<section><h2>기사 인증이 필요합니다</h2><p>본인 점검·입력 요청·처리 결과는 휴대폰 번호로 로그인한 후 이용할 수 있습니다.</p></section>';return;}
- if(page==='registration'&&data&&!demo){registrationController=new AbortController();renderRegistration(document.querySelector('#content'),{vehicles:data.vehicles||[],onDirty:v=>{dirty=v;},signal:registrationController.signal});}
+ if(data&&!demo&&page==='orders'){
+  const banner=document.querySelector('#credential-attention');
+  api.rpc('tms_doc_driver_home').then(info=>{if(!banner.isConnected)return;
+   const today=koreaDay(),due=info.deadlines.filter(r=>/^\d{4}-\d{2}-\d{2}$/.test(r.expiry)&&Date.parse(r.expiry)-Date.parse(today)<=30*86400000);
+   if(due.length){const b=document.createElement('button');b.type='button';b.textContent='갱신 확인 '+due.length+'건 · '+due.map(r=>r.label+' '+r.kind+' '+deadlineText(r.expiry,today)).join(' / ');b.onclick=()=>document.querySelector('[data-page="credentials"]')?.click();banner.append(b);}
+  }).catch(()=>{if(banner.isConnected)banner.textContent='만료 일정 조회 지연 · 내 서류에서 다시 확인하세요.';});
+ }
+ if(page==='credentials'&&data&&!demo){registrationController=new AbortController();renderCredentials(document.querySelector('#content'),{vehicles:data.vehicles||[],signal:registrationController.signal,onDirty:v=>{dirty=v;}});}
+ else if(page==='registration'&&data&&!demo){registrationController=new AbortController();renderRegistration(document.querySelector('#content'),{vehicles:data.vehicles||[],onDirty:v=>{dirty=v;},signal:registrationController.signal});}
  else if(page==='daily'){const generation=epoch;renderDailyCheck(document.querySelector('#content'),{data,demo,onDirty:value=>{if(epoch===generation)dirty=value;}});}
  else if(page==='port'){renderPortWork(document.querySelector('#content'),{rpc:api.rpc,today:today(),esc});}
  else if(page==='freight'){renderFreight(document.querySelector('#content'),{rpc:api.rpc,demo,today:today()});}
