@@ -1,7 +1,7 @@
 import {state} from '../../core/data.js';
 import {todayStr,esc,norm} from '../../core/utils.js';
-import {referencePeriod,displayedWorkspaceBasis} from '../../core/supabase-cloud.js';
-import {workspaceRpc,workspaceSession,supabaseMode,workspaceProfile} from '../../core/supabase-session.js';
+import {referencePeriod,displayedWorkspaceBasis,confirmSupabaseSaved} from '../../core/supabase-cloud.js';
+import {transportEfficiencyMonth,workspaceRpc,workspaceSession,supabaseMode,workspaceProfile} from '../../core/supabase-session.js';
 import {monthRange} from '../../core/monthly-history-model.js';
 import {reportingMonths,efficiencyMonth} from '../../core/load-efficiency.js';
 import {renderEfficiencyReport} from '../load-efficiency-report.js';
@@ -78,6 +78,7 @@ export default function renderLoadEfficiency(view){
       view.querySelector('[data-efficiency-refresh]').hidden=true;
       let cacheKey=null;
       if(basis){
+        await confirmSupabaseSaved();
         const head=await workspaceRpc('tms_workspace_head');
         if(!head.profile||head.profile.id!==workspaceProfile()?.id||head.profile.accessRevision!==workspaceProfile()?.accessRevision||head.profile.role!==workspaceProfile()?.role||head.revision!==basis.revision||head.baseImportId!==basis.baseImportId)throw Error('명부와 서버 기준이 달라졌습니다. 최신 자료를 다시 불러온 뒤 조회하세요.');
         cacheKey=JSON.stringify([workspaceSession()?.nonce,head.profile.id,head.profile.role,head.profile.accessRevision,head.baseImportId,head.revision,selected,includeHistory]);
@@ -85,12 +86,27 @@ export default function renderLoadEfficiency(view){
           months=cachedReport.months;calculate();draw();status.textContent=selected[0]+' ~ '+selected[2]+' · 서버 기준 확인 완료 · 같은 기준의 집계를 다시 표시했습니다.';return;
         }
       }
-      const versions=[];
+      const versions=[];let useServer=!!basis;
       for(const [i,month] of selected.entries()){
         if(!view.isConnected)return;
         const {from,to}=monthRange(month);
         let attempt=0;
         status.textContent=month+' 배차와 참고 이력 대조 중 ('+(i+1)+'/3)';
+        if(useServer){
+          status.textContent=month+' 서버 집계 중 ('+(i+1)+'/3)';
+          try{
+            const report=await transportEfficiencyMonth(month,basis.revision,basis.baseImportId);
+            if(!view.isConnected||identity!==workspaceSession()?.nonce)return;
+            if(report.month!==month||report.revision!==basis.revision||report.base!==basis.baseImportId||report.summary?.month!==month||report.includeHistory!==includeHistory||!Array.isArray(report.summary?.demand?.lots))throw Error('서버 집계 기준이 변경됐습니다. 다시 조회하세요.');
+            for(const lot of report.summary.demand.lots)lot.models=new Map(lot.models);
+            versions.push(month+' 원장 '+report.ledgerCount.toLocaleString('ko-KR')+'건');
+            completed.push(report.summary);continue;
+          }catch(error){
+            if(error.code!=='report_gateway_unavailable'&&error.status!==404)throw error;
+            useServer=false;
+            status.textContent='서버 집계 연결 확인 중 · 기존 기간 조회로 계속합니다.';
+          }
+        }
         let records;
         if(supabaseMode()){
           const period=await retryWorkspaceRead(async number=>{
@@ -113,6 +129,9 @@ export default function renderLoadEfficiency(view){
       if(cacheKey)cachedReport={key:cacheKey,months:completed};
       months=completed;calculate();draw();status.textContent=selected[0]+' ~ '+selected[2]+' 조회 완료 · '+Math.round((Date.now()-start)/1000)+'초'+(basis?' · '+versions.join(' / '):'')+(includeHistory?'':' · 권한 범위의 운영 배차 기준');
     }catch(e){
+      if([401,403].includes(e.status)||identity!==workspaceSession()?.nonce){
+        months=[];reviews=[];cachedReport=null;draw();status.textContent='로그인 상태와 조회 권한을 확인하세요.';return;
+      }
       if(completed.length && identity===workspaceSession()?.nonce && ![401,403].includes(e?.status) && (e?.code==='57014'||/시간 초과|timeout|연결 지연/i.test(e.message))){
         months=completed;calculate();draw();
         status.textContent='일부 자료만 표시 중 · 조회 완료 '+completed.map(m=>m.month).join(', ')+' · 나머지 기간은 다시 조회하세요.';

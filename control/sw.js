@@ -1,6 +1,6 @@
 /* M&M 통합 운송 관제 — 오프라인 앱 셸 */
 const CACHE_PREFIX = 'mmtc-control-';
-const CACHE = CACHE_PREFIX + 'v282-billing-pages';
+const CACHE = CACHE_PREFIX + 'v283-efficiency-month';
 const ASSETS = [
   "./assets/js/ui/fleet-corrections.js?v=20261208-closing-review",
   "./assets/js/ui/fleet-integrity-view.js?v=20261208-ops-review",
@@ -128,7 +128,7 @@ const ASSETS = [
   "./assets/js/core/staff-device.js?v=20261206-session-security",
   "./assets/js/core/startup-parts.js?v=20261208-ops-review",
   "./assets/js/core/supabase-cloud.js?v=20261208-ops-review",
-  "./assets/js/core/supabase-session.js?v=20261208-billing-pages",
+  "./assets/js/core/supabase-session.js?v=20261208-efficiency-month",
   "./assets/js/core/system-use.js",
   "./assets/js/core/tesla-pool-report.js?v=20261203-equipment-input",
   "./assets/js/core/test-account-identity.js",
@@ -225,7 +225,7 @@ const ASSETS = [
   "./assets/js/ui/pages/historical-workbook-worker.js",
   "./assets/js/ui/pages/incidents.js?v=20261207-private-evidence",
   "./assets/js/ui/pages/kgm.js?v=20261206-fleet-links",
-  "./assets/js/ui/pages/load-efficiency.js?v=20261208-billing-pages",
+  "./assets/js/ui/pages/load-efficiency.js?v=20261208-efficiency-month",
   "./assets/js/ui/pages/port-transport.js?v=20261208-ops-review",
   "./assets/js/ui/pages/products.js?v=20261207-product-display",
   "./assets/js/ui/product-upload.js",
