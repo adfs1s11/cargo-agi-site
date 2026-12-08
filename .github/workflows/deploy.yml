@@ -28,7 +28,7 @@ jobs:
       - name: Verify artifact references and exclusions
         run: node .github/scripts/check-site.mjs _site
 
-      - uses: actions/upload-pages-artifact@v4
+      - uses: actions/upload-pages-artifact@v5
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         with:
           path: _site
