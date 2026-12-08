@@ -1,4 +1,4 @@
-import {renderCredentials,deadlineText,koreaDay} from './credential-center.js';
+import {renderCredentials,deadlineText,koreaDay} from './credential-center.js?v=20261208-expiry';
 import {vinNotice,vehicleCard,bindVinConfirmation} from './yard.js?v=20261205-unified-yard';
 import {touchFields} from './touch-controls.js';
 import {driverMenu,bindMenu} from './touch-menu.js?v=20261208-documents';

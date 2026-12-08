@@ -24,6 +24,17 @@ export async function renderCredentials(host,{vehicles,signal,onDirty}){
   if(home.submissions.length){const list=el('details');list.append(el('summary','최근 제출 내역 '+home.submissions.length+'건'));for(const d of home.submissions)list.append(el('p',names[d.kind]+' · '+states[d.status]+' · '+new Date(d.created_at).toLocaleDateString('ko-KR',{timeZone:'Asia/Seoul'})));summary.append(list);}
  }
  try{await load();}catch(e){if(!signal.aborted){summary.textContent='서류 조회 실패 · '+e.message;const retry=el('button','다시 조회');retry.onclick=()=>{intro.remove();form.remove();renderCredentials(host,{vehicles,signal,onDirty});};summary.append(retry);}return;}if(signal.aborted)return;
+ const preferences=el('details'),toggle=el('button'),last=el('input'),caption=el('label','등록된 휴대폰 끝 4자리 '),feedback=el('p');
+ preferences.append(el('summary','서류 갱신 문자 알림'),el('p','신청하면 만료 30일·7일·1일 전과 만료일·다음 날 오전에 안내합니다. 같은 날은 한 번만 보냅니다.'));
+ last.inputMode='numeric';last.maxLength=4;last.autocomplete='off';caption.append(last);preferences.append(caption,toggle,feedback);intro.append(preferences);
+ let enabled=false;
+ function preference(info){enabled=info.enabled===true;toggle.textContent=enabled?'문자 알림 해지':'문자 알림 신청';toggle.disabled=!info.available&&!enabled;caption.hidden=enabled||!info.available;
+  feedback.textContent=enabled?'수신 중':info.available?'수신 꺼짐':'담당자에게 휴대폰 계정 연결을 요청하세요.';}
+ toggle.disabled=true;toggle.textContent='수신 설정 확인 중';
+ preferences.ontoggle=async()=>{if(!preferences.open)return;try{preference(await rpc('tms_expiry_sms_preference'));}catch(e){feedback.textContent=e.message;}};
+ toggle.onclick=async()=>{if(toggle.disabled)return;toggle.disabled=true;try{if(!enabled&&!/^\d{4}$/.test(last.value))throw Error('등록 휴대폰 끝 네 자리를 입력하세요.');
+  preference(await rpc('tms_expiry_sms_preference',{p_enabled:!enabled,p_last4:enabled?null:last.value}));last.value='';
+ }catch(e){feedback.textContent=e.message;toggle.disabled=false;}};
  form.innerHTML='<h2>서류 촬영·갱신 요청</h2><fieldset><legend>서류 종류</legend><div data-kinds></div><label>대상 차량<select data-car></select></label><label>사진 촬영·선택<input type="file" accept="image/jpeg,image/png,image/webp" data-photo></label><label>카메라로 바로 촬영<input type="file" accept="image/*" capture="environment" data-camera></label><p>주민번호·면허번호·주소는 가려 주세요. 사진 위에서 누른 채 드래그하면 해당 영역을 가릴 수 있습니다.</p><canvas class="doc-mask" hidden></canvas><label><input type="checkbox" data-masked> 불필요한 개인정보를 가렸습니다</label><button type="button" data-read>이 기기에서 글자 읽기</button><div data-fields></div><label><input type="checkbox" data-check> 사진·대상·날짜를 확인했습니다</label><button type="button" data-send>회사에 검토 요청</button></fieldset>';
  form.append(status);const q=s=>form.querySelector(s),car=q('[data-car]'),canvas=q('canvas'),fields=q('[data-fields]'),photo=q('[data-photo]'),set=q('fieldset');
  let kind='registration',ready=false,seq=0,pending=null,drag=null;
