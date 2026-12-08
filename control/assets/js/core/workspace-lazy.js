@@ -5,7 +5,7 @@ export function routeStores(id){
  if(['port-import','port-export','port-closing'].includes(id))return [];
  if(id==='executive')return [];
  if(id==='sale-closing'||id==='purchase-closing')return [...STARTUP_STORES,...(id==='purchase-closing'?['equipment']:[]),'dispatch','products','rates','settlements','closings','settlementImports'];
- if(['commercial-trucks','commercial-volvo','admin'].includes(id))return STARTUP_STORES;
+ if(['settings','commercial-trucks','commercial-volvo','admin'].includes(id))return STARTUP_STORES;
  if(id==='driver-safety')return [...STARTUP_STORES,'equipment'];
  if(id==='crew-check')return STARTUP_STORES;
  if(id==='load-efficiency')return [...STARTUP_STORES,'equipment'];
@@ -21,7 +21,7 @@ export function routeStores(id){
  if(id==='products')return ['settings','products'];
  if(id==='drivers')return ['settings','drivers','equipment','incidents','assignments'];
  if(id==='sale-rates'||id==='purchase-rates')return ['settings','rates','products'];
- if(id==='equipment')return ['settings','drivers','equipment','meta','incidents'];
+ if(id==='equipment')return ['settings','drivers','equipment','incidents'];
  if(id==='driver-app-admin')return ['settings','drivers','equipment','assignments'];
  if(id==='mobile'||id==='fleet'||id==='dashboard'||id==='dispatch-reference'||id==='destination-regions'||id.startsWith('forwarding')||id.startsWith('kgm'))return STARTUP_STORES;
  // Until a legacy editor has an audited dependency list, load its complete stores.

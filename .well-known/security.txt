@@ -1,5 +1,4 @@
-# TEMPLATE ONLY. Replace the reserved address and the sample expiry before publication.
-Contact: mailto:security@example.invalid
-Expires: 2027-06-01T00:00:00Z
+Contact: mailto:nystic2@gmail.com
+Expires: 2027-12-07T00:00:00Z
 Preferred-Languages: ko, en
 Canonical: https://cargo-agi.com/.well-known/security.txt

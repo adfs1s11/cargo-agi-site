@@ -23,7 +23,7 @@ function renderTable(rows){
   '</tbody><tfoot><tr><th colspan="2">전체 합계</th>'+cells(total)+'</tr></tfoot></table></div>';
 }
 
-export function mountPortCounts(host,from,to){
+export function mountPortCounts(host,from,to,onTotals=()=>{}){
  let timer,closed=false,inView=true,interval=5000,reading=false,again=false;
  host.innerHTML='<h3>입항차 보세운송 · 브랜드별 현황</h3><div data-counts></div><small role="status">조회 중…</small>';
  const body=host.querySelector('[data-counts]'),status=host.querySelector('small');
@@ -37,7 +37,7 @@ export function mountPortCounts(host,from,to){
    try{
     const rows=await workspaceRpc('mm_port_brand_totals',{p_from:from,p_to:to});
     if(closed||!host.isConnected)return;
-    body.innerHTML=renderTable(rows);interval=5000;
+    body.innerHTML=renderTable(rows);interval=5000;onTotals(rows);
     status.textContent='단위: 대 · 예정은 출발 전 차량 · '+new Date().toLocaleTimeString('ko-KR')+' 조회';
    }catch(e){interval=Math.min(60000,interval*2);if(!closed)status.textContent='갱신 지연 · '+e.message+' · '+interval/1000+'초 후 재조회';}
    finally{reading=false;}

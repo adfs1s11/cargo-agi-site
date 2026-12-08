@@ -15,6 +15,7 @@ import {validateEquipmentDetails} from './equipment-management.js';
 import { EQUIPMENT_STRUCTURES, equipmentStructure, capacityCategory } from './equipment-policy.js';
 import { transportKey, guardDispatchImport } from './dispatch-identity.js';
 import * as db from './db.js';
+import {indexDispatchDrivers} from './dispatch-metrics.js';
 import { uid, ymd, addDays, todayStr, parseYmd, num, str, norm, normalizePlate, regionOf, brandOf, round } from './utils.js';
 import { SAFETY_SEED } from './safety-seed.js';
 import { availabilityOn, validateSchedule, availabilityRows, allocateTurn, rotationLoad, loadPolicy } from './schedule.js';
@@ -345,7 +346,10 @@ export async function saveEquipment(item,photo=null) {
   if(!Number.isInteger(row.capacity)||row.capacity<0||row.capacity>50)throw Error('적재 대수는 0(미설정)~50대 정수로 입력하세요.');
   validateEquipmentDetails(row,await db.getAll('equipment'));
   const database=await db.openDb();
-  await new Promise((resolve,reject)=>{const tx=database.transaction(['drivers','equipment'],'readwrite'),values={};let left=2,failure;for(const store of ['drivers','equipment'])tx.objectStore(store).getAll().onsuccess=event=>{values[store]=event.target.result;if(--left)return;try{const actual=values.equipment.find(e=>e.id===row.id);if((actual?.updatedAt||'')!==(previous?.updatedAt||''))throw Error('다른 화면에서 차량이 변경되었습니다. 다시 열어 확인하세요.');const meta={...(item.crewChange||{}),actor:workspaceProfile()?.name||'관리자'};prepareEquipmentChange(actual,row,values,meta);const changes=planCrewChange(actual,row,values,meta);for(const c of changes)tx.objectStore(c.store).put(c.after);}catch(e){failure=e;tx.abort();}};tx.oncomplete=resolve;tx.onabort=()=>reject(failure||tx.error||Error('승무 변경 저장 취소'));tx.onerror=()=>reject(failure||tx.error);});
+  await new Promise((resolve,reject)=>{const tx=database.transaction(['drivers','equipment'],'readwrite'),values={};let left=2,failure;for(const store of ['drivers','equipment'])tx.objectStore(store).getAll().onsuccess=event=>{values[store]=event.target.result;if(--left)return;try{const actual=values.equipment.find(e=>e.id===row.id);if((actual?.updatedAt||'')!==(previous?.updatedAt||''))throw Error('다른 화면에서 차량이 변경되었습니다. 다시 열어 확인하세요.');const meta={...(item.crewChange||{}),actor:workspaceProfile()?.name||'관리자'};if(item.fleetCorrection?.link){
+ const d=values.drivers.find(d=>d.id===row.driverId);
+ if(!d||(d.updatedAt||'')!==item.fleetCorrection.driverVersion||(d.vehicleNo&&normalizePlate(d.vehicleNo)!==row.plateNo)||values.equipment.some(e=>e.id!==row.id&&e.driverId===d.id)||values.drivers.some(other=>other.id!==d.id&&normalizePlate(other.vehicleNo)===row.plateNo))throw Error('승무 정보가 변경되었습니다. 후보를 다시 확인하세요.');
+}prepareEquipmentChange(actual,row,values,meta);const changes=planCrewChange(actual,row,values,meta);for(const c of changes)tx.objectStore(c.store).put(c.after);}catch(e){failure=e;tx.abort();}};tx.oncomplete=resolve;tx.onabort=()=>reject(failure||tx.error||Error('승무 변경 저장 취소'));tx.onerror=()=>reject(failure||tx.error);});
   await reloadStores(['equipment','drivers']);
   return row;
 }
@@ -553,15 +557,16 @@ export async function commitDispatch(rows, importMeta = {}, onProgress = null) {
   await loadRegionMappings({force:true});
   const database=await db.openDb();
   const result=await new Promise((resolve,reject)=>{
-    const tx=database.transaction(['dispatch','imports','closings'],'readwrite'), values={};let left=2,result,failure;
-    for(const name of ['dispatch','closings'])tx.objectStore(name).getAll().onsuccess=e=>{
+    const tx=database.transaction(['dispatch','imports','closings','drivers','equipment'],'readwrite'), values={};let left=4,result,failure;
+    for(const name of ['dispatch','closings','drivers','equipment'])tx.objectStore(name).getAll().onsuccess=e=>{
       values[name]=e.target.result;if(--left)return;
       try {
         const {accepted,held}=guardDispatchImport(rows,values.dispatch);
+        const identify=indexDispatchDrivers(values.drivers,values.equipment);
         const blocked=new Set(values.closings.filter(c=>c.status==='closed').map(c=>c.month));
         const safe=accepted.filter(r=>!blocked.has(r.date.slice(0,7)));
         const now=new Date().toISOString(),importId=uid('imp');
-        for(const raw of safe) tx.objectStore('dispatch').put({...raw,id:uid('dsp'),dedupeKey:transportKey(raw),sourceImportId:importId,importedAt:now,createdAt:now});
+        for(const raw of safe) tx.objectStore('dispatch').put({...raw,driverId:raw.date>=seoulWorkday()?identify(raw)||'':raw.driverId||'',id:uid('dsp'),dedupeKey:transportKey(raw),sourceImportId:importId,importedAt:now,createdAt:now});
         result={inserted:safe.length,updated:0,held:held.length+accepted.length-safe.length,total:rows.length};
         if(importMeta.fileName) tx.objectStore('imports').put({...importMeta,id:importId,source:'excel',totalRows:rows.length,...result,importedAt:now});
       }catch(e){failure=e;tx.abort();}

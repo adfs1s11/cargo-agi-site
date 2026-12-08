@@ -1,3 +1,4 @@
+import {openFleetIntegrity} from '../fleet-integrity-view.js';
 import {directoryPhotoField,bindDirectoryPhoto} from '../directory-photo-field.js';
 import {canManageEquipment} from '../../core/equipment-service-store.js';
 import {evaluationMonthRange} from '../../core/evaluation-period.js';
@@ -56,13 +57,13 @@ export default function renderDrivers(view,ctx={}) {
   view.innerHTML = `
     ${pageHead('기사 관리', '기사 정보와 선호 권역, 평가등급, 사고 이력을 함께 관리합니다.', `
 
-      ${canManageEquipment()?'<button class="btn btn-ghost" id="btn-master-workbook">표준 엑셀 일괄 등록</button>':''}
+      ${canManageEquipment()?'<button class="btn btn-ghost" id="btn-master-workbook">표준 엑셀 일괄 등록</button><button class="btn btn-ghost" id="driver-integrity">기사·차량 일괄 보정</button>':''}
       <button class="btn btn-primary" id="btn-add">${icon('plus')} 기사 추가</button>
       <button class="btn btn-ghost" id="driver-changes">기사 변경 이력</button><a class="btn btn-ghost" href="#/schedule" data-link>기사 스케줄 · 가용 현황</a>
       ${canManageEquipment()?'<button class="btn btn-ghost" id="btn-directory">기사·차량 통합 검색 및 조직도</button>':''}
       <details class="ops-tools"><summary class="btn btn-ghost">명단·평가·엑셀</summary><div class="ops-tools-list"><button class="btn btn-primary" id="btn-period-review">실적·정기 평가</button><button class="btn btn-primary" id="btn-fleet">용차 분류·명단 관리</button>
       <button class="btn btn-ghost" id="btn-auto">${icon('refresh')} 배차판에서 자동 등록</button>
-      
+
       ${canImportContacts()?'<button class="btn btn-primary" id="btn-contact-import">연락처 엑셀 업로드</button>':''}
       <button class="btn btn-ghost" id="btn-export">${icon('download')} 내보내기</button></div></details>`)}
     <div class="grid grid-4" style="margin-bottom:14px">
@@ -364,6 +365,7 @@ export default function renderDrivers(view,ctx={}) {
 
   view.querySelector('#btn-directory')?.addEventListener('click',()=>import('./fleet-directory.js').then(m=>m.openFleetDirectory()).catch(e=>toast(e.message,'error')));
   $('#btn-contact-import')?.addEventListener('click',()=>openContactImport(()=>renderDrivers(view,ctx)));
+  view.querySelector('#driver-integrity')?.addEventListener('click',()=>openFleetIntegrity().catch(e=>toast(e.message,'error')));
   view.querySelector('#btn-master-workbook')?.addEventListener('click',()=>import('../master-workbook.js').then(m=>m.openMasterWorkbook('drivers',()=>renderDrivers(view,ctx))).catch(e=>toast(e.message,'error')));
   $('#driver-changes').onclick=()=>openChangeHistory(state.drivers,'driver');
   $('#btn-add').onclick = () => openEditor();

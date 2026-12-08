@@ -24,6 +24,10 @@ export async function resumeWorkspace({saved,profile,nonce,local,pending,api,pag
  const check=await api.head();if(check.baseImportId!==end.baseImportId||check.profile.id!==profile.id||check.profile.role!==profile.role||check.profile.accessRevision!==profile.accessRevision)throw Error('조회 중 자료 기준 또는 권한이 변경됐습니다. 다시 접속하세요.');
  requireSameRevision(check.revision,end.revision);
  const records=overlayChanges(s.records,changes);for(const store of s.loadedStores)if((records[store]||[]).length!==end.counts[store])throw Error('변경 자료 건수 불일치');
- const versions=structuredClone(s.versions);for(const c of changes){versions[c.store]||={};versions[c.store][c.key]=c.revision;}
- return {snapshot:{manifest:end,records:cleanRecords(records),versions,loadedStores:s.loadedStores},dirty:false,mode:'delta'};
+ const stores=[...new Set(changes.map(c=>c.store))];
+ const versions={...s.versions};for(const store of stores)versions[store]={...versions[store]};
+ for(const c of changes)versions[c.store][c.key]=c.revision;
+ const sanitized=cleanRecords(Object.fromEntries(stores.map(store=>[store,records[store]])));
+ for(const store of stores)records[store]=sanitized[store];
+ return {snapshot:{manifest:end,records,versions,loadedStores:s.loadedStores},changedStores:stores,dirty:false,mode:'delta'};
 }

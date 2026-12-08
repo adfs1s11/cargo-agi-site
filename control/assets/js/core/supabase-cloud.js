@@ -1,5 +1,5 @@
 import {discardInstalledPages} from './download-pages.js';
-import {storeCheckpoint,loadCheckpoint} from './startup-parts.js';
+import {storeCheckpoint,loadCheckpoint,trimVerifiedCache} from './startup-parts.js';
 import {readWorkspacePeriod} from './workspace-period.js';
 import {STARTUP_STORES,NORMAL_STORES,storesReady,mergeStoreSnapshots,readDashboardDay} from './workspace-lazy.js';
 import {SNAPSHOT_KEY,savedSnapshot,resumeWorkspace} from './workspace-startup.js';
@@ -75,6 +75,7 @@ export async function bootSupabase(view){
  clearTimeout(timer);clearInterval(pollTimer);unsubscribe?.();dirty=false;busy=false;writeEpoch=0;pollFailures=0;nextPollAt=0;dirtyStores.clear();
  const profile=workspaceProfile();await db.selectWorkspaceCache(cacheScope(profile,workspaceSession().nonce));
  const pending=await db.getSetting('_supabaseOutgoing');
+ if(fastStart&&!pending)await trimVerifiedCache(profile,workspaceSession().nonce);
  const saved=await loadCheckpoint();
  const nonce=workspaceSession().nonce;
  const initialStores=[...new Set([...(fastStart?STARTUP_STORES:NORMAL_STORES),...(pending?.changes||[]).map(c=>c.store)])];
@@ -186,11 +187,13 @@ async function poll({manual=false}={}){
   if(editingWorkspace())return;
   const records=overlayChanges(snapshot.records,changes);
   for(const store of snapshot.loadedStores)if((records[store]||[]).length!==end.counts[store])throw Error('변경 자료 건수 불일치');
-  const installed=await installWorkspaceCache(records,{expected:snapshot.records,stores:snapshot.loadedStores});
+  const touched=[...new Set(changes.map(c=>c.store))];
+  const versions={...snapshot.versions};for(const store of touched)versions[store]={...versions[store]};
+  for(const c of changes)versions[c.store][c.key]=c.revision;
+  const next={...snapshot,records,versions,manifest:end};
+  const installed=await installWorkspaceCache(records,{expected:snapshot.records,stores:touched,replaceStores:touched,expectedQueue:null,localSettings:[{key:SNAPSHOT_KEY,value:{snapshot:next,nonce:workspaceSession().nonce},changedStores:touched,previousRevision:snapshot.manifest.revision}]});
   if(!installed){dirty=true;status('입력 중인 변경을 보존했습니다. 서버 저장 확인이 필요합니다.',true);return;}
-  snapshot.records=records;snapshot.manifest=end;
-  for(const c of changes){snapshot.versions[c.store]||={};snapshot.versions[c.store][c.key]=c.revision;}
-  await persistStartup();await reloadAll();
+  snapshot=next;await reloadDataStores(touched);
   if(editingWorkspace())pendingRefreshView=document.getElementById('view');
   else refresh();
   pollFailures=0;nextPollAt=0;status(`최신 자료 확인 · ${end.revision}차`);
@@ -265,10 +268,10 @@ export async function ensureWorkspaceStores(stores=NORMAL_STORES,progress=()=>{}
     if(snapshot!==expected||dirty)throw Error('입력한 작업을 보존했습니다. 저장 후 다시 조회하세요.');
     progress({store:'조회 완료 · PC 작업 준비',loaded:1,total:1});
     await new Promise(resolve=>setTimeout(resolve,0));
-    const changedRevision=latest.manifest.revision!==snapshot.manifest.revision;
-    const installed=await installWorkspaceCache(merged.records,{expected:snapshot.records,stores:changedRevision?snapshot.loadedStores:[],replaceStores:[...new Set([...missing,...(changedRevision?snapshot.loadedStores:[])])],localSettings:[{key:SNAPSHOT_KEY,value:{snapshot:merged,nonce},changedStores:changedRevision?null:missing}]});
+    const touched=resumed.changedStores||[],replaceStores=[...new Set([...missing,...touched])];
+    const installed=await installWorkspaceCache(merged.records,{expected:snapshot.records,stores:touched,replaceStores,expectedQueue:null,localSettings:[{key:SNAPSHOT_KEY,value:{snapshot:merged,nonce},changedStores:replaceStores,previousRevision:expected.manifest.revision}]});
     if(!installed)throw Error('입력한 작업을 보존했습니다. 저장 후 다시 조회하세요.');
-    snapshot=merged;await discardInstalledPages(merged.manifest,missing);await reloadDataStores(latest.manifest.revision!==expected.manifest.revision?merged.loadedStores:missing);
+    snapshot=merged;await discardInstalledPages(merged.manifest,missing);await reloadDataStores(replaceStores);
     status('메뉴 자료 확인 완료 · '+snapshot.manifest.revision+'차');return;
    }
   }finally{busy=false;}

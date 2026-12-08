@@ -8,7 +8,8 @@ import { reloadStores, invalidateDispatch } from './data.js';
 import { validDate } from './schedule.js';
 
 // Full writable stores used by commitSheetRows, the review and the work-date update.
-export const sheetImportStores=['dispatch','imports','closings','assignments','settlements','drivers','settings'];
+import {indexDispatchDrivers} from './dispatch-metrics.js';
+export const sheetImportStores=['dispatch','imports','closings','assignments','settlements','drivers','equipment','settings'];
 
 export function spreadsheetId(value) {
   const text=String(value || '').trim();
@@ -243,11 +244,13 @@ export function assignmentRefresh(existing,incoming){
 export async function commitSheetRows(rows,{from,to,title,sourceIdentities=[],reviewed=null,held=[],outside=[],inferredDates=0,inferredCounts=0,sourceSnapshot=null,sourceSpreadsheetId='',allowProtectedEmpty=false,excelFile='',closedOrders=new Map(),onProgress}){
   validatePeriod(from,to);await loadRegionMappings({force:true});const database=await db.openDb();
   const result=await new Promise((resolve,reject)=>{
-    const tx=database.transaction(['dispatch','imports','closings','assignments','settlements'],'readwrite'), values={};let left=4,failure;
+    const tx=database.transaction(['dispatch','imports','closings','assignments','settlements','equipment','drivers'],'readwrite'), values={};let left=6,failure;
     const out={inserted:0,updated:0,duplicates:0,conflicts:0}, importId=uid('imp');
-    for(const name of ['dispatch','closings','assignments','settlements'])tx.objectStore(name).getAll().onsuccess=e=>{
+    for(const name of ['dispatch','closings','assignments','settlements','drivers','equipment'])tx.objectStore(name).getAll().onsuccess=e=>{
       values[name]=e.target.result;if(--left)return;
       const lookup=sheetMatchIndex(values.dispatch);
+      const identify=indexDispatchDrivers(values.drivers,values.equipment);
+      const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul'}).format(new Date());
       for(const row of rows){
         if(row.restoreProtectedEmpty&&!allowProtectedEmpty){failure=Error('빈 배정 복원 옵션을 다시 확인하세요.');tx.abort();return;}
         if(!row.sourceFingerprint||row.date<from||row.date>to){failure=Error('미리보기와 저장 대상 날짜가 일치하지 않습니다. 다시 조회하세요.');tx.abort();return;}
@@ -262,10 +265,11 @@ export async function commitSheetRows(rows,{from,to,title,sourceIdentities=[],re
           const matches=result.matches,previous=matches[0];
           if(matches.length!==1||closedOrders.has(previous.id)||row.expectedAssignment!==assignmentVersion(previous)||values.assignments.some(p=>p.status==='confirmed'&&(p.orderIds||[]).includes(previous.id))||values.settlements.some(s=>s.orderId===previous.id&&['confirmed','closed'].includes(s.status))){out.conflicts++;continue;}
           const changes=assignmentRefresh(previous,row);if(!changes){out.conflicts++;continue;}
+          if(row.date>=today&&!previous.driverId){const id=identify({...previous,...changes});if(id)changes.driverId=id;}
           const now=new Date().toISOString(),saved={...previous,...changes,updatedAt:now,sourceAssignmentRefreshedAt:now,...(row.restoreProtectedEmpty&&!String(previous.driver||'').trim()?{sourceAssignmentRestoreReviewedAt:now}:{}),sourceAssignmentReference:{spreadsheetId:row.sourceSpreadsheetId,sheetId:row.sourceSheetId,sheetTitle:row.tab,row:row.rowNumber,fingerprint:row.sourceFingerprint},sourceAssignmentHistory:[...(previous.sourceAssignmentHistory||[]),{at:now,before:Object.fromEntries(Object.keys(changes).map(k=>[k,previous[k]??'']))}]};
           tx.objectStore('dispatch').put(saved);values.dispatch[values.dispatch.indexOf(previous)]=saved;lookup.add(saved);out.updated++;continue;
         }
-        const cleanRow={...row};delete cleanRow.restoreProtectedEmpty;const saved={...cleanRow,id:excelFile?row.id:uid('dsp'),sourceImportId:importId,createdAt:new Date().toISOString(),importedAt:new Date().toISOString()};
+        const cleanRow={...row};if(row.date>=today)cleanRow.driverId=identify(row)||'';delete cleanRow.restoreProtectedEmpty;const saved={...cleanRow,id:excelFile?row.id:uid('dsp'),sourceImportId:importId,createdAt:new Date().toISOString(),importedAt:new Date().toISOString()};
         const write=tx.objectStore('dispatch').put(saved);values.dispatch.push(saved);lookup.add(saved);out.inserted++;
         if(onProgress&&out.inserted%250===0){const n=out.inserted;write.onsuccess=()=>onProgress('이 PC에 신규 운송 기록 중',n,rows.length);}
       }

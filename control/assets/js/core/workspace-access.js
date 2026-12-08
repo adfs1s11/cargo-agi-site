@@ -4,7 +4,7 @@ const pages={
  forwarding:['forwarding','forwarding-orders','forwarding-containers','forwarding-settlement','forwarding-advances'],
  finance:['dashboard','settlement','sale-rates','purchase-rates'],
  executive_dashboard:['executive'],
- executive:['dashboard','destination-regions'],
+ executive:['executive','dashboard','destination-regions'],
  dispatch:['port-import','port-export','dispatch-reference','monthly-history','load-efficiency','dashboard','destination-regions','driver-notices','driver-app-admin','board','schedule','formation','assign','engine','drivers','equipment','products','evaluation','customer-share','commercial-trucks','commercial-volvo','mobile','m/dispatch','m/agent'],
  safety:['equipment','destination-regions','driver-notices','driver-app-admin','vehicle-safety','driver-safety','drivers','safety','incidents','mobile','m/safety'],
  settlement:['port-import','port-export','port-closing','sale-closing','purchase-closing','dashboard','destination-regions','board','settlement','sale-rates','purchase-rates','drivers','products'],

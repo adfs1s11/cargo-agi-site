@@ -39,7 +39,7 @@ async function readVehicles(file){
  return items;
 }
 
-export function mountManifest(host,{edit,from,to,onSaved,onSchedule}){
+export function mountManifest(host,{edit,from,to,onSaved,onSchedule,onPlannedOnly}){
  let crew,vehicles=[],pending=[],version=0,saving=false;
  const get=k=>host.querySelector('[data-'+k+']');
  host.classList.add('port-board');
@@ -57,7 +57,9 @@ export function mountManifest(host,{edit,from,to,onSaved,onSchedule}){
  '<details class="card-pad"><summary>'+icon('pin')+' 거점 이름 등록</summary><form class="toolbar" data-stop-form><label>거점명<input class="input" name="stop" maxlength="160" required></label><button class="btn">등록</button></form></details></div>':'')+
  '<div class="port-workspace"><section class="port-products" data-roster><header><h3>'+icon('car')+' 상품차량 명단</h3><button class="btn btn-sm" data-refresh-list>새로고침</button></header><div data-list></div></section>'+
  (edit?'<section class="port-carriers" data-crew></section>':'')+'</div><p data-message role="status"></p>';
- const counts=mountPortCounts(get('totals'),from,to),msg=t=>{get('message').textContent=t;};
+ let hasPlanned=false,emptyList=false,notified=false;
+ function checkPlanned(){if(hasPlanned&&emptyList&&!notified){notified=true;onPlannedOnly?.();}}
+ const counts=mountPortCounts(get('totals'),from,to,rows=>{hasPlanned=rows.some(row=>Number(row.remaining)>0);checkPlanned();}),msg=t=>{get('message').textContent=t;};
  let directoryRequest;
  async function getDirectory(){
   if(!directoryRequest)directoryRequest=workspaceRpc('mm_port_directory',{}).then(r=>{
@@ -83,7 +85,7 @@ export function mountManifest(host,{edit,from,to,onSaved,onSchedule}){
   const seq=++listVersion;
   try{
    const result=await workspaceRpc('mm_port_vin_read',{p_from:from,p_to:to});if(!host.isConnected||seq!==listVersion)return;
-   vehicles=result;drawList();
+   vehicles=result;emptyList=!result.length;drawList();checkPlanned();
   }catch(e){msg('상품차량 명단 조회 실패 · '+e.message);}
  }
  get('refresh-list').onclick=()=>{crew?.select(null);loadList();};

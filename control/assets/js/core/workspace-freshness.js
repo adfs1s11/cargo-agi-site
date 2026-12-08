@@ -30,8 +30,19 @@ export function readSheetStatus({force=false}={}){
   },error=>{if(latestSheet===entry)latestSheet=null;throw error;});
   latestSheet=entry;return entry.request;
 }
+export function sheetRunLabel(day){
+ const count=Array.isArray(day.issues)?day.issues.length:0;
+ if(day.status==='verified')return count?'대조 완료 · 원본 확인 '+count+'건':'대조 완료';
+ if(day.status!=='failed')return ({no_tab:'날짜 탭 없음',queued:'실행 대기',running:'확인 중'})[day.status]||'상태 확인';
+ const detail=[day.stage,day.error_code].filter(Boolean).join(' ');
+ if(/57014|timeout|timed out|시간 초과/i.test(detail))return '시간 초과';
+ if(/401|403|42501|권한|permission/i.test(detail))return '접근 권한 확인';
+ if(/429|quota|rate.limit|할당량/i.test(detail))return '호출 한도 초과';
+ if(/연결 오류|network|연결 실패|502|503|504/i.test(detail))return '연결·응답 오류';
+ return '대조 실패 · '+(day.stage||'상세 원인 미기록');
+}
 export function sheetDayText(d){
-  return d.day+' 배차 · 시트 자동 대조 완료 '+koreaTime(d.verified_at)+' · 마지막 변경 반영 '+koreaTime(d.applied_at);
+  return d.day+' 배차 · '+sheetRunLabel(d)+' · 마지막 정상 대조 '+koreaTime(d.verified_at)+' · 마지막 변경 반영 '+koreaTime(d.applied_at);
 }
 export function showStartupSheets(host){
   if(!['admin','dispatch'].includes(workspaceProfile()?.role))return;

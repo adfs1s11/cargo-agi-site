@@ -1,6 +1,6 @@
 import {validDate} from './schedule.js';
 import {transportKey} from './dispatch-identity.js';
-import {norm} from './utils.js';
+import {norm,normalizePlate} from './utils.js';
 export const dispatchOrigin=row=>String(row.origin??'').trim()||'출발지 미입력';
 export const dispatchUnits=r=>{const n=Number(r.count);return Number.isInteger(n)&&n>0?n:0;};
 export function dispatchStatus(r){
@@ -27,6 +27,37 @@ export function carrierAssigned(row){
 export const assignedDriver=r=>{const n=norm(r.driver);return !!n&&!providerOnly(r)&&!nonPersonDriver(n)&&!/^([-—–]+|0+|\?+|\.+)$/.test(n)&&!['지원','취소','미출고','회송','변경','사고','미배차','미정','대기','미입력','미상','없음','미지정','미배정','미확인','배차대기','-','unknown','n/a'].includes(n);};
 const fields=['customer','model','driver','driverId','vehicleNo','driverPhone','count','turn','departTime','color','position','code','note','billed','unpaid','sourceClaim','sourceHabul','unloadName','unloadPhone','customerName','customerPhone','distanceKm','transportType','cargoClass','status'];
 const signature=r=>JSON.stringify(fields.map(k=>['count','turn','billed','unpaid','distanceKm'].includes(k)&&r[k]!==''&&r[k]!=null&&Number.isFinite(Number(r[k]))?Number(r[k]):norm(r[k])));
+// Build once per result set. A conflicting master or an obsolete ID is never reassigned.
+export function indexDispatchDrivers(drivers,equipment){
+ const byId=new Map(drivers.map(d=>[d.id,d])),names=new Map(),owners=new Map(),plates=new Map(),blocked=new Set();
+ function add(index,key,value){if(!key||!value)return;if(!index.has(key))index.set(key,new Set());index.get(key).add(value);}
+ function own(id,value){const plate=normalizePlate(value);add(owners,plate,id);add(plates,id,plate);}
+ for(const d of drivers){
+  for(const name of [d.name,...(d.aliases||[])])add(names,norm(name),d.id);
+  own(d.id,d.vehicleNo);
+ }
+ const seen=new Set();
+ for(const e of equipment){
+  const plate=normalizePlate(e.plateNo);if(!plate)continue;
+  if(seen.has(plate))blocked.add(plate);seen.add(plate);
+  if(e.driverId)own(e.driverId,plate);
+  else if(e.driverName){const ids=names.get(norm(e.driverName));if(ids?.size===1)own([...ids][0],plate);else blocked.add(plate);}
+ }
+ return row=>{
+  if(!assignedDriver(row)||carrierAssigned({...row,driverId:null})||row.carrierAssigned)return null;
+  const ids=names.get(norm(row.driver)),plate=normalizePlate(row.vehicleNo);
+  if(!ids?.size||blocked.has(plate))return null;
+  const candidates=[...ids].filter(id=>{
+   const d=byId.get(id);if(d.status&&d.status!=='active')return false;
+   if(row.driverId&&row.driverId!==id)return false;
+   if(!plate)return ids.size===1||row.driverId===id;
+   if(owners.has(plate)&&(owners.get(plate).size!==1||!owners.get(plate).has(id)))return false;
+   if(plates.get(id)?.size&&!plates.get(id).has(plate))return false;
+   return ids.size===1||plates.get(id)?.has(plate);
+  });
+  return candidates.length===1?candidates[0]:null;
+ };
+}
 export function createDispatchLedger(rows,{assignments=[],drivers=[]}={}){
  const masters=new Map(drivers.map(d=>[d.id,d])),plans=new Map(),byId=new Map(),groups=new Map();
  for(const p of assignments)if(p.status==='confirmed')for(const id of p.orderIds||[]){const list=plans.get(id)||[];list.push(p);plans.set(id,list);}

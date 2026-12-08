@@ -28,7 +28,8 @@ export function prepareEquipmentChange(previous,row,values,meta){
  ['차량번호',previous?.plateNo,row.plateNo],['운영 종료',previous?.retiredKind,row.retiredKind],
  ['구조 중점 점검',previous?.equipmentSafety?.structureWatch,row.equipmentSafety?.structureWatch],
  ['점검 부위·근거',previous?.equipmentSafety?.structureNote,row.equipmentSafety?.structureNote],
- ['대체 전 장비',previous?.replacesEquipmentId,row.replacesEquipmentId]
+ ['대체 전 장비',previous?.replacesEquipmentId,row.replacesEquipmentId],
+ ['장비 구조',previous?.structure,row.structure],['적재 대수',previous?.capacity,row.capacity],['운행 상태',previous?.status,row.status]
  ],meta);
  if(row.replacesEquipmentId&&row.replacesEquipmentId!==previous?.replacesEquipmentId){
   const old=values.equipment.find(e=>e.id===row.replacesEquipmentId);

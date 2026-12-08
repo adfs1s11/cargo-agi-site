@@ -34,7 +34,7 @@ export async function installWorkspaceCache(records,{expected=null,stores=Object
       }else{target.clear();for(const row of records[store]||[])target.put(row);}
      }
      const settings=tx.objectStore('settings');
-     for(const row of localSettings){if(row.key===SNAPSHOT_KEY)storeCheckpoint(settings,row.value,row.changedStores);else settings.put(row);}
+     for(const row of localSettings){if(row.key===SNAPSHOT_KEY)storeCheckpoint(settings,row.value,row.changedStores,row.previousRevision);else settings.put(row);}
     }catch(error){tx.abort();reject(error);}
    };
    if(name!=='settings'&&expected&&stores.includes(name))db.readStorePages(target,collected,reject);

@@ -1,5 +1,7 @@
 import {showRevisionTime} from '../../core/workspace-freshness.js';
-import {displayedWorkspaceBasis,ensureReferenceHistory} from '../../core/supabase-cloud.js';
+import {displayedWorkspaceBasis,ensureWorkspaceStores,ensureReferenceHistory} from '../../core/supabase-cloud.js';
+import {NORMAL_STORES} from '../../core/workspace-lazy.js';
+import {mountServerSheetStatus} from '../server-sheet-status.js';
 import {sharedOnlineMode} from '../../core/shared-auth.js';
 import {
   $, $$, esc, icon, nf, num, readFile, downloadJson, toast, openModal, confirmBox, timeAgo, todayStr, round,
@@ -248,6 +250,7 @@ export default function renderSettings(view, ctx = {}) {
 
   /* ---------------- Google ---------------- */
   function drawGoogle() {
+    if(sharedOnlineMode()){body.replaceChildren();mountServerSheetStatus(body);return;}
     const g = s.google;
     body.innerHTML = `
       <div class="split">
@@ -328,8 +331,12 @@ export default function renderSettings(view, ctx = {}) {
 
   /* ---------------- 저장공간 ---------------- */
   async function drawStorage() {
+    body.textContent='첨부 사진과 참조 자료를 확인하는 중입니다…';
+    try {if(sharedOnlineMode())await ensureWorkspaceStores(['photos','incidents','safety']);}
+    catch(e){if(tab==='storage'&&body.isConnected)body.textContent='저장공간 조회 실패 · '+e.message;return;}
     const usage = await photoUsage();
     const est = await db.estimateStorage();
+    if(tab!=='storage'||!body.isConnected)return;
     body.innerHTML = `
       <div class="grid grid-2">
         <div class="card card-pad">
@@ -384,7 +391,7 @@ export default function renderSettings(view, ctx = {}) {
 
   /* ---------------- backup ---------------- */
   $('#btn-backup').onclick = async () => {
-    try{await ensureReferenceHistory(p=>toast('전체 백업용 이력 준비 '+p.loaded.toLocaleString()+'건','info',1200));}catch(e){toast(e.message,'warn');return;}
+    try{if(sharedOnlineMode())await ensureWorkspaceStores(NORMAL_STORES);await ensureReferenceHistory(p=>toast('전체 백업용 이력 준비 '+p.loaded.toLocaleString()+'건','info',1200));}catch(e){toast(e.message,'warn');return;}
     const payload = await db.exportAll();
     downloadJson(payload, `M&M_통합관제_백업_${todayStr()}.json`);
     toast('백업 파일을 내려받았습니다.', 'success');
@@ -400,6 +407,7 @@ export default function renderSettings(view, ctx = {}) {
       try {
         const text = await readFile(f, 'text');
         const payload = JSON.parse(text);
+        if(sharedOnlineMode())await ensureWorkspaceStores(NORMAL_STORES);
         await ensureReferenceHistory();
         await db.importAll(payload, { merge: false });
         await reloadAll();

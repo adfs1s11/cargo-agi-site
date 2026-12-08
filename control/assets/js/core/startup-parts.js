@@ -1,13 +1,14 @@
 // The checkpoint and its pages share a transaction with the cache installation.
-import {openDb} from './db.js';
+import {delta} from './cloud-model.js';
+import {openDb,quietTransaction} from './db.js';
 import {SNAPSHOT_KEY} from './workspace-startup.js';
 const prefix=SNAPSHOT_KEY+':';
-export function storeCheckpoint(store,saved,changedStores=null){
+export function storeCheckpoint(store,saved,changedStores=null,previousRevision=null){
  if(!changedStores){writeCheckpoint(store,saved);return;}
  const check=store.get(SNAPSHOT_KEY);
  check.onsuccess=()=>{
    const old=check.result?.value,prior=old?.header?.manifest,next=saved.snapshot.manifest;
-   const reusable=old?.format===2&&old.nonce===saved.nonce&&prior.baseImportId===next.baseImportId&&prior.revision===next.revision;
+   const reusable=old?.format===2&&old.nonce===saved.nonce&&prior.baseImportId===next.baseImportId&&prior.profile?.id===next.profile?.id&&prior.profile?.accessRevision===next.profile?.accessRevision&&prior.revision===(previousRevision??next.revision);
    writeCheckpoint(store,saved,reusable?new Set(changedStores):null);
  };
 }
@@ -27,6 +28,44 @@ function writeCheckpoint(store,saved,changed=null){
    }
  }
  store.put({key:SNAPSHOT_KEY,value:{format:2,nonce:saved.nonce,header,pages}});
+}
+const keepOnStartup=new Set(['settings','drivers','equipment','assignments','products','incidents','rates']);
+// A writable cache may contain an edit made just before the browser closed.
+// Compare each checkpoint page to local data before discarding either copy.
+export async function trimVerifiedCache(profile,nonce){
+ const database=await openDb();
+ const stores=Array.from(database.objectStoreNames).filter(n=>!keepOnStartup.has(n));
+ return new Promise((resolve,reject)=>{
+  const tx=quietTransaction(database,['settings',...stores],'readwrite'),settings=tx.objectStore('settings');
+  tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error||Error('로컬 원장 대조가 중단됐습니다.'));
+  const queued=settings.get('_supabaseOutgoing'),header=settings.get(SNAPSHOT_KEY);
+  header.onsuccess=()=>{
+   const saved=header.result?.value,m=saved?.header?.manifest;
+   if(queued.result?.value||saved?.format!==2||saved.nonce!==nonce||m?.profile?.id!==profile.id||m.profile.role!==profile.role||m.profile.accessRevision!==profile.accessRevision)return;
+   const names=saved.header.loadedStores.filter(n=>stores.includes(n));
+   function nextStore(){
+    const name=names.shift();if(!name)return;
+    const store=tx.objectStore(name),count=store.count();let seen=0,previous=null,page=0;
+    count.onsuccess=()=>{if(count.result!==m.counts[name])return nextStore();checkPage();};
+    function checkPage(){
+     if(page===saved.pages[name]){
+      if(seen!==count.result)return nextStore();
+      store.clear();settings.delete(IDBKeyRange.bound(prefix+name+':',prefix+name+';',false,true));
+      saved.header.loadedStores=saved.header.loadedStores.filter(n=>n!==name);delete saved.pages[name];
+      settings.put({key:SNAPSHOT_KEY,value:saved});nextStore();return;
+     }
+     const req=settings.get(prefix+name+':'+page++);
+     req.onsuccess=()=>{
+      const part=req.result?.value?.part;if(!Array.isArray(part)||!part.length)return nextStore();
+      for(const row of part){const key=row[store.keyPath];if(typeof key!=='string'||(previous!==null&&indexedDB.cmp(previous,key)>=0))return nextStore();previous=key;}
+      const current=store.getAll(IDBKeyRange.bound(part[0][store.keyPath],previous),part.length+1);
+      current.onsuccess=()=>{if(delta({[name]:part},{[name]:current.result},[name]).length)return nextStore();seen+=part.length;checkPage();};
+     };
+    }
+   }
+   nextStore();
+  };
+ });
 }
 export async function loadCheckpoint(){
  const db=await openDb();
