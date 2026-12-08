@@ -1,4 +1,4 @@
-import {state,saveEquipment,saveDriver} from '../core/data.js';
+import {state,saveEquipment,correctDriverIdentities} from '../core/data.js';
 import {confirmSupabaseSaved} from '../core/supabase-cloud.js';
 import {supabaseMode} from '../core/supabase-session.js';
 import {canManageEquipment} from '../core/equipment-service-store.js';
@@ -42,14 +42,18 @@ export function mountFleetCorrections(host){
  function draw(){
   const kind=get('kind').value,q=norm(get('search').value);
   shown=candidates(kind).filter(r=>norm([r.d?.name,r.d?.company,r.d?.type,r.plate,r.e?.company].join(' ')).includes(q));
-  get('list').innerHTML='<div class="table-scroll"><table class="data"><thead><tr><th>선택</th><th>차량번호</th><th>기사</th><th>소속·구분</th><th>'+(kind==='identity'?'저장할 기사명 · 소속':'현재 적재량 · 상태')+'</th></tr></thead><tbody>'+shown.map((r,i)=>'<tr><td><input type="checkbox" value="'+i+'" aria-label="'+esc(r.plate)+' 선택"></td><td>'+esc(r.plate)+'</td><td>'+esc(r.d?.name||r.e?.driverName||'미연결')+'</td><td>'+esc([r.d?.company||r.e?.company,r.d?.type].filter(Boolean).join(' · '))+'</td><td>'+esc(r.next?[r.next.name,r.next.company].filter(Boolean).join(' · '):(r.e?.capacity?r.e.capacity+'대':'미설정')+' · '+({active:'가동',pending:'확인 필요',maintenance:'정비',idle:'휴차'}[r.e?.status]||'미등록'))+'</td></tr>').join('')+'</tbody></table></div>';
+  get('list').innerHTML='<div class="table-scroll"><table class="data"><thead><tr><th><label><input type="checkbox" data-select-all aria-label="표시된 후보 전체 선택"> 선택</label></th><th>차량번호</th><th>기사</th><th>소속·구분</th><th>'+(kind==='identity'?'저장할 기사명 · 소속':'현재 적재량 · 상태')+'</th></tr></thead><tbody>'+shown.map((r,i)=>'<tr><td><input type="checkbox" value="'+i+'" aria-label="'+esc(r.plate)+' 선택"></td><td>'+esc(r.plate)+'</td><td>'+esc(r.d?.name||r.e?.driverName||'미연결')+'</td><td>'+esc([r.d?.company||r.e?.company,r.d?.type].filter(Boolean).join(' · '))+'</td><td>'+esc(r.next?[r.next.name,r.next.company].filter(Boolean).join(' · '):(r.e?.capacity?r.e.capacity+'대':'미설정')+' · '+({active:'가동',pending:'확인 필요',maintenance:'정비',idle:'휴차'}[r.e?.status]||'미등록'))+'</td></tr>').join('')+'</tbody></table></div>';
+  const selectAll=get('list').querySelector('[data-select-all]');
+  const boxes=[...get('list').querySelectorAll('tbody input')];
+  selectAll.onchange=()=>boxes.forEach(box=>{box.checked=selectAll.checked;});
+  boxes.forEach(box=>box.onchange=()=>{selectAll.checked=boxes.every(b=>b.checked);selectAll.indeterminate=!selectAll.checked&&boxes.some(b=>b.checked);});
   for(const n of ['cap','structure','status'])get(n).disabled=kind==='link'||kind==='identity';
   note.textContent='조건에 맞는 후보 '+shown.length+'건';
  }
  get('kind').onchange=draw;get('search').oninput=draw;draw();
  get('save').onclick=async()=>{
   if(busy||!canManageEquipment())return;
-  const kind=get('kind').value,rows=[...get('list').querySelectorAll(':checked')].map(b=>shown[Number(b.value)]);
+  const kind=get('kind').value,rows=[...get('list').querySelectorAll('tbody :checked')].map(b=>shown[Number(b.value)]);
   const reason=get('reason').value.trim(),effectiveDate=get('date').value,structure=get('structure').value,status=get('status').value,cap=get('cap').value;
   if(!rows.length||!reason||!effectiveDate){note.textContent='대상 차량, 변경일과 사유를 입력하세요.';return;}
   if(kind==='create'&&!structure){note.textContent='신규 차량의 구조를 선택하세요.';return;}
@@ -59,14 +63,15 @@ export function mountFleetCorrections(host){
   try{
    const description=kind==='identity'?rows.map(r=>r.d.name+' → '+r.next.name+' · '+r.next.company).join(', '):kind==='link'?'승무 연결': [structure,cap&&cap+'대',status?get('status').selectedOptions[0].text:kind==='create'?'확인 필요':'기존 상태 유지'].filter(Boolean).join(' · ');
    if(!await confirmBox(rows.map(r=>r.plate).join(', ')+' / '+description+' / '+effectiveDate+' / '+reason,{title:rows.length+'대 변경 미리보기',ok:'선택 차량 저장'}))return;
+   if(kind==='identity'){
+     if(supabaseMode())await confirmSupabaseSaved();
+     const change=await correctDriverIdentities(rows,{effectiveDate,reason});
+     if(supabaseMode()&&change.updated)await confirmSupabaseSaved();
+     draw();note.textContent=change.updated+'명 저장 확인 · 동명이인 확인 필요 '+change.held+'명';return;
+   }
    for(const row of rows){
     const fresh=candidates(kind).find(v=>v.key===row.key);
     if(!fresh||fresh.d?.id!==row.d?.id||fresh.d?.updatedAt!==row.d?.updatedAt||fresh.e?.updatedAt!==row.e?.updatedAt||fresh.plate!==row.plate)throw Error('후보 자료가 변경되었습니다. 목록에서 다시 확인하세요.');
-    if(kind==='identity'){
-     const aliases=[...new Set([...(row.d.aliases||[]),...(row.d.name===row.next.name?[]:[row.d.name])])];
-     await saveDriver({...row.d,...row.next,aliases},null,null,{effectiveDate,reason});
-     if(supabaseMode())await confirmSupabaseSaved();count++;continue;
-    }
     const item={...(row.e||{}),plateNo:row.plate,crewChange:{reason,effectiveDate},fleetCorrection:{link:kind!=='details',driverVersion:row.d?.updatedAt||''}};
     if(kind!=='details'){item.driverId=row.d.id;item.driverName=row.d.name;}
     if(kind!=='link'){if(structure)item.structure=structure;if(cap)item.capacity=+cap;if(status||!row.e)item.status=status||'pending';}

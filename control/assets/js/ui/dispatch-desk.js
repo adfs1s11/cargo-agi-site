@@ -137,7 +137,7 @@ export async function renderDispatchDesk(view,attachSheets){
   ]);
   if(!alive())return;
   const selector=view.querySelector('[data-days]');selector.innerHTML='<option value="">최근 14일</option>'+d.trend.filter(x=>x.rawRecords||x.units).slice().reverse().map(x=>'<option value="'+esc(x.date)+'">'+esc(x.date)+'</option>').join('');
-  view.querySelector('[data-clock]').textContent='조회 '+koreaTime(new Date().toISOString())+' · 시트 대조 '+koreaTime(d.ledger.sourceChecked,'기록 없음');
+  view.querySelector('[data-clock]').textContent='조회 '+koreaTime(new Date().toISOString());
   const assigned=new Set(m.assigned.map(r=>r.id));
   const company=units(m.assigned.filter(carrierAssigned)),other=review?units(m.pending.filter(r=>pendingReview(r,review))):null;
   const staff=new Map(),ab={A:new Set(),B:new Set()},tesla=new Set();

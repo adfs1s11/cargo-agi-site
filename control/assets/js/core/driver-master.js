@@ -19,6 +19,11 @@ export function driverIdentity(name, affiliation='') {
   return {name:raw, company};
 }
 
+export function driverDisplayName(raw,affiliation=''){
+  const {name,company}=driverIdentity(raw,affiliation);
+  return company&&name?name+' ('+company+')':name;
+}
+
 export const CLASS_LABELS={A:'용차A',B:'용차B',C:'용차C',CF:'용차C · 고정용차'};
 
 export function classForPlate(plate,fleet={}){

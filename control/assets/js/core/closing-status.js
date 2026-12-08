@@ -6,7 +6,7 @@ export async function loadClosingStatus(from,to){
  const profile=workspaceProfile(),nonce=workspaceSession()?.nonce;if(!['admin','dispatch','settlement'].includes(profile?.role)||!nonce)throw Error('마감 상태 조회 권한을 확인하세요.');
  const result=new Map();let after='',revision=null;
  do{
-  const page=await workspaceRpc('tms_dispatch_closing_status',{p_from:from,p_to:to,p_after:after,p_limit:2000,p_revision:revision});
+  const page=await workspaceRpc('tms_dispatch_closing_status',{p_from:from,p_to:to,p_after:after,p_limit:2000,p_revision:revision},{timeoutMs:12000});
   if(!Number.isSafeInteger(page.revision)||(revision!==null&&page.revision!==revision)||!Array.isArray(page.rows))throw Error('마감 조회 기준이 변경되었습니다. 다시 조회하세요.');
   revision=page.revision;
   for(const row of page.rows)result.set(row.orderId,{sale:row.sale===true,purchase:row.purchase===true});
@@ -14,7 +14,7 @@ export async function loadClosingStatus(from,to){
   after=page.next;
  }while(after);
  let cursor='';
- do{const rows=await workspaceRpc('tms_billing_flags',{p_from:from,p_to:to,p_after:cursor});if(!Array.isArray(rows))throw Error('기간 마감 조회 실패');
+ do{const rows=await workspaceRpc('tms_billing_flags',{p_from:from,p_to:to,p_after:cursor},{timeoutMs:12000});if(!Array.isArray(rows))throw Error('기간 마감 조회 실패');
  for(const r of rows){const old=result.get(r.id);result.set(r.id,{sale:!!(old?.sale||r.sale),purchase:!!(old?.purchase||r.purchase)});}
  const next=rows.length===2000?rows.at(-1).id:'';if(next&&next===cursor)throw Error('기간 마감 페이지 오류');cursor=next;
  }while(cursor);

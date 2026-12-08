@@ -13,7 +13,7 @@ export const reviewLabels={
 
 export async function loadDispatchReview(from,to){
  if(!supabaseMode())return {};
- return workspaceRpc('mm_dispatch_review',{p_from:from,p_to:to});
+ return workspaceRpc('mm_dispatch_review',{p_from:from,p_to:to},{timeoutMs:12000});
 }
 
 // Called only for ledger-pending records. A source omission never establishes cancellation.

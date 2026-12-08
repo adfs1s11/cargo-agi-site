@@ -25,6 +25,7 @@ export async function renderPartyClosing(body,{month,side='sale'}){
  <label>운송 시작일<input class="input" type="date" data-from value="${esc(month)}-01"></label>
  <label>운송 종료일<input class="input" type="date" data-to value="${esc(month)}-${last}"></label></div>
  <p><button type="button" class="btn btn-primary" data-preview>기간 운송 조회</button> <button type="button" class="btn" data-history>기간 마감 이력</button> <button type="button" class="btn" data-register-open>${partyLabel} 등록·관리</button></p>
+ ${admin&&!purchase?'<details><summary>매출 마감 확정 취소</summary><p>선택한 매출처와 기간의 확정 건만 취소합니다.</p><label>취소 사유 <input class="input" maxlength="250" data-reopen-reason></label> <button class="btn btn-danger" data-reopen>취소 대상 확인</button><p role="status" data-reopen-status></p></details>':''}
  <div class="${purchase?'closing-workspace':''}"><aside class="closing-overview" data-overview></aside><section class="closing-detail"><p role="status" data-msg></p><div data-result></div></section></div>
  <details data-recipient-box><summary>선택한 마감 거래처의 수신처 설정</summary>
  <p>거래처를 선택한 뒤 수신처를 조회하세요. 기사 개인의 이메일은 기사 관리에서 수정합니다. 입력한 수신처는 이후 확정하는 건부터 적용됩니다.</p>
@@ -148,6 +149,28 @@ export async function renderPartyClosing(body,{month,side='sale'}){
    const p_from=el('from').value,p_to=el('to').value;
    if(!validDate(p_from)||!validDate(p_to)||p_from>p_to||Date.parse(p_to)-Date.parse(p_from)>366*86400000)throw Error('시작일과 종료일을 확인하세요. 한 번에 최대 1년까지 조회할 수 있습니다.');
    return {p_from,p_to};
+ }
+ if(admin&&!purchase){
+   const button=el('reopen'),notice=el('reopen-status');
+   button.onclick=async()=>{
+     button.disabled=true;
+     try{
+       const target=el('target'),args={p_target:target.value,...period()},name=target.selectedOptions[0]?.text;
+       if(!args.p_target)throw Error('먼저 매출처를 선택하세요.');
+       const data=await workspaceRpc('tms_sale_reopen',args);
+       if(!data.count){notice.textContent='선택한 매출처와 기간에 취소할 매출 확정 건이 없습니다.';return;}
+       if(data.checked)throw Error('계산서 확인 기록이 있는 '+nf(data.checked)+'건이 포함되어 있습니다. 기간을 확인하세요.');
+       const reason=el('reopen-reason').value.trim();
+       if(!reason)throw Error('취소 사유를 입력하세요.');
+       const scope=name+' · '+args.p_from+' ~ '+args.p_to+' · 매출 확정 '+nf(data.count)+'건';
+       if(!await confirmBox(scope+' · 공급가 '+BigInt(data.amount).toLocaleString('ko-KR')+'원 · 부가세 '+BigInt(data.vat).toLocaleString('ko-KR')+'원',{title:'1단계 · 취소 대상 확인',ok:'대상 확인'}))return;
+       if(!await confirmBox(scope+'을 미마감으로 되돌립니다. 사유 · '+reason,{title:'2단계 · 매출 확정 취소',ok:'매출 확정 취소',danger:true}))return;
+       if(!panel.isConnected||target.value!==args.p_target||el('from').value!==args.p_from||el('to').value!==args.p_to)throw Error('조회 조건이 변경됐습니다. 다시 확인하세요.');
+       const saved=await workspaceRpc('tms_sale_reopen',{...args,p_token:data.token,p_reason:reason});
+       el('reopen-reason').value='';notice.textContent=nf(saved.count)+'건 매출 확정 취소 완료';
+       await overview.refresh();await preview();
+     }catch(e){notice.textContent=e.message;}finally{button.disabled=false;}
+   };
  }
  el('history').onclick=async()=>{
    invalidate();const ticket=version;

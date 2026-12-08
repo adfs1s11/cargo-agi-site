@@ -8,6 +8,7 @@ import {renderEfficiencyReport} from '../load-efficiency-report.js';
 import {nearbyGroups} from '../../core/route-packing.js';
 import {reviewDemand} from '../../core/two-car-demand.js';
 import {pageHead} from '../components.js';
+import {revisionLabel} from '../../core/workspace-freshness.js';
 import {retryWorkspaceRead} from '../../core/workspace-read-recovery.js';
 
 // Retain monthly summaries only for the same authenticated session and ledger revision.
@@ -96,7 +97,7 @@ export default function renderLoadEfficiency(view){
         if(!head.profile||head.profile.id!==workspaceProfile()?.id||head.profile.accessRevision!==workspaceProfile()?.accessRevision||head.profile.role!==workspaceProfile()?.role||head.revision!==basis.revision||head.baseImportId!==basis.baseImportId)throw Error('명부와 서버 기준이 달라졌습니다. 최신 자료를 다시 불러온 뒤 조회하세요.');
         cacheKey=JSON.stringify([workspaceSession()?.nonce,head.profile.id,head.profile.role,head.profile.accessRevision,head.baseImportId,head.revision,selected,includeHistory]);
         if(cachedReport?.key===cacheKey){
-          failures.clear();activeKey=cacheKey;results.clear();months=cachedReport.months;for(const m of months)results.set(m.month,m);calculate();draw();status.textContent=selected[0]+' ~ '+selected[2]+' · 서버 기준 확인 완료 · 같은 기준의 집계를 다시 표시했습니다.';return;
+          failures.clear();activeKey=cacheKey;results.clear();months=cachedReport.months;for(const m of months)results.set(m.month,m);calculate();draw();status.textContent=selected[0]+' ~ '+selected[2]+' · '+revisionLabel(basis.revision)+' · 같은 기준의 집계를 다시 표시했습니다.';return;
         }
       }
       if(!retryMonth||activeKey!==cacheKey){results.clear();failures.clear();months=[];reviews=[];draw();}
@@ -164,7 +165,7 @@ export default function renderLoadEfficiency(view){
         }
       }
       if(cacheKey&&!failures.size)cachedReport={key:cacheKey,months};
-      calculate();draw();status.textContent=failures.size?'일부 자료만 표시 중 · '+months.length+' / 3개월 조회 완료':selected[0]+' ~ '+selected[2]+' 조회 완료 · '+Math.round((Date.now()-start)/1000)+'초'+(basis?' · '+versions.join(' / '):'')+(includeHistory?'':' · 권한 범위의 운영 배차 기준');
+      calculate();draw();status.textContent=failures.size?'일부 자료만 표시 중 · '+months.length+' / 3개월 조회 완료':selected[0]+' ~ '+selected[2]+' 조회 완료 · '+Math.round((Date.now()-start)/1000)+'초'+(basis?' · '+revisionLabel(basis.revision)+' · '+versions.join(' / '):'')+(includeHistory?'':' · 권한 범위의 운영 배차 기준');
     }catch(e){
       if([401,403].includes(e.status)||identity!==workspaceSession()?.nonce){
         results.clear();failures.clear();months=[];reviews=[];cachedReport=null;draw();status.textContent='로그인 상태와 조회 권한을 확인하세요.';return;

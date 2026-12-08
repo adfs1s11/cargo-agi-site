@@ -7,11 +7,12 @@ export function koreaTime(value,missing='기록 없음'){
 }
 const scope=()=>JSON.stringify([workspaceProfile()?.id,workspaceProfile()?.accessRevision,workspaceSession()?.nonce]);
 let latestTime,latestSheet;
+export const revisionLabel=value=>Number.isSafeInteger(value)?'원장 개정 '+value.toLocaleString('ko-KR')+'차':'원장 개정 미확인';
 export function showRevisionTime(host,manifest,label='표시 원장',compact=false){
   if(!host||!manifest||!Number.isSafeInteger(manifest.revision))return;
   const key=JSON.stringify([scope(),manifest.baseImportId,manifest.revision]);
   host.dataset.basis=key;
-  const prefix=compact?label+' · ':label+(Number.isSafeInteger(manifest.counts?.dispatch)?' '+manifest.counts.dispatch.toLocaleString('ko-KR')+'건':'')+' · 원장 기록 시각 ';
+  const prefix=compact?label+' · ':label+(Number.isSafeInteger(manifest.counts?.dispatch)?' '+manifest.counts.dispatch.toLocaleString('ko-KR')+'건':'')+' · '+revisionLabel(manifest.revision)+' · 기록 시각 ';
   host.textContent=prefix+'조회 중…';
   if(latestTime?.key!==key){
     const request=workspaceRpc('tms_workspace_revision_time',{p_base:manifest.baseImportId,p_revision:manifest.revision},{timeoutMs:6000});
@@ -44,7 +45,7 @@ export function sheetRunLabel(day){
  return '대조 실패 · '+(day.stage||'상세 원인 미기록');
 }
 export function sheetDayText(d){
-  return d.day+' 배차 · '+sheetRunLabel(d)+' · 마지막 성공 '+koreaTime(d.verified_at)+' · 마지막 시도 '+koreaTime(d.started)+' · 마지막 실패 '+(d.last_failure?koreaTime(d.failed_at)+' '+d.last_failure:'기록 없음');
+  return d.day+' 배차 · '+sheetRunLabel(d)+' · 마지막 성공 '+koreaTime(d.verified_at)+' · 최근 시도 '+koreaTime(d.started)+' · 마지막 실패 '+(d.last_failure?koreaTime(d.failed_at)+' '+d.last_failure:'기록 없음');
 }
 export function showStartupSheets(host){
   if(!['admin','dispatch'].includes(workspaceProfile()?.role))return;

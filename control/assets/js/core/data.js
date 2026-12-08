@@ -1,6 +1,6 @@
 import {directoryPhotoFields} from './directory-photo.js';
 import {cleanDriverQualifications} from './driver-qualification.js';
-import {validDriverName,reviseFleetClass} from './driver-master.js';
+import {validDriverName,reviseFleetClass,driverIdentity} from './driver-master.js';
 import {productFamily} from './product-family.js';
 import {SPEC_FIELDS} from './product-spec-model.js';
 import {affiliation,recordChanges,validateIdentity,prepareEquipmentChange} from './fleet-lifecycle.js';
@@ -224,6 +224,40 @@ export async function saveDriver(driver,fleetChange=null,photo=null,change=null)
   await reloadStores(['drivers']);
   return row;
 }
+export async function correctDriverIdentities(selected,meta) {
+  const database=await db.openDb();
+  const picked=new Map(selected.map(row=>[row.d.id,row]));
+  let updated=0,held=0;
+  await new Promise((resolve,reject)=>{
+    const tx=database.transaction('drivers','readwrite'),store=tx.objectStore('drivers');
+    let failure;
+    store.getAll().onsuccess=event=>{
+      try{
+        const drivers=event.target.result;
+        const proposed=drivers.map(driver=>{
+          const item=picked.get(driver.id);
+          if(!item)return driver;
+          const next=driverIdentity(driver.name,affiliation(driver));
+          if(driver.updatedAt!==item.d.updatedAt||next.name!==item.next.name||next.company!==item.next.company)throw Error('선택한 기사 정보가 변경되었습니다. 후보를 다시 확인하세요.');
+          return {...driver,...next};
+        });
+        if(proposed.filter(d=>picked.has(d.id)).length!==picked.size)throw Error('선택한 기사 명부가 변경되었습니다.');
+        for(const [i,row] of proposed.entries()){
+          const prev=drivers[i];if(prev===row)continue;
+          try{validateIdentity(row,proposed);}catch{held++;continue;}
+          row.aliases=[...new Set([...(prev.aliases||[]),...(row.name===prev.name?[]:[prev.name])])];
+          row.updatedAt=new Date().toISOString();
+          recordChanges(prev,row,[['기사명',prev.name,row.name],['소속회사',affiliation(prev),row.company]],{...meta,actor:workspaceProfile()?.name});
+          store.put(row);updated++;
+        }
+      }catch(error){failure=error;tx.abort();}
+    };
+    tx.oncomplete=resolve;tx.onabort=()=>reject(failure||tx.error||Error('기사 표기 저장이 취소됐습니다.'));
+  });
+  await reloadStores(['drivers']);
+  return {updated,held};
+}
+
 export async function deleteDriver(id) {
   const d=await db.get('drivers',id);if(d?.changeHistory?.length||d?.vehicleHistory?.length||(await db.getAll('equipment')).some(e=>e.driverId===id||e.crewHistory?.some(h=>h.driverId===id||h.previousDriverId===id)))throw Error('차량·승무 이력이 있는 기사는 삭제 대신 비활동으로 변경하세요.');
   await db.del('drivers', id);
