@@ -2,25 +2,69 @@ import {openDriverOrderLinks} from './driver-order-links.js';
 import {openProductYard} from '../product-yard.js';
 import {renderTaskInbox} from './driver-task-management.js';
 import {BASE_TEMPLATE,STATUSES} from '../../../../driver/policy.js';
-const inspectionStatus={submitted:'접수 완료',reviewed:'검토 완료',returned:'보완 요청'};
 import {openDriverAccounts} from './driver-account-management.js';
+import {openDriverAccountBatch} from './driver-account-batch.js';
+import {openPhoneLinks} from './driver-phone-links.js';
 import {state} from '../../core/data.js';
 import {renderEquipmentReportInbox} from './equipment-report-inbox.js';
 import {workspaceRpc,workspaceProfile} from '../../core/supabase-session.js';
 import {esc,openModal,toast} from '../../core/utils.js';
+
+const inspectionStatus={submitted:'접수 완료',reviewed:'검토 완료',returned:'보완 요청'};
+const sections={work:'계정·배차·공지',checks:'자가점검 접수',tasks:'공지 응답 검토',repairs:'고장 신고 접수'};
+
 export default async function renderDriverAppAdmin(view){
- let records={access:[],notices:[],receipts:[],inspections:[]};
+ const role=workspaceProfile()?.role, admin=role==='admin';
  const invoke=(action,payload={})=>workspaceRpc('tms_driver_admin',{p_action:action,p_payload:payload});
- async function load(){try{records=await invoke('list');draw();}catch(e){draw(e.message);}}
- function draw(error=''){
- view.innerHTML=`<h2>기사 앱 관리</h2><p>기사·장비 연결 · 공지 확인 현황 · 차량 위치 전달 · 점검 접수</p><div class="insight">${error?'기사 서비스 활성화 준비 중 · '+esc(error):'관리자가 기사별 휴대폰 로그인 계정을 발급하고 이용 차량을 지정합니다.'}</div><p><a class="btn btn-primary" href="driver-app/" target="_blank" rel="noopener">기사 앱 열기</a></p><div class="row"><button class="btn" id="da-bind" ${error||workspaceProfile()?.role!=='admin'?'disabled':''}>기사 휴대폰·계정 관리</button><a class="btn" href="#/driver-notices">공지 관리 · 기사 확인 현황</a><button class="btn" id="da-position" ${error||workspaceProfile()?.role==='safety'?'disabled':''}>배차 차량 위치 전달</button></div>${['admin','dispatch'].includes(workspaceProfile()?.role)?'<p><button class="btn btn-primary" id="da-order-links">기사 앱 배차 연결 확인</button></p>':''}<h2>자가 점검 접수 (최근 200건)</h2>${records.inspections.map(i=>`<article class="card card-pad"><b>${esc(state.drivers.find(d=>d.id===i.driver_id)?.name||i.driver_id)} · ${esc(i.inspection.date)}</b><p>${esc(state.equipment.find(e=>e.id===i.vehicle_id)?.plateNo||i.vehicle_id)} · ${esc(inspectionStatus[i.status]||i.status)}</p><details><summary>점검 내용</summary>${Object.entries(i.inspection.answers||{}).map(([k,a])=>`<p>${esc(BASE_TEMPLATE.items.find(item=>item.id===k)?.label||k)} · ${esc(STATUSES[a.status]||a.status)} · ${esc(a.note)}</p>`).join('')}</details>${i.status==='submitted'&&['admin','safety'].includes(workspaceProfile()?.role)?`<button class="btn" data-review="${i.id}">검토</button>`:''}</article>`).join('')||'<p>접수 내역이 없습니다.</p>'}`;
- const taskInbox=document.createElement('section');view.appendChild(taskInbox);renderTaskInbox(taskInbox);
- const inbox=document.createElement('section');view.appendChild(inbox);renderEquipmentReportInbox(inbox);
- const modal=(title,body,action,collect)=>openModal({title,body,foot:'<button class="btn" data-close>닫기</button><button class="btn btn-primary" id="da-save">저장</button>',onMount(el,close){el.querySelector('#da-save').onclick=async e=>{e.target.disabled=true;try{await invoke(action,await collect(el));close();await load();toast('저장했습니다.','success');}catch(err){toast(err.message,'error');e.target.disabled=false;}};}});
- view.querySelector('#da-order-links')?.addEventListener('click',openDriverOrderLinks);
- view.querySelector('#da-bind').onclick=()=>openDriverAccounts(records,load);
- view.querySelector('#da-position').onclick=()=>openProductYard(state.workdate||new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul'}).format(new Date()));
- view.querySelectorAll('[data-review]').forEach(b=>b.onclick=()=>modal('점검 검토','<label>결과<select id="da-status"><option value="reviewed">검토 완료</option><option value="returned">보완 요청</option></select></label><label>의견<textarea id="da-note"></textarea></label>','review',el=>({id:b.dataset.review,status:el.querySelector('#da-status').value,note:el.querySelector('#da-note').value})));
+ let records=null, error='', loading=false, section='work';
+ view.innerHTML=`<div class="driver-admin"><nav class="da-sections" aria-label="기사 앱 관리 업무">${Object.entries(sections).map(([key,label])=>`<button type="button" data-section="${key}">${label}</button>`).join('')}</nav><div class="da-body"></div></div>`;
+ const root=view.querySelector('.driver-admin'), body=root.querySelector('.da-body');
+ async function load(){
+   if(loading)return;
+   loading=true;error='';draw();
+   try{records=await invoke('list');}catch(e){records=null;error=e.message||'잠시 후 다시 조회해 주세요.';}
+   finally{loading=false;if(root.isConnected&&['work','checks'].includes(section))draw();}
  }
- draw();await load();
+ function action(label,description,attributes){
+   return `<div class="da-action"><p>${description}</p><button class="btn" type="button" ${attributes}>${label}</button></div>`;
+ }
+ function status(){
+   if(loading)return '<p role="status">계정과 점검 내역을 조회하고 있습니다…</p>';
+   if(error)return `<p role="alert">계정·점검 조회 실패 · ${esc(error)} <button class="btn" data-retry>다시 조회</button></p>`;
+   return '';
+ }
+ function draw(){
+   root.querySelectorAll('[data-section]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.section===section)));
+   if(section==='tasks'||section==='repairs'){
+     // Give each inbox its own element so late responses cannot replace another tab.
+     const host=document.createElement('section');body.replaceChildren(host);
+     if(section==='tasks')renderTaskInbox(host);else renderEquipmentReportInbox(host);
+     return;
+   }
+   if(section==='checks'){
+     body.innerHTML=`<h2>자가점검 접수</h2><p>최근 200건의 점검표를 확인합니다. 관리자와 안전 담당자는 검토 결과를 기록할 수 있습니다.</p>${status()}${(records?.inspections||[]).map(i=>`<article class="card card-pad"><b>${esc(state.drivers.find(d=>d.id===i.driver_id)?.name||i.driver_id)} · ${esc(i.inspection.date)}</b><p>${esc(state.equipment.find(e=>e.id===i.vehicle_id)?.plateNo||i.vehicle_id)} · ${esc(inspectionStatus[i.status]||i.status)}</p><details><summary>점검 내용 보기</summary>${Object.entries(i.inspection.answers||{}).map(([k,a])=>`<p>${esc(BASE_TEMPLATE.items.find(item=>item.id===k)?.label||k)} · ${esc(STATUSES[a.status]||a.status)} · ${esc(a.note)}</p>`).join('')}</details>${i.status==='submitted'&&['admin','safety'].includes(role)?`<button class="btn" data-review="${esc(i.id)}">검토 결과 입력</button>`:''}</article>`).join('')||(records&&!loading?'<p>접수된 자가점검이 없습니다.</p>':'')}`;
+   }else{
+     const unavailable=loading||!records?'disabled':'';
+     body.innerHTML=`${admin?`<h2>기사 로그인 관리</h2><div class="da-grid">
+       ${action('기존 계정 자동 연결','이미 아이디가 있는 기사를 명부와 대조해 휴대폰 번호로 로그인할 수 있게 합니다.',`id="da-link" ${unavailable}`)}
+       ${action('신규 계정 일괄 발급','처음 사용하는 기사를 자동으로 추려 휴대폰 번호로 계정을 만듭니다.',`id="da-issue" ${unavailable}`)}
+       ${action('개별 계정 관리','한 명의 번호나 차량을 변경하거나 앱 이용을 중지합니다.',`id="da-bind" ${unavailable}`)}
+     </div>`:''}${status()}<h2>배차와 공지</h2><div class="da-grid">
+       ${['admin','dispatch'].includes(role)?action('배차 연결 확인','기사가 앱에서 본인 배차를 볼 수 있는지 확인합니다.','id="da-order-links"'):''}
+       ${role!=='safety'?action('상품차 위치 전달','배차된 상품차의 야드 위치를 기사에게 전달합니다.','id="da-position"'):''}
+       <div class="da-action"><p>기사에게 공지를 게시하고 누가 읽었는지 확인합니다.</p><a class="btn" href="#/driver-notices">공지 작성·확인 현황</a></div>
+     </div><p><a class="btn" href="driver-app/" target="_blank" rel="noopener">기사 앱 열기 ↗</a></p>`;
+   }
+   body.querySelector('[data-retry]')?.addEventListener('click',load);
+   body.querySelector('#da-order-links')?.addEventListener('click',openDriverOrderLinks);
+   body.querySelector('#da-bind')?.addEventListener('click',()=>openDriverAccounts(records,load));
+   body.querySelector('#da-issue')?.addEventListener('click',()=>openDriverAccountBatch(records,load));
+   body.querySelector('#da-link')?.addEventListener('click',()=>openPhoneLinks(records,load));
+   body.querySelector('#da-position')?.addEventListener('click',()=>openProductYard(state.workdate||new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul'}).format(new Date())));
+   for(const button of body.querySelectorAll('[data-review]'))button.onclick=()=>openModal({title:'점검 검토',body:'<label>결과<select id="da-status"><option value="reviewed">검토 완료</option><option value="returned">보완 요청</option></select></label><label>의견<textarea id="da-note"></textarea></label>',foot:'<button class="btn" data-close>닫기</button><button class="btn btn-primary" id="da-save">검토 결과 저장</button>',onMount(el,close){
+     el.querySelector('#da-save').onclick=async e=>{e.target.disabled=true;try{await invoke('review',{id:button.dataset.review,status:el.querySelector('#da-status').value,note:el.querySelector('#da-note').value});close();await load();toast('검토 결과를 저장했습니다.','success');}catch(err){toast(err.message,'error');e.target.disabled=false;}};
+   }});
+ }
+ root.querySelector('nav').onclick=e=>{const key=e.target.closest('[data-section]')?.dataset.section;if(!key||key===section)return;section=key;draw();};
+ await load();
 }

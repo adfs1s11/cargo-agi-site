@@ -1,8 +1,9 @@
 /* M&M 통합 운송 관제 — 오프라인 앱 셸 */
 const CACHE_PREFIX = 'mmtc-control-';
-const CACHE = CACHE_PREFIX + 'v288-board-next-day';
+const CACHE = CACHE_PREFIX + 'v289-driver-admin';
 const ASSETS = [
-  "./assets/css/portal-layout.css?v=20261208-documents",
+  "./assets/js/ui/pages/driver-phone-links.js?v=20261208-driver-admin",
+  "./assets/css/portal-layout.css?v=20261208-driver-admin",
   "./assets/js/ui/fleet-corrections.js?v=20261208-sale-identity",
   "./assets/js/ui/fleet-integrity-view.js?v=20261208-secure-layout",
   "./assets/js/ui/pages/monthly-history.js?v=20261208-sale-identity",
@@ -54,7 +55,7 @@ const ASSETS = [
   "./assets/js/core/dispatch-review.js?v=20261208-sale-identity",
   "./assets/js/core/district-contract.js?v=20261202-district-form",
   "./assets/js/core/download-pages.js?v=20261208-billing-pages",
-  "./assets/js/core/driver-account-preview.js",
+  "./assets/js/core/driver-account-preview.js?v=20261208-driver-admin",
   "./assets/js/core/driver-contact-import.js",
   "./assets/js/core/driver-contact-store.js",
   "./assets/js/core/driver-master.js?v=20261208-sale-identity",
@@ -204,8 +205,8 @@ const ASSETS = [
   "./assets/js/ui/pages/dispatch-reference.js?v=20261208-secure-layout",
   "./assets/js/ui/pages/district-contract-view.js?v=20261208-secure-layout",
   "./assets/js/ui/pages/driver-account-batch.js?v=20261208-secure-layout",
-  "./assets/js/ui/pages/driver-account-management.js",
-  "./assets/js/ui/pages/driver-app-admin.js?v=20261205-yard",
+  "./assets/js/ui/pages/driver-account-management.js?v=20261208-driver-admin",
+  "./assets/js/ui/pages/driver-app-admin.js?v=20261208-driver-admin",
   "./assets/js/ui/pages/driver-contact-import-ui.js?v=20261208-secure-layout",
   "./assets/js/ui/pages/driver-notices.js?v=20261204-daily",
   "./assets/js/ui/pages/driver-order-links.js?v=20261208-secure-layout",
