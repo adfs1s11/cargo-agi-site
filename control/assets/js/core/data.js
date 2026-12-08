@@ -1,9 +1,10 @@
+import {directoryKey,directoryDrivers} from './driver-directory.js';
 import {directoryPhotoFields} from './directory-photo.js';
 import {cleanDriverQualifications} from './driver-qualification.js';
 import {validDriverName,reviseFleetClass,driverIdentity} from './driver-master.js';
 import {productFamily} from './product-family.js';
 import {SPEC_FIELDS} from './product-spec-model.js';
-import {affiliation,recordChanges,validateIdentity,prepareEquipmentChange} from './fleet-lifecycle.js';
+import {affiliation,recordChanges,phoneChangeFields,validateIdentity,prepareEquipmentChange} from './fleet-lifecycle.js';
 import {planCrewChange} from './crew-history.js';
 import {workspaceProfile} from './supabase-session.js';
 import {operationProfile} from './operation-profile.js';
@@ -145,9 +146,9 @@ export async function setWorkdate(date) {
 
 /* ---------------- Drivers ---------------- */
 export function driverByName(name) {
-  const n = norm(name);
+  const n = directoryKey(name);
   if (!validDriverName(name)) return null;
-  const matches=state.drivers.filter(d=>norm(d.name)===n||(d.aliases||[]).some(a=>norm(a)===n));
+  const matches=directoryDrivers(state.drivers).filter(d=>directoryKey(d.name)===n||(d.aliases||[]).some(a=>directoryKey(a)===n));
   return matches.length===1?matches[0]:null;
 }
 export function driverById(id) {
@@ -180,7 +181,7 @@ export async function saveDriver(driver,fleetChange=null,photo=null,change=null)
     createdAt: driver.createdAt || new Date().toISOString(),
     updatedAt: new Date().toISOString(),
   };
-  recordChanges(previous,row,[['기사명',previous?.name,row.name],['소속회사',affiliation(previous),row.company],['활동 상태',previous?.status,row.status]],{actor:workspaceProfile()?.name,effectiveDate:change?.effectiveDate||todayStr(),reason:change?.reason});
+  recordChanges(previous,row,[['기사명',previous?.name,row.name],['소속회사',affiliation(previous),row.company],['활동 상태',previous?.status,row.status],...phoneChangeFields(previous,row),['차량번호',previous?.vehicleNo,row.vehicleNo]],{actor:workspaceProfile()?.name,effectiveDate:change?.effectiveDate||todayStr(),reason:change?.reason});
   if(previous&&normalizePlate(previous.vehicleNo)!==row.vehicleNo)throw Error('승무 변경은 장비 관리 → 차량 수정 → 배정 기사에서 변경일·사유와 함께 저장하세요.');
   if (!validDriverName(row.name)) throw new Error('기호·숫자·소속 표기 대신 실제 기사 이름을 입력하세요.');
   if(row.aliases.some(a=>!validDriverName(a)))throw Error('기사 별칭에 기호·숫자·소속 표기만 입력할 수 없습니다.');
@@ -247,7 +248,7 @@ export async function correctDriverIdentities(selected,meta) {
           try{validateIdentity(row,proposed);}catch{held++;continue;}
           row.aliases=[...new Set([...(prev.aliases||[]),...(row.name===prev.name?[]:[prev.name])])];
           row.updatedAt=new Date().toISOString();
-          recordChanges(prev,row,[['기사명',prev.name,row.name],['소속회사',affiliation(prev),row.company]],{...meta,actor:workspaceProfile()?.name});
+          recordChanges(prev,row,[['기사명',prev.name,row.name],['소속회사',affiliation(prev),row.company],...phoneChangeFields(prev,row),['차량번호',prev.vehicleNo,row.vehicleNo]],{...meta,actor:workspaceProfile()?.name});
           store.put(row);updated++;
         }
       }catch(error){failure=error;tx.abort();}

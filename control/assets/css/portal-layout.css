@@ -451,3 +451,5 @@
 .da-action .btn{font-weight:700;text-decoration:none}
 .driver-admin summary,.da-single summary,.modal-body details:has(+ #phone-link-status) summary{color:#14598b;text-decoration:underline;cursor:pointer;padding-block:8px}
 .da-existing[hidden]{display:none}
+
+#board-work :is(input,select,button,a):focus-visible,#f-q:focus-visible,#f-from:focus-visible,#f-to:focus-visible,#f-assign:focus-visible,#f-region:focus-visible{outline:3px solid #11548c;outline-offset:2px}

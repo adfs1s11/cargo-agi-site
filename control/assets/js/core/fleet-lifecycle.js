@@ -7,6 +7,13 @@ export function recordChanges(previous,row,fields,meta={}){
  }));
  if(entries.length)row.changeHistory=[...(previous?.changeHistory||[]),...entries];
 }
+export function phoneChangeFields(previous,row){
+ const digits=v=>String(v||'').replace(/\D/g,'');
+ const old=digits(previous?.phone),next=digits(row.phone);
+ if(!previous||old===next)return [];
+ const tail=v=>v?'끝 '+v.slice(-4):'미등록';
+ return [['휴대폰 번호',tail(old),tail(next)+(old.slice(-4)===next.slice(-4)?' (번호 변경)':'')]];
+}
 export function validateIdentity(record,drivers){
  const name=s=>String(s||'').normalize('NFC').replace(/\s/g,'').toLowerCase();
  const others=drivers.filter(d=>d.id!==record.id&&name(d.name)===name(record.name));

@@ -33,7 +33,7 @@ export const field = (label, input, { help = '', full = false, req = false } = {
   </div>`;
 
 export const searchInput = (id, placeholder = '검색', value = '') => `
-  <div class="search">${icon('search')}<input id="${id}" type="search" placeholder="${esc(placeholder)}" value="${esc(value)}" autocomplete="off"></div>`;
+  <div class="search">${icon('search')}<input id="${id}" type="search" aria-label="${esc(placeholder)}" placeholder="${esc(placeholder)}" value="${esc(value)}" autocomplete="off"></div>`;
 
 export function pager(container, total, page, pageSize, onPage) {
   const pages = Math.max(1, Math.ceil(total / pageSize));

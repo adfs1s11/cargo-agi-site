@@ -1,3 +1,5 @@
+import {ensureWorkspaceStores} from '../../core/supabase-cloud.js';
+import {supabaseMode} from '../../core/supabase-session.js';
 import {
   $, esc, icon, nf, num, str, todayStr, shortDate, uid, openModal, openDrawer, confirmBox, toast,
   exportXlsx, debounce, monthStr, timeAgo, dateLabel,
@@ -87,6 +89,7 @@ export default function renderIncidents(view) {
   };
 
   async function openDrawerFor(i) {
+    if(supabaseMode()){try{await ensureWorkspaceStores(i.photos?.some(id=>!id.startsWith('ev1:'))?['drivers','photos']:['drivers']);}catch(e){toast(e.message,'error');return;}}
     const photos = await photosFor(i.photos || []);
     const driver = driverByName(i.driverName);
     openDrawer({
@@ -126,7 +129,8 @@ export default function renderIncidents(view) {
     });
   }
 
-  function openEditor(item = null) {
+  async function openEditor(item = null) {
+    if(supabaseMode()){try{await ensureWorkspaceStores(['drivers','equipment','photos']);}catch(e){toast(e.message,'error');return;}}
     const d = item || { id: uid('inc'), date: state.workdate || todayStr(), type: '클레임', severity: '중', driverName: '', vehicleNo: '', vin: '', customer: '', destination: '', description: '', cost: 0, status: 'open', photos: [], request: '' };
     let newPhotos = []; // {dataUrl, file}
     const existing = [...(d.photos || [])];

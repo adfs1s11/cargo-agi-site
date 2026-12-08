@@ -1,3 +1,4 @@
+import {showDayWork,mayReadDayWork} from './day-work.js';
 import {esc,nf,addDays,normalizePlate} from '../core/utils.js';
 import {REGIONS,destinationRegion} from '../core/destination-regions.js';
 import {loadRegionMappings} from '../core/destination-regions-store.js';
@@ -83,6 +84,9 @@ export async function renderDispatchDesk(view,attachSheets){
  const alive=()=>view.isConnected&&view.deskToken===token&&workspaceSession()?.nonce===nonce;
  const go=d=>{if(validDate(d))location.hash=dayLink(d);};
  view.innerHTML='<div class="dispatch-desk"><section class="desk-head"><nav class="desk-dates" aria-label="운송일">'+link(dayLink(addDays(date,-1)),'← 전날')+'<label>운송일 <input type="date" data-day value="'+esc(date)+'"></label>'+link(dayLink(addDays(date,1)),'다음날 →')+link(dayLink(seoulWorkday()),'오늘')+'<label>자료 있는 날 <select data-days><option>최근 14일</option></select></label><button class="btn" data-refresh>다시 조회</button><small data-clock role="status">조회 중…</small></nav><nav class="desk-actions">'+link(board(),'배차판 열기')+link(href('formation',{date,tab:'packing'}),'배차 편성 · 묶음')+link(href('fleet',{date}),'가용 차량 · 기사')+'<button class="btn" id="dashboard-source-refresh">구글시트 즉시 대조</button></nav><nav class="desk-depts" aria-label="다른 부서 현황"></nav></section><div data-body role="region" aria-label="수입차 배차 현황"><p role="status">선택일 배차와 최근 추이를 확인하고 있습니다.</p></div><section class="desk-panel"><h3>구글시트 자동 연동</h3><p data-sync>금일·익일 갱신 기록 확인 중…</p><details id="dashboard-sources"><summary>갱신 기록 · 연결 설정</summary></details></section></div>';
+ if(mayReadDayWork()){
+  const tasks=document.createElement('section');view.querySelector('.dispatch-desk').prepend(tasks);showDayWork(tasks,date);
+ }
  view.querySelector('[data-day]').onchange=e=>go(e.target.value);
  view.querySelector('[data-days]').onchange=e=>go(e.target.value);
  const refreshButton=view.querySelector('[data-refresh]');

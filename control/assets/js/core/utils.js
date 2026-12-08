@@ -464,7 +464,7 @@ export const statusBadge = (s) => {
   const m = statusMeta[s] || statusMeta.normal;
   return `<span class="badge ${m.cls}">${m.label}</span>`;
 };
-export const gradeOf = (score) => (score >= 90 ? 'S' : score >= 80 ? 'A' : score >= 70 ? 'B' : score >= 60 ? 'C' : score >= 50 ? 'D' : 'F');
+export const gradeOf = (score,date=todayStr()) => (score >= (date<'2026-12-01'?90:80) ? 'S' : score >= (date<'2026-12-01'?80:72) ? 'A' : score >= (date<'2026-12-01'?70:65) ? 'B' : score >= 60 ? 'C' : score >= 50 ? 'D' : 'F');
 export const gradeColor = { S: '#d8920a', A: '#0f6fae', B: '#0b8261', C: '#c48215', D: '#cf5a28', F: '#6b7a90' };
 
 export function sparkbar(values, { width = 120, height = 28, color = '#1487c9' } = {}) {

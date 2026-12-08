@@ -1,3 +1,5 @@
+import {directoryDrivers} from './driver-directory.js';
+import {validDriverName} from './driver-master.js';
 import {summarizePerformance} from './transport-performance.js';
 import {evaluationWeights,metricDefaults,usageInPeriod,incidentEstimate} from './system-use.js';
 /* 운전자 평가 엔진 — M&M 6개 지표(100점) + 등급 */
@@ -14,9 +16,9 @@ export const METRIC_LABELS = {
 };
 
 export const GRADE_RANGES = [
-  ['S', 90, '최우수'],
-  ['A', 80, '우수'],
-  ['B', 70, '양호'],
+  ['S', 80, '최우수'],
+  ['A', 72, '우수'],
+  ['B', 65, '양호'],
   ['C', 60, '보통'],
   ['D', 50, '미흡'],
   ['F', 0, '개선 필요'],
@@ -67,7 +69,7 @@ export function evaluate({ from, to, includeHistory=false, data=state, performan
   const resolve=performance.resolve;
   const fresh=owner=>({name:owner.name,driverKey:owner.key,master:owner.master,count:0,workdays:new Set(),destinations:new Set(),customers:new Set(),brands:new Set(),rows:[],cancelled:0,support:0,turns:0,firstDate:'',lastDate:'',byDate:new Map()});
   for(const r of rows){
-    const owner=resolve(r);if(!owner.key)continue;
+    const owner=resolve(r);if(!owner.key||!validDriverName(owner.name))continue;
     if(!driverMap.has(owner.key))driverMap.set(owner.key,fresh(owner));const d=driverMap.get(owner.key);d.rows.push(r);
     if(r.status==='cancelled'){d.cancelled++;continue;}if(r.status==='support'){d.support++;continue;}if(!counted(r))continue;
     const cnt=Number(r.count);if(!Number.isInteger(cnt)||cnt<1)continue;
@@ -75,7 +77,7 @@ export function evaluate({ from, to, includeHistory=false, data=state, performan
     if(r.destination)d.destinations.add(norm(r.destination));if(r.customer)d.customers.add(norm(r.customer));if(r.brand)d.brands.add(norm(r.brand));
     if(!d.firstDate||r.date<d.firstDate)d.firstDate=r.date;if(!d.lastDate||r.date>d.lastDate)d.lastDate=r.date;
   }
-  for(const master of data.drivers)if(!driverMap.has(master.id))driverMap.set(master.id,fresh({key:master.id,name:master.name,master}));
+  for(const master of directoryDrivers(data.drivers))if(validDriverName(master.name)&&!driverMap.has(master.id))driverMap.set(master.id,fresh({key:master.id,name:master.name,master}));
   const incidents = data.incidents.filter((i) => i.date >= fromDate && i.date <= toDate);
   const incidentByDriver = new Map();
   for (const i of incidents) {
@@ -112,7 +114,7 @@ export function evaluate({ from, to, includeHistory=false, data=state, performan
     const available=Object.keys(subscores).reduce((sum,k)=>sum+(subscores[k]===null?0:weights[k]),0);
     const earned=Object.values(subscores).reduce((sum,v)=>sum+(v??0),0);
     const total = clamp((available?earned*100/available:0) - penalty, 0, 100);
-    const grade = gradeOf(total);
+    const grade = gradeOf(total,toDate);
     return {
       name: d.name,driverKey:d.driverKey,performance:performance.byDriver.get(d.driverKey)||null,historyPerformance:historyPerformance.byDriver.get(d.driverKey)||null,
       driverId: d.master?.id || '',

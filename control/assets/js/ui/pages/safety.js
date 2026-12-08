@@ -1,3 +1,4 @@
+import {primaryDriverId,directoryDrivers} from '../../core/driver-directory.js';
 import {renderDocumentDeadlines} from '../document-deadlines.js';
 import {countPanel} from '../equipment-safety-fields.js';
 import {canManageEquipment} from '../../core/equipment-service-store.js';
@@ -31,7 +32,7 @@ export default function renderSafety(view, ctx = {}, previousFilters = {}) {
     ...previousFilters,
   };
   const planAccess=!supabaseMode()||canOpenPage(workspaceProfile()?.role,'vehicle-safety');
-  const fleet = safetyFleet(state.equipment,state.safety,state.drivers,undefined,planAccess?state.vehicleSafetyDocuments:[]);
+  const fleet = safetyFleet(state.equipment.map(e=>({...e,driverId:primaryDriverId(e.driverId)})),state.safety,directoryDrivers(state.drivers),undefined,planAccess?state.vehicleSafetyDocuments:[]);
   const daily=new Map();
   if(planAccess)for(const doc of state.vehicleSafetyDocuments){
     if(doc.kind!=='daily'||doc.status!=='submitted')continue;
@@ -216,7 +217,7 @@ export default function renderSafety(view, ctx = {}, previousFilters = {}) {
     }
     const s = safetySummary(record);
     const eq = record.equipmentId ? state.equipment.find(e=>e.id===record.equipmentId) : null;
-    const linked = eq?.driverId ? state.drivers.find((d) => d.id === eq.driverId) : null;
+    const linked = eq?.driverId ? state.drivers.find((d) => d.id === primaryDriverId(eq.driverId)) : null;
     const driverName=linked?.name||eq?.driverName||'';
     side.innerHTML = `
       <div class="side-head">

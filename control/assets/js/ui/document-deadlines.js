@@ -4,7 +4,8 @@ import {registrationValues} from '../core/vehicle-registration.js';
 import {calendarDay} from '../core/equipment-management.js';
 import {esc,confirmBox} from '../core/utils.js';
 export function renderDocumentDeadlines(view,state){
- const today=new Date(Date.now()+9*3600000).toISOString().slice(0,10),now=calendarDay(today),rows=[];
+ const params=new URLSearchParams(location.hash.split('?')[1]);
+ const today=/^20\d{2}-\d{2}-\d{2}$/.test(params.get('date')||'')?params.get('date'):new Date(Date.now()+9*3600000).toISOString().slice(0,10),now=calendarDay(today),rows=[];
  function add(id,label,type,raw){
   const time=calendarDay(raw),days=time===null?null:(time-now)/86400000;
   rows.push({id,label,type,date:time===null?'':raw,days});
@@ -12,9 +13,10 @@ export function renderDocumentDeadlines(view,state){
  for(const e of state.equipment){add(e.id,e.plateNo,'차량보험',e.insuranceExpiry);add(e.id,e.plateNo,'차량검사',e.inspectionExpiry||registrationValues(e).inspectionExpiry);}
  for(const d of state.drivers)add(d.id,d.name,'운전면허',qualificationValues(d).licenseExpiry);
  rows.sort((a,b)=>(a.days??Infinity)-(b.days??Infinity)||String(a.label).localeCompare(String(b.label),'ko'));
- view.innerHTML='<section class="card card-pad"><a class="btn" href="#/safety">안전점검 현황</a><h2>만료 일정</h2><label>기준 <select class="select"><option value="due">만료·30일 이내</option><option value="unknown">기한 확인 필요</option><option value="all">전체</option></select></label> <label>대상 검색 <input class="input" type="search" placeholder="차량번호 또는 기사명"></label><div data-list></div></section><section class="card card-pad" data-review></section>';
+ view.innerHTML='<section class="card card-pad"><a class="btn" href="#/safety">안전점검 현황</a><h2>만료 일정</h2><label>기준 <select class="select"><option value="due">만료·30일 이내</option><option value="vehicle30">차량 · 향후 30일 이내</option><option value="unknown">기한 확인 필요</option><option value="all">전체</option></select></label> <label>대상 검색 <input class="input" type="search" placeholder="차량번호 또는 기사명"></label><div data-list></div></section><section class="card card-pad" data-review></section>';
+ if(params.get('filter')==='vehicle30')view.querySelector('select').value='vehicle30';
  const draw=()=>{const mode=view.querySelector('select').value,search=view.querySelector('input').value.replace(/\s/g,'');
-  const filtered=rows.filter(r=>(mode==='all'||(mode==='due'?r.days!==null&&r.days<=30:r.days===null))&&String(r.label||'').replace(/\s/g,'').includes(search));
+  const filtered=rows.filter(r=>(mode==='all'||(mode==='vehicle30'?r.type!=='운전면허'&&r.days!==null&&r.days>=0&&r.days<=30:mode==='due'?r.days!==null&&r.days<=30:r.days===null))&&String(r.label||'').replace(/\s/g,'').includes(search));
   view.querySelector('[data-list]').innerHTML='<p>'+filtered.length+'건 · '+esc(today)+' 기준</p><table class="data"><thead><tr><th>기사·차량</th><th>종류</th><th>만료일</th><th>상태</th></tr></thead><tbody>'+filtered.map(r=>'<tr><td>'+esc(r.label||'미입력')+'</td><td>'+r.type+'</td><td>'+esc(r.date||'미입력')+'</td><td>'+esc(r.days===null?'기한 확인 필요':r.days<0?'만료 '+(-r.days)+'일 경과':r.days===0?'오늘 만료':r.days+'일 남음')+'</td></tr>').join('')+'</tbody></table>';};
  view.querySelector('select').onchange=view.querySelector('input').oninput=draw;draw();
  if(!['admin','safety'].includes(workspaceProfile()?.role))return;

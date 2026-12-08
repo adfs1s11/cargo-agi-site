@@ -171,7 +171,7 @@ export default function renderSettings(view, ctx = {}) {
         <div class="stack">
           <div class="card card-pad">
             <h3 data-ui-layout="layout-font-size-13-5px-4ebbe1">등급 구간</h3>
-            ${[['S', '90점 이상', '최우수'], ['A', '80~89점', '우수'], ['B', '70~79점', '양호'], ['C', '60~69점', '보통'], ['D', '50~59점', '미흡'], ['F', '50점 미만', '개선 필요']].map(([g, r, l]) => `<div class="row layout-justify-content-space-betwee-0c4e4a"><span class="row layout-gap-7px-0b797e"><span class="grade ${g}">${g}</span><span class="small">${l}</span></span><span class="small muted">${r}</span></div>`).join('')}
+            ${[['S', '80점 이상', '최우수'], ['A', '72~79점', '우수'], ['B', '65~71점', '양호'], ['C', '60~64점', '보통'], ['D', '50~59점', '미흡'], ['F', '50점 미만', '개선 필요']].map(([g, r, l]) => `<div class="row layout-justify-content-space-betwee-0c4e4a"><span class="row layout-gap-7px-0b797e"><span class="grade ${g}">${g}</span><span class="small">${l}</span></span><span class="small muted">${r}</span></div>`).join('')}
           </div>
           <div class="insight warn">${icon('warning')}<div>지표 배점 합계는 100점을 권장합니다. 사용 확인이 없는 기간은 나머지 배점 합계로 100점 환산합니다. 변경 후 기사 평가 화면에서 즉시 재계산됩니다.</div></div>
         </div>

@@ -255,19 +255,23 @@ export const loadedWorkspaceStores=()=>snapshot?.loadedStores;
 export function workspaceStoresReady(stores=NORMAL_STORES){return storesReady(snapshot,stores);}
 export function referenceHistoryReady(){return workspaceStoresReady(['transportHistory']);}
 export function ensureReferenceHistory(progress){return ensureWorkspaceStores(['transportHistory'],progress);}
-export async function ensureWorkspaceStores(stores=NORMAL_STORES,progress=()=>{}){
+export async function ensureWorkspaceStores(stores=NORMAL_STORES,progress=()=>{},signal){
+ signal?.throwIfAborted();
  if(workspaceStoresReady(stores))return;
- if(loadingStores){await loadingStores;return ensureWorkspaceStores(stores,progress);}
+ if(loadingStores){try{await loadingStores;}catch(e){if(e.name!=='AbortError')throw e;}return ensureWorkspaceStores(stores,progress,signal);}
+ const channel=signal?{head:()=>workspaceRpc('tms_workspace_head',{}, {signal}),manifest:()=>workspaceRpc('tms_workspace_manifest',{}, {signal}),changes:args=>workspaceRpc('tms_workspace_changes',args,{signal}),page:args=>workspaceRpc('tms_workspace_page_fast',args,{signal})}:api;
  loadingStores=(async()=>{
   await confirmSupabaseSaved();
   busy=true;
   try{
    for(let attempt=0;attempt<3;attempt++){
     const expected=snapshot,nonce=workspaceSession().nonce;
-    const resumed=await resumeWorkspace({saved:{format:1,nonce,snapshot:{...snapshot,manifest:{...snapshot.manifest}}},profile:workspaceProfile(),nonce,local:snapshot.records,pending:null,api});
+    const resumed=await resumeWorkspace({saved:{format:1,nonce,snapshot:{...snapshot,manifest:{...snapshot.manifest}}},profile:workspaceProfile(),nonce,local:snapshot.records,pending:null,api:channel});
+    signal?.throwIfAborted();
     if(!resumed||resumed.dirty)throw Error('최신 원장 기준을 확인하지 못했습니다. 다시 연결해 주세요.');
     const latest=resumed.snapshot,missing=stores.filter(s=>latest.manifest.profile.stores.includes(s)&&!latest.loadedStores.includes(s));
-    const incoming=await readWorkspace(api,{pageSize:2000,concurrency:3,stores:missing,progress});
+    const incoming=await readWorkspace(channel,{pageSize:2000,concurrency:3,stores:missing,progress,signal});
+    signal?.throwIfAborted();
     if(incoming.manifest.revision!==latest.manifest.revision&&attempt<2)continue;
     const merged=mergeStoreSnapshots(latest,incoming);
     if(snapshot!==expected||dirty)throw Error('입력한 작업을 보존했습니다. 저장 후 다시 조회하세요.');
@@ -280,7 +284,7 @@ export async function ensureWorkspaceStores(stores=NORMAL_STORES,progress=()=>{}
     status('메뉴 자료 확인 완료 · '+snapshot.manifest.revision+'차');return;
    }
   }finally{busy=false;}
- })().finally(()=>{loadingStores=null;});
+ })().catch(e=>{signal?.throwIfAborted();throw e;}).finally(()=>{loadingStores=null;});
  return loadingStores;
 }
 export async function dashboardDay(date,progress){

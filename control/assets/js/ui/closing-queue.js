@@ -15,7 +15,7 @@ function classify(row,entry,original,side){
   if(quote.manual||entry.source==='import'||quote.lines.some(l=>!l.rateId))reasons.push('수기·가져온 금액 확인');
   if(!reasons.length&&(!rateIds.length||!Number.isSafeInteger(quote.amount)||quote.amount<=0||!Number.isSafeInteger(quote.vat)||quote.vat<0))reasons.push('금액 확인 필요');
   return {status:reasons.length?'hold':'ready',amount:quote.issues.length?null:quote.amount,vat:quote.issues.length?null:quote.vat,
-    reason:reasons.join(' · ')||'단가표 적용',source:'rate',rateIds};
+    missingRate:quote.issues.includes('기본단가 없음'),reason:reasons.join(' · ')||'단가표 적용',source:'rate',rateIds};
 }
 export function renderClosingQueue(host,{rows,calculated,dispatchById,side,admin,save,subject,from,to}){
   const items=rows.map(row=>({...row,...classify(row,calculated.get(row.id),dispatchById.get(row.id),side)}));
@@ -58,9 +58,12 @@ export function renderClosingQueue(host,{rows,calculated,dispatchById,side,admin
     el('stages').innerHTML=Object.entries(states).map(([k,title])=>'<button type="button" aria-pressed="'+(stage===k)+'" class="'+(stage===k?'active':'')+'" data-stage="'+k+'">'+title+' '+nf(matches.filter(i=>inStage(i,k)).length)+'</button>').join('');
     el('orders').innerHTML='<div class="scroll-x"><table class="data"><thead><tr><th>'+(admin||purchase?'<label class="check"><input type="checkbox" data-all aria-label="이 페이지 선택 가능한 건 전체 선택"> 페이지 선택</label>':'')+'</th><th>운송일 / VIN</th><th>거래처 / 기사</th><th>차종 / 도착지</th><th>공급가 / 부가세</th><th>상태 · 근거</th></tr></thead><tbody>'+visible.map(i=>{
       const r=items[i];
+      const draft=new URLSearchParams({newRate:'1'});
+      for(const key of ['customer','origin','destination','model'])draft.set(key,dispatchById.get(r.id)?.[key]||r[key]||'');
+      const rateLink=r.missingRate?'<a class="btn btn-sm" href="#/'+(purchase?'purchase':'sale')+'-rates?'+esc(draft.toString())+'">단가 없음 · 등록</a>':'';
       const pick=selectable(r)?'<label class="check"><input type="checkbox" aria-label="'+esc((r.vin||r.id)+' 선택')+'" data-pick="'+i+'" '+(selected.has(i)?'checked':'')+'> 선택</label>':purchase?'마감 완료':'';
       const pair=(a,b)=>esc(a||'—')+'<div class="small muted">'+esc(b||'—')+'</div>';
-      return '<tr><td>'+pick+'</td><td>'+pair(r.day,r.vin)+'</td><td>'+pair(r.customer,r.driver)+'</td><td>'+pair(r.model,r.destination)+'</td><td>'+pair(r.amount==null?'—':nf(r.amount),r.vat==null?'—':nf(r.vat))+'</td><td><span class="badge '+(r.status==='closed'?'green':r.status==='hold'?'amber':'blue')+'">'+states[r.status]+'</span> '+esc(r.reason)+(admin&&r.status==='hold'&&!r.blocked?' <button class="btn btn-sm" data-review="'+i+'">금액·사유 검토</button>':'')+'</td></tr>';
+      return '<tr><td>'+pick+'</td><td>'+pair(r.day,r.vin)+'</td><td>'+pair(r.customer,r.driver)+'</td><td>'+pair(r.model,r.destination)+'</td><td>'+pair(r.amount==null?'—':nf(r.amount),r.vat==null?'—':nf(r.vat))+'</td><td><span class="badge '+(r.status==='closed'?'green':r.status==='hold'?'amber':'blue')+'">'+states[r.status]+'</span> '+rateLink+' '+esc(r.reason)+(admin&&r.status==='hold'&&!r.blocked?' <button class="btn btn-sm" data-review="'+i+'">금액·사유 검토</button>':'')+'</td></tr>';
     }).join('')+(visible.length?'':'<tr><td colspan="6">해당 조건의 운송 건이 없습니다.</td></tr>')+'</tbody></table></div>';
     el('page').textContent=(filtered.length?page+1:0)+' / '+Math.ceil(filtered.length/limit)+'쪽';
     el('prev').disabled=!page;el('next').disabled=(page+1)*limit>=filtered.length;totals();

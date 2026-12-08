@@ -1,3 +1,4 @@
+import {directoryDrivers} from '../core/driver-directory.js';
 import {partyKey,validParty} from '../core/billing-names.js';
 import {loadDispatchReview,needsReviewBeforeAssignment,pendingReview,reviewLabels} from '../core/dispatch-review.js';
 import {bindFreight} from './freight-statement.js';
@@ -14,16 +15,16 @@ const modes={sale:'매출 · 거래처별',driver:'매입 · 기사별',company:
 const options=items=>items.map(([key,name])=>'<option value="'+esc(key)+'">'+esc(name)+'</option>').join('');
 const sideOf=mode=>mode==='sale'?'sale':'purchase';
 import {renderClosingQueue} from './closing-queue.js';
-export async function renderPartyClosing(body,{month,side='sale'}){
+export async function renderPartyClosing(body,{month,side='sale',day=''}){
  const panel=document.createElement('section');panel.className='card card-pad';body.replaceChildren(panel);
  const admin=workspaceProfile()?.role==='admin';
  const purchase=side==='purchase',partyKind=purchase?'company':'sale',partyLabel=purchase?'매입처':'매출처';
  const last=new Date(Number(month.slice(0,4)),Number(month.slice(5)),0).getDate();
- panel.innerHTML=`<div data-empty hidden><strong>매출처를 먼저 등록하세요</strong> <button class="btn btn-primary" data-first-register>매출처 등록·관리 열기</button></div><nav class="tabs"><a class="btn" href="#/sale-closing">매출 마감</a> <a class="btn" href="#/purchase-closing">매입 마감</a></nav><h3>${side==='sale'?'매출처별':'기사·소속회사별 매입'} 건별 마감</h3><div class="form-grid">
- <label>마감 구분<select class="select" data-mode>${options(Object.entries(modes).filter(([mode])=>sideOf(mode)===side))}</select></label>
+ panel.innerHTML=`<div data-empty hidden><strong>매출처를 먼저 등록하세요</strong> <button class="btn btn-primary" data-first-register>매출처 등록·관리 열기</button></div><nav class="tabs"><a class="btn" href="#/sale-closing">매출 마감</a> <a class="btn" href="#/purchase-closing">매입 마감</a></nav><h3>${side==='sale'?'거래처별 마감 현황':'기사·소속회사별 매입 마감'}</h3><div class="form-grid">
+ <label ${purchase?'':'hidden'}>마감 구분<select class="select" data-mode>${options(Object.entries(modes).filter(([mode])=>sideOf(mode)===side))}</select></label>
  <label data-picker hidden>기사명 · 차량번호 검색<input class="input" type="search" list="closing-driver-options" data-search-driver autocomplete="off"><datalist id="closing-driver-options"></datalist></label><label data-target-label>마감 대상<select class="select" data-target></select></label>
- <label>운송 시작일<input class="input" type="date" data-from value="${esc(month)}-01"></label>
- <label>운송 종료일<input class="input" type="date" data-to value="${esc(month)}-${last}"></label></div>
+ <label>운송 시작일<input class="input" type="date" data-from value="${esc(day||month+'-01')}"></label>
+ <label>운송 종료일<input class="input" type="date" data-to value="${esc(day||month+'-'+last)}"></label></div>
  <p><button type="button" class="btn btn-primary" data-preview>기간 운송 조회</button> <button type="button" class="btn" data-history>기간 마감 이력</button> <button type="button" class="btn" data-register-open>${partyLabel} 등록·관리</button></p>
  ${admin&&!purchase?'<details><summary>매출 마감 확정 취소</summary><p>선택한 매출처와 기간의 확정 건만 취소합니다.</p><label>취소 사유 <input class="input" maxlength="250" data-reopen-reason></label> <button class="btn btn-danger" data-reopen>취소 대상 확인</button><p role="status" data-reopen-status></p></details>':''}
  <div class="${purchase?'closing-workspace':''}"><aside class="closing-overview" data-overview></aside><section class="closing-detail"><p role="status" data-msg></p><div data-result></div></section></div>
@@ -45,7 +46,7 @@ export async function renderPartyClosing(body,{month,side='sale'}){
  let parties=[],version=0;
  bindConfirmedExport(el('confirmed-export'),el('export-msg'),month);
  el('register-open').onclick=()=>{el('party-box').open=true;el('name').focus();};
- const drivers=state.drivers.filter(d=>d.id&&d.name).slice().sort((a,b)=>a.name.localeCompare(b.name,'ko'));
+ const drivers=directoryDrivers(state.drivers).filter(d=>d.id).slice().sort((a,b)=>a.name.localeCompare(b.name,'ko'));
  function sourceChoices(labels){
  const customers=[...new Set(labels.filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ko'));
  el('source-choice').innerHTML='<option value="">오더 거래처 선택</option>'+options(customers.map(s=>[s,s]));

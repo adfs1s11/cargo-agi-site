@@ -1,3 +1,4 @@
+import {showDayWork,mayReadDayWork} from '../day-work.js';
 import {ensureWorkspaceStores} from '../../core/supabase-cloud.js';
 import {renderPartyClosing} from '../party-closing.js';
 import {workspaceProfile,supabaseMode} from '../../core/supabase-session.js';
@@ -22,9 +23,13 @@ const select = (key, value, options) => `<select class="select" id="st-${key}">$
 export default function renderSettlement(view, {rateSide = '', closingSide = ''} = {}) {
   if(workspaceProfile()?.role==='finance')return renderFinanceReview(view,{rateSide});
   if (closingSide && supabaseMode()) {
-    const month=(state.workdate || todayStr()).slice(0,7);
+    const params=new URLSearchParams(location.hash.split('?')[1]),selected=params.get('date');
+    const workDay=/^20\d{2}-\d{2}-\d{2}$/.test(selected||'')?selected:state.workdate||todayStr();
+    const month=workDay.slice(0,7);
     view.innerHTML=pageHead(SIDE[closingSide]+' 마감',closingSide==='sale'?'거래처를 선택하고 기간 내 오더를 마감합니다.':'기사 또는 소속회사를 선택하고 기간 내 운송 건을 마감합니다.')+'<div data-closing-panel></div>';
-    return renderPartyClosing(view.querySelector('[data-closing-panel]'),{month,side:closingSide});
+    const filtered=closingSide==='sale'&&mayReadDayWork()&&['open','issues'].includes(params.get('todo'));
+    if(filtered){const tasks=document.createElement('section');view.querySelector('[data-closing-panel]').before(tasks);showDayWork(tasks,workDay,params.get('todo'));}
+    return renderPartyClosing(view.querySelector('[data-closing-panel]'),{month,side:closingSide,day:filtered?workDay:''});
   }
   const closingReview = createClosingReview();
   let month = (state.workdate || todayStr()).slice(0, 7), tab = rateSide ? 'rates' : supabaseMode()?'party':'ledger', data, entries = [], page = 0, q = '';
@@ -131,11 +136,18 @@ export default function renderSettlement(view, {rateSide = '', closingSide = ''}
       editRate(null, proposal);
     });
   }
+  const rateParams=new URLSearchParams(location.hash.split('?')[1]);
+  let openRateDraft=rateSide&&rateParams.get('newRate')==='1';
   function drawRates() {
+    if(openRateDraft){
+      openRateDraft=false;
+      const seed=Object.fromEntries(['customer','origin','destination','model'].map(k=>[k,rateParams.get(k)||'']));
+      editRate(null,null,rateSide,seed);
+    }
     renderRateTable(body,data.rates,{side:rateSide,edit:(row,side)=>editRate(row,null,side),upload:run(async side=>{defaultSide=side;importKind='rates';tab='import';await draw();})});
   }
-  function editRate(existing, proposal = null, initialSide = 'sale') {
-    const r = existing || proposal || { side: initialSide, kind: 'base', basis: 'vehicle', price: '', vatPercent: 0, priority: 0, active: true };
+  function editRate(existing, proposal = null, initialSide = 'sale',seed={}) {
+    const r = existing || proposal || { side: initialSide, kind: 'base', basis: 'vehicle', price: '', vatPercent: 0, priority: 0, active: true,...seed };
     openModal({ title: existing ? '단가 수정' : '단가 등록', sub: '조건은 정확히 일치할 때 적용됩니다. 빈 조건은 전체 대상입니다.', size: 'wide',
       body: `<div class="form-grid">${field('매출 / 매입', select('side', r.side, SIDE))}${field('요금 구분', select('kind', r.kind, { base: '기본요금', extra: '추가요금 (누적)' }))}${field('단가명', input('name', r.name))}${field('과금 기준', select('basis', r.basis, BASIS))}${field('단가 (원 · 부가세 별도)', input('price', r.price, 'number'))}${field('부가세율 (%)', input('vatPercent', r.vatPercent, 'number'))}${RATE_FIELDS.map((k) => field(labels[k], input(k, r[k]))).join('')}${field('최소거리 km', input('minKm', r.minKm, 'number'))}${field('최대거리 km', input('maxKm', r.maxKm, 'number'))}${field('적용 시작일', input('from', r.from, 'date'))}${field('적용 종료일', input('to', r.to, 'date'))}${field('우선순위 (큰 값 우선)', input('priority', r.priority, 'number'))}${field('상태', select('active', String(r.active !== false), { true: '사용', false: '중지' }))}</div>`,
       foot: '<button class="btn btn-ghost" data-close>취소</button><button class="btn btn-primary" id="st-save-rate">단가 저장</button>',

@@ -44,7 +44,7 @@ export default function renderEvaluation(view,options={}) {
     <div class="split layout-margin-bottom-16px-bf4a21">
       <div class="card card-pad">
         <div class="row-between layout-margin-bottom-12px-b56987">
-          <div><h3 data-ui-layout="layout-font-size-14px-47192b">등급 분포</h3><p class="tiny muted layout-margin-top-2px-f45616">${dateLabel(ev.from, true)} ~ ${dateLabel(ev.to, true)}</p></div>
+          <div><h3 data-ui-layout="layout-font-size-14px-47192b">등급 분포</h3><p>평가 종료일 기준 · ${ev.to<'2026-12-01'?'S 90 · A 80 · B 70':'S 80 · A 72 · B 65'} · C 60 · D 50점 이상</p><p class="tiny muted layout-margin-top-2px-f45616">${dateLabel(ev.from, true)} ~ ${dateLabel(ev.to, true)}</p></div>
           <span class="badge gray">${ev.spanDays}일 기준</span>
         </div>
         ${donutChart(GRADE_RANGES.map(([g, min, label]) => ({ label: `${g} · ${label}`, value: ev.summary.distribution[g], color: GRADE_COLORS[g] })).filter((s) => s.value > 0), { size: 128, thickness: 14, center: nf(ev.summary.activeDrivers), centerSub: '평가 기사' })}

@@ -6,6 +6,7 @@ import {dispatchWorkflow,mountDispatchNav} from './ui/dispatch-workflow.js';
 
 import {loadWorkbookLibrary} from './core/utils.js';
 import {loadedWorkspaceStores} from './core/supabase-cloud.js';
+import {installDirectoryLinks} from './core/driver-directory.js';
 import {routeStores} from './core/workspace-lazy.js';
 import {showQueryProgress} from './core/query-progress.js';
 import {readFailureReason} from './core/workspace-read-recovery.js';
@@ -44,7 +45,7 @@ import renderBoard,{mountBoardTabs} from './ui/board-views.js';
 
 
 import renderLogin from './ui/login.js';
-import {supabaseMode,workspaceProfile,workspaceSession,canRemember,rememberThisBrowser,deviceLoginEnabled} from './core/supabase-session.js';
+import {workspaceRpc,supabaseMode,workspaceProfile,workspaceSession,canRemember,rememberThisBrowser,deviceLoginEnabled} from './core/supabase-session.js';
 import {canOpenPage,firstPage,cacheScope} from './core/workspace-access.js';
 import { initAccount, isAuthenticated, logout } from './core/auth.js';
 import { renderMobileHub, renderDriverMobile, renderAgentMobile, renderCustomerMobile } from './ui/mobile.js';
@@ -169,6 +170,7 @@ function topbarFor(id) {
   }
 }
 
+let menuRead=null;
 function route({ path, segments, params }) {
   if(document.querySelector('#view')?.dataset.kgmDirty==='true'){if(!confirm('KGM 화면에 저장하지 않은 입력이 있습니다. 이동할까요?')){history.replaceState(null,'',document.querySelector('#view').dataset.kgmHash);return;}}
   if(document.querySelector('#view')?.dataset.forwardingDirty==='true'){if(!confirm('저장하지 않은 입력이 있습니다. 이동하면 입력이 사라집니다. 이동할까요?')){history.replaceState(null,'',document.querySelector('#view').dataset.forwardingHash);return;}}
@@ -184,13 +186,14 @@ function route({ path, segments, params }) {
   const storePage = flow?.page || (path.startsWith('m/') ? path : segments[0] || 'dashboard');
   const boardView = storePage === 'board' && (params.get('view')!=='available'||!supabaseMode()||canOpenPage(workspaceProfile()?.role,'formation')) ? params.get('view') : '';
   const editor = storePage==='board' && !['groups','available','period'].includes(boardView);
-  const neededStores = editor ? [...routeStores('crew-check'),'equipment','safety','imports'] : ((storePage==='m/agent' && params.get('task')!=='list' && ['admin','dispatch'].includes(workspaceProfile()?.role)) || (storePage==='customer-share' && params.get('tab')==='showrooms')) ? routeStores('crew-check') : storePage==='work-menu' ? [] : boardView==='period' ? routeStores('crew-check') : ['groups','available'].includes(boardView) ? [...routeStores('crew-check'), 'equipment']
+  const neededStores = editor ? [...routeStores('crew-check'),'equipment','imports'] : ((storePage==='m/agent' && params.get('task')!=='list' && ['admin','dispatch'].includes(workspaceProfile()?.role)) || (storePage==='customer-share' && params.get('tab')==='showrooms')) ? routeStores('crew-check') : storePage==='work-menu' ? [] : boardView==='period' ? routeStores('crew-check') : ['groups','available'].includes(boardView) ? [...routeStores('crew-check'), 'equipment']
     : routeStores(flow?.tab==='crews'?'crew-check':storePage);
   if (flow) params = new URLSearchParams(flow.hash.split('?')[1]);
   document.getElementById('dispatch-workflow')?.remove();
   document.getElementById('board-view-switch')?.remove();
   document.getElementById('related-work-menu')?.remove();
   // A distinct host makes stale asynchronous responses unable to overwrite the next page.
+  menuRead?.abort();menuRead=null;
   const previous=$('#view'),view=previous.cloneNode(false);
   view.classList.remove('notice-center','nc-admin','forwarding-workspace','kgm-workspace');view.dataset.kgmDirty='false';delete view.dataset.kgmHash;view.dataset.forwardingDirty='false';delete view.dataset.forwardingHash;view.dataset.regionDirty='false';previous.replaceWith(view);
   document.body.classList.remove('board-focus');
@@ -203,10 +206,14 @@ function route({ path, segments, params }) {
   if(supabaseMode()&&workspaceProfile()?.role!=='forwarding'&&storePage!=='executive'&&!workspaceStoresReady(neededStores)){
     renderSidebar(flow?'formation':storePage);
     setPageMeta(PAGES[segments[0]]?.title||'업무 자료', '선택한 메뉴에 필요한 자료를 준비합니다.');
-    view.innerHTML='<section class="card card-pad"><h3>메뉴 자료 불러오기</h3><p>처음 여는 메뉴는 자료를 한 번 준비합니다. 다른 메뉴로 이동해도 원본은 유지됩니다.</p><p data-load-progress role="status">서버 확인 중…</p><a href="#/dashboard">대시보드로 돌아가기</a></section>';
+    view.innerHTML='<section class="card card-pad"><h3>메뉴 자료 불러오기</h3><p>처음 여는 메뉴는 자료를 한 번 준비합니다. 다른 메뉴로 이동해도 원본은 유지됩니다.</p><p data-load-progress role="status">서버 확인 중…</p><button class="btn" data-load-cancel>취소</button> <button class="btn btn-primary" data-load-minimal>이 메뉴에 필요한 자료만 불러오기</button></section>';
     const progress=view.querySelector('[data-load-progress]');
     const tracker=showQueryProgress(progress,'원장 버전과 메뉴 자료 확인 중…');
-    ensureWorkspaceStores(neededStores,p=>tracker.stage(progressLabel(p))).then(()=>{if(progress.isConnected)renderRoute();}).catch(e=>{if(!progress.isConnected)return;progress.textContent=e.message;const retry=document.createElement('button');retry.className='btn btn-primary';retry.textContent='다시 조회';retry.onclick=renderRoute;progress.after(retry);}).finally(tracker.stop);
+    const controller=new AbortController();menuRead=controller;
+    const stop=()=>{controller.abort();tracker.stop();};
+    view.querySelector('[data-load-cancel]').onclick=()=>{stop();location.hash='#/work-menu';};
+    view.querySelector('[data-load-minimal]').onclick=()=>{stop();renderRoute();};
+    ensureWorkspaceStores(neededStores,p=>tracker.stage(progressLabel(p)),controller.signal).then(()=>{if(progress.isConnected)renderRoute();}).catch(e=>{if(controller.signal.aborted||!progress.isConnected)return;progress.textContent=e.message;const retry=document.createElement('button');retry.className='btn btn-primary';retry.textContent='다시 조회';retry.onclick=renderRoute;progress.after(retry);}).finally(tracker.stop);
     return;
   }
 
@@ -232,6 +239,11 @@ function route({ path, segments, params }) {
     view.dataset.regionDirty='false';
     const routeHash=location.hash;
     const renderPage=()=>Promise.resolve().then(async()=>{
+      if(supabaseMode()&&['drivers','purchase-closing','evaluation','safety','vehicle-safety'].includes(id)&&['admin','dispatch','safety','settlement'].includes(workspaceProfile()?.role)){
+        const links=await workspaceRpc('tms_directory_review',{p_action:'links'});
+        if(!view.isConnected)return;
+        installDirectoryLinks(links);
+      }
       const excelPages=['drivers','equipment','products','safety','safety-plans','safety-plan-center','sale-closing','purchase-closing','sale-rates','purchase-rates','settlement','commercial-trucks','commercial-volvo','destination-regions','engine','assign','fleet','vehicle-safety','driver-safety','formation','equipment-safety'];
       if(excelPages.includes(id))await loadWorkbookLibrary();
       if(view.isConnected)return page.render(view,{tab:params.get('tab'),params,date:flow?.date});}).catch(err=>{if(!view.isConnected)return;console.error(err);view.innerHTML=`<div class="card card-pad"><h3>화면을 표시하지 못했습니다</h3><p>${esc(err.message)}</p><button class="btn btn-primary" id="route-retry">다시 조회</button></div>`;view.querySelector('#route-retry').onclick=renderRoute;});

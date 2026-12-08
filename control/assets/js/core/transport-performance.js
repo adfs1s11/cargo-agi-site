@@ -1,5 +1,6 @@
 import {norm,normalizePlate} from './utils.js';
 import {providerOnly,carrierAssigned} from './dispatch-metrics.js';
+import {directoryKey,directoryDrivers,primaryDriverId} from './driver-directory.js';
 import {validDriverName} from './driver-master.js';
 import {validDate} from './schedule.js';
 import {transportKey} from './dispatch-identity.js';
@@ -7,9 +8,10 @@ import {transportKey} from './dispatch-identity.js';
 const excludedStatus=r=>['cancelled','notshipped','support'].includes(r.status);
 const missingName=v=>!validDriverName(v);
 export function performanceResolver(drivers=[]){
+ drivers=directoryDrivers(drivers);
  const byId=new Map(drivers.map(d=>[d.id,d])),names=new Map();
- for(const d of drivers)for(const value of [d.name,...d.aliases||[]]){if(missingName(value))continue;const key=norm(value);const set=names.get(key)||new Map();set.set(d.id,d);names.set(key,set);}
- return row=>{if(providerOnly(row))return {key:'',name:''};const direct=byId.get(row.driverId),matches=[...(names.get(norm(row.driver))?.values()||[])];if(direct){if(row.driver&&![direct.name,...direct.aliases||[]].map(norm).includes(norm(row.driver)))return {ambiguous:true,name:String(row.driver||''),key:''};return {key:direct.id,name:direct.name,master:direct};}if(matches.length>1)return {ambiguous:true,name:String(row.driver||''),key:''};const master=matches[0];if(master)return {key:master.id,name:master.name,master};if(missingName(row.driver))return {key:'',name:''};return {key:'name:'+norm(row.driver),name:String(row.driver).trim(),master:null};};
+ for(const d of drivers)for(const value of [d.name,...d.aliases||[]]){if(missingName(value))continue;const key=directoryKey(value);const set=names.get(key)||new Map();set.set(d.id,d);names.set(key,set);}
+ return row=>{if(providerOnly(row))return {key:'',name:''};const direct=byId.get(primaryDriverId(row.driverId)),matches=[...(names.get(directoryKey(row.driver))?.values()||[])];if(direct){if(row.driver&&![direct.name,...direct.aliases||[]].map(directoryKey).includes(directoryKey(row.driver)))return {ambiguous:true,name:String(row.driver||''),key:''};return {key:direct.id,name:direct.name,master:direct};}if(matches.length>1)return {ambiguous:true,name:String(row.driver||''),key:''};const master=matches[0];if(master)return {key:master.id,name:master.name,master};if(missingName(row.driver))return {key:'',name:''};return {key:'name:'+norm(row.driver),name:String(row.driver).trim(),master:null};};
 }
 export function deliveryStops(orders){
  const stops=new Set();let missing=0;

@@ -1,4 +1,6 @@
-import {driverIdentity} from '../../core/driver-master.js';
+import {openDirectoryReview} from '../driver-directory-review.js';
+import {directoryDrivers} from '../../core/driver-directory.js';
+import {driverIdentity,validDriverName} from '../../core/driver-master.js';
 import {openFleetIntegrity} from '../fleet-integrity-view.js';
 import {directoryPhotoField,bindDirectoryPhoto} from '../directory-photo-field.js';
 import {canManageEquipment} from '../../core/equipment-service-store.js';
@@ -60,7 +62,7 @@ export default function renderDrivers(view,ctx={}) {
 
       ${canManageEquipment()?'<button class="btn btn-ghost" id="btn-master-workbook">표준 엑셀 일괄 등록</button><button class="btn btn-ghost" id="driver-integrity">기사·차량 일괄 보정</button>':''}
       <button class="btn btn-primary" id="btn-add">${icon('plus')} 기사 추가</button>
-      <button class="btn btn-ghost" id="driver-changes">기사 변경 이력</button><a class="btn btn-ghost" href="#/schedule" data-link>기사 스케줄 · 가용 현황</a>
+      ${workspaceProfile()?.role==='admin'?'<button class="btn btn-primary" id="driver-duplicates">중복·변경 확인</button>':''}<button class="btn btn-ghost" id="driver-changes">기사 변경 이력</button><a class="btn btn-ghost" href="#/schedule" data-link>기사 스케줄 · 가용 현황</a>
       ${canManageEquipment()?'<button class="btn btn-ghost" id="btn-directory">기사·차량 통합 검색 및 조직도</button>':''}
       <details class="ops-tools"><summary class="btn btn-ghost">명단·평가·엑셀</summary><div class="ops-tools-list"><button class="btn btn-primary" id="btn-period-review">실적·정기 평가</button><button class="btn btn-primary" id="btn-fleet">용차 분류·명단 관리</button>
       <button class="btn btn-ghost" id="btn-auto">${icon('refresh')} 배차판에서 자동 등록</button>
@@ -68,7 +70,7 @@ export default function renderDrivers(view,ctx={}) {
       ${canImportContacts()?'<button class="btn btn-primary" id="btn-contact-import">연락처 엑셀 업로드</button>':''}
       <button class="btn btn-ghost" id="btn-export">${icon('download')} 내보내기</button></div></details>`)}
     <div class="grid grid-4 layout-margin-bottom-14px-42a6ce">
-      ${kpi({ label: '등록 기사', value: nf(state.drivers.length), unit: '명', iconName: 'users', foot: `활동 <b>${nf(state.drivers.filter((d) => d.status === 'active').length)}</b>명` })}
+      ${kpi({ label: '등록 기사', value: nf(directoryDrivers(state.drivers).length), unit: '명', iconName: 'users', foot: `활동 <b>${nf(directoryDrivers(state.drivers).filter((d) => d.status === 'active').length)}</b>명` })}
       ${evalCards()}
     </div>
     <div data-score-status role="status" class="small muted"></div>
@@ -112,7 +114,7 @@ export default function renderDrivers(view,ctx={}) {
   $('#btn-period-review').onclick=()=>withDispatch(()=>openDriverReviews());
   const renderRows = () => {
     const q = ui.q.trim().toLowerCase();
-    let rows = state.drivers.filter((d) => (!ui.status || d.status === ui.status) && (!ui.fleet || fleetClass(d,state.equipment,state.settings.fleet).code===ui.fleet));
+    let rows = directoryDrivers(state.drivers).filter((d) => (!ui.status || d.status === ui.status) && (!ui.fleet || fleetClass(d,state.equipment,state.settings.fleet).code===ui.fleet));
     if(ui.metro)rows=rows.filter(d=>metroIds.has(d.id));
     if(ui.department)rows=rows.filter(d=>departmentMatch(d,ui.department)||fleetLinks.driver(d).vehicles.some(e=>departmentMatch(e,ui.department)));
     if (q) rows = rows.filter((d) => `${d.name} ${affiliation(d)} ${d.phone} ${d.vehicleNo} ${d.type} ${(d.aliases || []).join(' ')}`.toLowerCase().includes(q));
@@ -368,6 +370,7 @@ export default function renderDrivers(view,ctx={}) {
   $('#btn-contact-import')?.addEventListener('click',()=>openContactImport(()=>renderDrivers(view,ctx)));
   view.querySelector('#driver-integrity')?.addEventListener('click',()=>openFleetIntegrity().catch(e=>toast(e.message,'error')));
   view.querySelector('#btn-master-workbook')?.addEventListener('click',()=>import('../master-workbook.js').then(m=>m.openMasterWorkbook('drivers',()=>renderDrivers(view,ctx))).catch(e=>toast(e.message,'error')));
+  $('#driver-duplicates')?.addEventListener('click',()=>openDirectoryReview(state.drivers,state.equipment,()=>renderDrivers(view,ctx)));
   $('#driver-changes').onclick=()=>openChangeHistory(state.drivers,'driver');
   $('#btn-add').onclick = () => openEditor();
   if(ctx.params?.get('create')==='port'&&!view.querySelector('#btn-add').hidden)openEditor();

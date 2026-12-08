@@ -1,3 +1,4 @@
+import {showDayWork,mayReadDayWork} from '../day-work.js';
 import {loadDispatchReview,pendingReview,reviewNotice} from '../../core/dispatch-review.js';
 import {brandTable} from '../dashboard-performance.js';
 import {trendChart} from '../dispatch-desk.js';
@@ -19,6 +20,7 @@ export default async function renderServerDashboard(view,staffControls=null){
     <button class="btn btn-primary" type="submit">조회</button>
     <span class="dash-query-status" role="status" aria-live="polite" aria-atomic="true">${icon('clock')}<span data-query-status>조회 중…</span></span>
   </form>${staffControls?'<nav class="bo-tools card card-pad"><a class="btn" href="#/dashboard?detail=1">상세 대시보드 · 권역 현황</a><a class="btn" href="#/board?date='+esc(date)+'">일자별 배차판</a><button class="btn" id="dashboard-source-refresh">구글시트 배정 갱신</button></nav>':''}<div id="server-dashboard-result" role="status">집계 확인 중…</div>${staffControls?'<details class="card card-pad" id="dashboard-sources"><summary>구글시트 갱신 기록 · 설정</summary></details>':''}</div>`;
+ if(mayReadDayWork()){const tasks=document.createElement('section');view.querySelector('.dash-ci').prepend(tasks);showDayWork(tasks,date);}
  view.querySelector('form').onsubmit=e=>{e.preventDefault();const day=e.currentTarget.elements.date.value,next='#/dashboard?date='+encodeURIComponent(day);if(location.hash===next)renderServerDashboard(view,staffControls);else location.hash=next;};
  if(staffControls)void staffControls(date);
  const result=view.querySelector('#server-dashboard-result');

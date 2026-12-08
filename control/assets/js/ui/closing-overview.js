@@ -1,3 +1,4 @@
+import {directoryKey,directoryDrivers,primaryDriverId} from '../core/driver-directory.js';
 import {workspaceRpc} from '../core/supabase-session.js';
 import {referencePeriod} from '../core/supabase-cloud.js';
 import {validParty,indexParties} from '../core/billing-names.js';
@@ -10,7 +11,7 @@ import {loadClosingStatus} from '../core/closing-status.js';
 const text=v=>String(v??'').trim();
 const norm=v=>text(v).replace(/\s/g,'');
 const excluded=new Set(['cancelled','canceled','notshipped','support','postponed','취소','미출고','지원']);
-function eligible(r,from,to){
+export function eligible(r,from,to){
   const units=r.count==null||r.count===''?'1':String(r.count);
   return r.date>=from&&r.date<=to&&!r.archivedAt&&!r.duplicateOf&&!excluded.has(r.status)
     &&!['취소','미출고','지원','배차 연기'].includes(text(r.driver))&&text(r.vin)!=='지원'&&text(r.model)!=='지원'
@@ -20,8 +21,8 @@ function eligible(r,from,to){
 export function closingGroups(state,flags,from,to,side){
   const buckets=new Map(),names=new Map(),plans=new Map(),byId=new Map();
   if(side==='purchase'){
-    for(const d of state.drivers){
-      const keys=new Set([d.name,...(d.aliases||[])].map(norm).filter(Boolean));
+    for(const d of directoryDrivers(state.drivers)){
+      const keys=new Set([d.name,...(d.aliases||[])].map(directoryKey).filter(Boolean));
       byId.set(d.id,keys);
       for(const n of keys)names.set(n,names.has(n)?null:d.id);
     }
@@ -36,7 +37,7 @@ export function closingGroups(state,flags,from,to,side){
     if(side==='purchase'){
       const planKey=r.date+'|'+r.id,p=plans.get(planKey);
       if(p===null)continue;
-      const id=p?p.driverId:r.driverId,name=norm(p?p.driverName:r.driver);
+      const id=primaryDriverId(p?p.driverId:r.driverId),name=directoryKey(p?p.driverName:r.driver);
       key=id?byId.has(id)&&(!name||byId.get(id).has(name))&&id:names.get(name);
       if(!key)continue;
     }else key=JSON.stringify([r.date,text(r.customer)]);
@@ -114,7 +115,7 @@ export function bindClosingOverview(host,{state,side,period,selectDriver,selecte
       if(side==='purchase'&&!fixed.length){
         await refreshFleetClasses();if(seq!==epoch||!host.isConnected)return;
         const pairs=fleetPairs(state.drivers,state.equipment);
-        fixed=state.drivers.flatMap(d=>{
+        fixed=directoryDrivers(state.drivers).flatMap(d=>{
           const cl=fleetClass(d,state.equipment,state.settings.fleet),p=pairs.get(d.id);
           return ['A','B','CF'].includes(cl.code)?[{d,type:p?.type||'차종 확인',classification:cl.label,plate:cl.plate,capacity:Number(p?.eq.capacity)||0}]:[];
         }).sort((a,b)=>types.indexOf(a.type)-types.indexOf(b.type)||b.capacity-a.capacity||a.classification.localeCompare(b.classification,'ko')||a.d.name.localeCompare(b.d.name,'ko'));
