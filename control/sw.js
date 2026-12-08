@@ -1,12 +1,12 @@
 /* M&M 통합 운송 관제 — 오프라인 앱 셸 */
 const CACHE_PREFIX = 'mmtc-control-';
-const CACHE = CACHE_PREFIX + 'v293-product-compare';
+const CACHE = CACHE_PREFIX + 'v294-product-compare';
 const ASSETS = [
   "./assets/js/ui/driver-directory-review.js?v=20261209-operations",
   "./assets/js/ui/day-work.js?v=20261209-dispatch-refresh",
   "./assets/js/core/driver-directory.js?v=20261209-operations",
   "./assets/js/ui/pages/driver-phone-links.js?v=20261208-driver-admin",
-  "./assets/css/portal-layout.css?v=20261209-product-compare",
+  "./assets/css/portal-layout.css?v=20261209-product-compare-1",
   "./assets/js/ui/fleet-corrections.js?v=20261208-sale-identity",
   "./assets/js/ui/fleet-integrity-view.js?v=20261208-secure-layout",
   "./assets/js/ui/pages/monthly-history.js?v=20261208-sale-identity",
@@ -233,7 +233,7 @@ const ASSETS = [
   "./assets/js/ui/pages/kgm.js?v=20261208-secure-layout",
   "./assets/js/ui/pages/load-efficiency.js?v=20261208-documents",
   "./assets/js/ui/pages/port-transport.js?v=20261208-ops-review",
-  "./assets/js/ui/pages/products.js?v=20261209-product-compare",
+  "./assets/js/ui/pages/products.js?v=20261209-product-compare-1",
   "./assets/js/ui/product-upload.js",
   "./assets/js/core/product-upload.js",
   "./assets/js/ui/pages/registration-editor.js?v=20261208-secure-layout",
