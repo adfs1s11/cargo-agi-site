@@ -29,8 +29,38 @@ const BRAND_SITES = {
   지커: 'https://www.zeekr.com/kr',
 };
 
+const comparisonFields = [
+  ['weightKg', '공차중량', 'kg'],
+  ['widthMm', '차체 전폭', 'mm'],
+  ['heightMm', '전고', 'mm'],
+  ['lengthMm', '전장', 'mm'],
+  ['wheelbaseMm', '축거', 'mm'],
+  ['widthFoldedMm', '미러 접은 폭', 'mm'],
+  ['widthWithMirrorsMm', '미러 펼친 폭', 'mm'],
+];
+
+function compareProducts(vehicles) {
+  const headers = vehicles.map(p => `<th scope="col"><small>${esc(p.brand)}</small><strong>${esc(p.model)}</strong><small>${esc(p.trim || '세부 출고명')}</small></th>`).join('');
+  const rows = comparisonFields.map(([key, label, unit]) => {
+    const cells = vehicles.map(p => {
+      const value = rangeLabel(p, key);
+      const formatted = value.replace(/\d+(?:\.\d+)?/g, n => nf(n));
+      return `<td class="${value === '미확인' ? 'muted' : 'num'}">${esc(formatted)}</td>`;
+    }).join('');
+    return `<tr><th scope="row">${label} <small>${unit}</small></th>${cells}</tr>`;
+  }).join('');
+  openModal({
+    title: `상품차량 제원 비교 · ${nf(vehicles.length)}개`,
+    sub: '차체 전폭은 미러를 제외한 폭입니다. 범위로 표시한 수치는 연식·트림에 따라 달라집니다.',
+    size: 'xwide',
+    body: `<div class="product-compare-scroll" tabindex="0" role="region" aria-label="선택한 차량 제원 비교표"><table class="data product-compare-table" aria-label="상품차량별 중량과 크기"><thead><tr><th scope="col">비교 항목</th>${headers}</tr></thead><tbody>${rows}</tbody></table></div>`,
+    foot: '<button class="btn btn-primary" data-close>차량 목록으로</button>',
+  });
+}
+
 export default function renderProducts(view) {
   const products=state.products.map(displayProduct);
+  const selected = new Map();
   const fullAccess=!supabaseMode()||workspaceProfile()?.role==='admin';
   const ui = { q: '', brand: '', staleOnly: false,mode:'representatives' };let shownProducts=[];
   const stale = fullAccess?staleProducts(31).filter(p=>p.recordType!=='representative'):[];
@@ -55,10 +85,15 @@ export default function renderProducts(view) {
       <div data-ui-layout="layout-flex-1-83725d"></div>
       <span class="small muted" id="cnt"></span>
     </div>
+    <div class="toolbar product-compare-toolbar">
+      <button type="button" class="btn btn-primary" id="compare-products" disabled>선택 차량 비교</button>
+      <span id="compare-count" role="status">목록에서 비교할 차량을 선택하세요.</span>
+      <button type="button" class="btn btn-sm btn-ghost" id="clear-comparison" hidden>선택 해제</button>
+    </div>
     <div class="table-wrap">
       <div class="table-scroll">
         <table class="data">
-          <thead><tr><th>브랜드</th><th>모델 / 트림</th><th>공차중량 kg</th><th>전장 × 차체폭 × 전고 mm</th><th>미러·출처</th><th>등록 구분</th><th>세부 출고명</th><th>제원 확인</th><th data-ui-layout="layout-width-44px-d1caea"></th></tr></thead>
+          <thead><tr><th scope="col">비교 선택</th><th>브랜드</th><th>모델 / 트림</th><th>공차중량 kg</th><th>전장 × 차체폭 × 전고 mm</th><th>미러·출처</th><th>등록 구분</th><th>세부 출고명</th><th>제원 확인</th><th data-ui-layout="layout-width-44px-d1caea"></th></tr></thead>
           <tbody id="tbody"></tbody>
         </table>
       </div>
@@ -71,6 +106,29 @@ export default function renderProducts(view) {
     </div>
   `;
 
+  function updateComparison() {
+    $('#compare-products').disabled = !selected.size;
+    $('#clear-comparison').hidden = !selected.size;
+    $('#compare-count').textContent = selected.size ? `비교할 차량 ${nf(selected.size)}개 선택` : '목록에서 비교할 차량을 선택하세요.';
+  }
+
+  $('#compare-products').onclick = () => compareProducts([...selected.values()]);
+  $('#clear-comparison').onclick = () => {
+    selected.clear();
+    renderRows();
+    updateComparison();
+  };
+  $('#tbody').addEventListener('change', event => {
+    const checkbox = event.target.closest('[data-compare]');
+    if (!checkbox) return;
+    const id = checkbox.closest('tr').dataset.id;
+    const product = shownProducts.find(p => p.id === id);
+    if (!product) return;
+    if (checkbox.checked) selected.set(id, product);
+    else selected.delete(id);
+    updateComparison();
+  });
+
   const renderRows = () => {
     const q = ui.q.trim().toLowerCase();
     let rows = (ui.mode==='representatives'?representativeRows(products):products.filter(p=>p.recordType!=='representative'&&(ui.mode!=='held'||productFamily(p).held))).filter((p) => (!ui.brand || p.brand === ui.brand) && (!ui.staleOnly || !specComplete(p)));
@@ -79,13 +137,14 @@ export default function renderProducts(view) {
     shownProducts=rows;$('#cnt').textContent = `${rows.length}개 · ${ui.mode==='representatives'?'대표 모델':ui.mode==='held'?'모델명 확인 대상':'세부 출고명 원본'}`;
     const tbody = $('#tbody');
     if (!rows.length) {
-      tbody.innerHTML = `<tr><td colspan="9"><div class="empty"><div class="icon">${icon('car')}</div><h4>등록된 상품차량이 없습니다</h4><p>브랜드·모델·시세를 등록하면 가배차에서 차종 적합성과 브랜드 이력을 반영합니다.</p><button class="btn btn-primary" id="empty-add">${icon('plus')} 모델 추가</button></div></td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="10"><div class="empty"><div class="icon">${icon('car')}</div><h4>등록된 상품차량이 없습니다</h4><p>브랜드·모델·시세를 등록하면 가배차에서 차종 적합성과 브랜드 이력을 반영합니다.</p><button class="btn btn-primary" id="empty-add">${icon('plus')} 모델 추가</button></div></td></tr>`;
       $('#empty-add')?.addEventListener('click', () => openEditor());
       return;
     }
     tbody.innerHTML = rows.map((p) => {
       const isStale = !p.updatedAt || p.updatedAt < addDays(todayStr(), -31);
       return `<tr class="clickable" data-id="${esc(p.id)}">
+        <td class="product-compare-choice"><label><input type="checkbox" data-compare aria-label="${esc([p.brand,p.model,p.trim].filter(Boolean).join(' '))} 비교 선택" ${selected.has(p.id)?'checked':''}></label></td>
         <td><div class="t-title">${esc(p.brand)}</div>${BRAND_SITES[p.brand] ? `<a href="${BRAND_SITES[p.brand]}" target="_blank" rel="noopener" class="tiny link">공식 사이트 ↗</a>` : ''}</td>
         <td><button class="row-detail" type="button" title="차종 정보 열기">${esc(p.model)}</button><div class="tiny muted">${esc(p.trim || '-')}</div></td>
         <td class="num">${esc(rangeLabel(p,'weightKg'))}</td><td>${esc([rangeLabel(p,'lengthMm'),rangeLabel(p,'widthMm'),rangeLabel(p,'heightMm')].join(' × '))}<div class="tiny muted">${p.specStatus==='reference'?'공식 대표 검토 범위 · 실제 차량 대조':p.specStatus==='partial'?'일부 제원 확인 필요':!fullAccess&&specComplete(p)?'등록된 주요 제원':'제원·출처 확인 필요'}</div></td><td class="small">접음 ${esc(rangeLabel(p,'widthFoldedMm'))}<br>펼침 ${esc(rangeLabel(p,'widthWithMirrorsMm'))}<br>${sourceLinks(p.specSources||[])}<div class="tiny muted">${esc(p.specVerifiedAt||'')}</div></td>
@@ -96,7 +155,7 @@ export default function renderProducts(view) {
       </tr>`;
     }).join('');
     tbody.querySelectorAll('tr[data-id]').forEach((tr) => tr.onclick = (ev) => {
-      if (ev.target.closest('[data-edit]') || ev.target.closest('a')) return;
+      if (ev.target.closest('[data-edit], a, .product-compare-choice')) return;
       const p = shownProducts.find((x) => x.id === tr.dataset.id);
       if (p) openEditor(p);
     });

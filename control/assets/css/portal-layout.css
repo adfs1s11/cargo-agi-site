@@ -453,3 +453,16 @@
 .da-existing[hidden]{display:none}
 
 #board-work :is(input,select,button,a):focus-visible,#f-q:focus-visible,#f-from:focus-visible,#f-to:focus-visible,#f-assign:focus-visible,#f-region:focus-visible{outline:3px solid #11548c;outline-offset:2px}
+.product-compare-toolbar {margin:12px 0;color:#29435a;font-size:13px}
+.product-compare-toolbar [hidden] {display:none}
+.product-compare-choice label {display:grid;place-items:center;min-width:36px;min-height:36px;cursor:pointer}
+.product-compare-choice input {width:18px;height:18px;accent-color:#14598b}
+.product-compare-scroll {max-width:100%;overflow-x:auto;border:1px solid #cedce6;border-radius:8px}
+.product-compare-scroll:focus-visible {outline:3px solid #14598b;outline-offset:2px}
+table.product-compare-table {width:max-content;min-width:100%;border-spacing:0}
+table.product-compare-table thead th {min-width:9rem;max-width:14rem;white-space:normal;overflow-wrap:anywhere;background:#eaf2fa;color:#143d63}
+table.product-compare-table thead :is(strong,small) {display:block}
+table.product-compare-table thead strong {font-size:15px}
+table.product-compare-table small {font-size:12px;font-weight:500}
+table.product-compare-table tr > th:first-child {position:sticky;left:0;z-index:1;min-width:7.5rem;background:#f4f7fa;padding:10px;text-align:left;border-right:1px solid #cedce6;white-space:nowrap}
+table.product-compare-table td {text-align:right;font-variant-numeric:tabular-nums}
