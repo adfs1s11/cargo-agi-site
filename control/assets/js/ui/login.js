@@ -56,7 +56,8 @@ export default function renderLogin(view) {
       for(let attempt=0;attempt<=3;attempt++){
         try{signedIn=await login(id,password);break;}
         catch(e){
-          if(!(e.status>=500&&e.status<600)||attempt===3)throw e;
+          if(!(e.status>=500&&e.status<600))throw e;
+          if(attempt===3)throw Error('자료 서버가 혼잡합니다. 3회 재시도 후에도 연결되지 않았습니다. 잠시 후 다시 로그인하세요.');
           button.textContent='자료 서버가 혼잡합니다 (재시도 '+(attempt+1)+'/3)';
           await new Promise(resolve=>setTimeout(resolve,600*2**attempt));
           if(!button.isConnected||id!==view.querySelector('#login-id').value||password!==view.querySelector('#login-password').value)return;

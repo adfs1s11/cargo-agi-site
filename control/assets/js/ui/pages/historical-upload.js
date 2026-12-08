@@ -23,7 +23,7 @@ export function openHistoricalUpload({onSaved}){
     body:`<div class="form-grid"><label class="field full">월별 배차판<input class="input" id="hx-file" type="file" accept=".xlsx,.xls"></label><label class="field">배차 기준월<input type="month" class="input" id="hx-month"></label></div>
     <p class="small muted">신규 운송만 추가합니다. 기존 등록 건은 비교하고, 기사·구간·대수 등이 다르면 보류 내역에 표시합니다.</p>
     <button class="btn btn-primary" id="hx-preview">원장과 대조</button> <span class="small" role="status" id="hx-status"></span>
-    <div id="hx-progress" hidden><progress id="hx-bar" aria-label="현재 단계 진행률" style="width:100%"></progress><span id="hx-elapsed" class="small muted"></span></div>
+    <div id="hx-progress" hidden><progress id="hx-bar" aria-label="현재 단계 진행률" data-ui-layout="layout-width-100--b7aa1e"></progress><span id="hx-elapsed" class="small muted"></span></div>
     <div id="hx-results"></div>`,foot:`<button class="btn btn-ghost" data-close>닫기</button>${canSave?'<button class="btn btn-primary" id="hx-save" disabled>신규 운송 반영</button>':'<span class="small muted">원장 저장은 관리자 계정에서 가능합니다.</span>'}`,
     onClose(){generation++;dispose();},onMount(el,close){
       const get=id=>el.querySelector('#hx-'+id),msg=text=>{get('status').textContent=text;};
@@ -77,7 +77,7 @@ export function openHistoricalUpload({onSaved}){
           }
           get('results').innerHTML=`<p class="insight"><b>신규 ${nf(rows.length)}건</b> · 기존·원본 중복 ${nf(result.duplicates.length)}건 · 보류·기간 밖 ${nf(detail.length)}건/항목</p>
             ${missingContacts?'<p class="small muted">기사명이 있는 신규 건 중 차량번호 또는 기사 연락처 공란 '+nf(missingContacts)+'건입니다. 엑셀 수식에 저장된 결과가 없으면 공란으로 반영합니다. 필요하면 원본에서 값을 확인한 뒤 다시 선택하세요.</p>':''}
-            <div class="scroll-x" style="max-height:35vh"><table class="data"><thead><tr><th>원본 시트</th><th>신규</th><th>중복</th><th>확인 필요</th></tr></thead><tbody>${[...counts].map(([s,c])=>`<tr><td>${esc(s)}</td><td>${nf(c.add)}</td><td>${nf(c.repeat)}</td><td>${nf(c.hold)}</td></tr>`).join('')}</tbody></table></div>
+            <div class="scroll-x layout-max-height-35vh-65f317"><table class="data"><thead><tr><th>원본 시트</th><th>신규</th><th>중복</th><th>확인 필요</th></tr></thead><tbody>${[...counts].map(([s,c])=>`<tr><td>${esc(s)}</td><td>${nf(c.add)}</td><td>${nf(c.repeat)}</td><td>${nf(c.hold)}</td></tr>`).join('')}</tbody></table></div>
             ${detail.length?'<details><summary>보류 사유 확인</summary>'+detail.slice(0,15).map(r=>'<p class="small">'+esc(r.sheet)+' '+esc(r.row||'')+' · '+esc(r.reason)+'</p>').join('')+'</details>':''}
             <button class="btn btn-ghost" id="hx-report">전체 대조 내역 엑셀</button>`;
           get('report').onclick=()=>exportXlsx({'대조 내역':[['구분','시트','원본 행','운송일','VIN','사유'],...rows.map(r=>['신규',r.tab,r.rowNumber,r.date,r.vin,'']),...result.duplicates.map(r=>['중복',r.tab,r.rowNumber,r.date,r.vin,r.importReason]),...detail.map(r=>['보류',r.sheet,r.row||'',r.date||'',r.vin||'',r.reason])]},month+'_과거배차판_대조.xlsx');

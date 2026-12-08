@@ -99,11 +99,13 @@ for (const file of files) {
   }
 }
 const inlineStylePolicy = staffPage.match(/style-src-elem ([^;"]+)/)?.[1] || '';
+if(!staffPage.includes("style-src-attr 'none'")||/https:\/\/script\.(?:google\.com|googleusercontent\.com)/.test(staffPage.match(/connect-src [^;"]*/)?.[0]||''))throw Error('Check staff portal style attributes and outbound connections.');
 const approvedStyles = new Set(inlineStylePolicy.split(/\s+/));
 const requiredStyles = new Set(["'self'"]);
 for (const file of files) {
   if (!file.startsWith('control/assets/js/') || !file.endsWith('.js')) continue;
   const js = (await text(file)).replace(/\r\n?/g, '\n');
+  if (/\bstyle\s*=\s*["']\s*[\w$-]+\s*[:{]/i.test(js))throw Error('Move the inline layout to portal CSS: '+file);
   for (const [,css] of js.matchAll(/<style>([\s\S]*?)<\/style>/gi)) {
     if (css.includes('${') || css.includes('\\')) throw Error('Move dynamic styles to a stylesheet: '+file);
     requiredStyles.add("'sha256-"+createHash('sha256').update(css).digest('base64')+"'");

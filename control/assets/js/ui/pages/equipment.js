@@ -79,7 +79,7 @@ export default function renderEquipment(view,ctx={}) {
       <a class="btn btn-ghost" href="#/safety" data-link>${icon('shield')} 안전점검</a>
       <button class="btn btn-ghost" id="btn-safety-import">${icon('download')} 안전차량 반영</button>
       <button class="btn btn-ghost" id="btn-export">${icon('download')} 내보내기</button></div></details>`)}
-    <div class="grid grid-4" style="margin-bottom:14px">
+    <div class="grid grid-4 layout-margin-bottom-14px-42a6ce">
       ${kpi({ label: '등록 차량', value: nf(state.equipment.length), unit: '대', iconName: 'truck', foot: `가동 <b>${nf(state.equipment.filter((e) => e.status === 'active').length)}</b>대 · <button type="button" class="row-detail" id="equipment-pending">상태 확인 ${nf(state.equipment.filter(e=>e.status==='pending').length)}대</button>` })}
       ${kpi({ label: '총 적재 능력', value: nf(state.equipment.reduce((s, e) => s + (num(e.capacity) || 0), 0)), unit: '대', iconName: 'grid', foot: `1회 기준 합계 · <button type="button" class="row-detail" id="equipment-unset">미설정 ${nf(state.equipment.filter(e=>capacityCategory(e.capacity)==='unset').length)}대</button>` })}
       ${kpi({ label: '만료 임박', value: nf(expiring.length), unit: '대', iconName: 'warning', tone: expiring.length ? 'warn' : 'good', foot: '보험·검사 30일 이내' })}
@@ -87,7 +87,7 @@ export default function renderEquipment(view,ctx={}) {
     </div>
     ${expiring.length ? banner(`보험·검사가 30일 이내인 차량이 <b>${expiring.length}대</b> 있습니다. 만료 전 갱신해 주세요.`, 'warn') : ''}
     <div data-inspection-note role="status">${safetyNotice()}</div>
-    <div class="toolbar" style="margin-bottom:12px">
+    <div class="toolbar layout-margin-bottom-12px-b56987">
       ${searchInput('f-q', '차량번호·모델·기사 검색',ui.q)}
       <select class="select select-sm" id="f-operation" aria-label="주력·지원 운영 부서"><option value="">전체 운영 부서</option>${Object.entries(OPERATIONS).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select><select class="select select-sm" id="f-status">
         <option value="">전체 상태</option>
@@ -97,14 +97,14 @@ export default function renderEquipment(view,ctx={}) {
       </select>
       <select class="select select-sm" id="f-structure" aria-label="장비 구조·용도 필터"><option value="">전체 장비 구조·용도</option>${TYPES.map(t=>`<option>${t}</option>`).join('')}<option value="unknown">구조 확인 필요</option></select>
       <select class="select select-sm" id="f-capacity" aria-label="적재량 필터"><option value="">전체 적재량</option>${CAPACITY_CATEGORIES.map(([v,l])=>`<option value="${v}">${l}</option>`).join('')}<option value="unset">미설정</option><option value="review">기존 적재량 확인 필요</option></select>
-      <div style="flex:1"></div>
+      <div data-ui-layout="layout-flex-1-83725d"></div>
       ${editable?'<select class="select select-sm" id="f-attention" aria-label="장비 확인 사항"><option value="">전체 확인 사항</option><option value="structure">사고 후 구조 중점 점검</option><option value="overdue">보험·검사 만료</option><option value="due">30일 이내 만료</option><option value="unknown">정보 확인 필요</option></select>':''}
       <span class="small muted" id="cnt"></span>
     </div>
     <div class="table-wrap">
       <div class="table-scroll">
         <table class="data">
-          <thead><tr><th>차량번호</th><th>장비 구조·용도 / 모델</th><th class="num">적재량 구분</th><th>배정 기사</th><th>보험 만료</th><th>검사 만료</th><th>안전점검</th><th>상태</th><th style="width:44px"></th></tr></thead>
+          <thead><tr><th>차량번호</th><th>장비 구조·용도 / 모델</th><th class="num">적재량 구분</th><th>배정 기사</th><th>보험 만료</th><th>검사 만료</th><th>안전점검</th><th>상태</th><th data-ui-layout="layout-width-44px-d1caea"></th></tr></thead>
           <tbody id="tbody"></tbody>
         </table>
       </div>
@@ -143,7 +143,7 @@ export default function renderEquipment(view,ctx={}) {
       const fleet=fleetClass(e,[],state.settings.fleet);
       const roster=fleet.source||e.sourceRoster;
       return `<tr class="clickable" data-id="${esc(e.id)}">
-        <td><button class="btn btn-sm btn-ghost" data-card="${esc(e.id)}" aria-label="${esc(e.plateNo)} 관리 카드">${esc(e.plateNo)}</button><div style="margin:5px 0">${operationBadge(e)} ${structuralIncidents.has(e.id)?'<span class="badge amber">사고 구조 점검 대상</span>':''}</div><div class="tiny muted">${esc(e.memo || '')}</div>${editable?equipmentAlerts(e,todayStr()).map(a=>`<div class="tiny ${a.level==='overdue'?'text-danger':'muted'}">${esc(a.label)}</div>`).join(''):''}</td>
+        <td><button class="btn btn-sm btn-ghost" data-card="${esc(e.id)}" aria-label="${esc(e.plateNo)} 관리 카드">${esc(e.plateNo)}</button><div data-ui-layout="layout-margin-5px-0-de6aed">${operationBadge(e)} ${structuralIncidents.has(e.id)?'<span class="badge amber">사고 구조 점검 대상</span>':''}</div><div class="tiny muted">${esc(e.memo || '')}</div>${editable?equipmentAlerts(e,todayStr()).map(a=>`<div class="tiny ${a.level==='overdue'?'text-danger':'muted'}">${esc(a.label)}</div>`).join(''):''}</td>
         <td><div class="small">${esc(equipmentStructure(e)||'구조 확인 필요')}</div><div class="tiny muted">원본 참고: ${esc(e.model || '-')}</div>${(e.year||roster?.vehicleYear)?`<div class="tiny muted">연식 ${esc(e.year||roster.vehicleYear)}</div>`:''}<div class="small strong">${esc(fleet.label)}</div></td>
         <td class="num">${esc(capacityLabel(e.capacity))}${capacityCategory(e.capacity)==='7plus'?`<div class="tiny muted">실제 한도 ${nf(e.capacity)}대</div>`:''}</td>
         <td>${linked.name?`<a data-fleet-link class="link" href="#/drivers?q=${encodeURIComponent(linked.name)}">${esc(linked.name)}</a>`:'<span class="muted small">미배정</span>'}${linked.issues.map(message=>`<div class="op-link-warning">${esc(message)}</div>`).join('')}</td>
@@ -214,14 +214,14 @@ export default function renderEquipment(view,ctx={}) {
       title: e ? '차량 수정' : '차량 추가',
       sub: incoming?`배정 기사 ${incoming.name} · ${e?'기존 차량':'신규 차량'}${e?.driverName?' · 현재 기사 '+e.driverName:''} · 차량 저장 시 반영됩니다.`:'장비 구조·용도와 적재량을 별도로 관리합니다. 원본 톤급은 참고 정보로 보존합니다.',
       size: 'wide',
-      body: `${saf ? `<div class="insight" style="margin-bottom:12px">${icon('shield')}<div><b>안전점검 연동</b> · ${esc(saf.row.company || '')} · ${esc(saf.sum.label)} · 완료율 ${saf.sum.completion}% <a class="link" href="#/safety?plate=${encodeURIComponent(d.plateNo)}" data-link>상세 →</a></div></div>` : ''}<div class="form-grid">
+      body: `${saf ? `<div class="insight layout-margin-bottom-12px-b56987">${icon('shield')}<div><b>안전점검 연동</b> · ${esc(saf.row.company || '')} · ${esc(saf.sum.label)} · 완료율 ${saf.sum.completion}% <a class="link" href="#/safety?plate=${encodeURIComponent(d.plateNo)}" data-link>상세 →</a></div></div>` : ''}<div class="form-grid">
         ${field('차량번호', `<input class="input" id="e-plate" value="${esc(d.plateNo)}" placeholder="경기12가3456">`, { req: true })}
         <label class="check"><input type="checkbox" id="e-port-primary" ${d.portPrimary?'checked':''}> 항작업 주력 화물차량</label>
         ${fleetFields.map(([key,label])=>field(label,`<input class="input" id="e-${key}" maxlength="200" value="${esc(initial[key])}">`)).join('')}
         ${field('장비 구조·용도', `<select class="select" id="e-type"><option value="">확인 필요</option>${TYPES.map((t) => `<option ${t === equipmentStructure(d) ? 'selected' : ''}>${t}</option>`).join('')}</select>`)}
         ${field('상품차 적재 가능 대수', `<select class="select" id="e-capacity-category"><option value="unset">미설정</option>${CAPACITY_CATEGORIES.map(([v,l])=>`<option value="${v}" ${v===capacityCategory(d.capacity)?'selected':''}>${l}</option>`).join('')}${capacityCategory(d.capacity)==='review'?'<option value="review" selected>기존 적재량 유지 · 분류 확인 필요</option>':''}</select>`)}
         <div id="e-capacity-actual-wrap" ${capacityCategory(d.capacity)==='7plus'?'':'hidden'}>${field('실제 적재 가능 대수 (7대 이상)', `<input class="input" type="number" id="e-cap" min="7" max="50" step="1" value="${Number(d.capacity)>=7?d.capacity:''}" placeholder="예: 8">`)}<p class="small muted">배차 한도는 실제 대수로 적용합니다.</p></div>
-        ${field('배정 기사', `<input class="input" id="e-driver-search" type="search" aria-label="배정 기사 검색" placeholder="기사 이름 또는 차량번호 검색" autocomplete="off" aria-controls="e-driver"><p class="tiny muted" style="margin:6px 0">이름순 정렬 · 한글 가나다 / 영문 ABC</p><select class="select" id="e-driver" size="5" style="height:auto;width:100%" aria-label="배정 기사 선택" aria-describedby="e-driver-count"></select><p class="tiny muted" id="e-driver-count" role="status" style="margin:6px 0"></p>`)}
+        ${field('배정 기사', `<input class="input" id="e-driver-search" type="search" aria-label="배정 기사 검색" placeholder="기사 이름 또는 차량번호 검색" autocomplete="off" aria-controls="e-driver"><p class="tiny muted layout-margin-6px-0-5c2df3">이름순 정렬 · 한글 가나다 / 영문 ABC</p><select class="select" id="e-driver" size="5" data-ui-layout="layout-height-auto-67b582" aria-label="배정 기사 선택" aria-describedby="e-driver-count"></select><p class="tiny muted" id="e-driver-count" role="status" data-ui-layout="layout-margin-6px-0-5c2df3"></p>`)}
         ${field('운영 종료',`<select class="select" id="e-retire">${optionList(['매각','대폐차'].map(v=>({value:v,label:v})),d.retiredKind,'운영 중')}</select>`)}
         ${field('대체 전 장비',`<select class="select" id="e-replaces">${optionList(state.equipment.filter(v=>v.retiredKind==='대폐차'&&v.id!==d.id).map(v=>({value:v.id,label:v.plateNo+' · '+(v.model||'')})),d.replacesEquipmentId,'해당 없음')}</select>`)}
         ${field('운행 상태', `<select class="select" id="e-status"><option value="pending" ${d.status === 'pending' ? 'selected' : ''}>확인 필요</option><option value="active" ${d.status === 'active' ? 'selected' : ''}>가동</option><option value="maintenance" ${d.status === 'maintenance' ? 'selected' : ''}>정비</option><option value="idle" ${d.status === 'idle' ? 'selected' : ''}>휴차</option></select>`)}
@@ -238,8 +238,8 @@ export default function renderEquipment(view,ctx={}) {
         ${field('검사 만료일', `<input class="input" type="date" id="e-insp" value="${esc(registration.inspectionExpiry)}">`)}
         ${field('메모', `<textarea class="textarea" id="e-memo" placeholder="정비 이력, 특이사항">${esc(d.memo)}</textarea>`, { full: true })}
 </div></details>
-      <details class="ops-fields" ${e?'open':''}><summary>안전장치·정비 점검 입력</summary>${equipmentSafetyFields(d,saf?.survey)}</details><p id="e-save-status" role="status" aria-live="polite" style="white-space:pre-wrap"></p>`,
-      foot: `${e ? '<button class="btn btn-danger" id="e-del" style="margin-right:auto">삭제</button>' : ''}<button class="btn btn-ghost" data-close>취소</button><button class="btn btn-primary" id="e-save">저장</button>`,
+      <details class="ops-fields" ${e?'open':''}><summary>안전장치·정비 점검 입력</summary>${equipmentSafetyFields(d,saf?.survey)}</details><p id="e-save-status" role="status" aria-live="polite" data-ui-layout="layout-white-space-pre-wrap-092af9"></p>`,
+      foot: `${e ? '<button class="btn btn-danger" id="e-del" data-ui-layout="layout-margin-right-auto-b01451">삭제</button>' : ''}<button class="btn btn-ghost" data-close>취소</button><button class="btn btn-primary" id="e-save">저장</button>`,
       onMount(el, close) {
         editor=el;
         const selectedPhoto=bindDirectoryPhoto(el,e);
@@ -341,9 +341,9 @@ export default function renderEquipment(view,ctx={}) {
       sub: '안전점검 목록의 차량번호를 기준으로 운송차량을 생성합니다. 이미 등록된 차량은 건드리지 않습니다.',
       body: `<div class="form-grid">
         ${field('운송사', `<select class="select" id="si-company">${companies.map((c) => `<option value="${esc(c)}" ${c === 'M&M' ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>`)}
-        ${field('대상', `<label class="check" style="height:34px"><input type="checkbox" id="si-active" checked> 운행 중인 차량만</label>`)}
+        ${field('대상', `<label class="check layout-height-34px-2702c4"><input type="checkbox" id="si-active" checked> 운행 중인 차량만</label>`)}
       </div>
-      <div class="insight" style="margin-top:12px">${icon('info')}<div>현재 안전점검 <b>${nf(state.safety.length)}대</b> · 운행 <b>${nf(active.length)}대</b> · 등록 차량 <b>${nf(state.equipment.length)}대</b>. 차량번호가 같은 기존 운송차량은 유지됩니다.</div></div>`,
+      <div class="insight layout-margin-top-12px-0ee7f6">${icon('info')}<div>현재 안전점검 <b>${nf(state.safety.length)}대</b> · 운행 <b>${nf(active.length)}대</b> · 등록 차량 <b>${nf(state.equipment.length)}대</b>. 차량번호가 같은 기존 운송차량은 유지됩니다.</div></div>`,
       foot: `<button class="btn btn-ghost" data-close>취소</button><button class="btn btn-primary" id="si-go">${icon('check')} 반영</button>`,
       onMount(el, close) {
         el.querySelector('#si-go').onclick = async () => {

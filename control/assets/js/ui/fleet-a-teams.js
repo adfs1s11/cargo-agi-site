@@ -104,14 +104,14 @@ export async function openFleetTeams(panel,date,vehicles,references,selectVehicl
   }});observer.observe(document.body,{childList:true,subtree:true});
   panel.innerHTML=`<h3>${esc(month)} 용차A 조별 운영</h3>
     <p>전월 운송등급에 맞춰 월별 A·B조를 편성하세요. 배차 지표와 취소율로 계산하며 사고·비용 감점은 제외합니다. 실적은 ${esc(start)}부터 ${esc(date)}까지 기사 기준입니다.</p>
-    <div data-summary style="display:flex;gap:12px;flex-wrap:wrap"></div>
+    <div data-summary data-ui-layout="layout-display-flex-2af89a"></div>
     <label><input type="checkbox" data-trip-order> 조 장비 선택 시 월 누계 회전이 적은 순서로 편성 미리보기</label>
     <p data-issues></p><div class="fm-actions"><label>균형 제안 대상 <select data-scope><option value="all">용차A 전체</option><option value="metro" ${rows.some(r=>references.has(r.driver))?'':'disabled'}>이번 달 수도권 고정 순번표 등재 기사</option></select></label>
     <button class="btn" data-balance>미편성 기사 등급별 균형 제안</button> <button class="btn btn-primary" data-store>월별 조 저장</button> <button class="btn" data-reload>저장본 다시 조회</button></div>
     <p role="status" aria-live="polite" data-team-status></p>
     <label>조원 검색 <input type="search" data-team-search placeholder="기사명 또는 차량번호"></label>
     <label>조 보기 <select data-filter><option value="all">전체</option><option value="A">A조</option><option value="B">B조</option><option value="">미편성</option></select></label>
-    <div style="overflow:auto;max-height:400px"><table class="data"><thead><tr><th>기사 · 장비</th><th>배차조</th><th>전월 운송등급</th><th>가용 상태</th><th>운행일</th><th>회전</th><th>운송 대수</th><th>복수 하차 회전</th><th>지방 회전</th></tr></thead><tbody data-team-body></tbody></table></div>
+    <div data-ui-layout="layout-overflow-auto-38cb29"><table class="data"><thead><tr><th>기사 · 장비</th><th>배차조</th><th>전월 운송등급</th><th>가용 상태</th><th>운행일</th><th>회전</th><th>운송 대수</th><th>복수 하차 회전</th><th>지방 회전</th></tr></thead><tbody data-team-body></tbody></table></div>
     <p class="muted">회전이 적은 기사부터 표시합니다. 같은 날 같은 기사·장비·회전의 여러 하차는 한 회전입니다. 지방 회전은 수도권 밖 도착지가 한 곳 이상인 회전입니다.</p>`;
   const get=s=>panel.querySelector(s),message=t=>{get('[data-team-status]').textContent=t;};
   const inScope=r=>get('[data-scope]').value==='all'||references.has(r.driver);
@@ -123,7 +123,7 @@ export async function openFleetTeams(panel,date,vehicles,references,selectVehicl
     get('[data-summary]').innerHTML=teams.map(t=>{
       const group=rows.filter(r=>draft.get(key(r))===t),sum=field=>group.reduce((n,r)=>n+r[field],0),available=group.filter(r=>!r.block).length;
       const counts=new Map();for(const r of group)counts.set(r.grade,(counts.get(r.grade)||0)+1);
-      return `<section style="flex:1;min-width:210px;padding:12px;border-left:4px solid ${t==='A'?'#2563a3':'#137460'};background:#f4f7fa;color:#172737"><b>${t}조 · ${group.length}명 · 가용 ${available}대</b><p>운송 ${sum('units')}대 · ${sum('trips')}회전<br>복수 하차 ${sum('multi')}회 · 지방 ${regions?sum('regional')+'회':'확인 필요'}</p><p>${[...counts].sort().map(([g,n])=>esc(g)+' '+n+'명').join(' · ')||'조원 미편성'}</p><button class="btn" data-pick="${t}" ${!available||dirty()?'disabled':''}>${t}조 가용 장비 선택</button></section>`;
+      return `<section data-ui-layout="${(t==='A' ? 'layout-flex-1-7139d0' : 'layout-flex-1-01e413')}"><b>${t}조 · ${group.length}명 · 가용 ${available}대</b><p>운송 ${sum('units')}대 · ${sum('trips')}회전<br>복수 하차 ${sum('multi')}회 · 지방 ${regions?sum('regional')+'회':'확인 필요'}</p><p>${[...counts].sort().map(([g,n])=>esc(g)+' '+n+'명').join(' · ')||'조원 미편성'}</p><button class="btn" data-pick="${t}" ${!available||dirty()?'disabled':''}>${t}조 가용 장비 선택</button></section>`;
     }).join('');
     get('[data-store]').disabled=!dirty();
     get('[data-balance]').disabled=!rows.some(r=>inScope(r)&&!draft.has(key(r)));

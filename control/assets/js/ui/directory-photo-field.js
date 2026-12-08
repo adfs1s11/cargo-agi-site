@@ -2,7 +2,7 @@ import {directoryPhotoEnabled,directoryPhotoUrl,prepareDirectoryPhoto,uploadDire
 
 export function directoryPhotoField(label){
  if(!directoryPhotoEnabled())return '';
- return '<section class="field full" data-directory-photo><label>'+label+' (선택)<input class="input" type="file" accept="image/jpeg,image/png,image/webp"></label><small>JPG · PNG · WebP, 최대 16MB. 저장하면 조직도에 반영됩니다.</small><img alt="'+label+' 미리보기" hidden style="max-width:100%;width:160px;height:120px;object-fit:contain"><small role="status"></small><button class="btn btn-sm btn-ghost" data-reset-photo type="button" hidden>사진 선택 취소</button></section>';
+ return '<section class="field full" data-directory-photo><label>'+label+' (선택)<input class="input" type="file" accept="image/jpeg,image/png,image/webp"></label><small>JPG · PNG · WebP, 최대 16MB. 저장하면 조직도에 반영됩니다.</small><img alt="'+label+' 미리보기" hidden data-ui-layout="layout-max-width-100--3f1527"><small role="status"></small><button class="btn btn-sm btn-ghost" data-reset-photo type="button" hidden>사진 선택 취소</button></section>';
 }
 export function bindDirectoryPhoto(el,record){
  const field=el.querySelector('[data-directory-photo]');if(!field)return async()=>null;

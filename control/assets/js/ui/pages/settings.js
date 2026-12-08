@@ -63,40 +63,40 @@ export default function renderSettings(view, ctx = {}) {
             <div class="section-head"><h3>회사 정보</h3></div>
             <div class="form-grid">
               ${field('회사명', `<input class="input" id="s-company" value="${esc(s.company)}">`)}
-              ${field('데이터 모드', `<div class="row" style="height:34px"><span class="badge ${s.demo ? 'amber' : 'green'}">${s.demo ? '샘플 데이터 포함' : '실데이터'}</span></div>`)}
+              ${field('데이터 모드', `<div class="row layout-height-34px-2702c4"><span class="badge ${s.demo ? 'amber' : 'green'}">${s.demo ? '샘플 데이터 포함' : '실데이터'}</span></div>`)}
             </div>
             <div class="divider"></div>
-            <div class="row-between" style="align-items:flex-start;gap:16px">
+            <div class="row-between layout-align-items-flex-start-7c671e">
               <div>
                 <div class="small strong">회사 로고</div>
-                <div class="tiny muted" style="margin-top:3px">사이드바·인쇄·모바일 화면에 사용됩니다. PNG/SVG, 1MB 이하.</div>
-                <div class="row" style="margin-top:9px">
+                <div class="tiny muted layout-margin-top-3px-3d494a">사이드바·인쇄·모바일 화면에 사용됩니다. PNG/SVG, 1MB 이하.</div>
+                <div class="row layout-margin-top-9px-fe3c94">
                   <button class="btn btn-sm btn-ghost" id="logo-upload">${icon('upload')} 로고 변경</button>
                   <button class="btn btn-sm btn-ghost" id="logo-reset">기본 로고</button>
                   <input type="file" id="logo-file" accept="image/*" class="hidden">
                 </div>
               </div>
-              <div style="width:150px;padding:10px;border:1px solid var(--line);border-radius:10px;background:#f8fafd;text-align:center">
-                <img src="${s.logo || 'assets/logo.png'}" style="max-height:52px;max-width:100%">
+              <div data-ui-layout="layout-width-150px-af4804">
+                <img src="${s.logo || 'assets/logo.png'}" data-ui-layout="layout-max-height-52px-5d1887">
               </div>
             </div>
-            <div class="row" style="margin-top:16px"><button class="btn btn-primary" id="s-save-general">${icon('check')} 저장</button></div>
+            <div class="row layout-margin-top-16px-92c18f"><button class="btn btn-primary" id="s-save-general">${icon('check')} 저장</button></div>
           </div>
 
-          ${sharedOnlineMode()?'':`<details class="card card-pad" style="border-color:#f0d4d6"><summary>로컬 자료 초기화</summary>
-            <div class="section-head"><h3 style="color:#a92d32">데이터 초기화</h3></div>
-            <p class="small muted" style="line-height:1.65">이 브라우저에 저장된 배차·기사·차량·사고·가배차를 모두 삭제합니다. 먼저 <b>전체 백업</b>을 받아 두세요.</p>
-            <button class="btn btn-danger" id="btn-reset-all" style="margin-top:12px">${icon('warning')} 모든 데이터 삭제</button>
+          ${sharedOnlineMode()?'':`<details class="card card-pad layout-border-color-f0d4d6-1d89ba"><summary>로컬 자료 초기화</summary>
+            <div class="section-head"><h3 data-ui-layout="layout-color-a92d32-bd3ff5">데이터 초기화</h3></div>
+            <p class="small muted layout-line-height-1-65-16d0e8">이 브라우저에 저장된 배차·기사·차량·사고·가배차를 모두 삭제합니다. 먼저 <b>전체 백업</b>을 받아 두세요.</p>
+            <button class="btn btn-danger" id="btn-reset-all" data-ui-layout="layout-margin-top-12px-0ee7f6">${icon('warning')} 모든 데이터 삭제</button>
           </details>`}
         </div>
         <div class="stack">
           <div class="card card-pad">
-            <h3 style="font-size:13.5px;font-weight:750;margin-bottom:9px">현재 데이터</h3><small data-basis></small>
+            <h3 data-ui-layout="layout-font-size-13-5px-fcffdd">현재 데이터</h3><small data-basis></small>
             ${[
               ['배차 원장', count('dispatch','건')], ['기사', count('drivers','명')],
               ['운송차량', count('equipment','대')], ['상품차량', count('products','개')],
               ['사고·클레임', count('incidents','건')], ['안전점검', count('safety','대')], ['가져오기 이력', count('imports','건')],
-            ].map(([k, v]) => `<div class="row-between" style="padding:6px 0;border-bottom:1px solid var(--line-2)"><span class="small muted">${k}</span><b class="small">${v}</b></div>`).join('')}
+            ].map(([k, v]) => `<div class="row-between layout-padding-6px-0-8ec958"><span class="small muted">${k}</span><b class="small">${v}</b></div>`).join('')}
           </div>
           <div class="insight">${icon('lock')}<div><b>저장 위치</b> — ${sharedOnlineMode()?'업무 자료는 로그인한 직원들이 같은 온라인 공용 원장을 사용합니다. 화면 위 저장 상태를 확인하세요. 인터넷 연결이 끊기거나 저장 충돌이 발생하면 수정 내용은 이 PC에 대기합니다.':'현재는 브라우저별 저장입니다. 온라인 공용 원장 전환 전 자료를 백업해 주세요.'}</div></div>
         </div>
@@ -135,11 +135,11 @@ export default function renderSettings(view, ctx = {}) {
       <div class="split">
         <div class="card card-pad">
           <div class="section-head"><h3>배점 (100점)</h3><span class="hint" id="weight-sum"></span></div>
-          <div class="stack" style="gap:8px">
+          <div class="stack layout-gap-8px-491198">
             ${Object.entries(METRIC_LABELS).map(([k, label]) => `
-              <div class="row" style="gap:10px">
-                <span class="small" style="width:110px">${label}</span>
-                <input class="input input-sm" type="number" min="0" max="100" step="1" data-w="${k}" value="${evaluationWeights(e.weights)[k]}" style="width:80px">
+              <div class="row layout-gap-10px-297096">
+                <span class="small layout-width-110px-5a5f7a">${label}</span>
+                <input class="input input-sm" type="number" min="0" max="100" step="1" data-w="${k}" value="${evaluationWeights(e.weights)[k]}" data-ui-layout="layout-width-80px-912699">
                 <span class="tiny muted">점</span>
               </div>`).join('')}
           </div>
@@ -165,13 +165,13 @@ export default function renderSettings(view, ctx = {}) {
             ${field('사고·클레임 예상 감점 (하)', `<input class="input" type="number" step="0.5" id="pen-low" value="${e.penalties.incident.하}">`)}
             <p class="small muted">예상 감점은 선택 기간 최대 10점입니다. 비용은 참고용이며, 자료 검토 전까지 실제 총점 차감은 0점입니다.</p>
           </div>
-          <label class="switch" style="margin-top:12px"><input type="checkbox" id="prorate" ${e.prorate ? 'checked' : ''}><span class="track"></span>선택 기간에 맞춰 기준값 비례 환산 (6개월 고정 기준 사용 시 끄기)</label>
-          <div class="row" style="margin-top:14px"><button class="btn btn-primary" id="save-eval">${icon('check')} 평가 기준 저장</button></div>
+          <label class="switch layout-margin-top-12px-0ee7f6"><input type="checkbox" id="prorate" ${e.prorate ? 'checked' : ''}><span class="track"></span>선택 기간에 맞춰 기준값 비례 환산 (6개월 고정 기준 사용 시 끄기)</label>
+          <div class="row layout-margin-top-14px-c53ea1"><button class="btn btn-primary" id="save-eval">${icon('check')} 평가 기준 저장</button></div>
         </div>
         <div class="stack">
           <div class="card card-pad">
-            <h3 style="font-size:13.5px;font-weight:750;margin-bottom:8px">등급 구간</h3>
-            ${[['S', '90점 이상', '최우수'], ['A', '80~89점', '우수'], ['B', '70~79점', '양호'], ['C', '60~69점', '보통'], ['D', '50~59점', '미흡'], ['F', '50점 미만', '개선 필요']].map(([g, r, l]) => `<div class="row" style="justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--line-2)"><span class="row" style="gap:7px"><span class="grade ${g}">${g}</span><span class="small">${l}</span></span><span class="small muted">${r}</span></div>`).join('')}
+            <h3 data-ui-layout="layout-font-size-13-5px-4ebbe1">등급 구간</h3>
+            ${[['S', '90점 이상', '최우수'], ['A', '80~89점', '우수'], ['B', '70~79점', '양호'], ['C', '60~69점', '보통'], ['D', '50~59점', '미흡'], ['F', '50점 미만', '개선 필요']].map(([g, r, l]) => `<div class="row layout-justify-content-space-betwee-0c4e4a"><span class="row layout-gap-7px-0b797e"><span class="grade ${g}">${g}</span><span class="small">${l}</span></span><span class="small muted">${r}</span></div>`).join('')}
           </div>
           <div class="insight warn">${icon('warning')}<div>지표 배점 합계는 100점을 권장합니다. 사용 확인이 없는 기간은 나머지 배점 합계로 100점 환산합니다. 변경 후 기사 평가 화면에서 즉시 재계산됩니다.</div></div>
         </div>
@@ -222,21 +222,21 @@ export default function renderSettings(view, ctx = {}) {
           </div>
           <div class="divider"></div>
           <div class="section-head"><h3>추천 가중치</h3><span class="hint">합계가 1이 되도록 자동 정규화</span></div>
-          <div class="stack" style="gap:10px">
+          <div class="stack layout-gap-10px-297096">
             ${[
               ['historyWeight', '배차 이력', a.historyWeight],
               ['gradeWeight', '평가 등급', a.gradeWeight],
               ['prefWeight', '선호 권역', a.prefWeight],
               ['balanceWeight', '부하 균형', a.balanceWeight],
-            ].map(([k, label, v]) => `<div class="row"><span class="small" style="width:90px">${label}</span><input class="input input-sm" type="range" min="0" max="1" step="0.05" data-aw="${k}" value="${v}" style="flex:1"><b class="small num" data-awv="${k}" style="width:34px;text-align:right">${v}</b></div>`).join('')}
+            ].map(([k, label, v]) => `<div class="row"><span class="small layout-width-90px-f47e3b">${label}</span><input class="input input-sm" type="range" min="0" max="1" step="0.05" data-aw="${k}" value="${v}" data-ui-layout="layout-flex-1-83725d"><b class="small num" data-awv="${k}" data-ui-layout="layout-width-34px-e26507">${v}</b></div>`).join('')}
           </div>
-          <div class="row" style="margin-top:16px"><button class="btn btn-primary" id="save-assign">${icon('check')} 저장</button></div>
+          <div class="row layout-margin-top-16px-92c18f"><button class="btn btn-primary" id="save-assign">${icon('check')} 저장</button></div>
         </div>
         <div class="stack">
           <div class="insight">${icon('info')}<div>가배차는 <b>미배차 건</b>을 우선 채우고, 같은 권역·거래처 경험이 많고 평가등급이 높으며 일일 한도에 여유가 있는 기사를 추천합니다. 추천 결과는 <b>가배차 초안</b>으로만 저장되며 원본 배차판은 수정하지 않습니다.</div></div>
           <div class="card card-pad">
-            <h3 style="font-size:13.5px;font-weight:750;margin-bottom:8px">안전 원칙</h3>
-            <ul class="small muted" style="line-height:1.8;padding-left:4px">
+            <h3 data-ui-layout="layout-font-size-13-5px-4ebbe1">안전 원칙</h3>
+            <ul class="small muted layout-line-height-1-8-b2a30e">
               <li>· 확정 전에는 배차 원장에 반영되지 않습니다.</li>
               <li>· 엑셀 내보내기로 기존 배차판에 붙여넣을 수 있습니다.</li>
               <li>· 기사 한도, 선호·기피 권역, 차량 정비 상태를 함께 확인합니다.</li>
@@ -262,29 +262,29 @@ export default function renderSettings(view, ctx = {}) {
         <div class="card card-pad">
           <div class="section-head"><h3>Apps Script 웹앱 연동</h3><span class="hint" id="g-status">${g.url ? (g.lastSync ? `최근 동기화 ${timeAgo(g.lastSync)}` : '연결 설정됨') : '미설정'}</span></div>
           ${field('웹앱 URL', `<input class="input" id="g-url" placeholder="https://script.google.com/macros/s/.../exec" value="${esc(g.url)}">`, { help: 'Apps Script를 배포한 뒤 나오는 /exec 주소' })}
-          <div style="height:12px"></div>
+          <div data-ui-layout="layout-height-12px-7ec489"></div>
           ${field('인증 토큰', `<input class="input" id="g-token" type="password" placeholder="32자 이상 임의 문자열" value="${esc(g.token)}">`, { help: 'Code.gs의 TOKEN 값과 동일해야 합니다.' })}
-          <div class="tiny muted" style="margin-top:10px">데이터 변경은 이 기기에 먼저 저장됩니다. 여러 기기와 공유하려면 <b>전체 업로드</b>를 주기적으로 실행하세요.</div>
-          <div class="row" style="margin-top:16px">
+          <div class="tiny muted layout-margin-top-10px-df9281">데이터 변경은 이 기기에 먼저 저장됩니다. 여러 기기와 공유하려면 <b>전체 업로드</b>를 주기적으로 실행하세요.</div>
+          <div class="row layout-margin-top-16px-92c18f">
             <button class="btn btn-primary" id="g-save">${icon('check')} 저장</button>
             <button class="btn btn-ghost" id="g-test">${icon('cloud')} 연결 테스트</button>
             <button class="btn btn-ghost" id="g-push">${icon('upload')} 전체 업로드</button>
             <button class="btn btn-ghost" id="g-pull">${icon('download')} 전체 다운로드</button>
           </div>
-          <div id="g-progress" style="margin-top:14px"></div>
-          <div id="g-result" style="margin-top:10px"></div>
+          <div id="g-progress" data-ui-layout="layout-margin-top-14px-c53ea1"></div>
+          <div id="g-result" data-ui-layout="layout-margin-top-10px-df9281"></div>
         </div>
         <div class="stack">
           <div class="card card-pad">
-            <h3 style="font-size:13.5px;font-weight:750;margin-bottom:8px">설치 순서</h3>
-            <ol class="small muted" style="line-height:1.9;padding-left:18px">
+            <h3 data-ui-layout="layout-font-size-13-5px-4ebbe1">설치 순서</h3>
+            <ol class="small muted layout-line-height-1-9-2d7cc1">
               <li>새 Google 스프레드시트를 만듭니다.</li>
               <li>확장 프로그램 → Apps Script에 <code>apps-script/Code.gs</code>를 붙여넣습니다.</li>
               <li>CONFIG의 TOKEN·SPREADSHEET_ID를 채웁니다.</li>
               <li>배포 → 웹앱 (실행: 나, 액세스: 모든 사용자) 후 /exec URL 복사.</li>
               <li>위 URL·토큰을 입력하고 연결 테스트 → 전체 업로드.</li>
             </ol>
-            <button class="btn btn-sm btn-ghost" id="g-guide" style="margin-top:10px">${icon('file')} 설치 안내 보기</button>
+            <button class="btn btn-sm btn-ghost" id="g-guide" data-ui-layout="layout-margin-top-10px-df9281">${icon('file')} 설치 안내 보기</button>
           </div>
           <div class="insight warn">${icon('warning')}<div>웹앱을 <b>모든 사용자</b>로 배포하면 URL과 토큰을 아는 사람이 접근할 수 있습니다. 토큰을 길게 만들고 외부 공유를 피하세요.</div></div>
         </div>
@@ -306,7 +306,7 @@ export default function renderSettings(view, ctx = {}) {
     const runSync = async (fn, label) => {
       await saveCfg();
       const prog = $('#g-progress');
-      prog.innerHTML = `<div class="row-between small"><span>${label}</span><span id="g-pct">0%</span></div><div class="progress" style="margin-top:5px"><span id="g-bar" style="width:0%"></span></div>`;
+      prog.innerHTML = `<div class="row-between small"><span>${label}</span><span id="g-pct">0%</span></div><div class="progress layout-margin-top-5px-2ed8be"><span id="g-bar" data-ui-layout="layout-width-0--5225e5"></span></div>`;
       try {
         const res = await fn((r, text) => {
           const pct = Math.round(r * 100);
@@ -359,11 +359,11 @@ export default function renderSettings(view, ctx = {}) {
           <div class="section-head"><h3>브라우저 저장공간</h3></div>
           ${est ? `
             <div class="row-between small"><span>사용량</span><b>${(est.usage / 1048576).toFixed(1)}MB / ${(est.quota / 1048576).toFixed(0)}MB</b></div>
-            <div class="progress ${est.ratio > 0.85 ? 'bad' : est.ratio > 0.7 ? 'warn' : ''}" style="margin-top:8px"><span style="width:${Math.min(100, est.ratio * 100)}%"></span></div>
-            <div class="tiny muted" style="margin-top:6px">${Math.round(est.ratio * 100)}% 사용 중</div>` : '<div class="small muted">브라우저가 저장공간 정보를 제공하지 않습니다.</div>'}
+            <div class="progress ${est.ratio > 0.85 ? 'bad' : est.ratio > 0.7 ? 'warn' : ''}" data-ui-layout="layout-margin-top-8px-43a97f"><span data-meter="${Math.max(0,Math.min(100,Math.round(Math.min(100, est.ratio * 100)))) || 0}"></span></div>
+            <div class="tiny muted layout-margin-top-6px-301647">${Math.round(est.ratio * 100)}% 사용 중</div>` : '<div class="small muted">브라우저가 저장공간 정보를 제공하지 않습니다.</div>'}
           <div class="divider"></div>
           <div class="row-between small"><span>첨부 사진</span><b>${nf(usage.count)}장 · ${(usage.bytes / 1048576).toFixed(1)}MB</b></div>
-          <div class="row" style="margin-top:12px">
+          <div class="row layout-margin-top-12px-0ee7f6">
             <button class="btn btn-sm btn-ghost" id="photo-clean">${icon('trash')} 180일 이전·미참조 정리</button>
             <button class="btn btn-sm btn-ghost" id="st-refresh">${icon('refresh')} 새로고침</button>
           </div>
@@ -376,8 +376,8 @@ export default function renderSettings(view, ctx = {}) {
             ${field('경고 기준 (%)', `<input class="input" type="number" id="ph-warn" value="${Math.round(s.photo.warnAt * 100)}">`)}
             ${field('첨부 차단 기준 (%)', `<input class="input" type="number" id="ph-block" value="${Math.round(s.photo.blockAt * 100)}">`)}
           </div>
-          <div class="row" style="margin-top:12px"><button class="btn btn-sm btn-primary" id="ph-save">저장</button></div>
-          <div class="insight" style="margin-top:12px">${icon('info')}<div>위 경고·차단 기준은 이 브라우저의 저장공간에 적용됩니다. 회사 전체 파일 용량은 관리자 페이지에서 확인하세요.</div></div>
+          <div class="row layout-margin-top-12px-0ee7f6"><button class="btn btn-sm btn-primary" id="ph-save">저장</button></div>
+          <div class="insight layout-margin-top-12px-0ee7f6">${icon('info')}<div>위 경고·차단 기준은 이 브라우저의 저장공간에 적용됩니다. 회사 전체 파일 용량은 관리자 페이지에서 확인하세요.</div></div>
         </div>
       </div>
       <div class="section">

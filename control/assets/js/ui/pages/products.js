@@ -41,31 +41,31 @@ export default function renderProducts(view) {
       <button class="btn btn-ghost" id="btn-export">${icon('download')} 내보내기</button>
       <button class="btn btn-primary" id="btn-add">${icon('plus')} 모델 추가</button>`)}
     ${fullAccess?'<p class="small muted">기존 차량을 수정할 때는 ‘내보내기’로 받은 양식의 등록ID와 등록구분을 유지해 주세요. 같은 이름의 대표 모델과 세부 출고명을 구분하는 데 사용합니다.</p>':''}
-    <div class="grid grid-4" style="margin-bottom:14px">
+    <div class="grid grid-4 layout-margin-bottom-14px-42a6ce">
       ${kpi({ label: '대표 모델', value: nf(representativeRows(products).length), unit: '개', iconName: 'car', foot: `세부 출고명 ${nf(products.filter(p=>p.recordType!=='representative').length)}개 보존` })}
       ${kpi({ label: '주요 제원 확인', value: nf(representativeRows(products).filter(specComplete).length), unit: '개', iconName: 'refresh', tone: stale.length ? 'warn' : 'good', foot:'중량·전장·차체폭·전고 참고값' })}
       ${kpi({ label: '등급 검토 후보', value: nf(products.filter(p=>p.historyEvidence?.segment?.candidate).length), unit:'개', iconName:'chart', foot:'5대 적재 장비 · 월별 회전 기준' })}
       ${kpi({ label: '최근 최신화', value: !fullAccess?'—':products.length ? shortDate([...products].sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)))[0].updatedAt) : '-', iconName: 'calendar', foot: '가장 최근 갱신일' })}
     </div>
-    ${stale.length ? banner(`<b>${stale.length}개 모델</b>의 시세 확인일이 없거나 31일 이상 지났습니다. 브랜드 공식 사이트·딜러 시세를 확인하고 최신화하세요.<br><span class="tiny">정적 웹앱은 브랜드 사이트의 자동 수집이 차단(CORS·이용약관)되어 있어, 확인 후 일괄 반영하는 방식이 안전합니다.</span>`, 'warn', `<button class="btn btn-sm btn-ghost" id="btn-monthly" style="margin-left:auto">${icon('refresh')} 월간 최신화</button>`) : ''}
-    <div class="toolbar" style="margin-bottom:12px">
+    ${stale.length ? banner(`<b>${stale.length}개 모델</b>의 시세 확인일이 없거나 31일 이상 지났습니다. 브랜드 공식 사이트·딜러 시세를 확인하고 최신화하세요.<br><span class="tiny">정적 웹앱은 브랜드 사이트의 자동 수집이 차단(CORS·이용약관)되어 있어, 확인 후 일괄 반영하는 방식이 안전합니다.</span>`, 'warn', `<button class="btn btn-sm btn-ghost" id="btn-monthly" data-ui-layout="layout-margin-left-auto-ca6fc0">${icon('refresh')} 월간 최신화</button>`) : ''}
+    <div class="toolbar layout-margin-bottom-12px-b56987">
       ${searchInput('f-q', '브랜드·대표 모델·세부 출고명 검색')}
       <select class="select select-sm" id="f-mode" aria-label="상품차량 보기"><option value="representatives">대표 모델·제원</option><option value="details">세부 출고명 원본</option><option value="held">모델명 확인 필요</option></select><select class="select select-sm" id="f-brand"><option value="">전체 브랜드</option>${[...new Set([...products.map(p=>p.brand),...representativeRows(products).map(p=>p.brand)])].sort().map((b) => `<option>${esc(b)}</option>`).join('')}</select>
       <label class="check"><input type="checkbox" id="f-stale"> 중량·크기 미확인만</label>
-      <div style="flex:1"></div>
+      <div data-ui-layout="layout-flex-1-83725d"></div>
       <span class="small muted" id="cnt"></span>
     </div>
     <div class="table-wrap">
       <div class="table-scroll">
         <table class="data">
-          <thead><tr><th>브랜드</th><th>모델 / 트림</th><th>공차중량 kg</th><th>전장 × 차체폭 × 전고 mm</th><th>미러·출처</th><th>등록 구분</th><th>세부 출고명</th><th>제원 확인</th><th style="width:44px"></th></tr></thead>
+          <thead><tr><th>브랜드</th><th>모델 / 트림</th><th>공차중량 kg</th><th>전장 × 차체폭 × 전고 mm</th><th>미러·출처</th><th>등록 구분</th><th>세부 출고명</th><th>제원 확인</th><th data-ui-layout="layout-width-44px-d1caea"></th></tr></thead>
           <tbody id="tbody"></tbody>
         </table>
       </div>
     </div>
     <div class="section">
       <div class="section-head"><h3>브랜드 공식 사이트</h3><span class="hint">월 1회 확인용</span></div>
-      <div class="row" style="gap:6px">
+      <div class="row layout-gap-6px-3f0497">
         ${Object.entries(BRAND_SITES).map(([b, url]) => `<a class="btn btn-sm btn-ghost" href="${url}" target="_blank" rel="noopener">${icon('external')} ${esc(b)}</a>`).join('')}
       </div>
     </div>
@@ -91,7 +91,7 @@ export default function renderProducts(view) {
         <td class="num">${esc(rangeLabel(p,'weightKg'))}</td><td>${esc([rangeLabel(p,'lengthMm'),rangeLabel(p,'widthMm'),rangeLabel(p,'heightMm')].join(' × '))}<div class="tiny muted">${p.specStatus==='reference'?'공식 대표 검토 범위 · 실제 차량 대조':p.specStatus==='partial'?'일부 제원 확인 필요':!fullAccess&&specComplete(p)?'등록된 주요 제원':'제원·출처 확인 필요'}</div></td><td class="small">접음 ${esc(rangeLabel(p,'widthFoldedMm'))}<br>펼침 ${esc(rangeLabel(p,'widthWithMirrorsMm'))}<br>${sourceLinks(p.specSources||[])}<div class="tiny muted">${esc(p.specVerifiedAt||'')}</div></td>
         <td class="small">${p.recordType==='representative'?(p.registered?'공통 대표 모델':'대표 연결 전'):'세부 출고명'}</td>
         <td><span class="tag">${esc(p.sourceMembers?.length??'원본')}</span></td>
-        <td><span class="badge ${isStale ? 'amber' : 'gray'}">${esc(p.specVerifiedAt||(fullAccess?'미확인':specComplete(p)?'주요 제원 등록':'일부 미입력'))}</span>${!specComplete(p) ? '<div class="tiny" style="color:#a86a10">제원 확인 필요</div>' : ''}</td>
+        <td><span class="badge ${isStale ? 'amber' : 'gray'}">${esc(p.specVerifiedAt||(fullAccess?'미확인':specComplete(p)?'주요 제원 등록':'일부 미입력'))}</span>${!specComplete(p) ? '<div class="tiny layout-color-a86a10-762960">제원 확인 필요</div>' : ''}</td>
         <td><button class="icon-btn" aria-label="상품차량 수정" data-edit="${esc(p.id)}">${icon('edit')}</button></td>
       </tr>`;
     }).join('');
@@ -103,8 +103,8 @@ export default function renderProducts(view) {
     tbody.querySelectorAll('[data-edit]').forEach((b) => b.onclick = (ev) => { ev.stopPropagation(); const p = shownProducts.find((x) => x.id === b.dataset.edit); if (p) openEditor(p); });
   };
 
-  function evidenceHtml(e){if(!e)return '<p class="small muted">배차 이력 추출 후 브랜드·차종별 적재 근거를 확인할 수 있습니다.</p>';return `<div class="insight" style="margin-bottom:12px"><div><b>운송 이력 · 세그먼트 검토</b><p><strong>${e.segment?.candidate?`${esc(e.segment.candidate.grade)}등급 후보 · ${esc(e.segment.candidate.month)} · ${esc(e.segment.candidate.structure)}`:'적재 등급 근거 확인 필요'}</strong></p><p>${esc(e.firstDate)} ~ ${esc(e.lastDate)} · ${nf(e.units)}대 · 기록상 ${nf(e.knownTrips)}회전</p><p>5대 적재 장비 확인 ${nf(e.eligibleTrips)}회전 / 혼적·다중 상차·VIN 중복 ${nf(e.mixedTrips)}회전 / 과거 적재 한도·장비 구조 미확인 ${nf(e.unverifiedCapacityTrips)}회전</p><p>월별·장비 구조별 최소 10회전 기준: 평균 5대 → A / 4대 적재 월 10회 → B / 3대 → C / 2대 → D / 1대 → E. 복수 등급 조건 충족 시 적재 대수가 작은 등급을 우선 검토합니다.</p><p>적재 등급은 검토 후보입니다. 물량 부족·중량·규격·혼적 등 원인을 확인한 후 향후 장비 매칭 기준으로 확정할 수 있습니다.</p>${e.months?.length?`<table class="data"><thead><tr><th>월 / 장비 구조</th><th>회전</th><th>평균 적재</th><th>1/2/3/4/5대 회전 수</th></tr></thead><tbody>${e.months.map(m=>`<tr><td>${esc(m.month)} · ${esc(m.structure)}</td><td>${nf(m.trips)}</td><td>${(m.totalUnits/m.trips).toFixed(2)}대</td><td>${[1,2,3,4,5].map(n=>m.loads[n]||0).join(' / ')}</td></tr>`).join('')}</tbody></table>`:'<p>확정 당시 5대 적재 한도가 기록된 같은 차종 단독 편성이 필요합니다. 현재 차량 제원으로 과거 한도를 추정하지 않습니다.</p>'}</div></div>`;}
-  async function openHistory(){try{if(supabaseMode()){toast('운송 이력은 요청한 경우에만 준비합니다.','info');await ensureWorkspaceStores(['drivers','equipment','dispatch','assignments','meta']);await ensureReferenceHistory();}}catch(error){toast(error.message,'error');return;}const analysis=analyzeProductHistory(state);openModal({title:'업로드된 배차 이력에서 상품차량 추출',sub:'운영 배차 + 참고 이력 · 동일 날짜·VIN·구간 중복 제외',size:'wide',body:`<p class="small" style="margin-bottom:12px">${nf(analysis.models.length)}개 브랜드·차종 조합을 확인했습니다. 차종·브랜드 원문을 보존하고, 기존 시세·판매처·수동 제원은 유지합니다. 기존 상품차량에 같은 브랜드·모델이 여러 개면 자동 반영을 보류합니다. 원본 배차와 마감 자료는 변경하지 않습니다.</p><p class="small muted">확정 시 실제 5대 적재 한도와 장비 구조가 기록된 단독 차종 편성으로 월별 등급을 검토합니다. A는 월 10회전 이상 평균 5대, B·C·D·E는 각각 4·3·2·1대 적재가 월 10회 이상인 후보입니다. 후보는 배차 엔진의 자동 제한에 사용되지 않습니다.</p><div class="scroll-x" style="max-height:460px;overflow:auto"><table class="data"><thead><tr><th>브랜드</th><th>차종</th><th>운송</th><th>5대 장비 확인 회전</th><th>검토 등급</th></tr></thead><tbody>${analysis.models.map(p=>`<tr><td>${esc(p.brand)}</td><td>${esc(p.model)}</td><td>${nf(p.units)}대</td><td>${nf(p.eligibleTrips)}</td><td>${p.segment.candidate?esc(p.segment.candidate.grade)+' 후보':'근거 확인 필요'}</td></tr>`).join('')}</tbody></table></div><p class="small muted" style="margin-top:10px">식별 상충·누락 보류 ${nf(analysis.held)}건 · 기타 브랜드는 원본 거래처·브랜드 확인이 필요합니다.</p>`,foot:'<button class="btn btn-ghost" data-close>닫기</button><button class="btn btn-primary" id="history-save">상품차량에 반영</button>',onMount(el,close){el.querySelector('#history-save').onclick=async e=>{e.target.disabled=true;try{const result=await saveProductsFromHistory(analysis);await flushShared();close();toast(`신규 ${result.inserted}개 · 이력 갱신 ${result.updated}개 · 중복 모델 보류 ${result.held.length}개`,'success');renderProducts(view);}catch(error){e.target.disabled=false;toast(error.message,'error');}};}});}
+  function evidenceHtml(e){if(!e)return '<p class="small muted">배차 이력 추출 후 브랜드·차종별 적재 근거를 확인할 수 있습니다.</p>';return `<div class="insight layout-margin-bottom-12px-b56987"><div><b>운송 이력 · 세그먼트 검토</b><p><strong>${e.segment?.candidate?`${esc(e.segment.candidate.grade)}등급 후보 · ${esc(e.segment.candidate.month)} · ${esc(e.segment.candidate.structure)}`:'적재 등급 근거 확인 필요'}</strong></p><p>${esc(e.firstDate)} ~ ${esc(e.lastDate)} · ${nf(e.units)}대 · 기록상 ${nf(e.knownTrips)}회전</p><p>5대 적재 장비 확인 ${nf(e.eligibleTrips)}회전 / 혼적·다중 상차·VIN 중복 ${nf(e.mixedTrips)}회전 / 과거 적재 한도·장비 구조 미확인 ${nf(e.unverifiedCapacityTrips)}회전</p><p>월별·장비 구조별 최소 10회전 기준: 평균 5대 → A / 4대 적재 월 10회 → B / 3대 → C / 2대 → D / 1대 → E. 복수 등급 조건 충족 시 적재 대수가 작은 등급을 우선 검토합니다.</p><p>적재 등급은 검토 후보입니다. 물량 부족·중량·규격·혼적 등 원인을 확인한 후 향후 장비 매칭 기준으로 확정할 수 있습니다.</p>${e.months?.length?`<table class="data"><thead><tr><th>월 / 장비 구조</th><th>회전</th><th>평균 적재</th><th>1/2/3/4/5대 회전 수</th></tr></thead><tbody>${e.months.map(m=>`<tr><td>${esc(m.month)} · ${esc(m.structure)}</td><td>${nf(m.trips)}</td><td>${(m.totalUnits/m.trips).toFixed(2)}대</td><td>${[1,2,3,4,5].map(n=>m.loads[n]||0).join(' / ')}</td></tr>`).join('')}</tbody></table>`:'<p>확정 당시 5대 적재 한도가 기록된 같은 차종 단독 편성이 필요합니다. 현재 차량 제원으로 과거 한도를 추정하지 않습니다.</p>'}</div></div>`;}
+  async function openHistory(){try{if(supabaseMode()){toast('운송 이력은 요청한 경우에만 준비합니다.','info');await ensureWorkspaceStores(['drivers','equipment','dispatch','assignments','meta']);await ensureReferenceHistory();}}catch(error){toast(error.message,'error');return;}const analysis=analyzeProductHistory(state);openModal({title:'업로드된 배차 이력에서 상품차량 추출',sub:'운영 배차 + 참고 이력 · 동일 날짜·VIN·구간 중복 제외',size:'wide',body:`<p class="small layout-margin-bottom-12px-b56987">${nf(analysis.models.length)}개 브랜드·차종 조합을 확인했습니다. 차종·브랜드 원문을 보존하고, 기존 시세·판매처·수동 제원은 유지합니다. 기존 상품차량에 같은 브랜드·모델이 여러 개면 자동 반영을 보류합니다. 원본 배차와 마감 자료는 변경하지 않습니다.</p><p class="small muted">확정 시 실제 5대 적재 한도와 장비 구조가 기록된 단독 차종 편성으로 월별 등급을 검토합니다. A는 월 10회전 이상 평균 5대, B·C·D·E는 각각 4·3·2·1대 적재가 월 10회 이상인 후보입니다. 후보는 배차 엔진의 자동 제한에 사용되지 않습니다.</p><div class="scroll-x layout-max-height-460px-f283a0"><table class="data"><thead><tr><th>브랜드</th><th>차종</th><th>운송</th><th>5대 장비 확인 회전</th><th>검토 등급</th></tr></thead><tbody>${analysis.models.map(p=>`<tr><td>${esc(p.brand)}</td><td>${esc(p.model)}</td><td>${nf(p.units)}대</td><td>${nf(p.eligibleTrips)}</td><td>${p.segment.candidate?esc(p.segment.candidate.grade)+' 후보':'근거 확인 필요'}</td></tr>`).join('')}</tbody></table></div><p class="small muted layout-margin-top-10px-df9281">식별 상충·누락 보류 ${nf(analysis.held)}건 · 기타 브랜드는 원본 거래처·브랜드 확인이 필요합니다.</p>`,foot:'<button class="btn btn-ghost" data-close>닫기</button><button class="btn btn-primary" id="history-save">상품차량에 반영</button>',onMount(el,close){el.querySelector('#history-save').onclick=async e=>{e.target.disabled=true;try{const result=await saveProductsFromHistory(analysis);await flushShared();close();toast(`신규 ${result.inserted}개 · 이력 갱신 ${result.updated}개 · 중복 모델 보류 ${result.held.length}개`,'success');renderProducts(view);}catch(error){e.target.disabled=false;toast(error.message,'error');}};}});}
   $('#btn-history').onclick=openHistory;$('#btn-specs').onclick=()=>openProductSpecUpdate(()=>renderProducts(view));$('#f-mode').onchange=e=>{ui.mode=e.target.value;renderRows();};
 
   function openEditor(p = null) {
@@ -113,7 +113,7 @@ export default function renderProducts(view) {
       title: p ? '모델 수정' : '모델 추가',
       sub:'대표 제원은 확인한 공식 자료의 참고 범위입니다. 출고 연식·트림·미러 상태를 실제 차량과 대조하세요.',
       size: 'wide',
-      body: `${specDetails(d)}${d.representativeModel?'<p>대표 모델 · '+esc(d.representativeModel)+'</p>':''}${d.uploadReview?'<details><summary>파일에서 반영한 검토 참고값</summary>'+Object.entries(d.uploadReview).map(([k,v])=>'<p>'+esc(k)+' · '+esc(v)+'</p>').join('')+'</details>':''}${p?.sourceMembers?.length?'<details style="margin:12px 0"><summary>원본 세부 출고명 '+p.sourceMembers.length+'개</summary>'+p.sourceMembers.map(m=>'<p>'+esc(m.brand)+' / '+esc(m.model)+' / '+esc(m.trim||'')+'</p>').join('')+'</details>':''}${evidenceHtml(p?.historyEvidence)}<div class="form-grid">
+      body: `${specDetails(d)}${d.representativeModel?'<p>대표 모델 · '+esc(d.representativeModel)+'</p>':''}${d.uploadReview?'<details><summary>파일에서 반영한 검토 참고값</summary>'+Object.entries(d.uploadReview).map(([k,v])=>'<p>'+esc(k)+' · '+esc(v)+'</p>').join('')+'</details>':''}${p?.sourceMembers?.length?'<details data-ui-layout="layout-margin-12px-0-0e001e"><summary>원본 세부 출고명 '+p.sourceMembers.length+'개</summary>'+p.sourceMembers.map(m=>'<p>'+esc(m.brand)+' / '+esc(m.model)+' / '+esc(m.trim||'')+'</p>').join('')+'</details>':''}${evidenceHtml(p?.historyEvidence)}<div class="form-grid">
         ${field('브랜드', `<input class="input" id="p-brand" ${d.recordType==='representative'?'readonly':''} list="brand-list" value="${esc(d.brand)}" placeholder="테슬라"><datalist id="brand-list">${Object.keys(BRAND_SITES).map((b) => `<option value="${esc(b)}">`).join('')}</datalist>`, { req: true })}
         ${field('모델', `<input class="input" id="p-model" ${d.recordType==='representative'?'readonly':''} value="${esc(d.model)}" placeholder="Model Y">`, { req: true })}
         ${field('상품차량 분류', `<input class="input" id="p-class" value="${esc(d.cargoClass || '')}" placeholder="세단 / SUV / 대형SUV 등">`)}
@@ -128,7 +128,7 @@ export default function renderProducts(view) {
         ${field('최신화일', `<input class="input" type="date" id="p-updated" value="${esc(d.updatedAt || todayStr())}">`)}
         ${field('메모', `<input class="input" id="p-note" value="${esc(d.note)}" placeholder="프로모션, 옵션 등">`)}
       </div><p id="p-save-status" role="status"></p>`,
-      foot: `${p&&p.registered!==false ? '<button class="btn btn-danger" id="p-del" style="margin-right:auto">삭제</button>' : ''}<button class="btn btn-ghost" data-close>취소</button><button class="btn btn-primary" id="p-save">저장</button>`,
+      foot: `${p&&p.registered!==false ? '<button class="btn btn-danger" id="p-del" data-ui-layout="layout-margin-right-auto-b01451">삭제</button>' : ''}<button class="btn btn-ghost" data-close>취소</button><button class="btn btn-primary" id="p-save">저장</button>`,
       onMount(el, close) {
         let applied=false;el.querySelector('#p-save').onclick = async () => {const button=el.querySelector('#p-save'),status=el.querySelector('#p-save-status');if(button.disabled)return;button.disabled=true;try{if(!applied){if(supabaseMode())await confirmSupabaseSaved();
           const brand = el.querySelector('#p-brand').value.trim();
@@ -166,10 +166,10 @@ export default function renderProducts(view) {
       sub: `확인 후 최신화한 모델을 체크하세요. (${todayStr()})`,
       size: 'wide',
       body: `
-        <div class="insight" style="margin-bottom:12px">${icon('info')}<div>브랜드 공식 사이트에서 가격·프로모션을 확인한 뒤, 실제로 확인한 모델만 체크하면 됩니다. 가격이 바뀐 모델은 <b>수정</b>에서 값을 갱신하세요.</div></div>
-        <div class="stack" style="gap:6px;max-height:360px;overflow:auto">
-          ${list.map((p) => `<label class="file-card" style="cursor:pointer">
-            <input type="checkbox" data-id="${esc(p.id)}" checked style="width:15px;height:15px;accent-color:#1487c9">
+        <div class="insight layout-margin-bottom-12px-b56987">${icon('info')}<div>브랜드 공식 사이트에서 가격·프로모션을 확인한 뒤, 실제로 확인한 모델만 체크하면 됩니다. 가격이 바뀐 모델은 <b>수정</b>에서 값을 갱신하세요.</div></div>
+        <div class="stack layout-gap-6px-e40230">
+          ${list.map((p) => `<label class="file-card layout-cursor-pointer-9463ff">
+            <input type="checkbox" data-id="${esc(p.id)}" checked data-ui-layout="layout-width-15px-deaf22">
             <span class="meta"><strong>${esc(p.brand)} ${esc(p.model)} ${esc(p.trim || '')}</strong><small>${nf(p.price)}만원 · ${p.recordType==='representative'?(p.registered?'공통 대표 모델':'대표 연결 전'):'세부 출고명'} · 마지막 ${esc(p.updatedAt || '-')}</small></span>
             ${BRAND_SITES[p.brand] ? `<a class="btn btn-xs btn-ghost" href="${BRAND_SITES[p.brand]}" target="_blank" rel="noopener">${icon('external')} 확인</a>` : ''}
           </label>`).join('') || '<div class="muted small">최신화할 모델이 없습니다.</div>'}

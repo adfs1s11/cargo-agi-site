@@ -369,7 +369,7 @@ export function confirmBox(message, { title = '확인', ok = '확인', danger = 
     };
     const { close } = openModal({
       title,
-      body: `<p style="font-size:13px;line-height:1.65;color:var(--ink-2)">${esc(message)}</p>`,
+      body: `<p data-ui-layout="layout-font-size-13px-f063cb">${esc(message)}</p>`,
       foot: `<button class="btn btn-ghost" data-cancel>취소</button><button class="btn ${danger ? 'btn-danger' : 'btn-primary'}" data-ok>${esc(ok)}</button>`,
       onMount(el, closeModal) {
         closeFn = closeModal;
@@ -470,7 +470,7 @@ export const gradeColor = { S: '#d8920a', A: '#0f6fae', B: '#0b8261', C: '#c4821
 export function sparkbar(values, { width = 120, height = 28, color = '#1487c9' } = {}) {
   const max = Math.max(1, ...values);
   const bw = width / Math.max(1, values.length);
-  return `<svg viewBox="0 0 ${width} ${height}" class="chart" style="width:${width}px;height:${height}px">${
+  return `<svg viewBox="0 0 ${width} ${height}" class="chart" width="${width}" height="${height}">${
     values.map((v, i) => {
       const h = Math.max(1, (v / max) * (height - 3));
       return `<rect x="${(i * bw + 1).toFixed(1)}" y="${(height - h).toFixed(1)}" width="${Math.max(1, bw - 2).toFixed(1)}" height="${h.toFixed(1)}" rx="1.5" fill="${color}" opacity="${0.35 + 0.65 * (v / max)}"/>`;

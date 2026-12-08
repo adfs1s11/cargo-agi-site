@@ -25,10 +25,10 @@ export default function renderAssign(view,{date=state.workdate || todayStr()}={}
 
 
   view.innerHTML = `
-    <div class="print-only" style="margin-bottom:14px">
-      <div style="display:flex;align-items:center;justify-content:space-between;border-bottom:2px solid #0b1e33;padding-bottom:8px">
-        <div style="display:flex;align-items:center;gap:10px"><img src="${state.settings.logo || 'assets/logo.png'}" style="height:30px"><strong style="font-size:15px">M&M통운 가배차표</strong></div>
-        <div style="font-size:11px;color:#555">${dateLabel(date, true)} · ${state.settings.company}</div>
+    <div class="print-only layout-margin-bottom-14px-42a6ce">
+      <div data-ui-layout="layout-display-flex-0847c5">
+        <div data-ui-layout="layout-display-flex-b4e7d3"><img src="${state.settings.logo || 'assets/logo.png'}" data-ui-layout="layout-height-30px-c727d9"><strong data-ui-layout="layout-font-size-15px-a3970b">M&M통운 가배차표</strong></div>
+        <div data-ui-layout="layout-font-size-11px-d6845f">${dateLabel(date, true)} · ${state.settings.company}</div>
       </div>
     </div>
     ${pageHead('기사 추천', '기존 배차 이력·평가등급·선호 권역·일일 부하를 함께 계산해 추천 배차안을 만듭니다.', `
@@ -36,18 +36,18 @@ export default function renderAssign(view,{date=state.workdate || todayStr()}={}
       <button class="btn btn-ghost" id="btn-export-board">${icon('download')} 배차판 형식</button>
       <button class="btn btn-primary" id="btn-run">${icon('spark')} 추천 배차 실행</button>`)}
 
-    <div class="card card-pad no-print" style="margin-bottom:16px">
-      <div class="row-between" style="gap:14px">
-        <div class="row" style="gap:10px">
+    <div class="card card-pad no-print layout-margin-bottom-16px-bf4a21">
+      <div class="row-between layout-gap-14px-e2f75f">
+        <div class="row layout-gap-10px-297096">
           <div class="field"><label>상차·회전 한도</label><a class="btn btn-ghost" href="#/schedule" data-link>기사 스케줄에서 설정 (기본 3회전)</a></div>
-          <div class="field" style="min-width:180px">
+          <div class="field layout-min-width-180px-43459b">
             <label>배차 범위</label>
             <select class="select" id="as-scope">
               <option value="unassigned">미배차 건만</option>
               <option value="all">전체 재배차(시뮬레이션)</option>
             </select>
           </div>
-          <div class="field" style="min-width:130px">
+          <div class="field layout-min-width-130px-a34993">
             <label>정렬 기준</label>
             <select class="select" id="as-preset">
               <option value="balanced">균형 배차</option>
@@ -57,17 +57,17 @@ export default function renderAssign(view,{date=state.workdate || todayStr()}={}
             </select>
           </div>
         </div>
-        <div class="row" style="gap:6px">
-          <span class="pill"><span class="dot" style="background:${unassigned.length ? 'var(--amber)' : 'var(--green)'}"></span>초안 없는 미배차 ${nf(unassigned.reduce((n, r) => n + (num(r.count) || 1), 0))}대</span>
+        <div class="row layout-gap-6px-3f0497">
+          <span class="pill"><span class="dot" data-ui-layout="${(unassigned.length ? 'layout-background-var---amber--d8c44d' : 'layout-background-var---green--2eeb30')}"></span>초안 없는 미배차 ${nf(unassigned.reduce((n, r) => n + (num(r.count) || 1), 0))}대</span>
           <span class="pill">기사 ${nf(state.drivers.filter((d) => d.status === 'active').length)}명</span>
         </div>
       </div>
     </div>
 
-    <div id="as-summary" style="margin-bottom:16px"></div>
+    <div id="as-summary" data-ui-layout="layout-margin-bottom-16px-bf4a21"></div>
     <div id="as-notice"></div>
     <div id="as-plans"></div>
-    <div id="as-unassigned" style="margin-top:14px"></div>
+    <div id="as-unassigned" data-ui-layout="layout-margin-top-14px-c53ea1"></div>
 
     <div class="section no-print">
       <div class="section-head"><h3>추천 기준</h3><span class="hint">설정에서 가중치를 조정할 수 있습니다</span></div>
@@ -77,7 +77,7 @@ export default function renderAssign(view,{date=state.workdate || todayStr()}={}
           ['평가 등급', `${Math.round(state.settings.assign.gradeWeight * 100)}%`, '최근 6개월 종합 점수'],
           ['선호 권역', `${Math.round(state.settings.assign.prefWeight * 100)}%`, '기사 선호·기피 지역'],
           ['부하 균형', `${Math.round(state.settings.assign.balanceWeight * 100)}%`, '일일 한도 대비 여유'],
-        ].map(([t, v, d]) => `<div class="card card-pad"><div class="row-between"><span class="small strong">${t}</span><span class="badge blue">${v}</span></div><div class="tiny muted" style="margin-top:5px">${d}</div></div>`).join('')}
+        ].map(([t, v, d]) => `<div class="card card-pad"><div class="row-between"><span class="small strong">${t}</span><span class="badge blue">${v}</span></div><div class="tiny muted layout-margin-top-5px-2ed8be">${d}</div></div>`).join('')}
       </div>
     </div>
   `;
@@ -99,9 +99,9 @@ export default function renderAssign(view,{date=state.workdate || todayStr()}={}
       <div class="as"><span>배정</span><b>${nf(assignedCount)}<small>대</small></b></div>
       <div class="as"><span>미배정</span><b>${nf(Math.max(0, demand - assignedCount))}<small>대</small></b></div>
       <div class="as"><span>투입 기사</span><b>${nf(r ? r.stats.driversUsed : new Set([...counted.filter(hasDriver).map((x) => x.driver), ...plannedDrivers]).size)}<small>명</small></b></div>
-      <div class="as" style="margin-left:auto;min-width:150px">
+      <div class="as layout-margin-left-auto-9fe0cb">
         <span>커버리지</span>
-        <b style="color:${coverage >= 95 ? '#7ee2b8' : coverage >= 80 ? '#ffd28a' : '#ff9b8a'}">${coverage}<small>%</small></b>
+        <b data-ui-layout="${(coverage >= 95 ? 'layout-color-7ee2b8-47f688' : (coverage >= 80 ? 'layout-color-ffd28a-95f4e6' : 'layout-color-ff9b8a-b6f63d'))}">${coverage}<small>%</small></b>
       </div>
     </div>`;
   };
@@ -109,21 +109,21 @@ export default function renderAssign(view,{date=state.workdate || todayStr()}={}
   const renderPlans = () => {
     if (!cached) {
       if (!counted.length) {
-        plansEl.innerHTML = `<div class="empty card" style="padding:52px 20px">
+        plansEl.innerHTML = `<div class="empty card layout-padding-52px-20px-f889c5">
           <div class="icon">${icon('board')}</div>
           <h4>먼저 배차판을 업로드하세요</h4>
           <p>배차 데이터가 있어야 미배차 건과 기사 이력을 비교해 추천 배차안을 만들 수 있습니다.</p>
           <a class="btn btn-primary btn-lg" href="#/board" data-link>${icon('upload')} 배차판 업로드</a>
         </div>`;
       } else if (!state.drivers.length) {
-        plansEl.innerHTML = `<div class="empty card" style="padding:52px 20px">
+        plansEl.innerHTML = `<div class="empty card layout-padding-52px-20px-f889c5">
           <div class="icon">${icon('users')}</div>
           <h4>등록된 기사가 없습니다</h4>
           <p>기사 관리에서 직접 추가하거나 배차판의 운전자를 자동 등록하세요.</p>
           <a class="btn btn-primary btn-lg" href="#/drivers" data-link>${icon('users')} 기사 등록</a>
         </div>`;
       } else {
-        plansEl.innerHTML = `<div class="empty card" style="padding:52px 20px">
+        plansEl.innerHTML = `<div class="empty card layout-padding-52px-20px-f889c5">
           <div class="icon">${icon('route')}</div>
           <h4>추천 배차안이 아직 없습니다</h4>
           <p>${unassigned.length ? `미배차 ${unassigned.length}건을 기사 이력과 평가등급으로 자동 배정합니다.` : '현재 미배차 건이 없습니다. 전체 재배차로 시뮬레이션할 수 있습니다.'}</p>
@@ -137,13 +137,13 @@ export default function renderAssign(view,{date=state.workdate || todayStr()}={}
     if (!cached.plans.length) {
       const locked = cached.stats.lockedCount || 0;
       plansEl.innerHTML = locked
-        ? `<div class="empty card" style="padding:48px 20px"><div class="icon">${icon('check')}</div><h4>확정된 가배차 ${nf(locked)}대가 있습니다</h4><p>미배차 건이 모두 확정되어 추가 배정이 없습니다. 기사용 모바일에서 확인하거나, 전체 재배차로 다시 계산할 수 있습니다.</p><a class="btn btn-ghost" href="#/m/driver" data-link>기사용 화면 열기</a></div>`
-        : `<div class="empty card" style="padding:48px 20px"><div class="icon">${icon('alert')}</div><h4>배정 가능한 기사가 없습니다</h4><p>기사 관리에서 활동 상태와 차량 배정을 확인하거나, 1인 한도를 늘려 다시 실행하세요.</p></div>`;
+        ? `<div class="empty card layout-padding-48px-20px-f795df"><div class="icon">${icon('check')}</div><h4>확정된 가배차 ${nf(locked)}대가 있습니다</h4><p>미배차 건이 모두 확정되어 추가 배정이 없습니다. 기사용 모바일에서 확인하거나, 전체 재배차로 다시 계산할 수 있습니다.</p><a class="btn btn-ghost" href="#/m/driver" data-link>기사용 화면 열기</a></div>`
+        : `<div class="empty card layout-padding-48px-20px-f795df"><div class="icon">${icon('alert')}</div><h4>배정 가능한 기사가 없습니다</h4><p>기사 관리에서 활동 상태와 차량 배정을 확인하거나, 1인 한도를 늘려 다시 실행하세요.</p></div>`;
       renderUnassigned();
       return;
     }
     plansEl.innerHTML = `
-      <div class="section-head" style="margin-top:4px">
+      <div class="section-head layout-margin-top-4px-eb2cda">
         <h3>기사별 배차안 <span class="count">${cached.plans.length}명</span></h3>
         <div class="row">
           <span class="hint no-print">카드의 주문을 눌러 기사를 바꿀 수 있습니다</span>
@@ -183,8 +183,8 @@ export default function renderAssign(view,{date=state.workdate || todayStr()}={}
       </div>
       <div class="plan-orders">
         ${p.orders.map((o, i) => `
-          <button class="plan-order" data-order="${o.id}" style="width:100%;text-align:left">
-            <span class="seq" style="width:20px;height:20px;border-radius:6px;background:#eef5fc;color:#0f6fae;display:grid;place-items:center;font-size:9.5px;font-weight:800">${i + 1}</span>
+          <button class="plan-order" data-order="${o.id}" data-ui-layout="layout-width-100--7177bd">
+            <span class="seq layout-width-20px-97596a">${i + 1}</span>
             <span class="r">
               <strong>${esc(o.destination || '-')}</strong>
               <small>${esc(o.customer || '')} · ${esc(o.model || '').slice(0, 28)}</small>
@@ -204,7 +204,7 @@ export default function renderAssign(view,{date=state.workdate || todayStr()}={}
     unEl.innerHTML = `<div class="unassigned">
       <h4>${icon('warning')} 배정하지 못한 건 ${cached.unassigned.length}건</h4>
       <ul>${cached.unassigned.slice(0, 8).map((u) => `<li><span>${esc(u.order.destination || u.order.customer)}</span><span class="badge gray">${nf(num(u.order.count) || 1)}대</span><span class="why">${esc(u.reason)}</span></li>`).join('')}</ul>
-      ${cached.unassigned.length > 8 ? `<div class="tiny muted" style="margin-top:6px">외 ${cached.unassigned.length - 8}건</div>` : ''}
+      ${cached.unassigned.length > 8 ? `<div class="tiny muted layout-margin-top-6px-301647">외 ${cached.unassigned.length - 8}건</div>` : ''}
     </div>`;
   };
 
@@ -255,14 +255,14 @@ export default function renderAssign(view,{date=state.workdate || todayStr()}={}
       title: '담당 기사 변경',
       sub: `${order.customer} · ${order.destination} · ${num(order.count) || 1}대`,
       size: 'wide',
-      body: `<div class="stack" style="gap:7px">
+      body: `<div class="stack layout-gap-7px-0b797e">
         ${list.map((c) => `
-          <button class="file-card" data-pick="${esc(c.driver.name)}" style="text-align:left;cursor:pointer;border-color:${c.driver.name === plan.driverName ? 'rgba(20,135,201,.5)' : 'var(--line)'}">
+          <button class="file-card" data-pick="${esc(c.driver.name)}" data-ui-layout="${(c.driver.name === plan.driverName ? 'layout-text-align-left-5118ee' : 'layout-text-align-left-679b7e')}">
             <span class="grade ${c.driver.grade}">${c.driver.grade}</span>
             <span class="meta"><strong>${esc(c.driver.name)} ${c.driver.name === plan.driverName ? '<span class="badge blue">현재</span>' : ''}</strong><small>${esc(c.driver.vehicleNo || '-')} · ${nf(c.driver.score)}점 · 여유 ${nf(c.remaining)}대</small></span>
-            <span style="width:120px;flex:0 0 auto">
+            <span data-ui-layout="layout-width-120px-95fbba">
               <span class="tiny muted">추천도 ${Math.round((c.score || 0) * 100)}%</span>
-              <span class="progress" style="margin-top:4px"><span style="width:${Math.round((c.score || 0) * 100)}%"></span></span>
+              <span class="progress layout-margin-top-4px-eb2cda"><span data-meter="${Math.max(0,Math.min(100,Math.round(Math.round((c.score || 0) * 100)))) || 0}"></span></span>
             </span>
           </button>`).join('')}
       </div>`,

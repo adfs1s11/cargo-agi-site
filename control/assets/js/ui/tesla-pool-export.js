@@ -44,9 +44,9 @@ export function openTeslaPoolExport(){
       <div class="toolbar"><input class="input" type="search" placeholder="차량번호·기사 검색" aria-label="차량번호·기사 검색" data-search><button class="btn btn-primary" data-completed disabled>완료 차량 엑셀 다운로드</button></div>
       <p class="small muted">엑셀에서 <b data-range></b>을 복사해 빈 기본 양식의 B5에 값으로 붙여넣으세요. 차량번호가 이미 있는 양식은 아래 ‘기존 양식에 차량번호로 반영’을 이용하세요.</p>
       <p class="small" role="status" data-count></p>
-      <div class="table-scroll" style="max-height:48vh;overflow:auto"><table class="data"><thead style="position:sticky;top:0;background:white"><tr><th>차량 / 기사</th><th>상태 / 확인 항목</th><th>2층 인양 / 낙하방지</th><th>추락방지 시설</th><th>장비 점검</th><th>테슬라 계획서</th></tr></thead><tbody></tbody></table></div>
+      <div class="table-scroll layout-max-height-48vh-31269a"><table class="data"><thead data-ui-layout="layout-position-sticky-fb7440"><tr><th>차량 / 기사</th><th>상태 / 확인 항목</th><th>2층 인양 / 낙하방지</th><th>추락방지 시설</th><th>장비 점검</th><th>테슬라 계획서</th></tr></thead><tbody></tbody></table></div>
     </section>
-    <details style="margin-top:15px"><summary>기존 양식에 차량번호로 반영</summary><label class="field"><b>고정풀 안전관리 원본 (.xlsx)</b><input class="input" type="file" accept=".xlsx" data-source></label><p role="status" aria-live="polite" data-status>원본 파일을 선택하세요.</p><button class="btn btn-ghost" data-download disabled>원본 양식 엑셀 다운로드</button> <button class="btn btn-ghost" data-pool-only disabled>원본 명단 중 완료 차량 엑셀</button></details>`,
+    <details data-ui-layout="layout-margin-top-15px-d108cd"><summary>기존 양식에 차량번호로 반영</summary><label class="field"><b>고정풀 안전관리 원본 (.xlsx)</b><input class="input" type="file" accept=".xlsx" data-source></label><p role="status" aria-live="polite" data-status>원본 파일을 선택하세요.</p><button class="btn btn-ghost" data-download disabled>원본 양식 엑셀 다운로드</button> <button class="btn btn-ghost" data-pool-only disabled>원본 명단 중 완료 차량 엑셀</button></details>`,
     onMount(el){
       const file=el.querySelector('[data-source]'),status=el.querySelector('[data-status]'),button=el.querySelector('[data-download]');
       const poolOnly=el.querySelector('[data-pool-only]');

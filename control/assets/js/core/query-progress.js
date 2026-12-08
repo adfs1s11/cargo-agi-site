@@ -3,7 +3,7 @@ export function showQueryProgress(container, initialStage) {
   const started = performance.now();
   const bar = document.createElement('progress');
   bar.setAttribute('aria-hidden', 'true');
-  bar.style.cssText = 'width:3.5rem;height:.55rem;vertical-align:middle;margin-right:.5rem';
+  bar.classList.add('layout-width-3-5rem-ca3c6f');
   const stage = document.createElement('span');
   const elapsed = document.createElement('span');
   elapsed.setAttribute('aria-hidden', 'true');

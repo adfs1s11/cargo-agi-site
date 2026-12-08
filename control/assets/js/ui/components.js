@@ -108,7 +108,7 @@ export function donutChart(segments, { size = 132, thickness = 15, center = '', 
       </div>
     </div>
     <div class="donut-legend">
-      ${segments.map((s) => `<div class="legend-row"><span class="legend-swatch" style="background:${s.color}"></span>${esc(s.label)}<b>${nf(s.value)}${s.unit || ''}</b></div>`).join('')}
+      ${segments.map((s) => `<div class="legend-row"><svg class="legend-swatch" width="8" height="8" aria-hidden="true"><rect width="8" height="8" rx="2" fill="${esc(s.color)}"/></svg>${esc(s.label)}<b>${nf(s.value)}${s.unit || ''}</b></div>`).join('')}
     </div>
   </div>`;
 }
@@ -120,22 +120,22 @@ export function metricBars(subscores, weights, labels) {
     const p = max ? Math.min(100, (val / max) * 100) : 0;
     return `<div class="metric">
       <div class="metric-top"><span>${esc(labels[k] || k)}</span><b>${subscores[k]===null?'미확인':round(val, 1)} / ${max}</b></div>
-      <div class="metric-bar"><span style="width:${p}%"></span></div>
+      <div class="metric-bar"><span data-meter="${Math.max(0,Math.min(100,Math.round(p))) || 0}"></span></div>
     </div>`;
   }).join('');
 }
 
-export const gradePill = (grade, label = '') => `<span class="row" style="gap:5px"><span class="grade ${grade}">${grade}</span>${label ? `<span class="small muted">${esc(label)}</span>` : ''}</span>`;
+export const gradePill = (grade, label = '') => `<span class="row layout-gap-5px-0d6046"><span class="grade ${grade}">${grade}</span>${label ? `<span class="small muted">${esc(label)}</span>` : ''}</span>`;
 
-export const companyMark = (size = 26) => `<img src="assets/logo.png" alt="M&M" style="height:${size}px;object-fit:contain">`;
+export const companyMark = (size = 26) => `<img src="assets/logo.png" alt="M&M" height="${size}" class="contain-logo">`;
 
-export const fieldRow = (label, value, cls = '') => `<div class="row-between ${cls}" style="padding:5px 0;gap:14px"><span class="small muted">${esc(label)}</span><span class="small strong" style="text-align:right">${value ?? '-'}</span></div>`;
+export const fieldRow = (label, value, cls = '') => `<div class="row-between ${cls}" data-ui-layout="layout-padding-5px-0-5c5e10"><span class="small muted">${esc(label)}</span><span class="small strong layout-text-align-right-5f3265">${value ?? '-'}</span></div>`;
 
 export const statTile = (label, value, sub = '', tone = '') => `
-  <div style="padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:#fff;min-width:0">
+  <div data-ui-layout="layout-padding-11px-12px-6317b7">
     <div class="tiny muted">${esc(label)}</div>
-    <div style="font-size:17px;font-weight:800;letter-spacing:-.03em;margin-top:3px" class="${tone}">${value}</div>
-    ${sub ? `<div class="tiny muted" style="margin-top:2px">${sub}</div>` : ''}
+    <div data-ui-layout="layout-font-size-17px-b9e844" class="${tone}">${value}</div>
+    ${sub ? `<div class="tiny muted layout-margin-top-2px-f45616">${sub}</div>` : ''}
   </div>`;
 
 export const percentLabel = (a, b) => (b ? pct((a / b) * 100, 1) : '0%');

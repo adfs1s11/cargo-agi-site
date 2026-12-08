@@ -115,9 +115,15 @@ export default function renderLoadEfficiency(view){
           try{
             const parts=[];let ledgerCount=0;
             const last=Number(to.slice(-2));
-            for(let start=1;start<=last;start+=7){
-              const end=Math.min(last,start+6);
-              const report=await transportEfficiencyMonth(month,basis.revision,basis.baseImportId,{start,end});
+            let step=last;
+            for(let start=1;start<=last;start+=step){
+              const end=Math.min(last,start+step-1);
+              let report;
+              try{report=await transportEfficiencyMonth(month,basis.revision,basis.baseImportId,step===last?undefined:{start,end});}
+              catch(e){
+                if(step!==last||!(e.status===546||e.status===504||['WORKER_LIMIT','57014','read_timeout'].includes(e.code)))throw e;
+                step=7;start=1-step;status.textContent=month+' 서버 한도 확인 · 7일씩 나누어 집계 중';continue;
+              }
             if(!view.isConnected||identity!==workspaceSession()?.nonce)return;
             if(report.month!==month||report.revision!==basis.revision||report.base!==basis.baseImportId||report.summary?.month!==month||report.includeHistory!==includeHistory||!Array.isArray(report.summary?.demand?.lots))throw Error('서버 집계 기준이 변경됐습니다. 다시 조회하세요.');
             for(const lot of report.summary.demand.lots)lot.models=new Map(lot.models);
@@ -125,7 +131,7 @@ export default function renderLoadEfficiency(view){
               parts.push(report.summary);ledgerCount+=report.ledgerCount;
             }
             versions.push(month+' 원장 '+ledgerCount.toLocaleString('ko-KR')+'건');
-            results.set(month,mergeMonthlyParts(parts));failures.delete(month);continue;
+            results.set(month,parts.length===1?parts[0]:mergeMonthlyParts(parts));failures.delete(month);continue;
           }catch(error){
             if(error.code!=='report_gateway_unavailable'&&error.status!==404)throw error;
             useServer=false;

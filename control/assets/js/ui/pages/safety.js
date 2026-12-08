@@ -48,7 +48,7 @@ export default function renderSafety(view, ctx = {}, previousFilters = {}) {
     ${pageHead('안전점검', '운송차량에 등록된 모든 차량을 자동으로 연결합니다. 차량별 점검 이력과 안전작업계획서를 확인하세요.', `
       ${planAccess?`<a class="btn btn-primary" href="#/vehicle-safety" data-link>기사 일일·분기 점검 결과</a><a class="btn btn-ghost" href="#/vehicle-safety?plans=1" data-link>관리자 안전작업계획서</a>`:''}<button class="btn btn-ghost" id="btn-export">${icon('download')} 내보내기</button>
       <button class="btn btn-primary" id="btn-import">${icon('upload')} 안전점검 업로드</button>`)}
-    <div class="grid grid-6" style="margin-bottom:14px">
+    <div class="grid grid-6 layout-margin-bottom-14px-42a6ce">
       ${kpi({ label: '등록 차량', value: nf(state.equipment.length), unit: '대', iconName: 'shield', foot: `전체 점검 대상 ${nf(fleet.length)}대 · 미점검 ${nf(unchecked)}대` })}
       ${kpi({ label: '운행 차량', value: nf(snapshot.active), unit: '대', iconName: 'truck', tone: 'good', foot: `미운행·확인불가 <b>${nf(snapshot.inactive)}</b>` })}
       ${kpi({ label: '미점검·확인 필요', value: nf(snapshot.pending), unit: '대', iconName: 'clock', tone: snapshot.pending ? 'warn' : '', foot: '미입력 점검 항목 포함' })}
@@ -57,7 +57,7 @@ export default function renderSafety(view, ctx = {}, previousFilters = {}) {
       ${kpi({ label: '평균 완료율', value: nf(snapshot.avgCompletion), unit: '%', iconName: 'target', foot: '전체 대상 · 5개 핵심 항목' })}
     </div>
     ${snapshot.pending || snapshot.action ? banner(`전체 점검 대상 <b>${nf(snapshot.total)}대</b> 중 확인 필요 <b>${nf(snapshot.pending)}대</b>, 조치 필요 <b>${nf(snapshot.action)}대</b>입니다. 점검 자료가 없는 차량은 미점검으로 표시합니다.`, 'warn') : ''}
-    <div class="toolbar" style="margin-bottom:10px">
+    <div class="toolbar layout-margin-bottom-10px-b922c8">
       ${searchInput('s-q', '차량번호·기사·운송사 검색')}
       <select class="select select-sm" id="s-company"><option value="">전체 운송사</option>${companies.map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join('')}</select>
       <select class="select select-sm" id="s-bodytype"><option value="">전체 차체</option>${bodyTypes.map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join('')}</select>
@@ -81,18 +81,18 @@ export default function renderSafety(view, ctx = {}, previousFilters = {}) {
           <div class="table-scroll board-scroll" id="safety-scroll">
             <table class="data board-table normal" id="safety-table">
               <thead><tr>
-                <th style="width:48px" class="num">No</th>
-                <th style="width:92px">운송사</th>
-                <th style="width:128px">차량번호</th>
-                <th style="width:174px">차체 / 연식</th>
-                <th class="num" style="width:66px">적재중량(t)</th>
-                <th style="width:94px">2층 낙하</th>
-                <th style="width:94px">추락방지</th>
-                <th style="width:94px">작업계획</th>
-                <th style="width:104px">특장점검</th>
-                <th style="width:104px">정기검사</th>
-                <th style="width:64px">운행</th>
-                <th style="width:82px">상태</th>
+                <th data-ui-layout="layout-width-48px-d5e438" class="num">No</th>
+                <th data-ui-layout="layout-width-92px-433b18">운송사</th>
+                <th data-ui-layout="layout-width-128px-42625f">차량번호</th>
+                <th data-ui-layout="layout-width-174px-ce5c31">차체 / 연식</th>
+                <th class="num layout-width-66px-b0797d">적재중량(t)</th>
+                <th data-ui-layout="layout-width-94px-1e272e">2층 낙하</th>
+                <th data-ui-layout="layout-width-94px-1e272e">추락방지</th>
+                <th data-ui-layout="layout-width-94px-1e272e">작업계획</th>
+                <th data-ui-layout="layout-width-104px-0b3b13">특장점검</th>
+                <th data-ui-layout="layout-width-104px-0b3b13">정기검사</th>
+                <th data-ui-layout="layout-width-64px-d3db97">운행</th>
+                <th data-ui-layout="layout-width-82px-3dfff3">상태</th>
               </tr></thead>
               <tbody id="s-body"></tbody>
             </table>
@@ -218,9 +218,9 @@ export default function renderSafety(view, ctx = {}, previousFilters = {}) {
     const driverName=linked?.name||eq?.driverName||'';
     side.innerHTML = `
       <div class="side-head">
-        <div style="flex:1;min-width:0">
-          <div class="row" style="gap:6px"><span class="badge ${s.status === 'risk' ? 'red' : s.status === 'pending' || s.status === 'planned' ? 'amber' : 'green'}">${esc(record.noSafetyRecord?'미점검':s.label)}</span><span class="tag">${esc(record.company || '-')}</span></div>
-          <h3 class="mono" style="font-size:19px;font-weight:800;margin-top:7px">${esc(record.plateNo)}</h3>
+        <div data-ui-layout="layout-flex-1-286372">
+          <div class="row layout-gap-6px-3f0497"><span class="badge ${s.status === 'risk' ? 'red' : s.status === 'pending' || s.status === 'planned' ? 'amber' : 'green'}">${esc(record.noSafetyRecord?'미점검':s.label)}</span><span class="tag">${esc(record.company || '-')}</span></div>
+          <h3 class="mono layout-font-size-19px-d6d9fd">${esc(record.plateNo)}</h3>
           <div class="small muted">${esc(record.bodyType || '-')} · ${esc(record.year || '-')}년 · ${esc(record.ageBand || '-')}</div>
         </div>
         <button class="icon-btn" id="side-close" title="닫기" aria-label="닫기">${icon('close')}</button>
@@ -253,11 +253,11 @@ export default function renderSafety(view, ctx = {}, previousFilters = {}) {
           <div class="kv"><span>검사 만료일</span><b>${esc(record.inspectionExpiry || '미입력')}</b></div><div class="kv"><span>특장업체</span><b>${esc(record.upfitter || '미입력')}</b></div>
           <div class="kv"><span>교체 예정</span><b>${esc(record.replacePlan || '미입력')}</b></div>
           <div class="kv"><span>운행</span><b>${esc(record.fleetStatus||(record.active?'운행 중':'미운행·확인불가'))}</b></div>
-          <div class="kv"><span>자료 출처 (자동 표시)</span><b class="tiny" style="max-width:190px;text-align:right;word-break:break-all">${esc(record.sourceFile || '-')}</b></div>
+          <div class="kv"><span>자료 출처 (자동 표시)</span><b class="tiny layout-max-width-190px-ac217c">${esc(record.sourceFile || '-')}</b></div>
         </div>
         <div class="side-section">
           <div class="side-title">운송차량 연결</div>
-          ${eq ? `<div class="insight" style="padding:9px 10px">${icon('truck')}<div><b>${esc(eq.plateNo)}</b> · ${esc(eq.type)} ${esc(eq.model || '')}<br><span class="tiny">${driverName ? `배정 기사 ${esc(driverName)}` : '기사 미배정'} · 보험 ${esc(eq.insuranceExpiry || '-')}</span></div></div>` : `<div class="small muted" style="margin-bottom:8px">운송차량에 아직 등록되지 않았습니다.</div>`}
+          ${eq ? `<div class="insight layout-padding-9px-10px-320afb">${icon('truck')}<div><b>${esc(eq.plateNo)}</b> · ${esc(eq.type)} ${esc(eq.model || '')}<br><span class="tiny">${driverName ? `배정 기사 ${esc(driverName)}` : '기사 미배정'} · 보험 ${esc(eq.insuranceExpiry || '-')}</span></div></div>` : `<div class="small muted layout-margin-bottom-8px-8e26c5">운송차량에 아직 등록되지 않았습니다.</div>`}
           <a class="btn btn-sm btn-ghost w-full" href="#/equipment?q=${encodeURIComponent(record.plateNo)}" data-link>운송차량 목록에서 보기</a>
         </div>
         <div class="side-actions">
@@ -300,7 +300,7 @@ export default function renderSafety(view, ctx = {}, previousFilters = {}) {
         ${text('sa-special', '특장점검 최근일', d.specialInspection)}
         ${text('sa-regular', '정기검사일', d.regularInspection)}
       </div>`,
-      foot: `${record ? '<button class="btn btn-danger" id="sa-del" style="margin-right:auto">삭제</button>' : ''}<button class="btn btn-ghost" data-close>취소</button><button class="btn btn-primary" id="sa-save">저장</button>`,
+      foot: `${record ? '<button class="btn btn-danger" id="sa-del" data-ui-layout="layout-margin-right-auto-b01451">삭제</button>' : ''}<button class="btn btn-ghost" data-close>취소</button><button class="btn btn-primary" id="sa-save">저장</button>`,
       onMount(el, close) {
         const val = (id) => el.querySelector(id).value.trim();
         el.querySelector('#sa-save').onclick = async () => {
@@ -363,7 +363,7 @@ export default function renderSafety(view, ctx = {}, previousFilters = {}) {
         <p>XLSX · XLS · CSV · 차량번호/운송사 헤더 자동 인식 · 원본 파일은 수정하지 않습니다</p>
         <input type="file" id="sa-file" accept=".xlsx,.xls,.xlsm,.csv" class="hidden">
       </div>
-      <div id="sa-result" style="margin-top:14px"></div>`,
+      <div id="sa-result" data-ui-layout="layout-margin-top-14px-c53ea1"></div>`,
       foot: `<button class="btn btn-ghost" data-close>닫기</button><button class="btn btn-primary" id="sa-commit" disabled>${icon('upload')} 가져오기</button>`,
       onMount(el, close) {
         const dz = el.querySelector('#sa-dz');
@@ -384,18 +384,18 @@ export default function renderSafety(view, ctx = {}, previousFilters = {}) {
             session.file = file.name;
             commit.disabled = !session.parsed.rows.length;
             result.innerHTML = `
-              <div class="file-card" style="margin-bottom:10px">
+              <div class="file-card layout-margin-bottom-10px-b922c8">
                 <div class="fi">${icon('shield')}</div>
                 <div class="meta"><strong>${esc(file.name)}</strong><small>${esc(session.parsed.sheetName)} · ${session.parsed.headerRow}행 헤더 · ${nf(session.parsed.totals.rows)}대</small></div>
                 <span class="badge green">인식 완료</span>
               </div>
-              <div class="row" style="gap:6px;margin-bottom:10px">
+              <div class="row layout-gap-6px-81d317">
                 <span class="badge blue">${nf(session.parsed.totals.rows)}대</span>
                 <span class="badge green">운행 ${nf(session.parsed.totals.active)}대</span>
                 <span class="badge gray">${esc(session.parsed.totals.companies.join(' · '))}</span>
                 ${session.parsed.totals.duplicates ? `<span class="badge amber">차량번호 중복 ${session.parsed.totals.duplicates}</span>` : ''}
               </div>
-              ${session.parsed.warnings.length ? `<div class="insight warn" style="margin-bottom:10px">${icon('warning')}<div>${session.parsed.warnings.slice(0, 3).map(esc).join('<br>')}</div></div>` : ''}
+              ${session.parsed.warnings.length ? `<div class="insight warn layout-margin-bottom-10px-b922c8">${icon('warning')}<div>${session.parsed.warnings.slice(0, 3).map(esc).join('<br>')}</div></div>` : ''}
               <label class="check"><input type="checkbox" id="sa-replace" checked> 기존 안전점검 자료를 이 파일로 교체 (권장)</label>`;
           } catch (err) {
             result.innerHTML = `<div class="insight warn">${icon('warning')}<div>${esc(err.message)}</div></div>`;

@@ -174,9 +174,9 @@ export function openWorkdatePicker() {
         <label>직접 선택</label>
         <input class="input" type="date" id="wd-input" value="${currentFlow()?.date || state.workdate || todayStr()}">
       </div>
-      <div class="section" style="margin-top:16px">
+      <div class="section layout-margin-top-16px-92c18f">
         <div class="section-head"><h3>배차 데이터가 있는 날짜</h3><span class="hint">${dates.length}일</span></div>
-        <div class="chips" style="max-height:220px;overflow:auto">
+        <div class="chips layout-max-height-220px-e9391a">
           ${dates.slice(0, 60).map((d) => `<button class="chip-toggle ${d === state.workdate ? 'on' : ''}" data-wd="${d}">${d.slice(5)}</button>`).join('') || `<span class="muted small">${supabaseMode()&&!workspaceStoresReady(['dispatch'])?'날짜를 직접 선택하면 해당 일자를 조회합니다.':'배차 데이터가 없습니다.'}</span>`}
         </div>
       </div>`,
@@ -210,7 +210,7 @@ export function openMobileHub() {
         <a href="#/m/agent" data-link data-close>${'<div class="h-ic">' + icon('pin') + '</div>'}<strong>주재원용</strong><small>현장 도착·출고 확인</small></a>
         <a href="#/m/customer" data-link data-close>${'<div class="h-ic">' + icon('search') + '</div>'}<strong>고객용</strong><small>차량 위치·배송 조회</small></a>
       </div>
-      <div class="insight" style="margin-top:16px">${icon('info')}<div>모바일 화면은 같은 데이터를 사용합니다. 기사 이름 또는 차대번호로 접속하며, 추후 사내 계정·링크 배포로 확장할 수 있습니다.</div></div>`,
+      <div class="insight layout-margin-top-16px-92c18f">${icon('info')}<div>모바일 화면은 같은 데이터를 사용합니다. 기사 이름 또는 차대번호로 접속하며, 추후 사내 계정·링크 배포로 확장할 수 있습니다.</div></div>`,
   });
 }
 

@@ -26,7 +26,7 @@ export async function openNotice({view,row,day,api,formDialog}){
  if(!view.isConnected)return;
  const text=noticeText(row,day);
  const dialog=document.createElement('dialog');dialog.className='kgm-dialog kgm-workspace';
- dialog.innerHTML='<h2>고객 안내</h2><p>'+esc([row.customer,row.salesOffice,row.customerName,row.destination].filter(Boolean).join(' · '))+'</p><p>등록 수신처 <b>'+esc(recipient.name||'미등록')+' '+esc(recipient.phone)+'</b></p><pre style="white-space:pre-wrap">'+esc(text)+'</pre><div class="kgm-actions"><button data-edit>수신처 등록·수정</button><button data-sms disabled>회사 문자 발송</button><button data-kakao disabled>카카오 알림톡 발송</button><button data-check>발송 상태 확인</button><button data-close>닫기</button></div><p data-result role="status"></p>';
+ dialog.innerHTML='<h2>고객 안내</h2><p>'+esc([row.customer,row.salesOffice,row.customerName,row.destination].filter(Boolean).join(' · '))+'</p><p>등록 수신처 <b>'+esc(recipient.name||'미등록')+' '+esc(recipient.phone)+'</b></p><pre data-ui-layout="layout-white-space-pre-wrap-092af9">'+esc(text)+'</pre><div class="kgm-actions"><button data-edit>수신처 등록·수정</button><button data-sms disabled>회사 문자 발송</button><button data-kakao disabled>카카오 알림톡 발송</button><button data-check>발송 상태 확인</button><button data-close>닫기</button></div><p data-result role="status"></p>';
  view.append(dialog);dialog.showModal();
  const close=()=>{dialog.close();dialog.remove();};
  dialog.oncancel=e=>{e.preventDefault();close();};

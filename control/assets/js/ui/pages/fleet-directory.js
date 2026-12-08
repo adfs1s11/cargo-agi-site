@@ -58,11 +58,11 @@ export async function openFleetDirectory(){
   rows.forEach(({d,eq},i)=>{
    const label=chart?(d?dept(d)+' › '+team(d):'기사 미연결 차량'):'검색 결과';
    if(!groups.has(label))groups.set(label,[]);
-   const previews=chart?[[d,'기사 사진'],[eq,'차량 사진']].filter(([r])=>r?.directoryCard?.photoPath).map(([r,label])=>'<img alt="'+label+'" loading="lazy" width="42" height="42" style="object-fit:contain;border-radius:4px" data-directory-thumb="'+esc(r.directoryCard.photoPath)+'">').join(''):'';
-   groups.get(label).push('<button class="btn btn-ghost" type="button" data-card="'+i+'" style="justify-content:flex-start;text-align:left;white-space:normal">'+previews+esc([d?.name||'기사 미연결',eq?.plateNo||'차량 미연결'].join(' · '))+'</button>');
+   const previews=chart?[[d,'기사 사진'],[eq,'차량 사진']].filter(([r])=>r?.directoryCard?.photoPath).map(([r,label])=>'<img alt="'+label+'" loading="lazy" width="42" height="42" data-ui-layout="layout-object-fit-contain-ecac89" data-directory-thumb="'+esc(r.directoryCard.photoPath)+'">').join(''):'';
+   groups.get(label).push('<button class="btn btn-ghost" type="button" data-card="'+i+'" data-ui-layout="layout-justify-content-flex-start-184a68">'+previews+esc([d?.name||'기사 미연결',eq?.plateNo||'차량 미연결'].join(' · '))+'</button>');
   });
   el.querySelector('[data-total]').textContent='기사 '+new Set(rows.flatMap(r=>r.d?[r.d.id]:[])).size+'명 · 차량 '+new Set(rows.flatMap(r=>r.eq?[r.eq.id]:[])).size+'대';
-  list.innerHTML=[...groups].sort(([a],[b])=>a.localeCompare(b,'ko')).map(([g,items])=>'<section><h3>'+esc(g)+'</h3><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:6px">'+items.join('')+'</div></section>').join('')||'<p>검색 결과가 없습니다.</p>';
+  list.innerHTML=[...groups].sort(([a],[b])=>a.localeCompare(b,'ko')).map(([g,items])=>'<section><h3>'+esc(g)+'</h3><div data-ui-layout="layout-display-grid-9530b4">'+items.join('')+'</div></section>').join('')||'<p>검색 결과가 없습니다.</p>';
   thumbnails.refresh();
  }
  function card({d,eq}){
@@ -73,7 +73,7 @@ export async function openFleetDirectory(){
   for(const [record,label] of [[d,'기사 사진'],[eq,'차량 사진']]){
    const path=record?.directoryCard?.photoPath;if(!path)continue;
    const box=detail.querySelector('[data-photo="'+label+'"]');
-   directoryPhotoUrl(path).then(url=>{const img=new Image();img.alt=label;img.style.cssText='max-width:100%;height:180px;object-fit:contain';img.onerror=()=>box.textContent='사진을 다시 조회하세요.';img.src=url;box.replaceChildren(img);}).catch(()=>box.textContent='사진 조회 권한과 연결을 확인하세요.');
+   directoryPhotoUrl(path).then(url=>{const img=new Image();img.alt=label;img.classList.add('layout-max-width-100--116555');img.onerror=()=>box.textContent='사진을 다시 조회하세요.';img.src=url;box.replaceChildren(img);}).catch(()=>box.textContent='사진 조회 권한과 연결을 확인하세요.');
   }
   const save=detail.querySelector('[data-save]');if(save)save.onclick=async()=>{
    save.disabled=true;const status=detail.querySelector('[role=status]');

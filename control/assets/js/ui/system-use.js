@@ -38,7 +38,7 @@ export async function saveUsageDate(day,edits) {
 
 export function openUsageEditor(onSaved,{driverId='',day=todayStr()}={}) {
   if(!canCheckUsage())return;
-  openModal({title:'시스템 활용 확인',size:'wide',body:`<div class="form-grid"><label>확인일<input class="input" id="use-day" type="date" value="${esc(day)}" max="${todayStr()}"></label><label>기사 검색<input class="input" id="use-search" placeholder="이름 또는 차량번호"></label></div><p class="small muted">모바일 TMS 등 업무 시스템 사용을 확인한 날짜만 평가합니다. 미확인은 계산에서 제외합니다.</p><div style="max-height:42vh;overflow:auto"><table class="table"><thead><tr><th>기사</th><th>차량</th><th>사용 여부</th></tr></thead><tbody id="use-rows"></tbody></table></div><p role="status" id="use-status"></p>`,
+  openModal({title:'시스템 활용 확인',size:'wide',body:`<div class="form-grid"><label>확인일<input class="input" id="use-day" type="date" value="${esc(day)}" max="${todayStr()}"></label><label>기사 검색<input class="input" id="use-search" placeholder="이름 또는 차량번호"></label></div><p class="small muted">모바일 TMS 등 업무 시스템 사용을 확인한 날짜만 평가합니다. 미확인은 계산에서 제외합니다.</p><div data-ui-layout="layout-max-height-42vh-8847b3"><table class="table"><thead><tr><th>기사</th><th>차량</th><th>사용 여부</th></tr></thead><tbody id="use-rows"></tbody></table></div><p role="status" id="use-status"></p>`,
     foot:'<button class="btn btn-ghost" data-close>닫기</button><button class="btn btn-primary" id="use-save">확인값 저장</button>',onMount(el,close){
       const field=el.querySelector('#use-day'),search=el.querySelector('#use-search'),body=el.querySelector('#use-rows'),status=el.querySelector('#use-status'),save=el.querySelector('#use-save');
       let date=field.value,applied=false;
