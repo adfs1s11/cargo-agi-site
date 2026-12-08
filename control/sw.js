@@ -1,8 +1,8 @@
 /* M&M 통합 운송 관제 — 오프라인 앱 셸 */
 const CACHE_PREFIX = 'mmtc-control-';
-const CACHE = CACHE_PREFIX + 'v276-yard-scan-r2';
+const CACHE = CACHE_PREFIX + 'v277-yard-front';
 const ASSETS = [
-  "./assets/js/ui/agent-yard.js?v=20261208-yard-scan-r2",
+  "./assets/js/ui/agent-yard.js?v=20261208-yard-front",
   "./assets/css/port-workspace.css?v=20261207-port-crew",
   "./assets/js/ui/port-crew.js?v=20261207-port-crew",
   "./assets/js/ui/port-manifest.js?v=20261207-port-crew",

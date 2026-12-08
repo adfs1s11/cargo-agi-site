@@ -39,8 +39,8 @@ export function mountAgentYard(host,request=args=>workspaceRpc('mm_agent_yard',a
  }
  function draw(){
   const digits=Array.from({length:10},(_,i)=>'<button class="btn" type="button" data-digit="'+i+'" '+(ten==='0'&&i===0?'disabled':'')+'>'+i+'</button>').join('');
-  picker.innerHTML='<section class="role-card"><h3>차량 위치</h3><p>번호 구역</p><div class="yard-keys">'+[...'ABCDEF'].map(z=>zoneButton(z,zone)).join('')+'</div><p>앞·뒤 구역</p><div class="yard-keys">'+[...'ABCDEFG'].map(z=>zoneButton('W'+z,zone)).join('')+'</div>'+
-   (zone?'<h3>'+zone+(zone.startsWith('W')?' · 방향 선택':ten===''?' · 번호 첫째 자리':('-'+ten+'□ · 둘째 자리'))+'</h3><p>'+(zone.startsWith('W')?'방향을 누르면 위치가 저장됩니다.':ten===''?'01~99 중 첫째 자리를 누르세요.':'둘째 자리를 누르면 위치가 저장됩니다.')+'</p><div class="yard-keys">'+(zone.startsWith('W')?'<button class="btn" data-side="앞">앞</button><button class="btn" data-side="뒤">뒤</button>':digits)+'</div>':'')+'</section>';
+  picker.innerHTML='<section class="role-card"><h3>차량 위치</h3><p>번호 구역</p><div class="yard-keys">'+[...'ABCDEF'].map(z=>zoneButton(z,zone)).join('')+'</div><p>W 구역 · 누르면 ‘앞’으로 저장</p><div class="yard-keys">'+[...'ABCDEFG'].map(z=>zoneButton('W'+z,zone)).join('')+'</div>'+
+   (zone?'<h3>'+zone+(ten===''?' · 번호 첫째 자리':('-'+ten+'□ · 둘째 자리'))+'</h3><p>'+(ten===''?'01~99 중 첫째 자리를 누르세요.':'둘째 자리를 누르면 위치가 저장됩니다.')+'</p><div class="yard-keys">'+digits+'</div>':'')+'</section>';
  }
  async function save(position){
   if(saving||!order)return;saving=true;
@@ -109,8 +109,8 @@ export function mountAgentYard(host,request=args=>workspaceRpc('mm_agent_yard',a
  match.onclick=e=>{const b=e.target.closest('[data-order]');if(b&&!saving)select(orders[Number(b.dataset.order)]);};
  picker.onclick=e=>{
   const b=e.target.closest('button');if(!b||saving||!order)return;
+  if(b.dataset.zone?.startsWith('W')){save(b.dataset.zone+' 앞');return;}
   if(b.dataset.zone){zone=b.dataset.zone;ten='';draw();return;}
-  if(b.dataset.side){save(zone+' '+b.dataset.side);return;}
   if(b.dataset.digit!==undefined){if(ten===''){ten=b.dataset.digit;draw();}else save(zone+'-'+ten+b.dataset.digit);}
  };
 }
