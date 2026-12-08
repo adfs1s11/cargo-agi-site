@@ -31,7 +31,7 @@ export async function sourceCall(config, action, payload={}) {
   if(String(config.token || '').length<32)throw Error('연결 토큰은 32자 이상이어야 합니다.');
   const ctrl=new AbortController(), timer=setTimeout(()=>ctrl.abort(),45000);
   try {
-    const response=await fetch(config.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({token:config.token,action,payload}),signal:ctrl.signal,redirect:'follow',cache:'no-store'});
+    const response=await fetch(config.url,{method:'POST',credentials:'omit',referrerPolicy:'no-referrer',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({token:config.token,action,payload}),signal:ctrl.signal,redirect:'follow',cache:'no-store'});
     if(!response.ok)throw Error('연결 응답 오류 ('+response.status+')');
     let data;try{data=await response.json();}catch{throw Error('연결 주소·배포 권한·읽기 전용 코드 버전을 확인하세요.');}
     if(!data.ok)throw Error(data.error || '원본 조회 실패');

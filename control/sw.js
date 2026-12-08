@@ -1,7 +1,8 @@
 /* M&M 통합 운송 관제 — 오프라인 앱 셸 */
 const CACHE_PREFIX = 'mmtc-control-';
-const CACHE = CACHE_PREFIX + 'v277-yard-front';
+const CACHE = CACHE_PREFIX + 'v278-sheet-session';
 const ASSETS = [
+  "./assets/js/core/sheet-connection.js?v=20261208-sheet-session",
   "./assets/js/ui/agent-yard.js?v=20261208-yard-front",
   "./assets/css/port-workspace.css?v=20261207-port-crew",
   "./assets/js/ui/port-crew.js?v=20261207-port-crew",
@@ -119,13 +120,13 @@ const ASSETS = [
   "./assets/js/core/settlement.js",
   "./assets/js/core/shared-auth.js?v=20261206-session-security",
   "./assets/js/core/shared-fleet.js",
-  "./assets/js/core/sheet-import.js?v=20261204-dispatch-review",
+  "./assets/js/core/sheet-import.js?v=20261208-sheet-session",
   "./assets/js/core/sheet-match-policy.js",
   "./assets/js/core/signature-workbook.js",
   "./assets/js/core/staff-device.js?v=20261206-session-security",
   "./assets/js/core/startup-parts.js?v=20261204-daily",
   "./assets/js/core/supabase-cloud.js?v=20261206-session-security",
-  "./assets/js/core/supabase-session.js?v=20261207-private-evidence",
+  "./assets/js/core/supabase-session.js?v=20261208-sheet-session",
   "./assets/js/core/system-use.js",
   "./assets/js/core/tesla-pool-report.js?v=20261203-equipment-input",
   "./assets/js/core/test-account-identity.js",
@@ -252,7 +253,7 @@ const ASSETS = [
   "./assets/js/ui/route-packing.js?v=20261204-dispatch-review",
   "./assets/js/ui/safety-plan-products.js",
   "./assets/js/ui/server-sheet-status.js?v=20261207-import-home",
-  "./assets/js/ui/sheet-import-modal.js?v=20261204-dispatch-review",
+  "./assets/js/ui/sheet-import-modal.js?v=20261208-sheet-session",
   "./assets/js/ui/sheet-sync-panel.js?v=20261204-dispatch-review",
   "./assets/js/ui/shell.js?v=20261205-board-pages",
   "./assets/js/ui/showroom-notices.js?v=20261207-zeekr-form",

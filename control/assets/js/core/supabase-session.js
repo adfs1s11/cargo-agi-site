@@ -75,11 +75,13 @@ async function purgeSessionDatabases(current,allSlots=false){
 }
 export function clearSupabaseSession(){
  const current=session;
+ const owner=profile?.id||current?.user?.id;
+ if(owner){try{localStorage.removeItem('mmtc.sheet.connection.v1:'+owner);}catch{/* Storage can be blocked in private browsing. */}}
  const marker=sessionStorage.getItem('mmtc.supabase.cache');
  clearTimeout(deadlineTimer);clearTimeout(warningTimer);warnedDevice=null;
  generation++;session=null;profile=null;refreshing=null;
  for(const key of Object.keys(sessionStorage)){
-   if(key===KEY||key==='mmtc.login.notice'||key==='mmtc.shared.session.v1'||key==='mmtc.admin.session.v1'||key.startsWith('mmtc.supabase.action.'))sessionStorage.removeItem(key);
+   if(key===KEY||key==='mmtc.login.notice'||key==='mmtc.shared.session.v1'||key==='mmtc.admin.session.v1'||key.startsWith('mmtc.supabase.action.')||key.startsWith('mmtc.sheet.connection.v1:'))sessionStorage.removeItem(key);
  }
  if(!current&&!marker)return cleaning;
  const removal=Promise.all([purgeWorkspaceCache(marker||undefined),purgeSessionDatabases(current)]);
