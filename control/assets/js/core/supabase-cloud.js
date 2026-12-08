@@ -22,7 +22,10 @@ let fastStart=false;
 export function enableFastWorkspaceStart(){fastStart=true;}
 let pollFailures=0,nextPollAt=0;
 let snapshot=null,busy=false,dirty=false,refresh=()=>{},timer,pollTimer,writeEpoch=0,unsubscribe,lastSaveError=null,lastSaveStatus=null;
-export const hasPendingSupabase=()=>dirty||busy||db.workspaceWriting();
+let pendingCount=null,lastWriteAt=null,leaving=false,saving=false;
+export function pendingSaveInfo(){return {count:pendingCount,time:lastWriteAt};}
+export function leaveAfterWarning(){leaving=true;clearTimeout(timer);clearInterval(pollTimer);}
+export const hasPendingSupabase=()=>dirty||saving||db.workspaceWriting();
 // Browser shutdown is best effort. Never discard a queued change or BFCache session.
 window.addEventListener('pagehide',e=>{
  const current=workspaceSession();
@@ -51,9 +54,10 @@ function status(message,error=false){
  let el=document.getElementById('supabase-workspace-status');
  if(!el){
   el=document.createElement('details');el.id='supabase-workspace-status';
-  el.innerHTML='<summary><span data-sync-label role="status"></span></summary><p data-sync-message></p><p data-sync-basis></p><button id="sb-save-retry" class="btn btn-xs"></button> <button id="sb-work-backup" class="btn btn-xs">작업 백업</button>';
+  el.innerHTML='<summary><span data-sync-label role="status"></span></summary><p data-sync-message></p><p data-sync-basis></p><button id="sb-save-retry" class="btn btn-xs"></button> <button id="sb-work-backup" class="btn btn-xs">작업 백업</button> <button id="sb-exit" class="btn btn-xs">로그아웃</button>';
   document.getElementById('app').after(el);
   el.ontoggle=()=>{if(el.open)showRevisionTime(el.querySelector('[data-sync-basis]'),snapshot?.manifest);};
+  el.querySelector('#sb-exit').onclick=()=>window.dispatchEvent(new Event('workspace-request-logout'));
   el.querySelector('#sb-save-retry').onclick=retrySupabase;
   el.querySelector('#sb-work-backup').onclick=async()=>downloadJson(await db.exportAll(),'M&M_개인작업_복구백업.json');
  }
@@ -119,7 +123,7 @@ function commandChanges(changes){return changes.map(c=>{
 });}
 export async function flushSupabase({autoRetry=true}={}){
  if(busy||!snapshot||!dirty)return;
- busy=true;lastSaveError=null;lastSaveStatus=null;document.getElementById('app')?.setAttribute('inert','');
+ saving=true;busy=true;lastSaveError=null;lastSaveStatus=null;document.getElementById('app')?.setAttribute('inert','');
  const epoch=writeEpoch;
  try{
   if(!snapshot.manifest.writeEnabled)throw Error('운영 저장 활성화 전입니다.');
@@ -130,12 +134,13 @@ export async function flushSupabase({autoRetry=true}={}){
    if(!changes.length){dirty=writeEpoch!==epoch;if(!dirty)dirtyStores.clear();else {clearTimeout(timer);timer=setTimeout(flushSupabase,0);}status(`서버 저장 확인 완료 · ${snapshot.manifest.revision}차 · 변경 없음`);return;}
    const prepared=commandChanges(changes),chunks=partitionChanges(prepared);
    if(chunks.length>1&&changes.some(c=>c.store==='assignments'))throw Error('편성과 관련 운송은 한 번에 저장해야 합니다. 선택 범위를 줄이세요.');
-   queue={chunks,cursor:0,changes,command:null};await localQueue(queue);
+   queue={chunks,cursor:0,changes,command:null,queuedAt:lastWriteAt||Date.now()};await localQueue(queue);
   }
   const transportCount=chunk=>chunk.reduce((n,c)=>n+Number(c.store==='dispatch'),0);
   const totals=queue.chunks.map(transportCount),total=totals.reduce((a,b)=>a+b,0);
   let acknowledged=totals.slice(0,queue.cursor).reduce((a,b)=>a+b,0);
   function report(){
+   pendingCount=queue.chunks.slice(queue.cursor).reduce((n,c)=>n+c.length,0);lastWriteAt=queue.queuedAt||lastWriteAt;
    const label=total?'배차 '+acknowledged.toLocaleString()+' / '+total.toLocaleString()+'건 서버 확인':'서버 저장 확인 중';
    status(label+' · '+queue.cursor+' / '+queue.chunks.length+'묶음 완료');
    document.dispatchEvent(new CustomEvent('workspace-save-progress',{detail:{label,done:acknowledged,total,batches:queue.cursor,batchTotal:queue.chunks.length}}));
@@ -154,7 +159,7 @@ export async function flushSupabase({autoRetry=true}={}){
   status(dirty?'추가 변경 저장 대기':`서버 저장 완료 · ${snapshot.manifest.revision}차`);
   if(dirty){clearTimeout(timer);timer=setTimeout(flushSupabase,0);}
  }catch(e){dirty=true;lastSaveStatus=e.status;lastSaveError=syncFailureMessage(e,'save');status(lastSaveError,true);}
- finally{busy=false;document.getElementById('app')?.removeAttribute('inert');}
+ finally{saving=false;busy=false;document.getElementById('app')?.removeAttribute('inert');}
  if(autoRetry&&dirty&&lastSaveStatus===409&&await rebaseRejectedQueue(true)){
   await flushSupabase({autoRetry:false});
  }
@@ -240,8 +245,8 @@ export async function reloadSupabase(){
 }
 export function startSupabase(onRefresh){
  refresh=onRefresh;
- unsubscribe?.();unsubscribe=db.onWrite(stores=>{if(!stores.some(s=>snapshot.loadedStores.includes(s)))return;for(const store of stores)if(snapshot.loadedStores.includes(store))dirtyStores.add(store);writeEpoch++;dirty=true;status('서버 저장 대기 · 완료 안내 전까지 창을 닫지 마세요.');clearTimeout(timer);timer=setTimeout(flushSupabase,1200);});
- window.addEventListener('beforeunload',e=>{if(dirty||busy){e.preventDefault();e.returnValue='';}});
+ unsubscribe?.();unsubscribe=db.onWrite(stores=>{if(!stores.some(s=>snapshot.loadedStores.includes(s)))return;for(const store of stores)if(snapshot.loadedStores.includes(store))dirtyStores.add(store);writeEpoch++;pendingCount=null;lastWriteAt=Date.now();dirty=true;status('서버 저장 대기 · 완료 안내 전까지 창을 닫지 마세요.');clearTimeout(timer);timer=setTimeout(flushSupabase,1200);});
+ window.addEventListener('beforeunload',e=>{if(!leaving&&hasPendingSupabase()){e.preventDefault();e.returnValue='';}});
  clearInterval(pollTimer);pollTimer=setInterval(poll,30000);
  if(dirty)flushSupabase();
 }

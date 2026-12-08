@@ -1,6 +1,7 @@
 import {initSharedAccess,sharedMode,sharedSession,sharedAuthenticated,sharedLogin,sharedChange,clearSharedSession,sharedCall} from './shared-auth.js';
 import {supabaseMode} from './supabase-session.js';
-import {hasPendingSupabase,flushSupabase} from './supabase-cloud.js';
+import {confirmBox} from './utils.js';
+import {hasPendingSupabase,confirmSupabaseSaved,pendingSaveInfo,leaveAfterWarning} from './supabase-cloud.js';
 export {sharedMode} from './shared-auth.js';
 /* Browser-local demonstration access. Production access requires server authentication. */
 const ACCOUNT_KEY = 'mmtc.admin.account.v1';
@@ -48,13 +49,22 @@ export async function login(username, password) {
   sessionStorage.setItem(SESSION_KEY, JSON.stringify({ revision: account.revision, expires: Date.now() + MAX_AGE }));
   return true;
 }
-export async function logout() {
+let logoutRequest;
+export function logout(){
+  return logoutRequest??=finishLogout().finally(()=>{logoutRequest=null;});
+}
+window.addEventListener('workspace-request-logout',logout);
+async function finishLogout() {
   if (supabaseMode() && hasPendingSupabase()) {
-    try { await flushSupabase(); } catch { /* The pending flag also covers failed saves. */ }
-    if (hasPendingSupabase()) {
-      alert('서버 저장 확인이 끝나지 않았습니다. 화면 하단 저장 상태를 확인하고 작업을 백업하세요.');
-      return;
+    let timer;
+    try {await Promise.race([confirmSupabaseSaved({timeoutMs:5000}),new Promise(resolve=>{timer=setTimeout(resolve,5000);})]);}
+    catch {} finally {clearTimeout(timer);}
+    if(hasPendingSupabase()){
+      const {count,time}=pendingSaveInfo();
+      const summary=(count===null?'대기 건수 확인 중':'남은 변경 '+count+'건')+(time?' · 마지막 변경 '+new Date(time).toLocaleTimeString('ko-KR'):'');
+      if(!await confirmBox(summary+' · 지금 로그아웃하면 서버에서 확인되지 않은 변경이 이 PC에서 삭제될 수 있습니다. 작업 백업이 필요하면 취소하세요.',{title:'저장 확인 대기 중',ok:'그래도 로그아웃',danger:true}))return;
     }
+    leaveAfterWarning();
   }
   if (sharedMode()) {
     await sharedCall('auth.logout');

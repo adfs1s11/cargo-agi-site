@@ -1,3 +1,4 @@
+import {workspaceRpc,workspaceSession} from '../../core/supabase-session.js';
 import {showRevisionTime} from '../../core/workspace-freshness.js';
 import {displayedWorkspaceBasis,ensureWorkspaceStores,ensureReferenceHistory} from '../../core/supabase-cloud.js';
 import {NORMAL_STORES} from '../../core/workspace-lazy.js';
@@ -15,6 +16,7 @@ import { photoUsage, cleanupPhotos } from '../../core/photos.js';
 import { pageHead, field, banner, sectionHead } from '../components.js';
 import { renderSidebar, updateStorage } from '../shell.js';
 
+let recentStorage=null;
 const TABS = [
   ['general', '브랜드·데이터'],
   ['eval', '평가 기준'],
@@ -38,6 +40,9 @@ export default function renderSettings(view, ctx = {}) {
   `;
 
   const body = $('#tab-body');
+  let storageRequest=0;
+  const storageScope=workspaceSession()?.nonce||'local';
+  let lastStorage=recentStorage?.scope===storageScope?recentStorage:null;
   const draw = async () => {
     $$('#tabs button').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
     if (tab === 'general') drawGeneral();
@@ -332,11 +337,22 @@ export default function renderSettings(view, ctx = {}) {
   /* ---------------- 저장공간 ---------------- */
   async function drawStorage() {
     body.textContent='첨부 사진과 참조 자료를 확인하는 중입니다…';
-    try {if(sharedOnlineMode())await ensureWorkspaceStores(['photos','incidents','safety']);}
-    catch(e){if(tab==='storage'&&body.isConnected)body.textContent='저장공간 조회 실패 · '+e.message;return;}
-    const usage = await photoUsage();
-    const est = await db.estimateStorage();
-    if(tab!=='storage'||!body.isConnected)return;
+    const ticket=++storageRequest;
+    const active=()=>ticket===storageRequest&&tab==='storage'&&body.isConnected;
+    let timer,usage,est;
+    try{
+      [usage,est]=await Promise.race([
+        Promise.all([sharedOnlineMode()?workspaceRpc('tms_photo_totals',{},{timeoutMs:9000}):photoUsage(),db.estimateStorage()]),
+        new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('조회 시간 초과')),10000);})
+      ]);
+      if(!active())return;
+      lastStorage=recentStorage={scope:storageScope,usage,est,time:new Date().toLocaleTimeString('ko-KR')};
+    }catch{
+      if(!active())return;
+      body.innerHTML='<p role="status">저장공간을 확인하지 못했습니다.</p><button class="btn" data-storage-retry>다시 확인</button>';
+      if(lastStorage){const p=document.createElement('p');p.textContent='마지막 확인 '+lastStorage.time+' · 사진 '+nf(lastStorage.usage.count)+'장 · '+(lastStorage.usage.bytes/1048576).toFixed(1)+'MB'+(lastStorage.est?' · 브라우저 사용량 '+(lastStorage.est.usage/1048576).toFixed(1)+'MB':'');body.append(p);}
+      body.querySelector('button').onclick=drawStorage;return;
+    }finally{clearTimeout(timer);}
     body.innerHTML = `
       <div class="grid grid-2">
         <div class="card card-pad">
@@ -372,6 +388,7 @@ export default function renderSettings(view, ctx = {}) {
         </div>
       </div>`;
     $('#photo-clean').onclick = async () => {
+      if(sharedOnlineMode())await ensureWorkspaceStores(['photos','incidents','safety']);
       const r = await cleanupPhotos({ keepDays: 180 });
       toast(`사진 ${r.removed}장 · ${(r.bytes / 1048576).toFixed(1)}MB를 정리했습니다.`, 'success');
       updateStorage();

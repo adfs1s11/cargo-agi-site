@@ -8,11 +8,11 @@ export function validDriverName(value){
   return /\p{L}/u.test(name)&&!/[?\uFFFD]/u.test(name)&&!nonPersonDriver(name)&&!nonDrivers.has(name.replace(/\s/g,'').toLowerCase());
 }
 
-const companyLabels = new Map([['텍산','텍산'],['텍싼','텍산'],['h1','H1'],['gcc','GCC'],['개별','개별']]);
+const companyLabels = new Map([['텍산','텍산'],['텍싼','텍산'],['h1','H1'],['gcc','GCC'],['sw','SW'],['개별','개별']]);
 export function driverIdentity(name, affiliation='') {
   const raw = String(name ?? '').trim(), original = String(affiliation ?? '').trim();
   const company = companyLabels.get(original.toLowerCase()) || original;
-  const suffix = raw.match(/^([가-힣]{2,4})[ ·_-]*(텍산|텍싼|개별|gcc|h1)$/i);
+  const suffix = raw.match(/^([가-힣]{2,4}\d*)[ ·_-]*(텍산|텍싼|개별|gcc|h1|sw)$/i);
   if (suffix && (!company || company === companyLabels.get(suffix[2].toLowerCase()))) {
     return {name:suffix[1], company:companyLabels.get(suffix[2].toLowerCase())};
   }

@@ -1,6 +1,7 @@
+import {readDispatchSheet as sourceCall} from '../core/supabase-session.js';
 import {workspaceProfile,workspaceRpc,supabaseMode} from '../core/supabase-session.js';
 import {recoverSheetConnection} from '../core/sheet-connection.js';
-import {sourceCall,spreadsheetId} from '../core/sheet-import.js';
+import {spreadsheetId} from '../core/sheet-import.js';
 import {esc} from '../core/utils.js';
 import {readSheetStatus,sheetDayText,sheetRunLabel,koreaTime} from '../core/workspace-freshness.js';
 

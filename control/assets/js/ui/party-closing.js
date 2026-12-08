@@ -5,7 +5,7 @@ import {bindClosingOverview} from './closing-overview.js';
 import {state} from '../core/data.js';
 import {calculateSettlement,loadSettlementData} from '../core/settlement.js';
 import {workspaceRpc,workspaceProfile,workspaceSession} from '../core/supabase-session.js';
-import {supabaseReviewBasis} from '../core/supabase-cloud.js';
+import {supabaseReviewBasis,ensureWorkspaceStores} from '../core/supabase-cloud.js';
 import {esc,nf,confirmBox} from '../core/utils.js';
 import {validDate} from '../core/schedule.js';
 import {bindConfirmedExport} from './confirmed-export.js';
@@ -19,7 +19,7 @@ export async function renderPartyClosing(body,{month,side='sale'}){
  const admin=workspaceProfile()?.role==='admin';
  const purchase=side==='purchase',partyKind=purchase?'company':'sale',partyLabel=purchase?'매입처':'매출처';
  const last=new Date(Number(month.slice(0,4)),Number(month.slice(5)),0).getDate();
- panel.innerHTML=`<nav class="tabs"><a class="btn" href="#/sale-closing">매출 마감</a> <a class="btn" href="#/purchase-closing">매입 마감</a></nav><h3>${side==='sale'?'매출처별':'기사·소속회사별 매입'} 건별 마감</h3><div class="form-grid">
+ panel.innerHTML=`<div data-empty hidden><strong>매출처를 먼저 등록하세요</strong> <button class="btn btn-primary" data-first-register>매출처 등록·관리 열기</button></div><nav class="tabs"><a class="btn" href="#/sale-closing">매출 마감</a> <a class="btn" href="#/purchase-closing">매입 마감</a></nav><h3>${side==='sale'?'매출처별':'기사·소속회사별 매입'} 건별 마감</h3><div class="form-grid">
  <label>마감 구분<select class="select" data-mode>${options(Object.entries(modes).filter(([mode])=>sideOf(mode)===side))}</select></label>
  <label data-picker hidden>기사명 · 차량번호 검색<input class="input" type="search" list="closing-driver-options" data-search-driver autocomplete="off"><datalist id="closing-driver-options"></datalist></label><label data-target-label>마감 대상<select class="select" data-target></select></label>
  <label>운송 시작일<input class="input" type="date" data-from value="${esc(month)}-01"></label>
@@ -45,7 +45,8 @@ export async function renderPartyClosing(body,{month,side='sale'}){
  bindConfirmedExport(el('confirmed-export'),el('export-msg'),month);
  el('register-open').onclick=()=>{el('party-box').open=true;el('name').focus();};
  const drivers=state.drivers.filter(d=>d.id&&d.name).slice().sort((a,b)=>a.name.localeCompare(b.name,'ko'));
- const customers=[...new Set(state.dispatch.map(r=>String(r.customer||'').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ko'));
+ function sourceChoices(labels){
+ const customers=[...new Set(labels.filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ko'));
  el('source-choice').innerHTML='<option value="">오더 거래처 선택</option>'+options(customers.map(s=>[s,s]));
  el('source-choice').onchange=()=>{const source=el('source-choice');if(source.value)el('sources').value=[...new Set([...el('sources').value.split(/\r?\n/).map(s=>s.trim()).filter(Boolean),source.value])].join('\n');source.value='';};
  if(!purchase){
@@ -54,6 +55,17 @@ export async function renderPartyClosing(body,{month,side='sale'}){
    const candidates=[...groups.values()].filter(items=>items.length>1);
    el('candidates').innerHTML=candidates.map((items,i)=>'<p><button type="button" class="btn btn-sm" data-group="'+i+'">통합 후보 선택</button> '+items.map(esc).join(' · ')+'</p>').join('');
    el('candidates').onclick=e=>{const button=e.target.closest('[data-group]');if(!button)return;const items=candidates[Number(button.dataset.group)];el('name').value=items[0];el('sources').value=items.join('\n');};
+ }
+ }
+ sourceChoices([]);
+ el('first-register').onclick=el('register-open').onclick;
+ let promoting=false;
+ async function promote(name){
+   if(promoting||!validParty(name))return;
+   promoting=true;
+   try{await workspaceRpc('tms_billing_register',{p_kind:'sale',p_name:name,p_sources:[name]});await registry();msg.textContent=name+' 매출처 등록 완료';}
+   catch(e){msg.textContent='매출처 등록 결과 확인 필요 · '+e.message;}
+   finally{promoting=false;}
  }
  const driverNames=new Map(),byLabel=new Map();
  for(const d of drivers){
@@ -88,6 +100,7 @@ export async function renderPartyClosing(body,{month,side='sale'}){
    if(el('mode').value==='driver')el('search-driver').value=el('target').value?el('target').selectedOptions[0].textContent:'';
    const names=new Map(drivers.map(d=>[d.id,d.name]));
    el('registry').innerHTML=parties.filter(p=>p.kind===partyKind).map(p=>'<p><b>'+esc(p.name)+'</b> '+esc((p.sources||[]).map(s=>p.kind==='sale'?s:names.get(s)||'명부 확인').join(', '))+'</p>').join('')||'<p>등록된 '+partyLabel+'가 없습니다.</p>';
+   el('empty').hidden=purchase||parties.some(p=>p.kind==='sale');
    overview.setParties(parties);
  }
  function resetRecipient(){el('contact-fields').disabled=true;el('recipient-box').hidden=el('mode').value==='driver';for(const k of ['person','telephone','email'])el(k).value='';el('contact-msg').textContent='';}
@@ -113,7 +126,7 @@ export async function renderPartyClosing(body,{month,side='sale'}){
    }catch(e){if(ticket===version)el('contact-msg').textContent=e.message;}
    finally{if(ticket===version)el('contact-fields').disabled=false;}
  };
- const overview=bindClosingOverview(el('overview'),{state,side,period,selected:()=>el('mode').value==='driver'?el('target').value:'',
+ const overview=bindClosingOverview(el('overview'),{state,side,period,sourceChoices,promote:['admin','settlement'].includes(workspaceProfile()?.role)?promote:null,selected:()=>el('mode').value==='driver'?el('target').value:'',
    selectDriver(id){if(el('mode').value!=='driver'){el('mode').value='driver';el('mode').dispatchEvent(new Event('change'));}el('target').value=id;el('target').dispatchEvent(new Event('change'));}});
  el('mode').onchange=()=>{invalidate();targets();overview.draw();};
  el('target').onchange=()=>{if(el('mode').value==='driver')el('search-driver').value=el('target').value?el('target').selectedOptions[0].textContent:'';overview.draw();if(el('target').value)preview();else invalidate();};
@@ -180,13 +193,27 @@ export async function renderPartyClosing(body,{month,side='sale'}){
        msg.textContent=page.through+'까지 조회 완료 · '+nf(progress.rows.length)+'건';
      }
      const rows=progress.rows;
+     let orders=state.dispatch;
+     if(side==='sale'&&rows.length){
+       msg.textContent='선택 기간의 운송 상세와 단가 조회 중…';
+       await ensureWorkspaceStores(['rates','products','settlements','closings','settlementImports']);
+       orders=[];
+       for(let offset=0;offset<rows.length;offset+=200){
+         if(!allowed())return;
+         const ids=rows.slice(offset,offset+200).map(r=>r.id);
+         const details=await workspaceRpc('tms_sale_detail_orders',{p_ids:ids,p_from:args.p_from,p_to:args.p_to,p_revision:args.p_revision});
+         const known=new Set(details.map(r=>r.id));
+         if(known.size!==ids.length||ids.some(id=>!known.has(id)))throw Error('운송 상세 자료가 변경됐습니다. 다시 조회하세요.');
+         orders.push(...details);
+       }
+     }
      const [data,reviews]=await Promise.all([loadSettlementData(),loadDispatchReview(args.p_from,args.p_to)]);
      if(version!==ticket||!panel.isConnected)return;
      if(supabaseReviewBasis().revision!==args.p_revision)throw Error('단가 또는 배차가 변경됐습니다. 다시 조회하세요.');
      const ids=new Set(rows.filter(r=>!r.closed).map(r=>r.id));
-     const calculated=new Map(calculateSettlement(state.dispatch.filter(r=>ids.has(r.id)),data.rates,data.settlements,state.assignments,state.products).map(e=>[e.orderId,e]));
+     const calculated=new Map(calculateSettlement(orders.filter(r=>ids.has(r.id)),data.rates,data.settlements,state.assignments,state.products).map(e=>[e.orderId,e]));
      const listed=new Set(rows.map(r=>r.id));
-     const dispatchById=new Map(state.dispatch.filter(r=>listed.has(r.id)).map(r=>[r.id,r]));
+     const dispatchById=new Map(orders.filter(r=>listed.has(r.id)).map(r=>[r.id,r]));
      const legacy=new Map();
      for(const c of data.closings||[]){
        if(c.status!=='closed'||(c.side&&c.side!==side))continue;

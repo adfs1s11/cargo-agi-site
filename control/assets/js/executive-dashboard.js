@@ -43,7 +43,7 @@ function chart(title,rows,key,label,second){
 }
 function overview(d,a,b,admin,dept){
  const s=d.summary,f=d.fleet;
- const missingMoney=s.sale==null&&s.purchase==null?'금액 미입력':'매출·매입 동시 확인 전';
+ const missingMoney=s.sale==null&&s.purchase==null?'금액 미입력':'금액 일부 입력';
  const daily=d.days.map(([offset,units])=>({day:new Date(Date.parse(a)+offset*86400000).toISOString().slice(0,10),units}));
  const dailyMax=Math.max(1,...daily.map(r=>Number(r.units)||0));
  const cardsBlock=cards([['배차 원장 유효 운송',fmt(s.units)+'대','배정 '+ratio(s.assigned,s.units)+' · 잔여 '+fmt(s.units-s.assigned)+'대'],

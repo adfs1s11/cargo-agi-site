@@ -76,6 +76,22 @@ export function efficiencyMonth(data,month) {
     crew:{counts:crews.counts,gaps:crews.gaps,trips:crews.trips},demand:demandLots(data,month),buckets:[...buckets],models:[...models]};
 }
 
+export function mergeMonthlyParts(parts){
+  const result={month:parts[0].month,crew:{counts:{},gaps:{},trips:0},demand:{lots:[],held:0,blocked:0}};
+  const buckets=new Map(),models=new Map();
+  for(const part of parts){
+    if(part.month!==result.month)throw Error('집계 월이 다릅니다.');
+    for(const key of ['raw','analyzed','questionable','unknown','over','ungrouped','held'])result[key]=(result[key]||0)+part[key];
+    for(const key of ['counts','gaps'])for(const [name,n] of Object.entries(part.crew[key]))result.crew[key][name]=(result.crew[key][name]||0)+n;
+    result.crew.trips+=part.crew.trips;
+    result.demand.held+=part.demand.held;result.demand.blocked+=part.demand.blocked;
+    result.demand.lots.push(...part.demand.lots);
+    for(const [key,counts] of part.buckets)increment(buckets,key,counts);
+    for(const [key,counts] of part.models)increment(models,key,counts);
+  }
+  return {...result,buckets:[...buckets],models:[...models]};
+}
+
 export function combineEfficiency(months,confirmedOnly=false) {
   const result={buckets:new Map(),models:new Map()};
   for(const month of months)for(const field of Object.keys(result))for(const [key,counts] of month[field]){

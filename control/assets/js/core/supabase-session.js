@@ -114,20 +114,20 @@ async function fetchJson(path,body,{auth=true,method='POST',timeoutMs=60000}={})
   const result=r.status===204?{}:r.ok?await r.json():await r.json().catch(()=>({}));
   if(epoch!==generation)throw Error('로그인 계정이 변경되었습니다.');
   if(!r.ok){const e=Error(r.status===401?'로그인이 만료되었습니다. 다시 로그인하세요.':r.status===403?'이 계정에 허용된 업무가 아닙니다.':r.status>=500&&!result.code?'자료 서버가 혼잡합니다. 잠시 후 다시 시도하세요.':result.error||result.message||result.msg||'서버 요청에 실패했습니다.');e.code=result.code||result.error_code||result.error;e.status=r.status;if(auth&&session?.access_token===credential){
-    if(r.status===401 && path==='/functions/v1/transport-efficiency-month'){
-      await loadProfile();throw Object.assign(Error('월별 집계 연결 확인 필요'),{code:'report_gateway_unavailable',status:503});
+    if(r.status===401 && ['/functions/v1/transport-efficiency-month','/functions/v1/dispatch-sheet-read'].includes(path)){
+      await loadProfile();throw Object.assign(Error(path.endsWith('dispatch-sheet-read')?'시트 조회 연결 확인 필요':'월별 집계 연결 확인 필요'),{code:'report_gateway_unavailable',status:503});
     }
     if(r.status===401)await expireSession();
     else if((r.status===403||e.code==='42501')&&profile){
       const checkingProfile=['/rest/v1/rpc/tms_workspace_profile','/rest/v1/rpc/exec_dashboard_profile'].includes(path);
-      if(checkingProfile)await expireSession();
+      if(checkingProfile){await expireSession();e.message='로그인이 만료되었습니다. 다시 로그인하세요.';}
       else {
         const previous=profile;
         try{
           const verified=await loadProfile();
-          if(epoch===generation&&(verified.role!==previous.role||verified.accessRevision!==previous.accessRevision))await expireSession();
+          if(epoch===generation&&(verified.role!==previous.role||verified.accessRevision!==previous.accessRevision)){await expireSession();e.message='로그인이 만료되었습니다. 다시 로그인하세요.';}
         }catch(checkError){
-          if(epoch===generation&&(checkError.status===403||checkError.code==='42501'))await expireSession();
+          if(checkError.status===403||checkError.code==='42501'){if(epoch===generation)await expireSession();e.message='로그인이 만료되었습니다. 다시 로그인하세요.';}
         }
       }
     }
@@ -276,7 +276,8 @@ export async function workspaceAction(action,payload={}){
 }
 export async function workspaceWrite(command){const result=await fetchJson('/functions/v1/workspace-write',command);if(!result.ok)throw Error(result.error||'운영 원장 저장 실패');return result.data;}
 export async function issueDriverAccount(input){const result=await fetchJson('/functions/v1/staff-driver-account',input);if(!result.ok)throw Error(result.error||'기사 계정 발급 실패');return result;}
-export async function transportEfficiencyMonth(month,revision,base){return fetchJson('/functions/v1/transport-efficiency-month',{month,revision,base},{timeoutMs:65000});}
+export const readDispatchSheet=async(config,action,payload)=>!supabaseMode()?(await import('./sheet-import.js')).sourceCall(config,action,payload):fetchJson('/functions/v1/dispatch-sheet-read',{url:config.url,token:config.token,action,payload},{timeoutMs:50000});
+export async function transportEfficiencyMonth(month,revision,base,window){return fetchJson('/functions/v1/transport-efficiency-month',{month,revision,base,window},{timeoutMs:65000});}
 export async function registrationOcr(input){const result=await fetchJson('/functions/v1/vehicle-registration-ocr',input,{timeoutMs:45000});if(!result.ok)throw Error(result.error||'등록증 인식 실패');return result;}
 export async function workspaceEquipmentPhoto(path){
  if(!/^[0-9a-f-]{36}\/[0-9a-f-]{36}\/[12]\.jpg$/.test(path))throw Error('첨부 사진 경로 오류');

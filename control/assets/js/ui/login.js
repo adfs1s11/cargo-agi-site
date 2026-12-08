@@ -51,7 +51,18 @@ export default function renderLogin(view) {
     button.disabled = true;button.textContent='계정과 권한 확인 중…'; error.textContent = '';
     try {
       if (setup && needsLocalSetup()) await createLocalAccount(view.querySelector('#login-id').value,view.querySelector('#login-password').value);
-      if (!await login(view.querySelector('#login-id').value, view.querySelector('#login-password').value)) {
+      const id=view.querySelector('#login-id').value,password=view.querySelector('#login-password').value;
+      let signedIn=false;
+      for(let attempt=0;attempt<=3;attempt++){
+        try{signedIn=await login(id,password);break;}
+        catch(e){
+          if(!(e.status>=500&&e.status<600)||attempt===3)throw e;
+          button.textContent='자료 서버가 혼잡합니다 (재시도 '+(attempt+1)+'/3)';
+          await new Promise(resolve=>setTimeout(resolve,600*2**attempt));
+          if(!button.isConnected||id!==view.querySelector('#login-id').value||password!==view.querySelector('#login-password').value)return;
+        }
+      }
+      if (!signedIn) {
         error.textContent = '아이디 또는 비밀번호가 일치하지 않습니다.';
         view.querySelector('#login-password').value = '';
         return;

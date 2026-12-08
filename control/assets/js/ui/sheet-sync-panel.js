@@ -1,7 +1,8 @@
+import {readDispatchSheet as sourceCall} from '../core/supabase-session.js';
 import {loadClosingStatus} from '../core/closing-status.js';
 import {state} from '../core/data.js';
 import {loadSheetConnection,rememberSheetConnection,recoverSheetConnection} from '../core/sheet-connection.js';
-import {spreadsheetId,tabDate,sourceCall,reviewSheetRows,commitSheetRows,sheetImportStores} from '../core/sheet-import.js';
+import {spreadsheetId,tabDate,reviewSheetRows,commitSheetRows,sheetImportStores} from '../core/sheet-import.js';
 import {flushShared} from '../core/cloud.js';
 import {supabaseReviewBasis,ensureWorkspaceStores} from '../core/supabase-cloud.js';
 import {workspaceProfile,supabaseMode} from '../core/supabase-session.js';

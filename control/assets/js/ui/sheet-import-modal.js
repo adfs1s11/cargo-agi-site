@@ -1,3 +1,4 @@
+import {readDispatchSheet as sourceCall} from '../core/supabase-session.js';
 import {loadClosingStatus} from '../core/closing-status.js';
 import {loadSheetConnection,rememberSheetConnection,recoverSheetConnection,validSheetConnection} from '../core/sheet-connection.js';
 import {flushShared} from '../core/cloud.js';
@@ -5,7 +6,7 @@ import {referencePeriod,ensureWorkspaceStores,confirmSupabaseSaved} from '../cor
 import {supabaseMode,workspaceProfile} from '../core/supabase-session.js';
 import { state,saveSettings,setWorkdate } from '../core/data.js';
 import { esc,nf,todayStr,openModal,toast,exportXlsx } from '../core/utils.js';
-import { spreadsheetId,validatePeriod,tabDate,sourceCall,reviewSheetRows,commitSheetRows,sheetImportStores } from '../core/sheet-import.js';
+import { spreadsheetId,validatePeriod,tabDate,reviewSheetRows,commitSheetRows,sheetImportStores } from '../core/sheet-import.js';
 
 export function sheetIssueRows(result,batches,sourceId){
   const source=new Map();for(const b of batches)for(const r of b.rows||[])source.set(b.title+'|'+r.rowNumber,{b,r});

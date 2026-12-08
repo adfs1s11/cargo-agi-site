@@ -1,4 +1,6 @@
-import {indexParties} from '../core/billing-names.js';
+import {workspaceRpc} from '../core/supabase-session.js';
+import {referencePeriod} from '../core/supabase-cloud.js';
+import {validParty,indexParties} from '../core/billing-names.js';
 import {esc,nf} from '../core/utils.js';
 import {fleetClass,refreshFleetClasses} from '../core/fleet.js';
 import {fleetPairs,types} from '../core/fixed-rotation.js';
@@ -49,7 +51,7 @@ export function closingGroups(state,flags,from,to,side){
   return buckets;
 }
 
-export function bindClosingOverview(host,{state,side,period,selectDriver,selected}){
+export function bindClosingOverview(host,{state,side,period,selectDriver,selected,sourceChoices=()=>{},promote}){
   let epoch=0,counts=null,fixed=[],problem='',onlyOpen=false,resolveParty=indexParties([]),page=0;
   host.innerHTML=side==='purchase'?
     '<div class="row-between"><h3>고정 기사</h3><label><input type="checkbox" data-hide> 마감 완료 숨기기</label></div><p class="small muted">차량 등급순 · 선택 기간 기준</p><div data-summary></div>':
@@ -57,13 +59,22 @@ export function bindClosingOverview(host,{state,side,period,selectDriver,selecte
   const box=host.querySelector('[data-summary]'),customer=host.querySelector('[data-customer]'),day=host.querySelector('[data-day]');
   if(side==='purchase')host.querySelector('[data-hide]').onchange=e=>{onlyOpen=e.target.checked;draw();};
   else customer.onchange=day.onchange=()=>{page=0;draw();};
-  box.onclick=e=>{
+  box.onclick=async e=>{
     const btn=e.target.closest('button');if(!btn)return;
+    if(btn.hasAttribute('data-promote')){btn.disabled=true;try{await promote(btn.dataset.promote);}finally{btn.disabled=false;}return;}
     if(btn.hasAttribute('data-driver'))selectDriver(btn.dataset.driver);
     if(btn.hasAttribute('data-step')){page+=Number(btn.dataset.step);draw();}
     if(btn.hasAttribute('data-sales')){
       const b=counts?.get(btn.dataset.sales);if(!b)return;
-      box.querySelector('[data-closed-lines]').innerHTML='<h4>'+esc(b.day)+' · '+esc(b.customer||'거래처 미입력')+' 마감 '+nf(b.closed)+'건</h4><div class="closing-scroll"><table class="data"><thead><tr><th>차대번호</th><th>차종</th><th>기사</th><th>출발지</th><th>도착지</th></tr></thead><tbody>'+b.orders.map(r=>'<tr>'+[r.vin,r.model,r.driver,r.origin,r.destination].map(v=>'<td>'+esc(v||'—')+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
+      const target=box.querySelector('[data-closed-lines]'),key=epoch;
+      if(!b.orders){try{
+        target.textContent='선택 일자의 마감 차량 조회 중…';
+        const [period,flags]=await Promise.all([referencePeriod(b.day,b.day,undefined,['dispatch']),loadClosingStatus(b.day,b.day)]);
+        if(!target.isConnected||epoch!==key)return;
+        b.orders=closingGroups({dispatch:period.records.dispatch},flags,b.day,b.day,'sale').get(btn.dataset.sales)?.orders||[];
+        if(b.orders.length!==b.closed){target.textContent='마감 건수가 변경됐습니다. 기간을 다시 조회하세요.';delete b.orders;return;}
+      }catch{if(target.isConnected)target.textContent='차량 상세 조회 지연 · 건수 버튼을 눌러 다시 확인하세요.';return;}}
+      target.innerHTML='<h4>'+esc(b.day)+' · '+esc(b.customer||'거래처 미입력')+' 마감 '+nf(b.closed)+'건</h4><div class="closing-scroll"><table class="data"><thead><tr><th>차대번호</th><th>차종</th><th>기사</th><th>출발지</th><th>도착지</th></tr></thead><tbody>'+b.orders.map(r=>'<tr>'+[r.vin,r.model,r.driver,r.origin,r.destination].map(v=>'<td>'+esc(v||'—')+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
     }
   };
   function draw(){
@@ -72,7 +83,7 @@ export function bindClosingOverview(host,{state,side,period,selectDriver,selecte
       const rows=[...counts.values()].filter(r=>(!day.value||day.value===r.day)&&(!customer.value||customer.value===JSON.stringify(r.customer)))
         .sort((a,b)=>b.day.localeCompare(a.day)||a.customer.localeCompare(b.customer,'ko'));
       const totals=rows.reduce((a,r)=>[a[0]+r.total,a[1]+r.closed],[0,0]);
-      const cells=r=>'<tr><td>'+esc(r.day)+'</td><td>'+esc(r.customer||'거래처 미입력')+'</td><td>'+esc(resolveParty(r.customer))+'</td><td>'+nf(r.total)+'</td><td>'+(r.closed?'<button class="btn btn-sm" data-sales="'+esc(JSON.stringify([r.day,r.customer]))+'">'+nf(r.closed)+'건 보기</button>':'0')+'</td><td>'+nf(r.total-r.closed)+'</td></tr>';
+      const cells=r=>'<tr><td>'+esc(r.day)+'</td><td>'+esc(r.customer||'거래처 미입력')+'</td><td>'+(resolveParty(r.customer)==='미등록'&&validParty(r.customer)&&promote?'<button class="btn btn-sm" data-promote="'+esc(r.customer)+'">이 거래처를 매출처로 등록</button>':esc(resolveParty(r.customer)))+'</td><td>'+nf(r.total)+'</td><td>'+(r.closed?'<button class="btn btn-sm" data-sales="'+esc(JSON.stringify([r.day,r.customer]))+'">'+nf(r.closed)+'건 보기</button>':'0')+'</td><td>'+nf(r.total-r.closed)+'</td></tr>';
       const pages=Math.ceil(rows.length/50);page=Math.max(0,Math.min(page,pages-1));
       box.innerHTML='<p>전체 '+nf(totals[0])+'건 · 마감 '+nf(totals[1])+'건 · 미마감 '+nf(totals[0]-totals[1])+'건</p><div class="closing-scroll"><table class="data"><thead><tr><th>운송일</th><th>오더 거래처</th><th>등록 매출처</th><th>전체</th><th>마감</th><th>미마감</th></tr></thead><tbody>'+rows.slice(page*50,(page+1)*50).map(cells).join('')+'</tbody></table></div>'+(rows.length?'':'<p>선택한 기간에 해당 운송이 없습니다.</p>')+(pages>1?'<p><button class="btn" data-step="-1" '+(!page?'disabled':'')+'>이전</button> '+(page+1)+' / '+pages+' <button class="btn" data-step="1" '+(page+1===pages?'disabled':'')+'>다음</button></p>':'')+'<div data-closed-lines></div>';return;
     }
@@ -97,9 +108,20 @@ export function bindClosingOverview(host,{state,side,period,selectDriver,selecte
         }).sort((a,b)=>types.indexOf(a.type)-types.indexOf(b.type)||b.capacity-a.capacity||a.classification.localeCompare(b.classification,'ko')||a.d.name.localeCompare(b.d.name,'ko'));
         draw();
       }
-      const flags=await loadClosingStatus(p_from,p_to);
-      if(seq!==epoch||!host.isConnected)return;
-      counts=closingGroups(state,flags,p_from,p_to,side);
+      if(side==='sale'){
+        const started=performance.now();
+        box.textContent='1/2 · 일자별 서버 집계 중 (예상 1~12초)';
+        const groups=await workspaceRpc('tms_sale_overview',{p_from,p_to});
+        if(seq!==epoch||!host.isConnected)return;
+        box.textContent='2/2 · 거래처별 표시 준비 중';
+        counts=new Map(groups.map(g=>[JSON.stringify([g.day,g.customer]),g]));
+        sourceChoices(groups.map(g=>g.customer));
+        host.setAttribute('aria-label','서버 집계 완료 · '+Math.ceil((performance.now()-started)/1000)+'초');
+      }else{
+        const flags=await loadClosingStatus(p_from,p_to);
+        if(seq!==epoch||!host.isConnected)return;
+        counts=closingGroups(state,flags,p_from,p_to,side);
+      }
       if(customer){
         const prevDay=day.value;
         day.innerHTML='<option value="">전체 일자</option>'+[...new Set([...counts.values()].map(r=>r.day))].sort().reverse().map(d=>'<option>'+esc(d)+'</option>').join('');

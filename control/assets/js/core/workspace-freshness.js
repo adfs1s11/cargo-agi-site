@@ -11,7 +11,7 @@ export function showRevisionTime(host,manifest,label='표시 원장',compact=fal
   if(!host||!manifest||!Number.isSafeInteger(manifest.revision))return;
   const key=JSON.stringify([scope(),manifest.baseImportId,manifest.revision]);
   host.dataset.basis=key;
-  const prefix=compact?label+' · ':label+' '+manifest.revision.toLocaleString()+'차 · 원장 기록 시각 ';
+  const prefix=compact?label+' · ':label+(Number.isSafeInteger(manifest.counts?.dispatch)?' '+manifest.counts.dispatch.toLocaleString('ko-KR')+'건':'')+' · 원장 기록 시각 ';
   host.textContent=prefix+'조회 중…';
   if(latestTime?.key!==key){
     const request=workspaceRpc('tms_workspace_revision_time',{p_base:manifest.baseImportId,p_revision:manifest.revision},{timeoutMs:6000});
