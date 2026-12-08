@@ -78,10 +78,7 @@ export function openSheetImport({from=state.workdate||todayStr(),to=from,onImpor
         catch(e){get('connection-feedback').textContent='저장하지 못했습니다: '+e.message;get('progress').textContent='연결 저장 실패: '+e.message;get('results').innerHTML='<p class="insight warn" role="alert">'+esc(e.message)+'</p>';}
         finally{lock(false);}
       };
-      get('guide').onclick=async()=>{
-        let code;try{const response=await fetch('apps-script/MainBoardReadOnly.gs',{cache:'no-store'});if(!response.ok)throw Error();code=await response.text();}catch{toast('연결 안내 코드를 불러오지 못했습니다. 새로고침 후 다시 시도하세요.','warn');return;}
-        openModal({title:'메인 배차판 읽기 전용 연결',size:'wide',sub:'원본을 공개 공유할 필요가 없습니다. 기존 Code.gs와 별도의 Apps Script 프로젝트를 사용하세요.',body:`<ol style="line-height:1.9;padding-left:20px"><li>Google Apps Script에서 새 프로젝트를 만들고 아래 코드를 붙여넣습니다.</li><li>프로젝트 설정 → 스크립트 속성에 <b>SOURCE_SPREADSHEET_ID</b> (원본 URL의 /d/ 다음 ID)와 <b>READ_TOKEN</b> (32자 이상의 임의 문자열)을 저장합니다.</li><li>원본 열람 권한이 있는 계정으로 웹앱을 배포합니다. 실행 계정은 본인, 액세스는 모든 사용자로 설정합니다. 원본 시트의 공유 설정은 유지되며 토큰 없는 요청은 차단됩니다. 이 연결은 토큰으로 관리자 조회만 허용합니다.</li><li>배포된 /exec URL과 READ_TOKEN을 불러오기 화면에 입력합니다.</li></ol><p class="small">시트 URL·토큰을 원본 셀이나 공개 저장소에 기록하지 마세요. 이 코드는 원본의 내용·수식·공유 설정을 변경하지 않습니다.</p><textarea class="textarea" readonly rows="14" style="font-family:monospace;font-size:12px" aria-label="읽기 전용 연결 코드">${esc(code)}</textarea>`,foot:'<button class="btn btn-primary" data-close>닫기</button>'});
-      };
+      get('guide').onclick=()=>openModal({title:'배차판 연결 안내',body:'기존 원본 시트 주소와 관리자가 발급한 읽기 전용 연결을 사용하세요. 연결 확인·저장 후 날짜를 선택해 미리볼 수 있습니다.',foot:'<button class="btn" data-close>닫기</button>'});
       get('preview').onclick=async()=>{
         if(busy)return;preview=null;get('import').disabled=true;get('results').innerHTML='';
         const version=++requestVersion;

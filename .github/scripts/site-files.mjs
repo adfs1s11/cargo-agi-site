@@ -6,7 +6,6 @@ const files = new Set([
   'control/templates/district-contract-v1.xlsx',
   'control/templates/zeekr-showroom-contacts.xlsx',
   'control/templates/product-yard.xlsx',
-  'control/apps-script/MainBoardReadOnly.gs',
   'control/driver/config.json', 'control/driver-app/config.json',
   'control/driver-app/manifest.json', 'control/supabase-pilot/config.json',
   'control/ocr/vendor/PP-OCRv5_mobile_det.tar',

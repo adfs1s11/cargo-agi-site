@@ -1,3 +1,4 @@
+import {indexParties} from '../core/billing-names.js';
 import {esc,nf} from '../core/utils.js';
 import {fleetClass,refreshFleetClasses} from '../core/fleet.js';
 import {fleetPairs,types} from '../core/fixed-rotation.js';
@@ -49,7 +50,7 @@ export function closingGroups(state,flags,from,to,side){
 }
 
 export function bindClosingOverview(host,{state,side,period,selectDriver,selected}){
-  let epoch=0,counts=null,fixed=[],problem='',onlyOpen=false,companies=new Map(),page=0;
+  let epoch=0,counts=null,fixed=[],problem='',onlyOpen=false,resolveParty=indexParties([]),page=0;
   host.innerHTML=side==='purchase'?
     '<div class="row-between"><h3>고정 기사</h3><label><input type="checkbox" data-hide> 마감 완료 숨기기</label></div><p class="small muted">차량 등급순 · 선택 기간 기준</p><div data-summary></div>':
     '<h3>운송일·거래처별 매출 마감 현황</h3><div class="form-grid"><label>운송일 <select class="select" data-day></select></label><label>오더 거래처 <select class="select" data-customer></select></label></div><div data-summary></div>';
@@ -71,7 +72,7 @@ export function bindClosingOverview(host,{state,side,period,selectDriver,selecte
       const rows=[...counts.values()].filter(r=>(!day.value||day.value===r.day)&&(!customer.value||customer.value===JSON.stringify(r.customer)))
         .sort((a,b)=>b.day.localeCompare(a.day)||a.customer.localeCompare(b.customer,'ko'));
       const totals=rows.reduce((a,r)=>[a[0]+r.total,a[1]+r.closed],[0,0]);
-      const cells=r=>'<tr><td>'+esc(r.day)+'</td><td>'+esc(r.customer||'거래처 미입력')+'</td><td>'+esc(companies.get(r.customer)||'미등록')+'</td><td>'+nf(r.total)+'</td><td>'+(r.closed?'<button class="btn btn-sm" data-sales="'+esc(JSON.stringify([r.day,r.customer]))+'">'+nf(r.closed)+'건 보기</button>':'0')+'</td><td>'+nf(r.total-r.closed)+'</td></tr>';
+      const cells=r=>'<tr><td>'+esc(r.day)+'</td><td>'+esc(r.customer||'거래처 미입력')+'</td><td>'+esc(resolveParty(r.customer))+'</td><td>'+nf(r.total)+'</td><td>'+(r.closed?'<button class="btn btn-sm" data-sales="'+esc(JSON.stringify([r.day,r.customer]))+'">'+nf(r.closed)+'건 보기</button>':'0')+'</td><td>'+nf(r.total-r.closed)+'</td></tr>';
       const pages=Math.ceil(rows.length/50);page=Math.max(0,Math.min(page,pages-1));
       box.innerHTML='<p>전체 '+nf(totals[0])+'건 · 마감 '+nf(totals[1])+'건 · 미마감 '+nf(totals[0]-totals[1])+'건</p><div class="closing-scroll"><table class="data"><thead><tr><th>운송일</th><th>오더 거래처</th><th>등록 매출처</th><th>전체</th><th>마감</th><th>미마감</th></tr></thead><tbody>'+rows.slice(page*50,(page+1)*50).map(cells).join('')+'</tbody></table></div>'+(rows.length?'':'<p>선택한 기간에 해당 운송이 없습니다.</p>')+(pages>1?'<p><button class="btn" data-step="-1" '+(!page?'disabled':'')+'>이전</button> '+(page+1)+' / '+pages+' <button class="btn" data-step="1" '+(page+1===pages?'disabled':'')+'>다음</button></p>':'')+'<div data-closed-lines></div>';return;
     }
@@ -110,5 +111,5 @@ export function bindClosingOverview(host,{state,side,period,selectDriver,selecte
     }catch(e){if(seq!==epoch)return;problem=e.message;}
     draw();
   }
-  return {refresh,draw,setParties(parties){companies=new Map(parties.filter(p=>p.kind==='sale').flatMap(p=>(p.sources||[]).map(s=>[s,p.name])));draw();}};
+  return {refresh,draw,setParties(parties){resolveParty=indexParties(parties);draw();}};
 }

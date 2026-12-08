@@ -44,9 +44,10 @@ function chart(title,rows,key,label,second){
 function overview(d,a,b,admin,dept){
  const s=d.summary,f=d.fleet;
  const daily=d.days.map(([offset,units])=>({day:new Date(Date.parse(a)+offset*86400000).toISOString().slice(0,10),units}));
+ const dailyMax=Math.max(1,...daily.map(r=>Number(r.units)||0));
  const cardsBlock=cards([['배차 원장 유효 운송',fmt(s.units)+'대','배정 '+ratio(s.assigned,s.units)+' · 잔여 '+fmt(s.units-s.assigned)+'대'],
- ['양쪽 금액 확인',ratio(s.matched,s.orders),'매출·매입 모두 마감 '+ratio(s.closed,s.orders)],
- ['양쪽 금액 확인분 차익',fmt(s.margin)+(s.margin==null?'':'원'),'차익률 '+ratio(s.margin,s.paired_sale)+' · 미청구·회송 '+fmt(s.risk)+'건'],
+ ['양쪽 금액 확인',Number(s.matched)>0?ratio(s.matched,s.orders):'양쪽 금액 미확인','매출·매입 모두 마감 '+ratio(s.closed,s.orders)],
+ ['양쪽 금액 확인분 차익',s.margin==null?'금액 미입력':fmt(s.margin)+'원','차익률 '+ratio(s.margin,s.paired_sale)+' · 미청구·회송 '+fmt(s.risk)+'건'],
  ['전사 가동 장비',fmt(f.active)+'대','등록 '+fmt(f.registered)+'대 · 상태 확인 '+fmt(f.unknown)+'대'],
  ['전사 안전 현황',fmt(f.due)+'대','보험·검사 30일 이내 만료 · 미결 사고·클레임 '+fmt(d.open_incidents)+'건']]);
  const aux=[];
@@ -54,7 +55,7 @@ function overview(d,a,b,admin,dept){
  for(const [k,v] of Object.entries(d.trucks||{}))aux.push(['상용 '+k,fmt(v.units)+'대','입항예정일 기준 · 도착 단계 기록 '+fmt(v.arrived)+'대']);
  if(d.forwarding!=null)aux.push(['포워딩',fmt(d.forwarding)+'오더','업무일 기준 · 취소 제외']);
  return cardsBlock+'<div class="ex-alert">양쪽 금액 미확인 '+fmt(s.orders-s.matched)+'건 · 적재량 미설정 '+fmt(f.no_capacity)+'대 · 장비 점검일·결과 미확인 '+ratio(f.registered-f.inspected,f.registered)+' · 안전 보류 '+fmt(f.safety_hold)+'대</div>'+
- '<div class="ex-grid">'+chart('일자별 운송 대수',daily,'units','day')+table('브랜드별 배차와 공급가',['브랜드','운송 대수','배정률','청구(원)','하불(원)'],d.brands.map(r=>[r.brand,fmt(r.units),ratio(r.assigned??0,r.units),fmt(r.sale),fmt(r.purchase)]))+
+ '<div class="ex-grid">'+('<section class="ex-panel"><h3>일자별 운송 대수</h3>'+ (daily.length?daily.map(r=>'<div class="ex-daily"><time>'+esc(r.day.slice(5))+'</time><meter min="0" max="'+dailyMax+'" value="'+Number(r.units)+'" aria-label="'+esc(r.day)+' 운송 대수"></meter><b>'+fmt(r.units)+'대</b></div>').join(''):'<p>기간 내 자료 없음</p>')+'</section>')+table('브랜드별 배차와 공급가',['브랜드','운송 대수','배정률','청구(원)','하불(원)'],d.brands.map(r=>[r.brand,fmt(r.units),ratio(r.assigned??0,r.units),fmt(r.sale),fmt(r.purchase)]))+
  table('도착 권역 · 기사 섭외 필요 순',['권역','운송 대수','섭외 필요(대)'],d.regions.map(r=>[r.region,fmt(r.units),fmt(r.pending)]))+
  table('배차 병목과 마감 단계',['구분','건수'],Object.entries({...d.queue,'양쪽 마감':s.closed,'매출만 마감':s.sale_only,'매입만 마감':s.purchase_only,'양쪽 미마감':s.neither}).map(([k,v])=>[k,fmt(v)]))+
  table('기간 안전 활동',['현황','실적'],[['기사 일일점검 제출',fmt(d.safety_activity.daily)+'건'],['작업계획서 제출 차량',fmt(d.safety_activity.plans)+'대'],['테슬라 작업계획서 제출 차량',fmt(d.safety_activity.tesla_plans)+'대'],['실시 확인 교육',fmt(d.training)+'회']])+

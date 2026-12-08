@@ -21,14 +21,14 @@ export function mountServerSheetStatus(view){
    if(!panel.isConnected)return;
    enabled=data.enabled;panel.dataset.serverSync=String(enabled);
    panel.dispatchEvent(new CustomEvent('sheet-status-read',{bubbles:true,detail:data}));
-   note.textContent=enabled?'오늘 배차는 10분마다, 내일 배차는 오전 10분마다, 정오 이후 5분마다 확인합니다. '+(data.days?.length?'시간은 한국 기준입니다.':'첫 실행을 기다리고 있습니다.'):'서버 자동 갱신 연결 전입니다.';
+   note.textContent=enabled?'서버가 당일·익일 배차를 자동 대조합니다. 상태 확인을 누르면 최근 실행 기록을 다시 읽습니다. '+(data.days?.length?'시간은 한국 기준입니다.':'첫 실행을 기다리고 있습니다.'):'서버 자동 갱신 연결 전입니다.';
    configButton.hidden=role!=='admin';configButton.textContent=enabled?'자동 갱신 일시 중지':'이 PC의 시트 연결로 자동 갱신 시작';
    days.innerHTML=(data.days||[]).map(d=>{
     const issues=d.issues||[],stale=enabled&&Date.now()-Date.parse(d.started)>20*60000;
     const support=d.status==='verified'&&String(d.stage||'').match(/비용 지원 .+$/)?.[0];
     return '<p>'+esc(sheetDayText(d))+'</p>'+(support?'<p><strong>'+esc(support)+'</strong> · 운송 대수와 별도 집계</p>':'')+'<details><summary>'+esc(d.day)+' · '+esc(sheetRunLabel(d))+(stale?' · 갱신 지연':'')+(d.status==='verified'?' · 신규 '+Number(d.inserted)+' · 변경 '+Number(d.updated)+' · 보류 '+issues.length:'')+'</summary><p>최근 시도 '+esc(koreaTime(d.started))+'</p><p>'+esc(d.stage||'')+'</p>'+issues.slice(0,10).map(i=>'<p>'+esc(i.tab||d.day)+' · '+esc(String(i.row??'미기록'))+'행 · '+esc(i.reason)+'</p>').join('')+(issues.length>10?'<p>외 '+(issues.length-10)+'건</p>':'')+'</details>';
    }).join('');
-  }catch{note.textContent='서버 실행 기록을 확인하지 못했습니다. 상태 확인을 눌러 다시 조회하세요.';panel.dispatchEvent(new CustomEvent('sheet-status-read',{bubbles:true,detail:null}));}
+  }catch{note.textContent='서버 실행 기록을 확인하지 못했습니다. 상태 확인을 눌러 다시 조회하세요.';if(!days.hasChildNodes())panel.dispatchEvent(new CustomEvent('sheet-status-read',{bubbles:true,detail:null}));}
   finally{busy=false;check.disabled=false;}
  }
  configButton.onclick=async()=>{
@@ -47,6 +47,6 @@ export function mountServerSheetStatus(view){
   finally{configButton.disabled=false;}
  };
  check.onclick=()=>load(true);load();
- const timer=setInterval(()=>{if(!panel.isConnected){clearInterval(timer);return;}if(!document.hidden)load();},60000);
+
  return panel;
 }

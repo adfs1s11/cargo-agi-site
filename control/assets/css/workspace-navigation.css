@@ -76,3 +76,5 @@ body.auth-pending #mobile-nav,body.auth-pending #modal-root,body.auth-pending #s
 .closing-driver{color:inherit;background:var(--surface,#fff);width:100%;border:1px solid var(--line,#d8e1e8);border-radius:7px;padding:9px;margin:2px 0;text-align:left;display:flex;align-items:center;justify-content:space-between;gap:6px;cursor:pointer}
 .closing-driver small{display:block;margin-top:2px}.closing-driver[aria-pressed=true]{border-color:#227385;box-shadow:inset 3px 0 #227385;background:#e8f4f5;color:#123c44}
 @media(max-width:900px){.closing-workspace{grid-template-columns:1fr}.closing-workspace>.closing-overview{position:static}.closing-workspace [data-summary]{max-height:235px}}
+
+@media(max-width:900px){.sidebar a.nav-item[href]::after{content:none}}

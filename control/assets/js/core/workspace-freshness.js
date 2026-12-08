@@ -23,9 +23,9 @@ export function showRevisionTime(host,manifest,label='표시 원장',compact=fal
 }
 export function readSheetStatus({force=false}={}){
   const key=scope();
-  if(latestSheet?.key===key&&(!latestSheet.done||!force&&Date.now()-latestSheet.at<15000))return latestSheet.request;
+  if(latestSheet?.key===key&&!latestSheet.done)return latestSheet.request;
   const entry={key,done:false};
-  entry.request=workspaceRpc('mm_sheet_status',{},{timeoutMs:8000}).then(data=>{
+  entry.request=workspaceRpc('mm_sheet_status',{},{timeoutMs:22000}).then(data=>{
     entry.done=true;entry.at=Date.now();return data;
   },error=>{if(latestSheet===entry)latestSheet=null;throw error;});
   latestSheet=entry;return entry.request;
@@ -42,7 +42,7 @@ export function sheetRunLabel(day){
  return '대조 실패 · '+(day.stage||'상세 원인 미기록');
 }
 export function sheetDayText(d){
-  return d.day+' 배차 · '+sheetRunLabel(d)+' · 마지막 정상 대조 '+koreaTime(d.verified_at)+' · 마지막 변경 반영 '+koreaTime(d.applied_at);
+  return d.day+' 배차 · '+sheetRunLabel(d)+' · 마지막 성공 '+koreaTime(d.verified_at)+' · 마지막 시도 '+koreaTime(d.started)+' · 마지막 실패 '+(d.last_failure?koreaTime(d.failed_at)+' '+d.last_failure:'기록 없음');
 }
 export function showStartupSheets(host){
   if(!['admin','dispatch'].includes(workspaceProfile()?.role))return;

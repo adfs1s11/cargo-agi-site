@@ -9,7 +9,7 @@ import {workspaceAction,workspaceRpc,workspaceProfile,workspaceSession} from '..
 import {canOpenPage} from '../core/workspace-access.js';
 import {readServerPeriod,ensureWorkspaceStores} from '../core/supabase-cloud.js';
 import {resolveDashboardLedger} from '../core/dashboard-ledger.js';
-import {koreaTime,sheetRunLabel} from '../core/workspace-freshness.js';
+import {koreaTime,sheetDayText} from '../core/workspace-freshness.js';
 import {state,operatingWorkdate,seoulWorkday} from '../core/data.js';
 import {fleetClass,refreshFleetClasses} from '../core/fleet.js';
 import {yardIndex,yardMatch} from '../core/product-yard.js';
@@ -99,10 +99,7 @@ export async function renderDispatchDesk(view,attachSheets){
   const data=event.detail;
   if(!data){view.querySelector('[data-sync]').textContent='갱신 이력 조회 지연 · 연결 설정에서 다시 확인하세요.';return;}
   const days=data.days||[];
-  view.querySelector('[data-sync]').textContent=(data.enabled?'자동 갱신 사용':'자동 갱신 중지')+' · '+days.map(day=>{
-   const status=sheetRunLabel(day);
-   return day.day+' '+status+' · 마지막 변경 '+koreaTime(day.applied_at,'기록 없음');
-  }).join(' / ');
+  view.querySelector('[data-sync]').textContent=(data.enabled?'자동 갱신 사용':'자동 갱신 중지')+' · '+days.map(sheetDayText).join(' / ');
   const selected=days.find(day=>day.day===date);
   if(!selected)return;
   const changed=selected.applied_at||null;

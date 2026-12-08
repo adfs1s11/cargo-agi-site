@@ -1,3 +1,4 @@
+import {driverIdentity} from '../../core/driver-master.js';
 import {loadDispatchReview,pendingReview,reviewLabels} from '../../core/dispatch-review.js';
 import {stopSummary} from '../../core/transport-performance.js';
 import {periodView,operatingStage,createFleetLinks} from '../../core/operating-status.js';
@@ -18,7 +19,7 @@ import {
   openModal, openDrawer, confirmBox, toast, readFile, loadWorkbookLibrary, debounce, statusBadge, statusMeta, regionOf, brandOf, timeAgo, normalizePlate,
 } from '../../core/utils.js';
 import {
-  state as workspace, commitDispatch, deleteImport, deleteDispatchByDates, setWorkdate, isCounted, saveIncident,
+  state as workspace, seoulWorkday, commitDispatch, deleteImport, deleteDispatchByDates, setWorkdate, isCounted, saveIncident,
   unknownDriversFromRows, registerDriversFromRows, driverByName, latestDates, bulkAssignOrders,
 } from '../../core/data.js';
 import { parseWorkbook, toExportRow, EXPORT_HEADERS, buildTemplateRows, FIELD_DEFS } from '../../core/importer.js';
@@ -91,15 +92,15 @@ export default async function renderBoard(view, ctx = {}) {
   const prefs = loadPrefs();
   const params = ctx.params || new URLSearchParams();
   const selectedDate=params.get('date');
-  let base = validDate(selectedDate)?selectedDate:state.workdate||todayStr();
+  let base = validDate(selectedDate)?selectedDate:params.has('q')?state.workdate||seoulWorkday():seoulWorkday();
   const qParam = params.get('q') || '';
   let rangeStart=validDate(params.get('from'))&&params.get('from')<=base?params.get('from'):qParam?addDays(base,-90):base;
   const autoRange=!selectedDate&&!params.has('from')&&!qParam;
-  const today=todayStr();
+  const today=seoulWorkday();
   const watchRange=autoRange||(rangeStart<=addDays(today,1)&&base>=today);
   let lastSheetChange=null;
   async function defaultWindow(){
-    if(!autoRange&&['admin','dispatch'].includes(workspaceProfile()?.role)){
+    if(['admin','dispatch'].includes(workspaceProfile()?.role)){
       const status=await readSheetStatus();
       const dates=(status.days||[]).filter(d=>d.day>=rangeStart&&d.day<=base);
       return {from:rangeStart,to:base,changedAt:dates.map(d=>d.applied_at).filter(Boolean).sort().at(-1)||null};
@@ -118,16 +119,7 @@ export default async function renderBoard(view, ctx = {}) {
   if(scoped){
     view.innerHTML='<section class="card card-pad"><h2>배차 편집 · 업로드</h2><p role="status">선택 기간 배차 조회 중…</p></section>';
     const loading=view.firstElementChild;
-    if(watchRange){
-      try{
-        const window=await defaultWindow();
-        if(validDate(window?.from)&&validDate(window?.to)&&window.from<=window.to){
-          if(autoRange){rangeStart=window.from;base=window.to;}
-          lastSheetChange=window.changedAt??null;
-        }
-      }catch{ /* Keep the board available if the suggested dates cannot be read. */ }
-      if(!loading.isConnected)return;
-    }
+    if(watchRange)defaultWindow().then(result=>{lastSheetChange=result?.changedAt??null;}).catch(()=>{});
     try{state=await rangeData(rangeStart,base,p=>{loading.querySelector('p').textContent=p.retry?'배차 연결 재시도 중…':'배차 조회 중 · '+nf(p.loaded)+'행 수신';});}
     catch(e){if(loading.isConnected){loading.querySelector('p').textContent='배차 조회 실패 · '+e.message;const b=document.createElement('button');b.className='btn';b.textContent='다시 조회';b.onclick=()=>renderBoard(view,ctx);loading.append(b);}return;}
     if(!loading.isConnected)return;
@@ -214,7 +206,7 @@ export default async function renderBoard(view, ctx = {}) {
           <div class="row" style="gap:7px">
             <button class="btn btn-sm btn-ghost" id="btn-select-unassigned">${icon('check')} 미배차만 선택</button>
             <button class="btn btn-sm btn-ghost" id="btn-export">${icon('download')} 내보내기</button>
-            <button class="btn btn-sm btn-danger" id="btn-clean">${icon('trash')} 기간 삭제</button>
+            <button ${supabaseMode()&&workspaceProfile()?.role!=='admin'?'hidden disabled':''} class="btn btn-sm btn-danger" id="btn-clean">${icon('trash')} 기간 삭제</button>
           </div>
           <div class="row" style="gap:6px">
             <span class="tiny muted" id="scroll-hint">스크롤하면 계속 불러옵니다</span>
@@ -288,8 +280,7 @@ export default async function renderBoard(view, ctx = {}) {
         if(!document.hidden){
           const next=await defaultWindow();
           if(!stamp.isConnected)return;
-          const moved=autoRange&&(next?.from!==rangeStart||next?.to!==base);
-          if(validDate(next?.from)&&validDate(next?.to)&&(moved||(next.changedAt??null)!==lastSheetChange)){
+          if(validDate(next?.from)&&validDate(next?.to)&&(next.changedAt??null)!==lastSheetChange){
             const busy=Date.now()-lastInteraction<60000||ui.selected.size||ui.page||ui.q||ui.assign||ui.change||ui.closing||ui.origin||ui.region||ui.brand||ui.status
               ||panel.querySelector('#f-from').value!==rangeStart||panel.querySelector('#f-to').value!==base
               ||panel.contains(document.activeElement)&&document.activeElement.matches('input,select,textarea');
@@ -299,7 +290,6 @@ export default async function renderBoard(view, ctx = {}) {
             const shortcut=document.createElement('button');
             shortcut.type='button';shortcut.className='btn btn-sm';shortcut.textContent='새 배차 반영됨 · 다시 조회';
             shortcut.onclick=()=>view.querySelector('#board-read').click();
-            if(autoRange&&moved)shortcut.onclick=()=>renderBoard(view,ctx);
             stamp.replaceChildren(shortcut);
           }
         }
@@ -332,16 +322,26 @@ export default async function renderBoard(view, ctx = {}) {
   else if (lastImport) $('#page-banner').innerHTML = `<div class="insight" style="margin-bottom:10px;padding:8px 11px">${icon('check')}<div class="small">최근 <b>${esc(lastImport.fileName)}</b> · 신규 ${nf(lastImport.inserted)} · 갱신 ${nf(lastImport.updated)} · <span class="tiny">${esc(lastImport.sheets?.slice(0, 2).join(', ') || '')}</span></div></div>`;
 
   /* ---------------- data ---------------- */
-  let reviewBasis=null,reviewLoad=Promise.resolve();
+  let reviewUnavailable=false,reviewBasis=null,reviewLoad=Promise.resolve();
   const queueReason=r=>pendingReview(effectiveRow(r),reviewBasis);
   const eligible=r=>reviewBasis!==null&&ledger.byId.get(r.id)?.kind==='pending'&&!ledger.byId.get(r.id)?.duplicate&&!queueReason(r);
   const refreshOverlay = () => {
     const next=periodView(state,ui.from,ui.to);if(next===period)return;period=next;ledger=period.ledger;fleetLinks=createFleetLinks(state.drivers,state.equipment);
     overlay=new Map();for(const a of period.assignments)if(a.status==='confirmed')for(const oid of a.orderIds||[])overlay.set(oid,{date:a.date,driverName:a.driverName,vehicleNo:a.vehicleNo,driverId:a.driverId,planId:a.id,formation:a.formation,turn:a.orderTurns?.[oid],totalCount:a.totalCount});
     tripPerformance=summarizePerformance({...state,dispatch:ledger.summary.counted,assignments:period.assignments,transportHistory:[]});
-    reviewBasis=null;closingFlags=new Map();closingReady=false;closingState='확인 중';const request=++closingRequest,days=period.rows.map(r=>r.date).filter(validDate).sort();
-    if(!days.length){closingState='해당 기간 운송 없음';return;}
-    reviewLoad=Promise.all([loadClosingStatus(days[0],days.at(-1)),loadDispatchReview(days[0],days.at(-1))]).then(([flags,reviews])=>{if(!boardRoot.isConnected||request!==closingRequest)return;reviewBasis=reviews;closingFlags=flags;closingReady=true;closingState='서버 마감 상태 확인 완료';resetView(true);}).catch(error=>{if(!boardRoot.isConnected||request!==closingRequest)return;closingState=error.code==='PGRST202'?'마감 상태 표시 준비 중 · 서버 조회 기능 적용 대기':'배차 대조·마감 상태 확인 필요 · '+error.message;const note=view.querySelector('#board-closing-status');if(note){note.textContent=closingState+' ';const button=document.createElement('button');button.className='btn btn-sm btn-ghost';button.textContent='마감 상태 다시 확인';button.onclick=()=>{period=null;resetView(true);};note.appendChild(button);}});
+    reviewUnavailable=false;reviewBasis=null;closingFlags=new Map();closingReady=false;closingState='확인 중';
+    const request=++closingRequest,days=period.rows.map(r=>r.date).filter(validDate).sort();
+    if(!days.length){reviewBasis={};closingState='해당 기간 운송 없음';closingReady=true;return;}
+    const current=()=>boardRoot.isConnected&&request===closingRequest;
+    const closing=loadClosingStatus(days[0],days.at(-1)).then(flags=>{
+      if(current()){closingFlags=flags;closingReady=true;closingState=flags.size?'서버 마감 상태 확인 완료':'마감 자료 없음';resetView(true);}
+    }).catch(e=>{if(current())closingState='마감 상태 조회 실패 · '+e.message;});
+    const reviews=loadDispatchReview(days[0],days.at(-1)).then(result=>{if(current())reviewBasis=result;}).catch(()=>{if(current())reviewUnavailable=true;});
+    reviewLoad=Promise.all([closing,reviews]).then(()=>{
+      if(!current())return;
+      if(reviewUnavailable)closingState+=' · 배차 예외 조회 실패';
+      resetView(true);
+    });
   };
 
   const filtered = () => {
@@ -409,9 +409,9 @@ export default async function renderBoard(view, ctx = {}) {
     $('#summary').innerHTML = `
       ${box('VIN 운송 기록', nf(total), '건', '', `${ui.from || '전체'} ~ ${ui.to || '전체'}`)}
       ${box('유효 운송', nf(demand), '대', '', '취소·지원 제외')}${box('기록상 배차',nf(visibleTripPerformance.total.tripCount),'건','',`편성 미확인 ${nf(visibleTripPerformance.total.unclassifiedRecords)}건`)}
-      ${box('배정 운송', nf(assigned), '대', 'good', `배차율 ${coverage}%`)}
-      ${box('기사 섭외 필요', reviewBasis?nf(unassigned):'…', '대', unassigned ? 'warn' : '', `${unassignedRows.length}건 · 수동 해제 ${nf(metrics.manualPendingUnits)} · 수정 보호 ${nf(metrics.modifiedPendingUnits)}대`)}
-      ${box('별도 확인',reviewBasis?nf(metrics.pendingUnits-unassigned):'…','대','','원본·업체·연기 대조')}${box('예외',nf(metrics.excludedRecords),'행','','취소·미출고·지원')}${box('자료 확인',nf(metrics.heldRecords),'행',metrics.heldRecords?'warn':'','유효 대수 집계 보류')}${box('동일 내용 중복',nf(metrics.duplicateRecords),'행','','중복 대수 제외 · 원본 보존')}
+      ${box('배정 운송', nf(assigned), '대', 'good', `배차율 ${coverage}%${ui.from!==ui.to?' · '+ui.from.slice(5)+'~'+ui.to.slice(5)+' 합계':''}`)}
+      ${box('기사 섭외 필요', reviewBasis?nf(unassigned):reviewUnavailable?'조회 실패':'…', '대', unassigned ? 'warn' : '', `${unassignedRows.length}건 · 수동 해제 ${nf(metrics.manualPendingUnits)} · 수정 보호 ${nf(metrics.modifiedPendingUnits)}대`)}
+      ${box('별도 확인',reviewBasis?nf(metrics.pendingUnits-unassigned):reviewUnavailable?'조회 실패':'…','대','','원본·업체·연기 대조')}${box('예외',nf(metrics.excludedRecords),'행','','취소·미출고·지원')}${box('자료 확인',nf(metrics.heldRecords),'행',metrics.heldRecords?'warn':'','유효 대수 집계 보류')}${box('동일 내용 중복',nf(metrics.duplicateRecords),'행','','중복 대수 제외 · 원본 보존')}
       <div class="bm-progress"><div class="row-between tiny"><span>배차 진행</span><b>${coverage}%</b></div><div class="progress ${coverage >= 95 ? '' : coverage >= 70 ? 'warn' : 'bad'}"><span style="width:${Math.min(100, coverage)}%"></span></div><div class="tiny muted">${nf(assigned)} / ${nf(demand)}대</div></div>`;
     $('#result-meta').innerHTML = `<b>${nf(total)}</b>원장 행 · 유효 ${nf(demand)}대 · 미배차 <b class="${unassigned ? 'text-orange' : ''}">${nf(unassigned)}</b>대`;
   };
@@ -526,12 +526,12 @@ export default async function renderBoard(view, ctx = {}) {
       case 'route': return `<td title="${esc([r.origin,r.destination].filter(Boolean).join(' → '))}"><div class="ellipsis" style="max-width:244px"><span class="muted">${esc(r.origin || '-')}</span> <span class="muted">→</span> <b>${hl(r.destination || '-', ui.q)}</b></div><div class="tiny muted ellipsis" style="max-width:244px">${esc(r.model || '')}</div></td>`;
       case 'yard': return '<td>'+yard.slot(r)+'</td>';
       case 'vehicle': return `<td title="${esc([r.model,r.vin].filter(Boolean).join(' · '))}"><div class="small ellipsis" style="max-width:180px">${esc(r.model || '-')}</div><div class="tiny muted mono ellipsis" style="max-width:180px">${hl(r.vin || '', ui.q)}</div></td>`;
-      case 'driver': { const links=fleetLinks.dispatch(r);return `<td>${record?.kind==='held'?`<span class="badge amber">자료 확인</span><div class="tiny muted">${esc(record.reason)}</div>`:record?.kind==='excluded'?'<span class="badge gray">집계 제외</span>':record?.kind==='assigned'?`<div class="t-title">${hl(r.driver,ui.q)}</div>${carrierAssigned(r)?'<span class="badge blue">업체 의뢰 · 실기사 입력 대기</span>':''}<div class="tiny muted mono">${esc(r.vehicleNo||'-')}</div>${plan?`<span class="badge blue">${plan.formation?'편성 확정':'가배차 확정'}</span>`:''}`:`<span class="badge amber">${esc(reviewBasis?(reviewLabels[queueReason(r)]||'기사 섭외 필요'):'대조 중')}</span>${r.manualAssignmentClearedAt?'<div class="tiny text-amber">사용자 배차 해제</div>':''}`}${record?.duplicate?'<div class="tiny text-amber">동일 중복 · 대수 제외</div>':''}<div class="tiny muted">${group?`${group.turn}회전 · 묶음 ${nf(group.units)}대`:'회전·차량 정보 확인'}</div>${links.issues.length?`<details class="op-link-check"><summary>현재 명부 대조 ${links.issues.length}건</summary>${links.issues.map(message=>`<div>${esc(message)}</div>`).join('')}<small>과거 배차의 기사·차량을 현재 명부로 자동 변경하지 않습니다.</small></details>`:''}</td>`;
+      case 'driver': { const links=fleetLinks.dispatch(r),identity=driverIdentity(r.driver);return `<td>${record?.kind==='held'?`<span class="badge amber">자료 확인</span><div class="tiny muted">${esc(record.reason)}</div>`:record?.kind==='excluded'?'<span class="badge gray">집계 제외</span>':record?.kind==='assigned'?`<div class="t-title">${hl(identity.name,ui.q)}</div><small>${esc(identity.company)}</small>${carrierAssigned(r)?'<span class="badge blue">업체 의뢰 · 실기사 입력 대기</span>':''}<div class="tiny muted mono">${esc(r.vehicleNo||'-')}</div>${plan?`<span class="badge blue">${plan.formation?'편성 확정':'가배차 확정'}</span>`:''}`:`<span class="badge amber">${esc(reviewBasis?(reviewLabels[queueReason(r)]||'기사 섭외 필요'):'대조 중')}</span>${r.manualAssignmentClearedAt?'<div class="tiny text-amber">사용자 배차 해제</div>':''}`}${record?.duplicate?'<div class="tiny text-amber">동일 중복 · 대수 제외</div>':''}<div class="tiny muted">${group?`${group.turn}회전 · 묶음 ${nf(group.units)}대`:'회전·차량 정보 확인'}</div>${links.issues.length?`<details class="op-link-check"><summary>현재 명부 대조 ${links.issues.length}건</summary>${links.issues.map(message=>`<div>${esc(message)}</div>`).join('')}<small>과거 배차의 기사·차량을 현재 명부로 자동 변경하지 않습니다.</small></details>`:''}</td>`;
       }
       case 'formation':return `<td>${group?`<b>${group.turn}회전 · 1배차</b><div class="tiny muted">전체 묶음 ${nf(group.units)}대 · ${esc(stopSummary(group.orders))} · ${group.confirmed?'편성 확정':'기록 기준 검토'}</div>${group.utilization==null?'<span class="tiny muted">과거 한도 기록 없음</span>':`<span class="tiny muted">적재 ${group.units}/${group.capacity}대 (${group.utilization}%)</span>`}`:'<span class="badge amber">편성 정보 미확인</span>'}</td>`;
       case 'count': return `<td class="num"><b>${dispatchUnits(r)?nf(dispatchUnits(r)):(esc(r.count??'')||'미입력')}</b></td>`;
       case 'turn': return `<td class="num">${Number.isInteger(Number(r.turn))&&Number(r.turn)>0?nf(r.turn):'미확인'}</td>`;
-      case 'status': return `<td class="sticky-col op-status-cell" style="left:${sl[k]}px">${operatingBadges(record,closingFlags.get(r.id),closingReady)}${!['normal','cancelled','notshipped','support',undefined].includes(r.status)?statusBadge(r.status):''}${changeBadges(r)}<button class="row-detail" type="button" data-order-detail>배차 상세</button></td>`;
+      case 'status': return `<td class="sticky-col op-status-cell" style="left:${sl[k]}px">${operatingBadges(record,closingFlags.get(r.id),closingReady,closingState)}${!['normal','cancelled','notshipped','support',undefined].includes(r.status)?statusBadge(r.status):''}${changeBadges(r)}<button class="row-detail" type="button" data-order-detail>배차 상세</button></td>`;
       case 'region': return `<td><span class="tag">${esc(destinationRegion(r))}</span></td>`;
       case 'billed': return `<td class="num">${r.billed ? nf(r.billed) : '-'}</td>`;
       case 'note': return `<td class="small ellipsis" style="max-width:126px" title="${esc(r.note || '')}">${esc(r.note || '-')}</td>`;
@@ -675,7 +675,7 @@ export default async function renderBoard(view, ctx = {}) {
             <div class="driver-mini">
               <div class="avatar" style="width:36px;height:36px;border-radius:10px">${esc((r.driver || '?').slice(0, 1))}</div>
               <div style="flex:1;min-width:0">
-                <strong>${esc(r.driver)}</strong>
+                <strong>${esc(driverIdentity(r.driver).name)}</strong> <small>${esc(driverIdentity(r.driver).company)}</small>
                 <small>${esc(carrierAssigned(r)?'업체 의뢰 · 실기사 입력 대기':drv?.type || '기사')} · ${esc(r.driverPhone || drv?.phone || '연락처 없음')}</small>
               </div>
               <button class="icon-btn" id="side-copy" title="차대번호 복사" aria-label="차대번호 복사">${icon('copy')}</button>
@@ -1053,10 +1053,13 @@ export default async function renderBoard(view, ctx = {}) {
     } catch(e) {toast(e.message,'error');} finally {button.disabled=false;}
   };
   $('#btn-clean').onclick = async () => {
+    if(supabaseMode()&&workspaceProfile()?.role!=='admin')return;
     if(readOnly||!await wholeWorkspace())return;
     if (!ui.from || !ui.to) return toast('기간을 먼저 지정하세요.', 'warn');
     const ok = await confirmBox(`${ui.from} ~ ${ui.to} 배차 데이터를 삭제할까요? 원본 파일은 그대로입니다.`, { title: '기간 삭제', ok: '삭제', danger: true });
     if (!ok) return;
+    const total=state.dispatch.filter(r=>r.date>=ui.from&&r.date<=ui.to).length;
+    if(!await confirmBox(ui.from+' ~ '+ui.to+' · 배차 '+nf(total)+'건의 삭제를 확정합니다.',{title:'기간 삭제 최종 확인',ok:'삭제 확정',danger:true}))return;
     const n = await deleteDispatchByDates(ui.from, ui.to);
     toast(`${nf(n)}건을 삭제했습니다.`, 'success');
     refreshOverlay();

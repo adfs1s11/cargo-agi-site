@@ -153,7 +153,7 @@ export function driverByName(name) {
 export function driverById(id) {
   return state.drivers.find((d) => d.id === id) || null;
 }
-export async function saveDriver(driver,fleetChange=null,photo=null) {
+export async function saveDriver(driver,fleetChange=null,photo=null,change=null) {
   const previous=driver.id?await db.get('drivers',driver.id):null;
   if(driver.id&&Object.hasOwn(driver,'updatedAt')&&(!previous||driver.updatedAt!==previous.updatedAt))throw Error('기사 정보가 변경되었습니다. 다시 열어 변경 내용을 확인하세요.');
   const row = {
@@ -180,7 +180,7 @@ export async function saveDriver(driver,fleetChange=null,photo=null) {
     createdAt: driver.createdAt || new Date().toISOString(),
     updatedAt: new Date().toISOString(),
   };
-  recordChanges(previous,row,[['기사명',previous?.name,row.name],['소속회사',affiliation(previous),row.company],['활동 상태',previous?.status,row.status]],{actor:workspaceProfile()?.name,effectiveDate:todayStr()});
+  recordChanges(previous,row,[['기사명',previous?.name,row.name],['소속회사',affiliation(previous),row.company],['활동 상태',previous?.status,row.status]],{actor:workspaceProfile()?.name,effectiveDate:change?.effectiveDate||todayStr(),reason:change?.reason});
   if(previous&&normalizePlate(previous.vehicleNo)!==row.vehicleNo)throw Error('승무 변경은 장비 관리 → 차량 수정 → 배정 기사에서 변경일·사유와 함께 저장하세요.');
   if (!validDriverName(row.name)) throw new Error('기호·숫자·소속 표기 대신 실제 기사 이름을 입력하세요.');
   if(row.aliases.some(a=>!validDriverName(a)))throw Error('기사 별칭에 기호·숫자·소속 표기만 입력할 수 없습니다.');
@@ -590,6 +590,7 @@ export async function deleteImport(id) {
 }
 
 export async function deleteDispatchByDates(from, to) {
+  if(supabaseMode()&&workspaceProfile()?.role!=='admin')throw Error('기간 삭제는 관리자만 할 수 있습니다.');
   const rows = state.dispatch.filter((r) => (!from || r.date >= from) && (!to || r.date <= to));
   await db.bulkDel('dispatch', rows.map((r) => r.id));
   invalidateDispatch();

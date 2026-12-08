@@ -1,3 +1,4 @@
+import {partyKey,validParty} from '../core/billing-names.js';
 import {loadDispatchReview,needsReviewBeforeAssignment,pendingReview,reviewLabels} from '../core/dispatch-review.js';
 import {bindFreight} from './freight-statement.js';
 import {bindClosingOverview} from './closing-overview.js';
@@ -38,7 +39,7 @@ export async function renderPartyClosing(body,{month,side='sale'}){
  <div data-source-label><label>배차판 거래처에서 추가<select class="select" data-source-choice></select></label><label>연결할 오더 거래처명 (한 줄에 하나)<textarea class="input" rows="3" data-sources></textarea></label></div>
  <div data-member-label hidden><label>소속 기사 (여러 명 선택 가능)<select class="select" size="8" multiple data-members></select></label><button class="btn" data-match>명부에서 같은 소속 기사 선택</button></div></div>
  ${admin?'<p><a class="btn btn-ghost" href="#/customer-share?tab=sms">배송 안내 거래처 등록·방식 설정</a></p>':''}<p class="small">같은 거래처명으로 추가 등록하면 연결 대상이 늘어납니다. 기사 개인 마감은 기사 명부에서 바로 선택할 수 있습니다.</p>
- <button class="btn" data-register>거래처 등록</button><p role="status" data-party-msg></p><div data-registry></div></details>`;
+ <div data-candidates></div><button class="btn" data-register>거래처 등록</button><p role="status" data-party-msg></p><div data-registry></div></details>`;
  const el=key=>panel.querySelector('[data-'+key+']'),result=el('result'),msg=el('msg');
  let parties=[],version=0;
  bindConfirmedExport(el('confirmed-export'),el('export-msg'),month);
@@ -47,6 +48,13 @@ export async function renderPartyClosing(body,{month,side='sale'}){
  const customers=[...new Set(state.dispatch.map(r=>String(r.customer||'').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ko'));
  el('source-choice').innerHTML='<option value="">오더 거래처 선택</option>'+options(customers.map(s=>[s,s]));
  el('source-choice').onchange=()=>{const source=el('source-choice');if(source.value)el('sources').value=[...new Set([...el('sources').value.split(/\r?\n/).map(s=>s.trim()).filter(Boolean),source.value])].join('\n');source.value='';};
+ if(!purchase){
+   const groups=new Map();
+   for(const label of customers.filter(validParty)){const k=partyKey(label);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(label);}
+   const candidates=[...groups.values()].filter(items=>items.length>1);
+   el('candidates').innerHTML=candidates.map((items,i)=>'<p><button type="button" class="btn btn-sm" data-group="'+i+'">통합 후보 선택</button> '+items.map(esc).join(' · ')+'</p>').join('');
+   el('candidates').onclick=e=>{const button=e.target.closest('[data-group]');if(!button)return;const items=candidates[Number(button.dataset.group)];el('name').value=items[0];el('sources').value=items.join('\n');};
+ }
  const driverNames=new Map(),byLabel=new Map();
  for(const d of drivers){
    const base=d.name+' · '+(d.vehicleNo||'차량 미등록');
@@ -116,6 +124,7 @@ export async function renderPartyClosing(body,{month,side='sale'}){
    try{
      const kind=partyKind,name=el('name').value.trim();
      const sources=kind==='sale'?el('sources').value.split(/\r?\n/).map(s=>s.trim()).filter(Boolean):Array.from(el('members').selectedOptions,o=>o.value);
+     if(kind==='sale'){if(!validParty(name)||sources.some(s=>!validParty(s)))throw Error('날짜나 비정상 표기는 거래처명으로 저장할 수 없습니다.');if(!sources.length)sources.push(name);}
      if(!name||!sources.length)throw Error('거래처명과 연결할 오더 거래처명 또는 기사를 입력하세요.');
      if(/^\d+$|^\d{4}[-./년]\s*\d{1,2}[-./월]\s*\d{1,2}(?:일|[T\s].*)?$|^(?:Sun|Mon|Tue|Wed|Thu|Fri|Sat)\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+\d/i.test(name.normalize('NFKC')))throw Error('거래처명에 날짜나 숫자만 입력됐습니다. 사업자명 또는 거래처명을 확인하세요.');
      await workspaceRpc('tms_billing_register',{p_kind:kind,p_name:name,p_sources:sources});

@@ -67,7 +67,7 @@ export default function renderLoadEfficiency(view){
   roster.onchange=draw;model.oninput=draw;
   async function load(){
     let reading=true;
-    const start=Date.now();
+    const start=Date.now(),completed=[],identity=workspaceSession()?.nonce;
     form.month.disabled=true;form.querySelector('button').disabled=true;
     try{
       const selected=reportingMonths(form.month.value);
@@ -85,7 +85,6 @@ export default function renderLoadEfficiency(view){
           months=cachedReport.months;calculate();draw();status.textContent=selected[0]+' ~ '+selected[2]+' · 서버 기준 확인 완료 · 같은 기준의 집계를 다시 표시했습니다.';return;
         }
       }
-      const completed=[];
       const versions=[];
       for(const [i,month] of selected.entries()){
         if(!view.isConnected)return;
@@ -102,7 +101,7 @@ export default function renderLoadEfficiency(view){
             },includeHistory?['dispatch','transportHistory']:['dispatch']);
           },reason=>{attempt++;status.textContent=month+' · '+reason+' · 해당 월 다시 조회 중';});
           if(!basis||period.baseImportId!==basis.baseImportId||period.revision!==basis.revision||period.profile?.id!==workspaceProfile()?.id||period.profile?.accessRevision!==workspaceProfile()?.accessRevision)throw Error('조회 중 기준 원장이 교체됐습니다. 메뉴를 다시 열어 조회하세요.');
-          versions.push(month+' '+period.revision+'차');
+          versions.push(month+' 원장 '+period.records.dispatch.length.toLocaleString('ko-KR')+'건');
           records=period.records;
         }else{
           const within=r=>r.date>=from&&r.date<=to;
@@ -112,8 +111,14 @@ export default function renderLoadEfficiency(view){
         completed.push(efficiencyMonth({...masters,...records},month));
       }
       if(cacheKey)cachedReport={key:cacheKey,months:completed};
-      months=completed;calculate();draw();status.textContent=selected[0]+' ~ '+selected[2]+' 조회 완료 · '+Math.round((Date.now()-start)/1000)+'초'+(basis?' · 명부 '+basis.revision+'차 · '+versions.join(' / '):'')+(includeHistory?'':' · 권한 범위의 운영 배차 기준');
-    }catch(e){status.textContent=(e.message||'조회 실패 · 다시 조회하세요.')+(months.length?' 아래 표는 직전 성공한 조회 결과입니다.':'');}
+      months=completed;calculate();draw();status.textContent=selected[0]+' ~ '+selected[2]+' 조회 완료 · '+Math.round((Date.now()-start)/1000)+'초'+(basis?' · '+versions.join(' / '):'')+(includeHistory?'':' · 권한 범위의 운영 배차 기준');
+    }catch(e){
+      if(completed.length && identity===workspaceSession()?.nonce && ![401,403].includes(e?.status) && (e?.code==='57014'||/시간 초과|timeout|연결 지연/i.test(e.message))){
+        months=completed;calculate();draw();
+        status.textContent='일부 자료만 표시 중 · 조회 완료 '+completed.map(m=>m.month).join(', ')+' · 나머지 기간은 다시 조회하세요.';
+        return;
+      }
+      status.textContent=(e.message||'조회 실패 · 다시 조회하세요.')+(months.length?' 아래 표는 직전 성공한 조회 결과입니다.':'');}
     finally{reading=false;form.month.disabled=false;form.querySelector('button').disabled=false;}
   }
   form.onsubmit=e=>{e.preventDefault();load();};

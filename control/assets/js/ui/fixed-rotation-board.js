@@ -16,11 +16,7 @@ export async function fixedRotationBoard(host){
  const classOf=r=>r.fleet||classes.get(r.vehicle);
  const sameGroup=(a,b)=>a.type===b.type&&classOf(a)===classOf(b);
  const dayInput=document.createElement('input');dayInput.type='date';dayInput.value=date;dayInput.className='input';
- host.innerHTML=`<style>
- .fr-tools{display:flex;align-items:center;flex-wrap:wrap;gap:9px;margin:12px 0}.fr-tools label{display:flex;align-items:center;gap:8px}.fr-grid{display:flex;overflow-x:auto;align-items:stretch;gap:12px;padding-bottom:12px}
- .fr-column{flex:1 0 218px;max-width:320px;background:#f3f6fa;border:1px solid #cad5e2;border-top:4px solid #216681;border-radius:10px;padding:10px}.fr-column h4{font-size:16px;margin:0}.fr-column ol{list-style:none;margin:10px 0 0;padding:0}.fr-column li{margin:8px 0;background:white;border:1px solid #d9e1ea;border-radius:7px;padding:9px}.fr-column li[data-first]{border:2px solid #157459}.fr-column li[data-held]{background:#fcf5e9}.fr-column small{display:block}.fr-order{font-weight:700;color:#234665}.fr-column .btn{margin:5px 4px 0 0}
- .fr-classes{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0}.fr-classes [aria-pressed=true]{background:#174b70;color:white}.fr-status{display:inline-block;font-weight:700;padding:3px 8px;border-radius:5px;margin-top:5px;background:#fff0cf;color:#623b08}.fr-status[data-state=booked]{background:#d8eafa;color:#174873}.fr-status[data-state=free]{background:#e4f4e9;color:#16562e}
- </style><h3>고정차량 차종별 순번</h3><div class="fr-tools"><label data-day>운영일</label><button class="btn" data-refresh>최신 순번 조회</button></div><section data-result></section>`;
+ host.innerHTML=`<link rel="stylesheet" href="assets/css/fixed-rotation-board-view.css?v=20261208-closing-review"><h3>고정차량 차종별 순번</h3><div class="fr-tools"><label data-day>운영일</label><button class="btn" data-refresh>최신 순번 조회</button></div><section data-result></section>`;
  host.querySelector('[data-day]').append(dayInput);
  const result=host.querySelector('[data-result]');
  const name=r=>state.drivers.find(x=>x.id===r.driver)?.name||'기사 연결 확인';

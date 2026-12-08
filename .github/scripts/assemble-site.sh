@@ -15,10 +15,16 @@ const root = process.argv[2];
 const files = execFileSync('git', ['ls-files', '-z'], {encoding:'utf8'}).split('\0').filter(isPublic);
 for (const file of files) {
   if (!(await lstat(file)).isFile()) throw Error('Expected a regular file: '+file);
-  if (file === '.well-known/security.txt' && !publishableSecurityNotice(await readFile(file, 'utf8'))) continue;
   const target = join(root, file);
   await mkdir(dirname(target), {recursive:true});
-  await copyFile(file, target);
+  if (file === '.well-known/security.txt') {
+    const expiry = new Date(Date.now() + 330 * 86400000).toISOString();
+    const notice = (await readFile(file, 'utf8')).replace(/^Expires: .*$/m, 'Expires: ' + expiry);
+    if (!publishableSecurityNotice(notice)) throw Error('Check the security contact and expiry.');
+    await writeFile(target, notice);
+  } else {
+    await copyFile(file, target);
+  }
 }
 await writeFile(join(root, '.nojekyll'), '');
 console.log('Prepared '+files.length+' public files.');

@@ -1,10 +1,10 @@
 import {phoneE164} from './domain.js';
 const KEY='mmtc.driver.session.v1';let config,session,refreshing,generation=0,remember=true;
-export const LOGIN_DAYS=35;
+export const LOGIN_DAYS=14;
 const KEEP_MS=LOGIN_DAYS*86400000;
-const rememberedUntil=()=>Number(session?.remember_until||0);
+const rememberedUntil=()=>Math.min(Number(session?.remember_until||0),Number(session?.remember_started||Number(session?.remember_until||0)-35*86400000)+KEEP_MS);
 export const sessionExpiry=()=>remember?rememberedUntil():0;
-export async function init(){config=await(await fetch('./config.json',{cache:'no-store'})).json();if(config.url!=='https://wlrtwatqcspdroraeuni.supabase.co')throw Error('연결 설정 오류');try{remember=!sessionStorage.getItem(KEY);session=JSON.parse(sessionStorage.getItem(KEY)||localStorage.getItem(KEY)||'null');}catch{session=null;}if(remember&&session){if(!session.remember_until){session.remember_until=Date.now()+KEEP_MS;localStorage.setItem(KEY,JSON.stringify(session));}if(rememberedUntil()<=Date.now())clear();}return config;}
+export async function init(){config=await(await fetch('./config.json',{cache:'no-store'})).json();if(config.url!=='https://wlrtwatqcspdroraeuni.supabase.co')throw Error('연결 설정 오류');try{remember=!sessionStorage.getItem(KEY);session=JSON.parse(sessionStorage.getItem(KEY)||localStorage.getItem(KEY)||'null');}catch{session=null;}if(remember&&session){if(rememberedUntil()<=Date.now())clear();}return config;}
 export const hasSession=()=>!!session?.refresh_token;
 export function sessionOwner(){try{return JSON.parse(atob(session.access_token.split('.')[1].replace(/-/g,'+').replace(/_/g,'/'))).sub||'';}catch{return '';}}
 export async function uploadEquipmentPhoto(path,blob){
@@ -15,7 +15,7 @@ export async function uploadEquipmentPhoto(path,blob){
 }
 async function request(path,body,token){const response=await fetch(config.url+path,{method:'POST',credentials:'omit',cache:'no-store',headers:{apikey:config.publishableKey,'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},body:JSON.stringify(body),signal:AbortSignal.timeout(45000)});const result=await response.json();if(!response.ok){const error=Error(response.status===429?'요청이 많습니다. 잠시 후 다시 시도하세요.':result.error_description||result.message||result.msg||(typeof result.error==='string'?result.error:'')||'요청을 처리하지 못했습니다.');error.status=response.status;throw error;}return result;}
 function clear(){session=null;localStorage.removeItem(KEY);sessionStorage.removeItem(KEY);}
-function save(next){session={access_token:next.access_token,refresh_token:next.refresh_token,expires_at:Date.now()+next.expires_in*1000,remember_until:remember?(session?.remember_until||Date.now()+KEEP_MS):0};(remember?localStorage:sessionStorage).setItem(KEY,JSON.stringify(session));}
+function save(next){session={access_token:next.access_token,refresh_token:next.refresh_token,expires_at:Date.now()+next.expires_in*1000,remember_started:remember?(session?.remember_started||(session?.remember_until?session.remember_until-35*86400000:Date.now())):0,remember_until:remember?(session?rememberedUntil():Date.now()+KEEP_MS):0};(remember?localStorage:sessionStorage).setItem(KEY,JSON.stringify(session));}
 export async function loginPassword(username,password,persist=true){
  if(!config.enabled)throw Error('기사 서비스 연결 준비 중입니다.');
  let id=String(username||'').trim().toLowerCase();if(!id.startsWith('driver_'))id='driver_'+phoneE164(id).replace('+82','0');if(!/^driver_[a-z0-9][a-z0-9_]{2,26}$/.test(id)||!password)throw Error('휴대폰 번호와 관리자에게 받은 비밀번호를 입력하세요.');

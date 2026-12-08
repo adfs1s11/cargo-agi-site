@@ -19,44 +19,7 @@ function link(key,date){
   else if(supabaseMode())params.set('view','manage');
   return '#/board?'+params;
 }
-const style=`<style>
-.board-tabs{display:flex;flex-wrap:wrap;gap:5px;padding:5px;background:#eaf0f6;border-radius:12px;margin:0 0 16px}
-.board-tabs a{flex:1;text-align:center;text-decoration:none;padding:12px 6px;color:#304359;font-weight:700;border-radius:8px}
-.board-tabs a[aria-current]{background:#174c78;color:white}
-.board-ops{display:grid;gap:14px}.board-ops h2,.board-ops h3{margin:0}.bo-tools,.bo-stats{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
-.bo-tools label{display:grid;gap:4px;font-weight:650}.bo-stats{align-items:stretch;margin:12px 0}
-.bo-stats>div{background:#f0f5fa;color:#263f56;min-width:100px;padding:10px 16px;border-radius:8px}
-.bo-stats strong{display:block;font-size:1.45rem}.bo-stats>div:first-child{background:#e4f3eb;color:#165235}
-.bo-table{overflow:auto}.bo-table table{width:100%;border-collapse:collapse}.bo-table td,.bo-table th{text-align:left;padding:9px 12px;border-bottom:1px solid #dce4ec}.bo-table th{white-space:nowrap}
-.bo-group{border:1px solid #cdd9e4;border-radius:9px;margin:8px 0}.bo-group summary{cursor:pointer;padding:12px;font-weight:650}.bo-group summary span{margin-right:10px}.bo-route{display:block;color:#46586a;margin:5px 0 0 14px;font-weight:500}.bo-group p{margin:0;padding:0 12px 10px}
-.bo-driver{border:1px solid #acbed1;border-radius:9px;margin:0 0 12px;background:#fff}
-.bo-crew-heading{display:flex;align-items:baseline;gap:4px 10px;flex-wrap:wrap;border-radius:8px 8px 0 0;padding:6px 10px;background:#dceaf6;color:#193a59;overflow-wrap:anywhere}
-.bo-driver:nth-child(even)>.bo-crew-heading{background:#e9e6f2;color:#403751}
-.bo-crew-heading h3{font-size:1.1rem;font-weight:800}.bo-crew-heading h3 span{font-size:.93rem;margin-left:5px;font-weight:650}
-.bo-crew-grade,.bo-crew-heading small,.bo-crew-heading .bo-type{font-size:.81rem}.bo-crew-heading small{margin-left:auto}
-.bo-facet{margin:10px 0;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}.bo-facet>b{min-width:6em}.bo-facet>div{display:flex;gap:5px;flex-wrap:wrap}
-.bo-facet .btn{min-height:36px}.bo-facet button[aria-pressed="true"]{background:#174c78;color:white}.bo-tags{font-size:.86em;color:#425c70}
-.bo-trip-layout{container-type:inline-size;min-width:0}
-.bo-trip-grid{--trip-fit:1;display:grid;grid-template-columns:repeat(min(var(--trip-limit,6),var(--trip-fit)),minmax(0,1fr));gap:6px;align-items:start;padding:6px}
-@container(min-width:480px){.bo-trip-grid{--trip-fit:2}}
-@container(min-width:730px){.bo-trip-grid{--trip-fit:3}}
-@container(min-width:980px){.bo-trip-grid{--trip-fit:4}}
-@container(min-width:1230px){.bo-trip-grid{--trip-fit:5}}
-@container(min-width:1480px){.bo-trip-grid{--trip-fit:6}}
-.bo-driver,.bo-trip-card,.bo-facet [data-dim="structure"]{--eq-ink:#526273;--eq-tint:#eef1f4}
-:is([data-equipment="풀트레일러"],.bo-facet [data-key="풀트레일러"]){--eq-ink:#214f9c;--eq-tint:#eaf2ff}
-:is([data-equipment="세미트레일러"],.bo-facet [data-key="세미트레일러"]){--eq-ink:#69449b;--eq-tint:#f2edfa}
-:is([data-equipment="대형트럭"],.bo-facet [data-key="대형트럭"]){--eq-ink:#885015;--eq-tint:#fff2df}
-:is([data-equipment="중형트럭"],.bo-facet [data-key="중형트럭"]){--eq-ink:#006759;--eq-tint:#e4f5ef}
-:is([data-equipment="세이프티로더"],.bo-facet [data-key="세이프티로더"]){--eq-ink:#98364f;--eq-tint:#fbeef2}
-.bo-facet [data-dim="structure"]:not([data-key=""])::before{content:"";display:inline-block;width:.7em;height:.7em;margin-right:4px;background:var(--eq-ink);border:1px solid white;border-radius:50%}
-.bo-trip-card{min-width:0;overflow-wrap:anywhere;border:1px solid #cdd9e4;border-top:4px solid var(--eq-ink);border-radius:8px;background:white}
-.bo-trip-card .bo-group{margin:0;border:0}.bo-trip-card summary{padding:8px 10px}.bo-trip-card summary:focus-visible{outline:2px solid #17538f;outline-offset:-2px}
-.bo-trip-card .bo-group summary span{margin-right:5px}.bo-vehicle,.bo-trip-card .bo-route{display:block;margin:5px 0 0;color:#344a5a;font-size:.83rem}
-.bo-type{display:inline-block;color:var(--eq-ink);background:var(--eq-tint);padding:1px 6px;border-radius:4px}
-.bo-trip-card .bo-group p{padding:6px 10px;border-top:1px solid #e2e8ef;font-size:.85rem}
-@media(max-width:600px){.board-tabs a{font-size:14px}.bo-table td,.bo-table th{padding:8px}.bo-stats{gap:6px}.bo-stats>div{min-width:80px;padding:8px}.bo-tools{gap:7px}}
-</style>`;
+const style=`<link rel="stylesheet" href="assets/css/board-views-view.css?v=20261208-closing-review">`;
 const stat=(label,value)=>`<div>${esc(label)}<strong>${nf(value)}</strong></div>`;
 const options=items=>items.map(([k,v])=>`<option value="${esc(k)}">${esc(v)}</option>`).join('');
 const canPlan=()=>!supabaseMode()||canOpenPage(workspaceProfile()?.role,'formation');
