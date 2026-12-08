@@ -1,6 +1,6 @@
 /* M&M 통합 운송 관제 — 오프라인 앱 셸 */
 const CACHE_PREFIX = 'mmtc-control-';
-const CACHE = CACHE_PREFIX + 'v287-documents';
+const CACHE = CACHE_PREFIX + 'v288-board-next-day';
 const ASSETS = [
   "./assets/css/portal-layout.css?v=20261208-documents",
   "./assets/js/ui/fleet-corrections.js?v=20261208-sale-identity",
@@ -196,7 +196,7 @@ const ASSETS = [
   "./assets/js/ui/operation-profile-fields.js?v=20261208-secure-layout",
   "./assets/js/ui/pages/admin.js?v=20261208-secure-layout",
   "./assets/js/ui/pages/assign.js?v=20261208-secure-layout",
-  "./assets/js/ui/pages/board.js?v=20261208-sale-identity",
+  "./assets/js/ui/pages/board.js?v=20261208-board-next-day",
   "./assets/js/ui/pages/commercial-trucks.js?v=20261208-secure-layout",
   "./assets/js/ui/pages/customer-share.js?v=20261208-secure-layout",
   "./assets/js/ui/pages/dashboard.js?v=20261208-secure-layout",

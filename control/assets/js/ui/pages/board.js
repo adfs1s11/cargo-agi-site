@@ -168,6 +168,7 @@ export default async function renderBoard(view, ctx = {}) {
         <div class="date-range">${icon('calendar')}<input class="input input-sm" type="date" id="f-from" value="${ui.from}"><span class="muted">~</span><input class="input input-sm" type="date" id="f-to" value="${ui.to}"></div><button type="button" class="btn btn-sm" id="board-read">배차 조회</button><small class="muted" id="board-read-time"></small>
         <div class="seg" id="range-seg">
           <button data-range="today" class="${ui.from === ui.to && ui.to === todayStr() ? 'active' : ''}">오늘</button>
+          <button type="button" data-range="next-day" title="오늘부터 내일까지 조회" aria-label="+1일 · 오늘부터 내일까지 조회" class="${ui.from === today && ui.to === addDays(today, 1) ? 'active' : ''}">+1일</button>
           <button data-range="7" class="${ui.from === addDays(ui.to, -6) ? 'active' : ''}">7일</button>
           <button data-range="30" class="${ui.from === addDays(ui.to, -29) ? 'active' : ''}">30일</button>
           <button data-range="all">전체</button>
@@ -995,6 +996,10 @@ export default async function renderBoard(view, ctx = {}) {
       const v = b.dataset.range;
       const d = state.workdate || todayStr();
       if (v === 'today') setRange(d, d, 'today');
+      else if (v === 'next-day') {
+        const start = seoulWorkday();
+        setRange(start, addDays(start, 1), v);
+      }
       else if (v === '7') setRange(addDays(d, -6), d, '7');
       else if (v === '30') setRange(addDays(d, -29), d, '30');
       else setRange('', '', 'all');
