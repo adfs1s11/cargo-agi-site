@@ -1,6 +1,6 @@
 /* M&M 통합 운송 관제 — 오프라인 앱 셸 */
 const CACHE_PREFIX = 'mmtc-control-';
-const CACHE = CACHE_PREFIX + 'v295-driver-advice';
+const CACHE = CACHE_PREFIX + 'v296-mvms-report';
 const ASSETS = [
   "./assets/js/ui/pages/dispatch-advice.js?v=20261209-driver-advice",
   "./assets/js/ui/driver-directory-review.js?v=20261209-operations",
@@ -202,7 +202,9 @@ const ASSETS = [
   "./assets/js/ui/operation-profile-fields.js?v=20261208-secure-layout",
   "./assets/js/ui/pages/admin.js?v=20261208-secure-layout",
   "./assets/js/ui/pages/assign.js?v=20261208-secure-layout",
-  "./assets/js/ui/pages/board.js?v=20261209-driver-advice",
+  "./assets/js/ui/pages/board.js?v=20261209-mvms-report",
+  "./assets/js/core/mvms-report.js?v=20261209-mvms-report",
+  "./assets/js/ui/mvms-report.js?v=20261209-mvms-report",
   "./assets/js/ui/pages/commercial-trucks.js?v=20261208-secure-layout",
   "./assets/js/ui/pages/customer-share.js?v=20261208-secure-layout",
   "./assets/js/ui/pages/dashboard.js?v=20261208-secure-layout",
