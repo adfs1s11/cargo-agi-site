@@ -1,6 +1,7 @@
 // Only browser resources and specific files offered by the portal belong in Pages.
 const files = new Set([
   'CNAME', 'index.html', '404.html', 'robots.txt',
+  'recovery/index.html','recovery/status.js','recovery/recovery.css',
   'control/index.html', 'control/manifest.webmanifest', 'control/sw.js',
   'control/shared-access.json', 'control/gov24-helper.zip',
   'control/templates/district-contract-v1.xlsx',

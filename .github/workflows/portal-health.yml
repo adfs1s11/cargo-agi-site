@@ -1,0 +1,39 @@
+name: Portal availability and incident SMS
+on:
+  schedule:
+    - cron: '3-59/5 * * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/portal-health.yml', '.github/scripts/portal-health.mjs']
+permissions:
+  contents: read
+  actions: read
+  id-token: write
+concurrency:
+  group: production-portal-monitor
+  cancel-in-progress: false
+jobs:
+  probe:
+    if: github.repository == 'adfs1s11/cargo-agi-site' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: probe
+        run: node .github/scripts/portal-health.mjs
+        env:
+          GH_TOKEN: ${{ github.token }}
+      # Save the claim before the external SMS call, including when delivery is ambiguous.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: portal-health-state
+          path: health-state.json
+          retention-days: 7
+          if-no-files-found: error
+      - if: steps.probe.outputs.send == 'true'
+        run: node .github/scripts/portal-health.mjs notify
+        env:
+          FAILED_STAGE: ${{ steps.probe.outputs.stage }}

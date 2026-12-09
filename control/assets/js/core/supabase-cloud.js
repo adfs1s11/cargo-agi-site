@@ -97,7 +97,7 @@ export async function bootSupabase(view){
   }
   report('운영 원장 조회 중…');
   const names={settings:'설정',drivers:'기사',assignments:'배차 편성',dispatch:'운송',equipment:'장비'};
-  const fresh=await readWorkspace(api,{pageSize:2000/2**attempt,reduceOnTimeout:false,concurrency:attempt?1:3,stores:initialStores,basis,
+  const fresh=await readWorkspace(api,{pageSize:2000/2**attempt,reduceOnTimeout:false,concurrency:1,stores:initialStores,basis,
    progress:p=>report(`${names[p.store]||p.store} ${p.loaded.toLocaleString()} / ${p.total.toLocaleString()}건 수신 · 원장 대조 중…`)});
   return {snapshot:fresh,dirty:!!pending,mode:'fresh'};
  },(reason,number)=>{retryLabel=`${reason} · 자동 재조회 ${number}/2 · `;report('최신 기준을 다시 확인합니다…');});
@@ -270,7 +270,7 @@ export async function ensureWorkspaceStores(stores=NORMAL_STORES,progress=()=>{}
     signal?.throwIfAborted();
     if(!resumed||resumed.dirty)throw Error('최신 원장 기준을 확인하지 못했습니다. 다시 연결해 주세요.');
     const latest=resumed.snapshot,missing=stores.filter(s=>latest.manifest.profile.stores.includes(s)&&!latest.loadedStores.includes(s));
-    const incoming=await readWorkspace(channel,{pageSize:2000,concurrency:3,stores:missing,progress,signal});
+    const incoming=await readWorkspace(channel,{pageSize:2000,concurrency:1,stores:missing,progress,signal});
     signal?.throwIfAborted();
     if(incoming.manifest.revision!==latest.manifest.revision&&attempt<2)continue;
     const merged=mergeStoreSnapshots(latest,incoming);

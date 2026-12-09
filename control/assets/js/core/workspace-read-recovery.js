@@ -1,4 +1,5 @@
 export function readFailureReason(error) {
+  if (error?.code === 'PGRST003') return '자료 서버 연결 대기 중';
   if (error?.code === 'read_timeout') return '서버 응답 시간 초과';
   if (error?.code === '57014' && /statement timeout/i.test(error.message)) return '서버 조회 시간 초과';
   if (error?.status >= 500 && error.status < 600) return '자료 서버가 혼잡합니다';
@@ -14,11 +15,15 @@ export async function retryWorkspaceRead(read, onRetry, wait = ms => new Promise
       return await read(attempt);
     } catch (error) {
       const reason = readFailureReason(error);
-      if (!reason || error?.pageRetriesExhausted || attempt >= (error?.status >= 500 && error.status < 600 ? 3 : 2)) throw error;
+      if (!reason || error?.pageRetriesExhausted || attempt >= 2) throw error;
       onRetry(reason, attempt + 1);
-      await wait(600 * 2 ** attempt + Math.random() * 400);
+      await wait(readRetryDelay(error, attempt));
     }
   }
+}
+export function readRetryDelay(error, attempt) {
+  const overloaded = error?.code === 'PGRST003' || [503,504].includes(error?.status);
+  return (overloaded ? [3000,8000][Math.min(1,attempt)] : 600 * 2 ** attempt) + Math.random() * 500;
 }
 
 export function requireSameRevision(start, end) {

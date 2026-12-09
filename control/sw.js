@@ -1,6 +1,6 @@
 /* M&M 통합 운송 관제 — 오프라인 앱 셸 */
 const CACHE_PREFIX = 'mmtc-control-';
-const CACHE = CACHE_PREFIX + 'v307-read-conflict';
+const CACHE = CACHE_PREFIX + 'v308-portal-recovery';
 const ASSETS = [
   "./assets/js/ui/sheet-refresh-day.js?v=e8f33ac4f42a",
   "./assets/js/core/transport-brands.js?v=1d04c857c150",
@@ -31,7 +31,7 @@ const ASSETS = [
   "./assets/css/workspace-navigation.css?v=20261208-month-recovery",
   "./assets/icon-192.png",
   "./assets/icon-512.png",
-  "./assets/js/app.js?v=20261209-driver-advice",
+  "./assets/js/app.js?v=20261209-recovery",
   "./assets/js/core/assign.js?v=20261204-dispatch-routing",
   "./assets/js/core/auth.js?v=20261208-month-recovery",
   "./assets/js/core/brand-policy.js?v=ab3d1db3aaa0",
@@ -60,7 +60,7 @@ const ASSETS = [
   "./assets/js/core/dispatch-reference-worker.js",
   "./assets/js/core/dispatch-review.js?v=20261208-sale-identity",
   "./assets/js/core/district-contract.js?v=20261202-district-form",
-  "./assets/js/core/download-pages.js?v=20261208-billing-pages",
+  "./assets/js/core/download-pages.js?v=20261209-recovery",
   "./assets/js/core/driver-account-preview.js?v=20261208-driver-admin",
   "./assets/js/core/driver-contact-import.js",
   "./assets/js/core/driver-contact-store.js?v=20261209-driver-history",
@@ -136,7 +136,7 @@ const ASSETS = [
   "./assets/js/core/signature-workbook.js",
   "./assets/js/core/staff-device.js?v=20261206-session-security",
   "./assets/js/core/startup-parts.js?v=20261208-ops-review",
-  "./assets/js/core/supabase-cloud.js?v=20261209-operations",
+  "./assets/js/core/supabase-cloud.js?v=20261209-recovery",
   "./assets/js/core/supabase-session.js?v=c0c94de417b9",
   "./assets/js/core/system-use.js",
   "./assets/js/core/tesla-pool-report.js?v=20261203-equipment-input",
@@ -160,7 +160,7 @@ const ASSETS = [
   "./assets/js/core/workspace-lazy.js?v=20261209-customer-loading",
   "./assets/js/core/workspace-period.js?v=20261208-billing-pages",
   "./assets/js/core/workspace-poll.js",
-  "./assets/js/core/workspace-read-recovery.js?v=20261209-read-conflict",
+  "./assets/js/core/workspace-read-recovery.js?v=20261209-recovery",
   "./assets/js/core/workspace-retry.js?v=20261201-vehicle-save",
   "./assets/js/core/workspace-startup.js?v=20261208-ops-review",
   "./assets/js/core/workspace-transfer.js?v=20261209-read-conflict",
@@ -185,7 +185,7 @@ const ASSETS = [
   "./assets/js/ui/dispatch-workflow.js?v=20261130-ops-flow",
   "./assets/js/ui/driver-qualification-fields.js",
   "./assets/js/ui/driver-reviews.js?v=20261208-secure-layout",
-  "./assets/js/ui/driver-trips-desk.js?v=20261209-customer-loading",
+  "./assets/js/ui/driver-trips-desk.js?v=20261209-recovery",
   "./assets/js/ui/equipment-safety-fields.js?v=20261203-fleet",
   "./assets/js/ui/fixed-rotation-board.js?v=20261208-closing-review",
   "./assets/js/ui/fleet-a-teams.js?v=20261208-secure-layout",
@@ -208,7 +208,7 @@ const ASSETS = [
   "./assets/js/core/mvms-report.js?v=2a9608325f87",
   "./assets/js/ui/mvms-report.js?v=8f93527d2ec3",
   "./assets/js/ui/pages/commercial-trucks.js?v=20261208-secure-layout",
-  "./assets/js/ui/pages/customer-share.js?v=20261209-customer-loading",
+  "./assets/js/ui/pages/customer-share.js?v=20261209-recovery",
   "./assets/js/ui/pages/dashboard.js?v=20261208-secure-layout",
   "./assets/js/ui/pages/destination-regions.js?v=20261208-secure-layout",
   "./assets/js/ui/pages/dispatch-reference.js?v=20261208-secure-layout",

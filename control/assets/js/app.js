@@ -326,6 +326,7 @@ async function boot() {
       <h4>${esc(checkingLogin?'직원 로그인 상태를 확인하지 못했습니다':readFailureReason(err)||'데이터 저장소를 열 수 없습니다')}</h4>
       <p>${esc(err.message)}<br>잠시 후 다시 조회해 주세요. 반복되면 이 문구와 발생 시각을 관리자에게 알려주세요.</p>
       <button class="btn btn-primary" id="startup-retry">다시 조회</button>
+      <a class="btn" href="/recovery/">서버 상태 및 복구</a>
     </div>`;
     $('#startup-retry').onclick=()=>location.reload();
   }
