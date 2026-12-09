@@ -24,7 +24,7 @@ const today=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul'}).format(
 const entryPage=()=>location.hash==='#registration'?'registration':'orders';
 let orderRequest=0;const demoTrips=new Map();
 let registrationController,deliveryAdvice;
-import {bindDeliveryAdvice} from './delivery-advice.js?v=20261209-advice';
+import {bindDeliveryAdvice} from './delivery-advice.js?v=20261209-route-warnings';
 let config,demo=false,data=null,orders=[],date=today(),page=entryPage(),dirty=false,photoUrl='',photoFile=null,epoch=0;
 window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue='';}});
 const alert=message=>{const el=document.querySelector('#message');if(el){el.textContent=message;el.scrollIntoView({block:'nearest'});}};
@@ -40,7 +40,7 @@ async function load(){data=await api.rpc('tms_driver_home');shell();}
 function shell(){deliveryAdvice?.stop();if(page==='orders'&&data?.features?.orders!==true)page='notices';registrationController?.abort();epoch++;cleanPhoto();root.innerHTML=`${demo?'<p class="notice">체험 화면 · 아래 자료는 가상 예시이며 제출·확인은 서버에 저장되지 않습니다.</p>':''}<p class="driver-identity"><strong>${esc(data?.name||'워터마크 사진 도구')}</strong> <span class="tag">${data?'기사 전용':'사진은 이 휴대폰에서만 처리'}</span></p>${driverMenu(data,demo,page)}<div id="notice-attention"></div><div id="delivery-attention"></div><div id="credential-attention"></div><div id="content" data-screen="${esc(page)}"></div><p id="message" role="alert" class="error"></p><button id="exit" class="secondary">${data?'로그아웃':'처음으로'}</button>`;
  bindMenu(root);
  document.querySelectorAll('[data-page]').forEach(button=>{button.setAttribute('aria-current',button.dataset.page===page?'page':'false');button.onclick=()=>{if(dirty&&!confirm('작성 중인 화면을 닫을까요? 입력은 임시 저장 상태를 확인하세요.'))return;dirty=false;page=button.dataset.page;shell();window.scrollTo(0,0);};});
- if(data&&!demo)deliveryAdvice=bindDeliveryAdvice(document.querySelector('#delivery-attention'),{rpc:api.rpc,getDay:()=>page==='orders'?date:today()});
+ if(data&&!demo)deliveryAdvice=bindDeliveryAdvice(document.querySelector('#delivery-attention'),{rpc:api.rpc,getDay:()=>page==='orders'?date:today(),showRouteWarnings:page==='orders'});
  updateNoticeIndicator();if(data&&!demo){const generation=epoch;api.rpc('tms_driver_tasks').then(result=>{if(generation===epoch)updateTaskIndicator(result);}).catch(()=>{const nav=document.querySelector('#task-nav');if(nav&&generation===epoch)nav.querySelector('.menu-label').textContent='내 할 일·결과 확인';});}
  document.querySelector('#exit').onclick=run(async()=>{if(dirty&&!confirm('입력 내용을 닫고 로그아웃할까요?'))return;await api.logout();demo=false;login();});
  if(page!=='photos'&&!data){document.querySelector('#content').innerHTML='<section><h2>기사 인증이 필요합니다</h2><p>본인 점검·입력 요청·처리 결과는 휴대폰 번호로 로그인한 후 이용할 수 있습니다.</p></section>';return;}

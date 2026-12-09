@@ -70,7 +70,8 @@ begin
  me:=tms_private.require_driver();
  with orders as materialized (
  select x->>'id' id,x->>'origin' origin,x->>'destination' dest,x->>'vin' vin,
- tms_private.advice_brand(coalesce(nullif(nullif(r.payload->>'brand','기타'),''),nullif(x->>'departmentLabel',''),
+ tms_private.advice_brand(coalesce(case when tms_private.advice_norm(r.payload->>'brand') not in ('','기타','수입차','미분류','미입력','unknown') then r.payload->>'brand' end,
+ case when tms_private.advice_norm(x->>'departmentLabel') not in ('','기타','수입차','미분류','미입력','unknown') then x->>'departmentLabel' end,
  case when x->>'customer' ~* '지에스글로벌|GS[[:space:]]*글로벌' then case
  when x->>'model' ~* 'volvo|볼보|^(XC|EX|EC|V|S)[[:space:]]?(30|40|60|90)' then 'VOLVO'
  when x->>'model' ~* 'pole?star|폴스타' then 'POLESTAR' when x->>'model' ~* 'BYD|ATTO|아토|DOLPHIN|돌핀|SEAL|씰' then 'BYD' end
@@ -93,9 +94,9 @@ begin
  ), messages as (
  select md5(concat_ws('|',id,version,case when d->>'kind'<>'general' then p_day end,array_to_string(ids,','),case d->>'period' when 'daily' then actual::text when 'weekly' then ((actual-(d->>'start')::date)/7)::text when 'monthly' then to_char(actual,'YYYY-MM') else '' end)) key,
  d->>'title' title,concat_ws(E'\n',nullif(d->>'body',''),case when nullif(d->>'departure','') is not null then '지정 출발 '||replace(d->>'departure','T',' ') end,case when nullif(d->>'arrival','') is not null then '지정 도착 '||replace(d->>'arrival','T',' ') end) body,
- routes,ids,coalesce((d->>'urgent')::boolean,false) urgent from matched where d->>'kind'='general' or ids is not null
+ routes,ids,coalesce((d->>'urgent')::boolean,false) urgent,d->>'kind' kind from matched where d->>'kind'='general' or ids is not null
  union all
- select md5(concat_ws('|','schedule',p_day,o.id,s.body)), '운송 일정 확인',s.body, concat_ws(' · ',concat_ws(' → ',o.origin,o.dest),nullif(o.vin,'')),array[o.id],false
+ select md5(concat_ws('|','schedule',p_day,o.id,s.body)), '운송 일정 확인',s.body, concat_ws(' · ',concat_ws(' → ',o.origin,o.dest),nullif(o.vin,'')),array[o.id],false,'schedule'
  from orders o cross join lateral (
  select concat_ws(E'\n',case when nullif(o.depart,'') is not null and o.depart ~ '^[0-9: T./-]+$' then '지정 출발 '||o.depart end,
  case when nullif(o.arrive,'') is not null and o.arrive ~ '^[0-9: T./-]+$' then '지정 도착 '||o.arrive end,
@@ -103,7 +104,7 @@ begin
  '((?:(?:출발|도착|입고|상차|하차|까지|이후|이전|예정|지정|익일|금일|당일|내일|오늘|오전|오후|정오|자정)[[:space:]]*)*(?:[0-9]{1,2}월[[:space:]]*[0-9]{1,2}일|20[0-9]{2}-[0-9]{2}-[0-9]{2}|(?:20[0-9]{2}[./])?[0-9]{1,2}[./][0-9]{1,2}|(?:[01]?[0-9]|2[0-3]):[0-5][0-9]|[0-9]{1,2}시(?:[[:space:]]*[0-9]{1,2}분|[[:space:]]*반)?|[월화수목금토일]요일|익일|금일|당일|모레|내일|오늘|오전|오후|정오|자정)(?:[[:space:]]*(?:까지|이후|이전|도착|출발|입고|상차|하차|예정|지정))*)','g') with ordinality t(m,n))) body
  )s where s.body<>''
  )
- select coalesce(jsonb_agg(jsonb_build_object('key',m.key,'title',m.title,'body',m.body,'route',m.routes,'orders',m.ids,'urgent',m.urgent,'read',r.notice_key is not null) order by m.urgent desc,m.title,m.key),'[]') into feed
+ select coalesce(jsonb_agg(jsonb_build_object('key',m.key,'title',m.title,'body',m.body,'route',m.routes,'orders',m.ids,'kind',m.kind,'urgent',m.urgent,'read',r.notice_key is not null) order by m.urgent desc,m.title,m.key),'[]') into feed
  from messages m left join tms_private.dispatch_advice_reads r on r.user_id=auth.uid() and r.notice_key=m.key;
  if p_ack is not null then
  if not exists(select from jsonb_array_elements(feed) f where f->>'key'=p_ack) then raise exception '배차 또는 공지가 변경됐습니다. 다시 확인하세요.';end if;
