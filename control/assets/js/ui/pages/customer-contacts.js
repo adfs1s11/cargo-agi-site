@@ -4,12 +4,13 @@ import {openModal,esc,confirmBox} from '../../core/utils.js';
 export async function openCustomerContacts(grant) {
   const request=(p_action,fields={})=>workspaceRpc('mm_customer_contact_admin',{p_action,p_grant:grant.id,...fields});
   const status=await request('list');
+  const link=new URL('customer/',location.href);link.hash=new URLSearchParams({scope:grant.id}).toString();
   const rows=status.accounts.map(a=>`<tr><td>${esc(a.name)}</td><td>${esc(a.login)}</td><td>•••• ${esc(a.last4)}</td>
     <td>${a.active?'사용 중':'중지됨'}</td><td>${a.active?`<button class="btn btn-sm btn-ghost" data-disable="${esc(a.login)}">중지</button>`:''}
     <button class="btn btn-sm btn-danger" data-delete="${esc(a.id)}">계정 삭제</button></td></tr>`).join('');
   openModal({title:'고객 담당자 계정',sub:grant.label,size:'wide',body:`
-    <p>${status.protected?'이 조회 범위에는 로그인과 문자 인증이 필요합니다.':'첫 계정을 발급하면 이 거래처의 기존 조회 링크에도 로그인과 문자 인증이 적용됩니다.'}</p>
-    <p><a href="customer/" target="_blank" rel="noopener noreferrer">고객 로그인 페이지 열기</a></p>
+    <p>이 거래처의 고객 계정과 휴대폰 문자 인증이 있어야 배차를 조회할 수 있습니다.</p>
+    <p><a href="${esc(link.href)}" target="_blank" rel="noopener noreferrer">고객 로그인 페이지 열기</a></p>
     ${rows?`<table class="data"><thead><tr><th>담당자</th><th>아이디</th><th>휴대폰 끝자리</th><th>상태</th><th>관리</th></tr></thead><tbody>${rows}</tbody></table>`:'<p>아직 발급된 계정이 없습니다.</p>'}
     <form class="form-grid" id="issue-contact"><label>고객사 담당자명<input required name="name" maxlength="60"></label>
     <label>인증 문자 수신 휴대폰<input required name="phone" type="tel" placeholder="010-0000-0000"></label>
@@ -28,7 +29,7 @@ export async function openCustomerContacts(grant) {
         const result=await request('issue',{p_name:form.elements.name.value,p_phone:tel,p_login:form.elements.login.value.trim().toLowerCase()});
         form.reset(); close();
         openModal({title:'담당자 계정을 발급했습니다',sub:grant.label,body:`<p>비밀번호는 이 창에서 한 번만 표시합니다. 확인한 담당자에게 개별 전달하세요.</p>
-          <p>고객 로그인 주소 <a href="customer/" target="_blank" rel="noopener noreferrer">${esc(new URL('customer/',location.href).href)}</a></p>
+          <p>고객 로그인 주소 <a href="${esc(link.href)}" target="_blank" rel="noopener noreferrer">${esc(link.href)}</a></p>
           <label>아이디<input readonly value="${esc(result.login)}"></label><label>비밀번호<input readonly value="${esc(result.password)}" autocomplete="off"></label>`,foot:'<button class="btn btn-primary" data-close>확인 후 닫기</button>'});
       }catch(err){message.textContent=err.message;}finally{button.disabled=false;}
     };

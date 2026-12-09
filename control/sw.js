@@ -1,8 +1,8 @@
 /* M&M 통합 운송 관제 — 오프라인 앱 셸 */
 const CACHE_PREFIX = 'mmtc-control-';
-const CACHE = CACHE_PREFIX + 'v311-customer-accounts';
+const CACHE = CACHE_PREFIX + 'v312-customer-share';
 const ASSETS = [
-  "./assets/js/ui/pages/customer-contacts.js?v=efb5ccd73fc6",
+  "./assets/js/ui/pages/customer-contacts.js?v=fed4cff344ee",
   "./assets/js/ui/sheet-refresh-day.js?v=e8f33ac4f42a",
   "./assets/js/core/transport-brands.js?v=1d04c857c150",
   "./assets/js/ui/pages/dispatch-advice.js?v=20261209-driver-advice",
@@ -209,7 +209,7 @@ const ASSETS = [
   "./assets/js/core/mvms-report.js?v=2a9608325f87",
   "./assets/js/ui/mvms-report.js?v=8f93527d2ec3",
   "./assets/js/ui/pages/commercial-trucks.js?v=20261208-secure-layout",
-  "./assets/js/ui/pages/customer-share.js?v=2d12352b359a",
+  "./assets/js/ui/pages/customer-share.js?v=c61f32708d05",
   "./assets/js/ui/pages/dashboard.js?v=f014d0112c4e",
   "./assets/js/ui/pages/destination-regions.js?v=20261208-secure-layout",
   "./assets/js/ui/pages/dispatch-reference.js?v=20261208-secure-layout",

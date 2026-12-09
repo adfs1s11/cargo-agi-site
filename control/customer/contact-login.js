@@ -5,7 +5,7 @@ const message = box.querySelector('[role="status"]');
 const logout = document.querySelector('#contact-logout');
 const endpoint = 'https://wlrtwatqcspdroraeuni.supabase.co/functions/v1/customer-access';
 const reasons = {
-  denied:'아이디와 비밀번호 또는 계정 유효기간을 확인해 주세요.',
+  denied:'이 링크에 등록된 거래처 계정인지, 아이디와 비밀번호가 맞는지 확인해 주세요.',
   code:'인증번호가 일치하지 않거나 만료되었습니다. 다섯 번 틀리면 다시 발급받아야 합니다.',
   limit:'로그인 요청이 많습니다. 잠시 후 다시 시도하세요.',
   cooldown:'최근 문자를 요청했습니다. 90초 후 다시 요청할 수 있습니다.',
@@ -19,7 +19,7 @@ async function call(payload) {
   if (!response.ok) throw Error(reasons[result.error] || reasons.unavailable);
   return result;
 }
-export function setupContactLogin(openResults, closeResults) {
+export function setupContactLogin(link, openResults, closeResults) {
   let login='', challenge='', session='', timer, expires=0;
   function reset() {
     clearTimeout(timer);
@@ -41,7 +41,7 @@ export function setupContactLogin(openResults, closeResults) {
       login=credentials.elements.login.value.trim().toLowerCase();
       const password=credentials.elements.password.value;
       credentials.elements.password.value='';
-      const data=await call({action:'start',login,password});
+      const data=await call({action:'start',link,login,password});
       challenge=data.challenge; verify.reset(); credentials.hidden=true; verify.hidden=false;
       message.textContent='등록된 휴대폰으로 인증번호를 보냈습니다. 5분 이내에 입력하세요.';
       verify.elements.code.focus();
@@ -50,7 +50,7 @@ export function setupContactLogin(openResults, closeResults) {
   verify.onsubmit=e=>{
     e.preventDefault();
     submit(verify,async()=>{
-      const data=await call({action:'verify',login,challenge,code:verify.elements.code.value});
+      const data=await call({action:'verify',link,login,challenge,code:verify.elements.code.value});
       verify.reset(); challenge=''; session=data.token; expires=Date.parse(data.until);
       box.hidden=true; logout.hidden=false; message.textContent='';
       timer=setTimeout(expire,Math.max(0,expires-Date.now()));
@@ -68,4 +68,5 @@ export function setupContactLogin(openResults, closeResults) {
   };
   window.addEventListener('pageshow',e=>{if(e.persisted&&session)expire();});
   document.addEventListener('visibilitychange',()=>{if(!document.hidden&&session&&Date.now()>=expires)expire();});
+  return expire;
 }
