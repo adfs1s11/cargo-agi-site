@@ -112,3 +112,21 @@ export function compareReport(orders,snapshot,nearby=[]){
     output.push({old:row,notes:['최신 보고서에서 빠짐'],changes:['이전 보고서에만 있음'],category:'removed'});
   return output;
 }
+export function unreleasedVehicles(orders,snapshot){
+  const comparison=compareReport(orders,snapshot);
+  const byRow=new Map(comparison.filter(item=>item.row).map(item=>[item.row,item]));
+  const byVin=new Map();
+  for(const row of snapshot.rows||[]){
+    if(!byVin.has(row.vin))byVin.set(row.vin,[]);
+    byVin.get(row.vin).push(row);
+  }
+  const result=[];
+  for(const records of byVin.values()){
+    // A missing field or conflicting release date is not evidence of a pending release.
+    if(!records.every(r=>typeof r.release==='string'&&r.release.trim()===''))continue;
+    const row=records[0];
+    if(records.length===1&&byRow.has(row))result.push(byRow.get(row));
+    else result.push({row,notes:['배차 연결 확인 필요 · 식별번호 중복 또는 충돌'],changes:[],category:'unknown'});
+  }
+  return result;
+}

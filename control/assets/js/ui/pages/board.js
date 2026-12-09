@@ -152,7 +152,7 @@ export default async function renderBoard(view, ctx = {}) {
   view.innerHTML = `
     ${pageHead('배차 편집 · 업로드', '', `
       ${!supabaseMode()||canOpenPacking(workspaceProfile()?.role,'formation')?`<button class="btn btn-primary" id="board-pack">배차 편성</button>`:''}
-      ${yardAccess?'<button class="btn btn-primary" id="board-mvms">벤츠 출고 대조</button> <button class="btn btn-ghost" id="board-yard-upload">상품차량 위치 · 엑셀 업로드</button>':''}
+      ${yardAccess?'<button class="btn btn-primary" id="board-mvms">미출고 차량 조회</button> <button class="btn btn-ghost" id="board-yard-upload">상품차량 위치 · 엑셀 업로드</button>':''}
       ${yardAccess?'<a class="btn btn-ghost" id="board-zeekr" href="#/customer-share?tab=showrooms&brand=ZEEKR&day='+base+'">지커 배정 문자</a>':''}
       <button class="btn btn-ghost" id="btn-duplicates">중복 점검</button>
       <button class="btn btn-danger" id="btn-unassign-all">전체 배정 해제</button>
@@ -254,7 +254,7 @@ export default async function renderBoard(view, ctx = {}) {
   if(yardAccess)$('#board-mvms').onclick=()=>{
     const day=boardDay();
     if(!ledger || day<ui.from || day>ui.to)return toast('배차 조회를 먼저 완료하세요.','warn');
-    const orders=ledger.summary.counted.filter(r=>r.date===day && (transportBrand(r)==='MBK'||/벤츠|MBK|MERCEDES|BENZ/i.test(r.brand||'')||/SONA|소나/i.test(r.origin||''))).map(effectiveRow);
+    const orders=ledger.summary.counted.filter(r=>r.date===day).map(effectiveRow);
     openMvms(day,orders);
   };
   if(yardAccess)$('#board-yard-upload').onclick=()=>openProductYard(boardDay(),day=>yard.invalidate(day));
