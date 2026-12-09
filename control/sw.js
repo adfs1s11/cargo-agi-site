@@ -1,6 +1,6 @@
 /* M&M 통합 운송 관제 — 오프라인 앱 셸 */
 const CACHE_PREFIX = 'mmtc-control-';
-const CACHE = CACHE_PREFIX + 'v306-customer-loading';
+const CACHE = CACHE_PREFIX + 'v307-read-conflict';
 const ASSETS = [
   "./assets/js/ui/sheet-refresh-day.js?v=e8f33ac4f42a",
   "./assets/js/core/transport-brands.js?v=1d04c857c150",
@@ -160,10 +160,10 @@ const ASSETS = [
   "./assets/js/core/workspace-lazy.js?v=20261209-customer-loading",
   "./assets/js/core/workspace-period.js?v=20261208-billing-pages",
   "./assets/js/core/workspace-poll.js",
-  "./assets/js/core/workspace-read-recovery.js?v=20261208-billing-pages",
+  "./assets/js/core/workspace-read-recovery.js?v=20261209-read-conflict",
   "./assets/js/core/workspace-retry.js?v=20261201-vehicle-save",
   "./assets/js/core/workspace-startup.js?v=20261208-ops-review",
-  "./assets/js/core/workspace-transfer.js?v=20261208-bounded-reads",
+  "./assets/js/core/workspace-transfer.js?v=20261209-read-conflict",
   "./assets/js/executive-dashboard.js?v=20261208-month-recovery",
   "./assets/js/ui/board-period-report.js?v=20261208-documents",
   "./assets/js/ui/board-trip-groups.js?v=20261129-fleet-order",

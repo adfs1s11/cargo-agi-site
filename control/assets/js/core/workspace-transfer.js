@@ -40,7 +40,7 @@ export async function readWorkspace(api,{progress=()=>{},basis=()=>{},signal,sto
   catch(error){failed=true;throw error;}
  });
  const failures=(await Promise.allSettled(workers)).filter(result=>result.status==='rejected');
- if(failures.length)throw (failures.find(result=>!['40001','57014'].includes(result.reason?.code))||failures[0]).reason;
+ if(failures.length)throw (failures.find(result=>!['40001','PT409','57014'].includes(result.reason?.code))||failures[0]).reason;
  const end=await api.manifest();
  if(end.baseImportId!==start.baseImportId||end.profile.id!==start.profile.id||end.profile.accessRevision!==start.profile.accessRevision||end.profile.role!==start.profile.role)throw Error('조회 중 자료·권한이 변경됐습니다. 다시 조회하세요');
  requireSameRevision(start.revision,end.revision);
