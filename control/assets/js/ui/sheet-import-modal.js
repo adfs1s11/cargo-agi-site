@@ -1,6 +1,6 @@
 import {readDispatchSheet as sourceCall} from '../core/supabase-session.js';
 import {loadClosingStatus} from '../core/closing-status.js';
-import {loadSheetConnection,rememberSheetConnection,recoverSheetConnection,validSheetConnection} from '../core/sheet-connection.js';
+import {loadSheetConnection,rememberSheetConnection,validSheetConnection} from '../core/sheet-connection.js';
 import {flushShared} from '../core/cloud.js';
 import {referencePeriod,ensureWorkspaceStores,confirmSupabaseSaved} from '../core/supabase-cloud.js';
 import {supabaseMode,workspaceProfile} from '../core/supabase-session.js';
@@ -40,35 +40,60 @@ export function openSheetImport({from=state.workdate||todayStr(),to=from,onImpor
     foot:'<button class="btn btn-ghost" data-close>닫기</button><button class="btn btn-primary" id="gi-import" disabled>확인한 신규·배정 갱신 반영</button>',
     onMount(el,close){
       const get=id=>el.querySelector('#gi-'+id),invalidate=()=>{preview=null;requestVersion++;get('import').disabled=true;get('results').innerHTML='';get('progress').textContent='조건을 확인한 뒤 미리보기를 다시 실행하세요.';};
-      if(!validSheetConnection(saved)){
+      let centralSource=null,centralRequest=null,useLocal=false;
+      const central=async()=>{
+        if(!centralRequest)centralRequest=sourceCall({server:true},'connectionInfo',{}).then(({spreadsheetId:id})=>{
+          if(typeof id!=='string'||!/^[A-Za-z0-9_-]{20,150}$/.test(id))throw Error('서버 원본 시트 설정을 확인하세요.');
+          centralSource={server:true,id,sourceUrl:'https://docs.google.com/spreadsheets/d/'+id+'/edit'};
+          return centralSource;
+        }).finally(()=>{centralRequest=null;});
+        return centralRequest;
+      };
+      if(supabaseMode()){
         const status=get('connection-status');
-        status.textContent='이 브라우저의 기존 연결 확인 중…';
-        recoverSheetConnection().then(config=>{
-          if(!el.isConnected||requestVersion||busy||editingConnection)return;
-          saved=config;
-          if(validSheetConnection(saved)){
-            get('source').value=saved.sourceUrl||'';
-            status.textContent='저장된 연결을 사용합니다.';
-            status.nextElementSibling.textContent='날짜를 선택하고 일자 확인·미리보기를 누르세요.';
-            get('edit-connection').textContent='연결 설정 변경';
-          }else status.textContent='저장된 연결이 없습니다. 연결 설정을 확인하세요.';
-        }).catch(()=>{if(!requestVersion&&el.isConnected)status.textContent='기존 연결을 확인하지 못했습니다. 연결 설정을 확인하세요.';});
+        status.textContent='운영 서버에 등록된 배차 시트를 확인하고 있습니다…';
+        status.nextElementSibling.textContent='조회할 시작일과 종료일을 선택하세요.';
+        get('source').readOnly=true;
+        get('source').nextElementSibling.textContent='회사에서 등록한 원본 배차판을 사용합니다.';
+        get('edit-connection').textContent='다른 연결 설정';
+        central().then(config=>{
+          if(!el.isConnected||editingConnection||!allowed())return;
+          get('source').value=config.sourceUrl;
+          status.textContent='운영 서버 원본 배차판 연결됨';
+        }).catch(error=>{
+          if(!el.isConnected||editingConnection)return;
+          status.textContent=validSheetConnection(saved)?'현재 탭의 관리자 연결을 사용합니다.':error.message;
+          status.nextElementSibling.textContent='일자 확인·미리보기를 누르면 다시 확인합니다.';
+        });
       }
       const progress=(stage,done,total)=>{get('progress').textContent=total==null?stage:`${stage} · ${nf(done)} / ${nf(total)}건`;};
       for(const id of ['source','from','to','url','token'])get(id).oninput=invalidate;get('restore').onchange=invalidate;get('updates-only').onchange=invalidate;
-      const editor=active=>{editingConnection=active;get('connection-feedback').textContent='';get('connection-editor').hidden=!active;for(const id of ['url','token']){get(id).value='';get(id).disabled=!active;}invalidate();};
+      const editor=active=>{editingConnection=active;get('source').readOnly=supabaseMode()&&!active;if(!active)get('source').value=(!useLocal&&centralSource?centralSource:saved).sourceUrl||'';get('connection-feedback').textContent='';get('connection-editor').hidden=!active;for(const id of ['url','token']){get(id).value='';get(id).disabled=!active;}invalidate();};
       get('edit-connection').onclick=()=>{editor(true);get('url').focus();};
       get('cancel-connection').onclick=()=>editor(false);
       const lock=active=>{busy=active;const frozen=active||!!recorded;get('preview').disabled=frozen;for(const id of ['source','from','to','url','token','restore','updates-only'])get(id).disabled=frozen||(['url','token'].includes(id)&&!editingConnection);get('edit-connection').disabled=frozen;get('cancel-connection').disabled=frozen;get('test-connection').disabled=frozen;if(get('confirm'))get('confirm').disabled=frozen;};
       const checkConnection=async year=>{
         if(!allowed())throw Error('관리자 계정을 다시 확인하세요.');
+        if(supabaseMode()&&!editingConnection&&!useLocal){
+          let config=centralSource;
+          if(!config){
+            try{config=await central();}catch(error){if(!validSheetConnection(saved))throw error;}
+          }
+          if(config){
+            const meta=await sourceCall(config,'mainMeta',{spreadsheetId:config.id,year});
+            if(!el.isConnected||!allowed()||meta.version!=='main-readonly-1'||meta.spreadsheetId!==config.id)throw Error('운영 서버의 원본 배차판을 다시 확인하세요.');
+            get('source').value=config.sourceUrl;
+            get('connection-status').textContent='운영 서버 원본 배차판 연결됨';
+            return {meta,sourceId:config.id,config};
+          }
+        }
         const sourceId=spreadsheetId(get('source').value.trim()),sourceUrl='https://docs.google.com/spreadsheets/d/'+sourceId+'/edit';
         const config=editingConnection?{url:get('url').value.trim(),token:get('token').value.trim()}:saved;
         if(!validSheetConnection(config))throw Error(editingConnection?'② 웹 앱 URL은 /exec로 끝나는 주소, ③ READ_TOKEN은 32자 이상의 값입니다. 각 입력칸 아래 복사 위치를 확인하세요. 로그인 이메일·비밀번호는 사용할 수 없습니다.':'저장된 연결이 없습니다. 연결 설정에서 ①~③을 입력하고 연결 확인·저장을 누르세요.');
         const meta=await sourceCall(config,'mainMeta',{spreadsheetId:sourceId,year});
         if(!el.isConnected||!allowed())throw Error('로그인 상태가 변경되었습니다. 연결 화면을 다시 여세요.');
         if(meta.version!=='main-readonly-1'||meta.spreadsheetId!==sourceId)throw Error('① 원본 ID와 Apps Script의 SOURCE_SPREADSHEET_ID 값이 같은지 확인하세요.');
-        const next={...loadSheetConnection(),...config,sourceUrl};rememberSheetConnection(next);saved=next;get('source').value=sourceUrl;
+        const next={...loadSheetConnection(),...config,sourceUrl};rememberSheetConnection(next);saved=next;useLocal=true;get('source').value=sourceUrl;
         editingConnection=false;get('connection-editor').hidden=true;get('url').value='';get('token').value='';get('connection-status').textContent='연결 확인·저장 완료 · 다음에는 날짜만 선택하세요.';get('edit-connection').textContent='연결 설정 변경';
         window.dispatchEvent(new Event('sheet-connection-saved'));
         return {meta,sourceId,config};
@@ -107,6 +132,7 @@ export function openSheetImport({from=state.workdate||todayStr(),to=from,onImpor
             ? (await referencePeriod(from,to,({loaded})=>progress(`운영 배차 ${nf(loaded)}건 조회 중…`),['dispatch'])).records.dispatch
             : state.dispatch.filter(row=>row.date>=from&&row.date<=to);
           if(!el.isConnected)return;
+          if(supabaseMode())await ensureWorkspaceStores(['assignments','drivers']);
           const result=await reviewSheetRows(batches,{from,to,spreadsheetId:sourceId,existing,assignments:state.assignments,drivers:state.drivers,allowProtectedEmpty,onProgress:progress});
           if(version!==requestVersion)return;
           preview={...result,sourceSnapshot:{...result.sourceSnapshot,checkedAt:new Date().toISOString()},from,to,title:meta.title,sourceSpreadsheetId:sourceId,allowProtectedEmpty};

@@ -1090,7 +1090,7 @@ export default async function renderBoard(view, ctx = {}) {
     refreshOverlay();
     resetView();
   };
-  $('#btn-google-import').onclick = async () => !readOnly&&await wholeWorkspace()&&openSheetImport({ from: ui.from || base, to: ui.to || base, onImported: () => renderBoard(view, ctx) });
+  $('#btn-google-import').onclick = () => !readOnly&&openSheetImport({ from: ui.from || base, to: ui.to || base, onImported: () => renderBoard(view, {...ctx,refreshRange:true}) });
   $('#btn-template').onclick = () => exportXlsx({ '배차판 템플릿': buildTemplateRows() }, 'M&M_배차판_템플릿.xlsx');
   $('#btn-historical-upload').onclick=async()=>!readOnly&&await wholeWorkspace()&&openHistoricalUpload({onSaved:date=>{location.hash='#/board?date='+date;renderBoard(view,{...ctx,params:new URLSearchParams({date})});}});
   $('#btn-upload').onclick = openUpload;

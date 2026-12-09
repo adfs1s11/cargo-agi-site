@@ -1,6 +1,6 @@
 /* M&M 통합 운송 관제 — 오프라인 앱 셸 */
 const CACHE_PREFIX = 'mmtc-control-';
-const CACHE = CACHE_PREFIX + 'v300-unreleased-formation';
+const CACHE = CACHE_PREFIX + 'v301-central-sheet';
 const ASSETS = [
   "./assets/js/core/transport-brands.js?v=1d04c857c150",
   "./assets/js/ui/pages/dispatch-advice.js?v=20261209-driver-advice",
@@ -136,7 +136,7 @@ const ASSETS = [
   "./assets/js/core/staff-device.js?v=20261206-session-security",
   "./assets/js/core/startup-parts.js?v=20261208-ops-review",
   "./assets/js/core/supabase-cloud.js?v=20261209-operations",
-  "./assets/js/core/supabase-session.js?v=20261208-documents",
+  "./assets/js/core/supabase-session.js?v=c0c94de417b9",
   "./assets/js/core/system-use.js",
   "./assets/js/core/tesla-pool-report.js?v=20261203-equipment-input",
   "./assets/js/core/test-account-identity.js",
@@ -203,7 +203,7 @@ const ASSETS = [
   "./assets/js/ui/operation-profile-fields.js?v=20261208-secure-layout",
   "./assets/js/ui/pages/admin.js?v=20261208-secure-layout",
   "./assets/js/ui/pages/assign.js?v=20261208-secure-layout",
-  "./assets/js/ui/pages/board.js?v=a43879c3cdbe",
+  "./assets/js/ui/pages/board.js?v=fd328ca8a035",
   "./assets/js/core/mvms-report.js?v=2a9608325f87",
   "./assets/js/ui/mvms-report.js?v=44454db1e0a6",
   "./assets/js/ui/pages/commercial-trucks.js?v=20261208-secure-layout",
@@ -263,7 +263,7 @@ const ASSETS = [
   "./assets/js/ui/route-packing.js?v=20261208-secure-layout",
   "./assets/js/ui/safety-plan-products.js",
   "./assets/js/ui/server-sheet-status.js?v=20261208-month-recovery",
-  "./assets/js/ui/sheet-import-modal.js?v=20261208-secure-layout",
+  "./assets/js/ui/sheet-import-modal.js?v=60d78079f378",
   "./assets/js/ui/sheet-sync-panel.js?v=20261208-secure-layout",
   "./assets/js/ui/shell.js?v=20261208-secure-layout",
   "./assets/js/ui/showroom-notices.js?v=20261207-zeekr-form",
