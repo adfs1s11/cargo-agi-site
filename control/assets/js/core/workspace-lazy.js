@@ -8,7 +8,7 @@ export function routeStores(id){
  if(id==='purchase-closing')return [...STARTUP_STORES,'equipment'];
  if(['settings','commercial-trucks','commercial-volvo','admin'].includes(id))return STARTUP_STORES;
  if(id==='driver-safety')return [...STARTUP_STORES,'equipment'];
- if(id==='crew-check')return STARTUP_STORES;
+ if(id==='crew-check'||id==='customer-share')return STARTUP_STORES;
  if(id==='load-efficiency')return [...STARTUP_STORES,'equipment'];
  if(id==='driver-notices')return [...STARTUP_STORES,'products'];
  if(id==='formation')return ['settings','drivers','equipment','assignments','dispatch','products','closings','settlements','meta'];

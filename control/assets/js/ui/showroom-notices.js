@@ -37,6 +37,7 @@ export function renderShowrooms(view){
  <p role="status" data-count></p><div class="table-wrap" data-orders></div></section>`;
  const el=k=>view.querySelector('[data-'+k+']'),form=view.querySelector('form'),f=form.elements;
  let contacts=[],rows=[],ticket=0,locked=false,loaded=false,editingRevision=0,phaseFilter='all';
+ let contactRequest=null,contactsReady=false,matchDestination='';
  el('brand').value=practice?'ZEEKR':brands.has(params.get('brand'))?params.get('brand'):'MBK';
  el('day').value=/^20\d{2}-\d{2}-\d{2}$/.test(params.get('day')||'')?params.get('day'):state.workdate||todayStr();
  const intro=el('client-intro'),introText=intro.querySelector('textarea');
@@ -83,21 +84,39 @@ export function renderShowrooms(view){
    const action=r.status==='queued'?'출문 문자 접수 대기':r.reason?esc(r.reason):'<button class="btn btn-primary" data-preview="'+idx+'">'+(r.phase==='departed'?'출발 문자 작성':'배정 문자 작성')+'</button>';
    return '<tr><td><strong class="sms-phase" data-state="'+esc(r.phase)+'">'+esc(phaseLabels[r.phase]||'확인 필요')+'</strong>'+(r.arrivalWindow?'<br>도착 예정 '+esc(r.arrivalWindow):'')+'</td><td>'+esc(r.customer)+'<br>'+esc([r.showroom,r.destination].filter(Boolean).join(' · '))+'</td><td>'+esc(r.model)+' · '+esc(r.vinEnd)+'</td><td>'+receiver+'</td><td>'+action+'</td></tr>';
   }).join('')+'</tbody></table>':loaded?'선택한 조건의 운송이 없습니다.':'';
-  el('orders').querySelectorAll('[data-match]').forEach(b=>b.onclick=()=>{el('editor').open=true;edit(rows[+b.dataset.match].destination);f.showroom.focus();});
+  el('orders').querySelectorAll('[data-match]').forEach(b=>b.onclick=()=>{matchDestination=rows[+b.dataset.match].destination;el('editor').open=true;if(contactsReady){edit(matchDestination);f.showroom.focus();}else loadContacts();});
   el('orders').querySelectorAll('[data-preview]').forEach(b=>b.onclick=()=>preview(rows[+b.dataset.preview]));
  }
+ function destinations(){
+  view.querySelector('datalist').innerHTML=[...new Set([...contacts,...rows].map(r=>r.destination).filter(Boolean))].sort().map(v=>'<option value="'+esc(v)+'"></option>').join('');
+ }
+ function enableEditor(enabled){for(const control of form.elements)control.disabled=!enabled;}
+ function loadContacts(){
+  if(!el('editor').open||el('editor').hidden||contactRequest||contactsReady)return;
+  const t=ticket;
+  el('directory').textContent='담당자 명부를 조회하고 있습니다…';
+  contactRequest=workspaceRpc('mm_showroom_contacts',{p_brand:el('brand').value}).then(result=>{
+   if(t!==ticket||!view.isConnected)return;
+   contacts=result;contactsReady=true;directory();destinations();enableEditor(true);edit(matchDestination);
+   if(matchDestination&&el('editor').open)f.showroom.focus();
+  }).catch(error=>{
+   if(t!==ticket||!view.isConnected)return;
+   el('directory').textContent='담당자 조회 · '+error.message+' ';
+   const retry=document.createElement('button');retry.className='btn';retry.textContent='명부 다시 조회';retry.onclick=loadContacts;el('directory').append(retry);
+  }).finally(()=>{if(t===ticket)contactRequest=null;});
+ }
+ el('editor').ontoggle=loadContacts;
  async function load(){
-  const t=++ticket,query=scope();gateChange();loaded=false;rows=[];contacts=[];edit();draw();directory();form.querySelector('button').disabled=true;el('feedback').textContent='담당자와 배차를 확인하는 중…';
-  const results=await Promise.allSettled([practice||query.brand==='TESLA'?Promise.resolve([]):workspaceRpc('mm_showroom_contacts',{p_brand:query.brand}),workspaceAction('showroom.notice',{...query,mode:'list'})]);
-  if(t!==ticket||!view.isConnected)return;
-  const [people,orders]=results,errors=[];
-  if(people.status==='fulfilled'){contacts=people.value;form.querySelector('button').disabled=false;directory();}else errors.push('담당자 조회 · '+people.reason.message);
-  if(orders.status==='fulfilled'){rows=orders.value.records.filter(r=>String(r.id).startsWith('zt-')===practice).map((row,screenIndex)=>({...row,screenIndex}));loaded=true;}else errors.push('배차 조회 · '+orders.reason.message);
+  const t=++ticket,query=scope();gateChange();loaded=false;rows=[];contacts=[];contactsReady=false;contactRequest=null;matchDestination='';edit();draw();enableEditor(false);el('directory').replaceChildren();destinations();loadContacts();el('feedback').textContent='선택한 운송일의 배차를 조회하고 있습니다…';
+  try{
+   const orders=await workspaceAction('showroom.notice',{...query,mode:'list'});
+   if(t!==ticket||!view.isConnected)return;
+   rows=orders.records.filter(r=>String(r.id).startsWith('zt-')===practice).map((row,screenIndex)=>({...row,screenIndex}));loaded=true;
+  }catch(error){if(t===ticket&&view.isConnected)el('feedback').textContent='배차 조회 · '+error.message+' · 새로고침을 눌러 다시 조회하세요.';return;}
   const oldClient=el('client').value,clients=[...new Set(rows.map(r=>r.customer).filter(Boolean))].sort();
   el('client').innerHTML='<option value="">전체 거래처</option>'+clients.map(c=>'<option value="'+esc(c)+'">'+esc(c)+'</option>').join('');
   if(clients.includes(oldClient))el('client').value=oldClient;
-  view.querySelector('datalist').innerHTML=[...new Set([...contacts,...rows].map(r=>r.destination).filter(Boolean))].sort().map(v=>'<option value="'+esc(v)+'"></option>').join('');
-  el('feedback').textContent=errors.join(' / ');draw();
+  destinations();el('feedback').textContent='';draw();
  }
  function preview(row){
   if(locked)return;
@@ -121,7 +140,7 @@ export function renderShowrooms(view){
    }catch(e){msg=e.message;}finally{locked=false;await load();el('feedback').textContent=[msg,el('feedback').textContent].filter(Boolean).join(' · ');}
   };
  }
- form.onsubmit=async e=>{e.preventDefault();if(locked)return;locked=true;const brand=el('brand').value,button=form.querySelector('button');button.disabled=true;
+ form.onsubmit=async e=>{e.preventDefault();if(locked||!contactsReady)return;locked=true;const brand=el('brand').value,button=form.querySelector('button');button.disabled=true;
   const data={destination:f.destination.value.trim(),showroom:f.showroom.value.trim(),manager:f.manager.value.trim(),phone:f.phone.value,active:f.active.checked,revision:editingRevision};
   try{await workspaceRpc('mm_showroom_contacts',{p_brand:brand,p_contact:data});await load();el('feedback').textContent=['담당자를 저장했습니다.',el('feedback').textContent].filter(Boolean).join(' ');}
   catch(err){el('feedback').textContent=err.message;button.disabled=false;}finally{locked=false;}

@@ -1,4 +1,5 @@
-import {workspaceRpc,workspaceProfile} from '../core/supabase-session.js';
+import {workspaceRpc,workspaceProfile,supabaseMode} from '../core/supabase-session.js';
+import {ensureWorkspaceStores} from '../core/supabase-cloud.js';
 import {esc,exportXlsx} from '../core/utils.js';
 export const channelNames={unset:'미지정',sms:'회사 문자',external:'고객사 자체 프로그램',internal:'사내 처리'};
 export function bindTripDesk(host,{redraw,day,state}){
@@ -10,8 +11,23 @@ export function bindTripDesk(host,{redraw,day,state}){
  const externalRows=()=>events.filter(r=>r.channel==='external'&&channel({customer:r.customer,brand:r.brand})==='external');
  el('exchange').onclick=()=>{const rows=externalRows();if(rows.length)exportXlsx({'운행 기록':[['운송 ID','운송일','거래처','브랜드','차대번호','출발지','도착지','출발 시각','도착 시각'],...rows.map(r=>{const [vin,,origin,destination]=JSON.parse(r.scope);return [r.order,day(),r.customer,r.brand,vin,origin,destination,r.departed,r.arrived||''];})]},'외부연동_운행기록_'+day()+'.xlsx');};
  function show(next){rules=next;el('exchange').disabled=!externalRows().length;el('rules').innerHTML=rules.map(r=>'<p>'+esc(r.customer)+' · '+esc(r.brand||'전체 브랜드')+' · '+esc(channelNames[r.channel])+'</p>').join('')||'지정한 거래처가 없습니다.';redraw();}
- if(admin){const clients=[...new Set(state.dispatch.map(r=>r.customer).filter(Boolean))].sort();el('clients').innerHTML='<option value="">거래처 선택</option>'+clients.map(c=>'<option>'+esc(c)+'</option>').join('');
-  el('client').onchange=()=>{el('make').value='';el('brands').innerHTML='<option value="">전체 브랜드</option>'+[...new Set(state.dispatch.filter(r=>r.customer===el('client').value).map(r=>r.brand).filter(Boolean))].sort().map(b=>'<option>'+esc(b)+'</option>').join('');el('make').onchange();};
+ if(admin){
+  let catalogReady=false,loading=false;
+  const panel=host.querySelector('details');
+  panel.ontoggle=async()=>{
+   if(!panel.open||catalogReady||loading)return;
+   loading=true;el('msg').textContent='거래처와 브랜드 목록을 확인하고 있습니다…';
+   try{
+    if(supabaseMode())await ensureWorkspaceStores(['dispatch']);
+    if(!host.isConnected)return;
+    const clients=[...new Set(state.dispatch.map(r=>r.customer).filter(Boolean))].sort();
+    el('clients').innerHTML=clients.map(c=>'<option>'+esc(c)+'</option>').join('');
+    updateBrandOptions();catalogReady=true;el('msg').textContent='';
+   }catch(error){el('msg').textContent=error.message+' · 닫았다 다시 열면 목록을 재조회합니다.';}
+   finally{loading=false;}
+  };
+  function updateBrandOptions(){el('brands').innerHTML='<option value="">전체 브랜드</option>'+[...new Set(state.dispatch.filter(r=>r.customer===el('client').value).map(r=>r.brand).filter(Boolean))].sort().map(b=>'<option>'+esc(b)+'</option>').join('');}
+  el('client').onchange=()=>{el('make').value='';updateBrandOptions();el('make').onchange();};
   el('make').onchange=()=>{el('channel').value=rules.find(r=>r.customer===el('client').value&&r.brand===el('make').value)?.channel||'unset';};el('client').onchange();
   el('save').onclick=async()=>{const b=el('save');b.disabled=true;try{show(await workspaceRpc('mm_transport_channels',{p_customer:el('client').value,p_brand:el('make').value,p_channel:el('channel').value}));el('msg').textContent='저장했습니다.';}catch(e){el('msg').textContent=e.message;}finally{b.disabled=false;}};
  }

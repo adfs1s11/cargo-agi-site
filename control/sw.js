@@ -1,6 +1,6 @@
 /* M&M 통합 운송 관제 — 오프라인 앱 셸 */
 const CACHE_PREFIX = 'mmtc-control-';
-const CACHE = CACHE_PREFIX + 'v305-sona-refresh';
+const CACHE = CACHE_PREFIX + 'v306-customer-loading';
 const ASSETS = [
   "./assets/js/ui/sheet-refresh-day.js?v=e8f33ac4f42a",
   "./assets/js/core/transport-brands.js?v=1d04c857c150",
@@ -157,7 +157,7 @@ const ASSETS = [
   "./assets/js/core/workspace-access.js?v=20261209-driver-advice",
   "./assets/js/core/workspace-cache.js?v=20261208-ops-review",
   "./assets/js/core/workspace-freshness.js?v=63cc72ac2ddf",
-  "./assets/js/core/workspace-lazy.js?v=20261209-driver-advice",
+  "./assets/js/core/workspace-lazy.js?v=20261209-customer-loading",
   "./assets/js/core/workspace-period.js?v=20261208-billing-pages",
   "./assets/js/core/workspace-poll.js",
   "./assets/js/core/workspace-read-recovery.js?v=20261208-billing-pages",
@@ -177,7 +177,7 @@ const ASSETS = [
   "./assets/js/ui/crew-board.js?v=20261127-crew",
   "./assets/js/ui/crew-history-view.js?v=20261208-secure-layout",
   "./assets/js/ui/dashboard-performance.js?v=20261208-secure-layout",
-  "./assets/js/ui/delivery-sms.js?v=20261208-secure-layout",
+  "./assets/js/ui/delivery-sms.js?v=20261209-customer-loading",
   "./assets/js/ui/directory-photo-field.js?v=20261208-secure-layout",
   "./assets/js/ui/directory-thumbnails.js",
   "./assets/js/ui/dispatch-change-view.js?v=20261208-secure-layout",
@@ -185,7 +185,7 @@ const ASSETS = [
   "./assets/js/ui/dispatch-workflow.js?v=20261130-ops-flow",
   "./assets/js/ui/driver-qualification-fields.js",
   "./assets/js/ui/driver-reviews.js?v=20261208-secure-layout",
-  "./assets/js/ui/driver-trips-desk.js?v=20261203-fleet",
+  "./assets/js/ui/driver-trips-desk.js?v=20261209-customer-loading",
   "./assets/js/ui/equipment-safety-fields.js?v=20261203-fleet",
   "./assets/js/ui/fixed-rotation-board.js?v=20261208-closing-review",
   "./assets/js/ui/fleet-a-teams.js?v=20261208-secure-layout",
@@ -208,7 +208,7 @@ const ASSETS = [
   "./assets/js/core/mvms-report.js?v=2a9608325f87",
   "./assets/js/ui/mvms-report.js?v=8f93527d2ec3",
   "./assets/js/ui/pages/commercial-trucks.js?v=20261208-secure-layout",
-  "./assets/js/ui/pages/customer-share.js?v=20261208-secure-layout",
+  "./assets/js/ui/pages/customer-share.js?v=20261209-customer-loading",
   "./assets/js/ui/pages/dashboard.js?v=20261208-secure-layout",
   "./assets/js/ui/pages/destination-regions.js?v=20261208-secure-layout",
   "./assets/js/ui/pages/dispatch-reference.js?v=20261208-secure-layout",
@@ -267,7 +267,7 @@ const ASSETS = [
   "./assets/js/ui/sheet-import-modal.js?v=bcb7ec1f283d",
   "./assets/js/ui/sheet-sync-panel.js?v=49f74a194d9d",
   "./assets/js/ui/shell.js?v=20261208-secure-layout",
-  "./assets/js/ui/showroom-notices.js?v=20261207-zeekr-form",
+  "./assets/js/ui/showroom-notices.js?v=20261209-customer-loading",
   "./assets/js/ui/zeekr-contact-import.js",
   "./assets/js/ui/system-use.js?v=20261208-secure-layout",
   "./assets/js/ui/tesla-pool-export.js?v=20261208-secure-layout",

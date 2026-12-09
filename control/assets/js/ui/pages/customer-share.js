@@ -1,6 +1,8 @@
 import {showQueryProgress} from '../../core/query-progress.js';
 import {$,esc,openModal,confirmBox,toast,todayStr} from '../../core/utils.js';
 import {state} from '../../core/data.js';
+import {ensureWorkspaceStores,workspaceStoresReady} from '../../core/supabase-cloud.js';
+import {supabaseMode} from '../../core/supabase-session.js';
 import {sharedCall,sharedOnlineMode} from '../../core/shared-auth.js';
 import {customerEndpoint} from '../../core/customer-endpoint.js';
 import {productHistoryBrand} from '../../core/brand-policy.js';
@@ -72,7 +74,20 @@ function renderPassengerShare(view){
    check.onclick=verify;copy.onclick=async()=>{if(Date.now()-checkedAt>60000){await verify();if(copy.disabled)return;}try{await navigator.clipboard.writeText(link.href);toast('접속 확인한 고객 링크를 복사했습니다.','success');}catch{input.select();toast('선택한 주소를 복사하세요.','warn');}};verify();
   }});
  }
- function create(initial={},favorite=false){
+ let preparingForm=false;
+ async function create(initial={},favorite=false){
+  if(preparingForm)return;
+  if(supabaseMode()&&!workspaceStoresReady(['dispatch'])){
+   preparingForm=true;
+   const status=document.createElement('p');
+   status.setAttribute('role','status');
+   status.textContent='발급 범위 선택에 필요한 과거 거래처와 브랜드를 확인하고 있습니다…';
+   view.prepend(status);
+   try{await ensureWorkspaceStores(['dispatch']);}
+   catch(error){toast(error.message,'warn');return;}
+   finally{preparingForm=false;status.remove();}
+   if(!view.isConnected||view.hidden)return;
+  }
   const customers=[...new Set([...state.dispatch.map(r=>key(r.customer)).filter(Boolean),...(initial.customers||[])])].sort((a,b)=>a.localeCompare(b,'ko'));
   openModal({title:favorite?(initial.id?'즐겨찾기 수정':'고객 안내 즐겨찾기 추가'):'고객 전용 조회 링크 발급',sub:favorite?'거래처·브랜드·유효기간 설정을 공용으로 저장합니다.':'운송일은 고객에게 보여줄 배차 기간입니다. 링크 유효기간은 발급한 시각부터 계산합니다.',size:'wide',body:`<div class="form-grid">${field('직원용 링크 이름',`<input class="input" id="cg-label" maxlength="100" value="${esc(initial.label||'')}" placeholder="예: 고객사 배차 현황">`,{full:true})}${field('허용 거래처 표기',`<select class="select" id="cg-customers" multiple size="6" data-ui-layout="layout-height-150px-767250">${customers.map(c=>`<option value="${esc(c)}" ${(initial.customers||[]).includes(c)?'selected':''}>${esc(c)}</option>`).join('')}</select><p class="small muted">같은 고객사의 여러 표기는 복수 선택하세요. 브랜드만으로 다른 거래처까지 묶지 않습니다.</p>`,{full:true})}${field('허용 브랜드','<div id="cg-brands"></div><p class="small muted">고객은 허용된 브랜드 중 전체 또는 개별 브랜드로 조회합니다. 분류가 불명확한 차량은 기타로 표시됩니다.</p>',{full:true})}${favorite?'':field('운송일 시작',`<input class="input" id="cg-from" type="date" value="${state.workdate||todayStr()}">`)+field('운송일 종료',`<input class="input" id="cg-to" type="date" value="${state.workdate||todayStr()}">`)}${field('링크 유효기간',`<select class="select" id="cg-expiry">${[1,7,30].map(d=>`<option value="${d}" ${d===(initial.expiresDays||7)?'selected':''}>${d}일</option>`).join('')}</select>`)}</div>${favorite?'':'<label class="check layout-margin-top-16px-92c18f"><input type="checkbox" id="cg-confirm">선택한 거래처·브랜드·기간과 전달 범위를 확인했습니다.</label>'}<p id="cg-error" class="small text-red"></p>`,foot:`<button class="btn btn-ghost" data-close>취소</button>${favorite?'<button class="btn btn-primary" id="cg-save">즐겨찾기 저장</button>':'<button class="btn btn-ghost" id="cg-save">이 설정을 즐겨찾기로 저장</button><button class="btn btn-primary" id="cg-create" disabled>확인한 범위로 발급</button>'}`,onMount(el,close){
    const selected=()=>[...el.querySelector('#cg-customers').selectedOptions].map(o=>o.value),checks=()=>[...el.querySelectorAll('[data-brand]:checked')].map(e=>e.value);
