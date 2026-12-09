@@ -675,6 +675,7 @@ export default async function renderBoard(view, ctx = {}) {
           ${kv('대수 / 회전', `${dispatchUnits(r)?nf(dispatchUnits(r)):'대수 확인 필요'}${dispatchUnits(r)?'대':''} / ${Number(r.turn)>0?nf(r.turn)+'회전':'회전 미확인'}`)}
           ${kv('청구 / 하불', `${r.billed ? `${nf(r.billed)}원` : '-'} / ${r.unpaid ? `${nf(r.unpaid)}원` : '-'}`)}
           ${kv('비고', esc(r.note || '-'))}
+          ${['admin','dispatch'].includes(workspaceProfile()?.role)?'<a class="btn btn-sm" href="#/dispatch-advice?'+esc(new URLSearchParams({order:r.id,day:r.date,origin:r.origin||'',destination:r.destination||''}).toString())+'">지정 출발·도착 시각 / 기사 안내</a>':''}
           ${kv('원본', `${esc(r.sheet || r.tab || '-')} / ${esc(r.rowNumber || '-')}`)}
         </div>
         <div class="side-section">

@@ -3,7 +3,7 @@ export const STARTUP_STORES=['settings','drivers','assignments'];
 export const NORMAL_STORES=['settings','drivers','equipment','products','incidents','assignments','imports','dispatch','safety','historyImports','rates','settlements','closings','settlementImports','photos','meta'];
 export function routeStores(id){
  if(['port-import','port-export','port-closing'].includes(id))return [];
- if(id==='executive')return [];
+ if(id==='executive'||id==='dispatch-advice')return [];
  if(id==='sale-closing')return STARTUP_STORES;
  if(id==='purchase-closing')return [...STARTUP_STORES,'equipment'];
  if(['settings','commercial-trucks','commercial-volvo','admin'].includes(id))return STARTUP_STORES;

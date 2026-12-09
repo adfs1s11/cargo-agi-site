@@ -1,7 +1,8 @@
 /* M&M 통합 운송 관제 — 오프라인 앱 셸 */
 const CACHE_PREFIX = 'mmtc-control-';
-const CACHE = CACHE_PREFIX + 'v294-product-compare';
+const CACHE = CACHE_PREFIX + 'v295-driver-advice';
 const ASSETS = [
+  "./assets/js/ui/pages/dispatch-advice.js?v=20261209-driver-advice",
   "./assets/js/ui/driver-directory-review.js?v=20261209-operations",
   "./assets/js/ui/day-work.js?v=20261209-dispatch-refresh",
   "./assets/js/core/driver-directory.js?v=20261209-operations",
@@ -28,7 +29,7 @@ const ASSETS = [
   "./assets/css/workspace-navigation.css?v=20261208-month-recovery",
   "./assets/icon-192.png",
   "./assets/icon-512.png",
-  "./assets/js/app.js?v=20261209-operations",
+  "./assets/js/app.js?v=20261209-driver-advice",
   "./assets/js/core/assign.js?v=20261204-dispatch-routing",
   "./assets/js/core/auth.js?v=20261208-month-recovery",
   "./assets/js/core/brand-policy.js?v=20261209-dispatch-refresh",
@@ -151,10 +152,10 @@ const ASSETS = [
   "./assets/js/core/vehicle-registration.js?v=20261202-reg-freight",
   "./assets/js/core/vehicle-safety-policy.js",
   "./assets/js/core/vehicle-safety.js?v=20261208-bounded-reads",
-  "./assets/js/core/workspace-access.js?v=20261208-ops-review",
+  "./assets/js/core/workspace-access.js?v=20261209-driver-advice",
   "./assets/js/core/workspace-cache.js?v=20261208-ops-review",
   "./assets/js/core/workspace-freshness.js?v=20261208-sale-identity",
-  "./assets/js/core/workspace-lazy.js?v=20261209-operations",
+  "./assets/js/core/workspace-lazy.js?v=20261209-driver-advice",
   "./assets/js/core/workspace-period.js?v=20261208-billing-pages",
   "./assets/js/core/workspace-poll.js",
   "./assets/js/core/workspace-read-recovery.js?v=20261208-billing-pages",
@@ -194,14 +195,14 @@ const ASSETS = [
   "./assets/js/ui/load-efficiency-report.js?v=20261201-efficiency",
   "./assets/js/ui/login.js?v=20261208-secure-layout",
   "./assets/js/ui/master-workbook.js?v=20261201-masterbook",
-  "./assets/js/ui/menu-catalog.js?v=20261208-documents",
+  "./assets/js/ui/menu-catalog.js?v=20261209-driver-advice",
   "./assets/js/ui/metro-fixed-reference.js",
   "./assets/js/ui/mobile.js?v=20261208-secure-layout",
   "./assets/js/ui/operating-status-view.js?v=20261208-closing-review",
   "./assets/js/ui/operation-profile-fields.js?v=20261208-secure-layout",
   "./assets/js/ui/pages/admin.js?v=20261208-secure-layout",
   "./assets/js/ui/pages/assign.js?v=20261208-secure-layout",
-  "./assets/js/ui/pages/board.js?v=20261209-dispatch-refresh",
+  "./assets/js/ui/pages/board.js?v=20261209-driver-advice",
   "./assets/js/ui/pages/commercial-trucks.js?v=20261208-secure-layout",
   "./assets/js/ui/pages/customer-share.js?v=20261208-secure-layout",
   "./assets/js/ui/pages/dashboard.js?v=20261208-secure-layout",

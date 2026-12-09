@@ -62,6 +62,7 @@ export const catalog = [
       item('incidents','사고·클레임','alert','사고와 고객 클레임을 접수하고 처리 경과를 기록합니다.'))),
   group('office','공지·시스템 관리',
     task('공지·기사 앱',item('driver-notices','공지 관리','mobile','사고 전파와 브랜드별 주의사항을 게시하고 확인 현황을 봅니다.'),
+      item('dispatch-advice','거점·브랜드 관리','route','거점별 주의사항과 기사 정기 공지를 관리합니다.'),
       item('driver-app-admin','기사 앱 관리','mobile','기사별 앱 계정과 차량·배차 연결을 관리합니다.'),
       item('mobile','현장 모바일','mobile','기사·주재원·고객의 모바일 화면으로 이동합니다.')),
     task('설정·관리',item('settings','설정·연동','settings','구글시트 연결과 운영 기준값을 관리합니다.'),

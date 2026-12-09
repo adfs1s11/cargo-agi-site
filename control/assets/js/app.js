@@ -104,6 +104,7 @@ const PAGES = {
   'commercial-trucks':{render:renderTrucks,title:'상용트럭 운송',sub:'Mercedes-Benz·Volvo 입항부터 도착까지'},
   'customer-share':{render:renderCustomerShare,title:'거래처 배차 안내',sub:'고객사별 조회 링크·기간·해제 관리'},
   formation:{render:renderFormation,title:'배차 편성',sub:'적재 한도 검토·동일 회전 1배차로 편성'},
+  'dispatch-advice': {render:loadPage(()=>import('./ui/pages/dispatch-advice.js')),title:'거점·브랜드 관리',sub:'배차별 주의사항과 기사 정기 공지'},
   'driver-notices': {render:renderNoticeAdmin,title:'공지 관리',sub:'사고 전파·브랜드별 출고 주의사항·기사 확인 현황'},
   'driver-app-admin': {render:renderDriverAppAdmin,title:'기사 앱 관리',sub:'기사 인증·공지·점검·차량 위치'},
   'driver-safety': {render:renderDriverSafety,title:'기사 모바일 장비점검',sub:'고객사 양식·기사 접속·접수·리포트'},
