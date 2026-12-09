@@ -86,6 +86,15 @@ const expectedHash = "'sha256-"+createHash('sha256').update(importMap[1]).digest
 const scriptSources = contentPolicy[1].split(';').map(s=>s.trim().split(/\s+/)).find(d=>d[0]==='script-src') || [];
 if (!scriptSources.includes(expectedHash) || scriptSources.includes("'unsafe-inline'"))
   throw Error('Update the approved staff import map hash before publishing.');
+// A content-versioned module must never reuse a URL after its source changes.
+for (const ref of Object.values(JSON.parse(importMap[1]).imports)) {
+  const url = new URL(ref, 'https://site.invalid/control/index.html');
+  const version = url.searchParams.get('v');
+  if (!/^[0-9a-f]{12}$/.test(version || '')) continue;
+  const source = (await text(url.pathname.slice(1))).replace(/\r\n/g, '\n');
+  if (createHash('sha256').update(source).digest('hex').slice(0,12) !== version)
+    throw Error('Refresh the module version in the import map and offline cache: '+ref);
+}
 // Reject high-confidence private credential formats in deployable text.
 for (const file of files) {
   if (!/\.(?:m?js|gs|html|json|css|webmanifest|txt|xml)$/i.test(file)) continue;

@@ -1,4 +1,4 @@
-import {brandSearchText} from '../core/brand-policy.js';
+import {brandSearchText} from '../core/transport-brands.js';
 import {driverDisplayName} from '../core/driver-master.js';
 import {openProductYard,readYard} from './product-yard.js';
 import {yardIndex,yardMatch} from '../core/product-yard.js';

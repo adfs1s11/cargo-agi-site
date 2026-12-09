@@ -7,7 +7,7 @@ import {operatingBadges,operatingLegend} from '../operating-status-view.js';
 import {destinationRegion} from '../../core/destination-regions.js';
 import {regionLoadError} from '../../core/destination-regions-store.js';
 import {dispatchChanges,CHANGE_FILTERS,needsAttention} from '../../core/dispatch-changes.js';
-import {transportBrand,brandSearchText} from '../../core/brand-policy.js';
+import {transportBrand,brandSearchText} from '../../core/transport-brands.js';
 import {changeBadges} from '../dispatch-change-view.js';
 import {createDispatchLedger,dispatchUnits,dispatchOrigin,carrierAssigned} from '../../core/dispatch-metrics.js';
 import {supabaseMode,workspaceProfile,workspaceRpc} from '../../core/supabase-session.js';

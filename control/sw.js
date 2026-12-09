@@ -1,7 +1,8 @@
 /* M&M 통합 운송 관제 — 오프라인 앱 셸 */
 const CACHE_PREFIX = 'mmtc-control-';
-const CACHE = CACHE_PREFIX + 'v297-route-warnings';
+const CACHE = CACHE_PREFIX + 'v298-board-brand-search';
 const ASSETS = [
+  "./assets/js/core/transport-brands.js?v=1d04c857c150",
   "./assets/js/ui/pages/dispatch-advice.js?v=20261209-driver-advice",
   "./assets/js/ui/driver-directory-review.js?v=20261209-operations",
   "./assets/js/ui/day-work.js?v=20261209-dispatch-refresh",
@@ -32,7 +33,7 @@ const ASSETS = [
   "./assets/js/app.js?v=20261209-driver-advice",
   "./assets/js/core/assign.js?v=20261204-dispatch-routing",
   "./assets/js/core/auth.js?v=20261208-month-recovery",
-  "./assets/js/core/brand-policy.js?v=20261209-dispatch-refresh",
+  "./assets/js/core/brand-policy.js?v=ab3d1db3aaa0",
   "./assets/js/core/closing-contacts.js",
   "./assets/js/core/closing-status.js?v=20261208-sale-identity",
   "./assets/js/core/cloud-model.js?v=20261201-review",
@@ -202,7 +203,7 @@ const ASSETS = [
   "./assets/js/ui/operation-profile-fields.js?v=20261208-secure-layout",
   "./assets/js/ui/pages/admin.js?v=20261208-secure-layout",
   "./assets/js/ui/pages/assign.js?v=20261208-secure-layout",
-  "./assets/js/ui/pages/board.js?v=20261209-mvms-report",
+  "./assets/js/ui/pages/board.js?v=34799020e216",
   "./assets/js/core/mvms-report.js?v=20261209-mvms-report",
   "./assets/js/ui/mvms-report.js?v=20261209-mvms-report",
   "./assets/js/ui/pages/commercial-trucks.js?v=20261208-secure-layout",
@@ -294,7 +295,7 @@ const ASSETS = [
   "./assets/css/vehicle-safety-view.css?v=20261208-closing-review",
   "./assets/js/core/billing-names.js?v=20261208-closing-review",
   "./assets/js/ui/closing-review.js?v=20261208-secure-layout",
-  "./assets/js/ui/board-daily.js?v=20261209-dispatch-refresh",
+  "./assets/js/ui/board-daily.js?v=c1090479505c",
   "./assets/js/ui/document-deadlines.js?v=20261209-operations"
 ];
 
