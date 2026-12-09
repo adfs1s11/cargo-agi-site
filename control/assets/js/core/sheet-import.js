@@ -242,10 +242,17 @@ export function assignmentRefresh(existing,incoming){
   return Object.keys(changes).length?changes:null;
 }
 export async function commitSheetRows(rows,{from,to,title,sourceIdentities=[],reviewed=null,held=[],outside=[],inferredDates=0,inferredCounts=0,sourceSnapshot=null,sourceSpreadsheetId='',allowProtectedEmpty=false,excelFile='',closedOrders=new Map(),onProgress}){
-  validatePeriod(from,to);await loadRegionMappings({force:true});const database=await db.openDb();
+  validatePeriod(from,to);
+  const out={inserted:0,updated:0,duplicates:0,conflicts:0}, importId=uid('imp');
+  const importRecord=()=>({id:importId,fileName:excelFile||`Google Sheets ${title} ${from}~${to}`,source:excelFile?'historicalExcel':'googleSheet',review:excelFile?{reviewed,held:held.length,outside:outside.length,inferredDates,inferredCounts}:{reviewed,held,outside,inferredDates,inferredCounts},sourceSnapshot,sourceSpreadsheetId:rows[0]?.sourceSpreadsheetId||sourceSpreadsheetId,checkedFrom:from,checkedTo:to,sourceFiles:[...new Set(rows.map(r=>r.sourceFile))],sheets:[...new Set(rows.map(r=>r.tab))],totalRows:rows.length,inserted:out.inserted,updated:out.updated,dates:[...new Set([...rows.map(r=>r.date),from,to])],importedAt:new Date().toISOString()});
+  if(!rows.length){
+    await db.put('imports',importRecord());
+    await reloadStores(['imports']);
+    return out;
+  }
+  await loadRegionMappings({force:true});const database=await db.openDb();
   const result=await new Promise((resolve,reject)=>{
     const tx=database.transaction(['dispatch','imports','closings','assignments','settlements','equipment','drivers'],'readwrite'), values={};let left=6,failure;
-    const out={inserted:0,updated:0,duplicates:0,conflicts:0}, importId=uid('imp');
     for(const name of ['dispatch','closings','assignments','settlements','drivers','equipment'])tx.objectStore(name).getAll().onsuccess=e=>{
       values[name]=e.target.result;if(--left)return;
       const lookup=sheetMatchIndex(values.dispatch);
@@ -273,7 +280,7 @@ export async function commitSheetRows(rows,{from,to,title,sourceIdentities=[],re
         const write=tx.objectStore('dispatch').put(saved);values.dispatch.push(saved);lookup.add(saved);out.inserted++;
         if(onProgress&&out.inserted%250===0){const n=out.inserted;write.onsuccess=()=>onProgress('이 PC에 신규 운송 기록 중',n,rows.length);}
       }
-      tx.objectStore('imports').put({id:importId,fileName:excelFile||`Google Sheets ${title} ${from}~${to}`,source:excelFile?'historicalExcel':'googleSheet',review:excelFile?{reviewed,held:held.length,outside:outside.length,inferredDates,inferredCounts}:{reviewed,held,outside,inferredDates,inferredCounts},sourceSnapshot,sourceSpreadsheetId:rows[0]?.sourceSpreadsheetId||sourceSpreadsheetId,checkedFrom:from,checkedTo:to,sourceFiles:[...new Set(rows.map(r=>r.sourceFile))],sheets:[...new Set(rows.map(r=>r.tab))],totalRows:rows.length,inserted:out.inserted,updated:out.updated,dates:[...new Set([...rows.map(r=>r.date),from,to])],importedAt:new Date().toISOString()});
+      tx.objectStore('imports').put(importRecord());
     };
     tx.oncomplete=()=>resolve(out);tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(failure || tx.error || Error('불러오기를 취소했습니다.'));
   });

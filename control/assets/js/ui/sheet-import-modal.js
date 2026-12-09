@@ -211,7 +211,7 @@ export function openSheetImport({from=state.workdate||todayStr(),to=from,onImpor
         try{
           if(!recorded){
             progress('배차 저장과 마감 보호 자료를 준비하고 있습니다…');
-            if(supabaseMode())await ensureWorkspaceStores(sheetImportStores,({store,loaded,total})=>progress(`저장 준비 · ${store}`,loaded,total));
+            if(supabaseMode())await ensureWorkspaceStores(preview.actionable.length?sheetImportStores:['imports'],({store,loaded,total})=>progress(`저장 준비 · ${store}`,loaded,total));
             if(!el.isConnected)return;
             progress('확인한 배차 반영 중…');
             const closedOrders=preview.actionable.some(r=>r.importDisposition==='registeredUpdate')?await loadClosingStatus(preview.from,preview.to):new Map();
