@@ -26,6 +26,16 @@ export function readRetryDelay(error, attempt) {
   return (overloaded ? [3000,8000][Math.min(1,attempt)] : 600 * 2 ** attempt) + Math.random() * 500;
 }
 
+export async function retryDashboardRead(read, current) {
+  try { return await read(); }
+  catch (error) {
+    if (!readFailureReason(error) || error.pageRetriesExhausted || [400,401,403,409].includes(error.status) || ['40001','PT409','42501'].includes(error.code)) throw error;
+    await new Promise(resolve => setTimeout(resolve, Math.max(1500,readRetryDelay(error,0))));
+    if (!current()) throw error;
+    return read();
+  }
+}
+
 export function requireSameRevision(start, end) {
   if (start !== end) {
     const error = new Error('조회 중 원장이 갱신됐습니다.');

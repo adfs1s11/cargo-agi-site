@@ -2,7 +2,7 @@ import {loadDispatchReview,needsReviewBeforeAssignment} from './dispatch-review.
 import {loadClosingStatus} from './closing-status.js';
 import {overlapsCrewSlot} from './crew-set.js';
 import {workspaceProfile,supabaseMode} from './supabase-session.js';
-import {confirmSupabaseSaved} from './supabase-cloud.js';
+import {confirmSupabaseSaved,displayedWorkspaceBasis,referencePeriod,workspaceStoresReady} from './supabase-cloud.js';
 import * as db from './db.js';
 import {uid} from './utils.js';
 import {loadPolicy,equipmentFor} from './schedule.js';
@@ -31,8 +31,10 @@ export async function saveFormations(plans,{status='draft'}={}){
  const dates=plans.map(p=>p.date).sort();
  const [reviews,closed]=await Promise.all([loadDispatchReview(dates[0],dates.at(-1)),loadClosingStatus(dates[0],dates.at(-1))]);
  const staffOnly=supabaseMode()&&workspaceProfile()?.role==='dispatch';
- const names=['dispatch','drivers','equipment','assignments','products','closings','settlements'],database=await db.openDb();
- await new Promise((resolve,reject)=>{const tx=database.transaction(staffOnly?names:[...names,'meta'],'readwrite'),data={};let left=names.length,error;
+ const period=supabaseMode()&&!workspaceStoresReady(['dispatch'])?await referencePeriod(dates[0],dates.at(-1),undefined,['dispatch']):null;
+ if(period){const basis=displayedWorkspaceBasis();if(basis?.revision!==period.revision||basis?.baseImportId!==period.baseImportId)throw Error('편성 조회 중 원장이 변경됐습니다. 최신 자료를 다시 조회하세요.');}
+ const names=[...(period?[]:['dispatch']),'drivers','equipment','assignments','products','closings','settlements'],database=await db.openDb();
+ await new Promise((resolve,reject)=>{const tx=database.transaction(staffOnly?names:[...names,'meta'],'readwrite'),data=period?{dispatch:period.records.dispatch}:{};let left=names.length,error;
  tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(error||tx.error||Error('편성 저장 취소'));
  for(const name of names)tx.objectStore(name).getAll().onsuccess=e=>{data[name]=e.target.result;if(--left)return;try{
    const now=new Date().toISOString(),rows=plans.map(p=>({...p,status,formation:true,updatedAt:now}));

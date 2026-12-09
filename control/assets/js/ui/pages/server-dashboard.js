@@ -1,3 +1,4 @@
+import {retryDashboardRead} from '../../core/workspace-read-recovery.js';
 import {showDayWork,mayReadDayWork} from '../day-work.js';
 import {loadDispatchReview,pendingReview,reviewNotice} from '../../core/dispatch-review.js';
 import {brandTable} from '../dashboard-performance.js';
@@ -27,7 +28,8 @@ export default async function renderServerDashboard(view,staffControls=null){
  const queryStatus=view.querySelector('[data-query-status]');
  const progress=showQueryProgress(result,date+' 운송 현황 서버 집계 중…');
  try{
-  const [d,reviews]=await Promise.all([workspaceAction('dashboard.summary',{date,...(staffControls?{regions:true,queues:true}:{})}),staffControls?loadDispatchReview(date,date):{}]);
+  const current=()=>view.dashboardRequest===request&&result.isConnected;
+  const [d,reviews]=await Promise.all([retryDashboardRead(()=>workspaceAction('dashboard.summary',{date,...(staffControls?{regions:true,queues:true}:{})}),current),staffControls?retryDashboardRead(()=>loadDispatchReview(date,date),current):{}]);
   if(view.dashboardRequest!==request||!result.isConnected)return;
   const s=d.summary,basis=displayedWorkspaceBasis();
   const brands=d.brands.map(b=>({name:b.brand,total:b.units,allocated:b.assignedUnits,pending:b.pendingUnits}));

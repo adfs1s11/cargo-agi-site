@@ -1,3 +1,4 @@
+import {retryDashboardRead} from '../../core/workspace-read-recovery.js';
 import {loadDispatchReview,pendingReview} from '../../core/dispatch-review.js';
 import {brandTable,financePanel,loadFinanceTrend} from '../dashboard-performance.js';
 import {periodView} from '../../core/operating-status.js';
@@ -111,8 +112,9 @@ export default async function renderDashboard(view,{refreshSummary=false}={}) {
         const retry=document.createElement('button');retry.className='btn btn-primary';retry.textContent='집계 다시 조회';
         retry.onclick=()=>renderDashboard(view,{refreshSummary:true});loading.append(retry);
       };
-      const summary=loadDashboard({...identity,force:refreshSummary}).then(value=>{summaryReady=true;update();return value;});
-      const daily=dashboardDay(date,n=>{received=n;update();}).then(rows=>{
+      const current=()=>loading.isConnected&&view.dashboardRequest===request&&stillCurrent();
+      const summary=retryDashboardRead(()=>loadDashboard({...identity,force:refreshSummary}),current).then(value=>{summaryReady=true;update();return value;});
+      const daily=retryDashboardRead(()=>dashboardDay(date,n=>{received=n;update();}),current).then(rows=>{
         if(loading.isConnected&&view.dashboardRequest===request&&stillCurrent())
           loading.querySelector('[data-preview]').innerHTML=dailyRowsPreview(rows,date);
         return rows;

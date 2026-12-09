@@ -1,6 +1,8 @@
 import {loadDispatchReview,needsReviewBeforeAssignment} from '../../core/dispatch-review.js';
 import {renderCrewBoard} from '../crew-board.js';
 import {renderRoutePacking,checkPackingAvailability} from '../route-packing.js';
+import {supabaseMode} from '../../core/supabase-session.js';
+import {referencePeriod} from '../../core/supabase-cloud.js';
 import {validDate} from '../../core/schedule.js';
 import {stopSummary,summarizePerformance} from '../../core/transport-performance.js';
 import * as db from '../../core/db.js';
@@ -25,7 +27,7 @@ export default function renderFormation(view,{params=new URLSearchParams()}={}){
  const observer=new MutationObserver(()=>{if(!view.isConnected||view.__formationInstance!==instance||!view.querySelector('.formation-workspace')){dirty=false;window.removeEventListener('formation-date-change',dateChange);window.removeEventListener('beforeunload',unload);document.removeEventListener('click',navigate,true);window.removeEventListener('formation-sync',onSync);observer.disconnect();}});observer.observe(view,{childList:true});if(view.parentNode)observer.observe(view.parentNode,{childList:true});
  let monthWork=new Map();
  let reviews={};
- const load=async()=>{reviews=await loadDispatchReview(date,date);data={...state,closings:await db.getAll('closings'),settlements:await db.getAll('settlements')};monthWork=summarizePerformance(data,{from:date.slice(0,7)+'-01',to:date}).byDriver;};
+ const load=async()=>{reviews=await loadDispatchReview(date,date);const from=date.slice(0,7)+'-01';const dispatch=supabaseMode()?(await referencePeriod(from,date,undefined,['dispatch'])).records.dispatch:state.dispatch;data={...state,dispatch,closings:await db.getAll('closings'),settlements:await db.getAll('settlements')};monthWork=summarizePerformance(data,{from:date.slice(0,7)+'-01',to:date}).byDriver;};
  const shell=html=>view.innerHTML=css+`<div class="formation-workspace">${pageHead('초안 검토·확정','기사·장비·적재 대수와 동선을 확인한 뒤 회전별로 확정하세요.',`<a class="btn btn-ghost" href="#/board?date=${date}" data-link>같은 날 배차판</a>`)}${html}</div>`;
  const run=fn=>async e=>{e?.preventDefault();try{await fn(e);}catch(error){const target=view.querySelector('[data-error]');if(target){target.textContent=error.message;target.scrollIntoView({block:'center'});}else toast(error.message,'warn');}};
  const back=async()=>{if(dirty&&!confirm('저장하지 않은 내용이 있습니다. 목록으로 돌아갈까요?'))return;dirty=false;mode='list';await load();list();};

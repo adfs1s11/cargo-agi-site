@@ -11,7 +11,7 @@ export function routeStores(id){
  if(id==='crew-check'||id==='customer-share')return STARTUP_STORES;
  if(id==='load-efficiency')return [...STARTUP_STORES,'equipment'];
  if(id==='driver-notices')return [...STARTUP_STORES,'products'];
- if(id==='formation')return ['settings','drivers','equipment','assignments','dispatch','products','closings','settlements','meta'];
+ if(id==='formation')return ['settings','drivers','equipment','assignments','products','closings','settlements','meta'];
  if(id==='safety')return ['settings','drivers','equipment','safety'];
  if(['vehicle-safety','m/safety'].includes(id))return ['settings','drivers','equipment','safety','meta','products'];
  if(id==='safety-training')return ['settings','drivers','meta'];
