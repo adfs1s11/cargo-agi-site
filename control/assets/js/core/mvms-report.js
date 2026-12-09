@@ -128,5 +128,10 @@ export function unreleasedVehicles(orders,snapshot){
     if(records.length===1&&byRow.has(row))result.push(byRow.get(row));
     else result.push({row,notes:['배차 연결 확인 필요 · 식별번호 중복 또는 충돌'],changes:[],category:'unknown'});
   }
-  return result;
+  // Unmatched source vehicles retain their source order after all linked dispatches.
+  const rank=item=>item.order?.formationSlot?.rank??Number.MAX_SAFE_INTEGER;
+  const turn=o=>Number(o?.turn)>0?Number(o.turn):Number.MAX_SAFE_INTEGER;
+  return result.sort((a,b)=>Number(!a.order)-Number(!b.order)||rank(a)-rank(b)||
+    Number(!a.order?.driver)-Number(!b.order?.driver)||
+    clean(a.order?.driver).localeCompare(clean(b.order?.driver),'ko')||turn(a.order)-turn(b.order));
 }

@@ -14,11 +14,13 @@ const cell=value=>esc(value||'—');
 function lines(values){return values.filter(Boolean).map(esc).join('<br>')||'—';}
 function tableRow(item){
   const {order:o,row:source,changes,notes}=item;
-  return '<tr><td><strong>'+cell(o?.vin||source?.vin)+'</strong><br>'+lines([source?.vin!==o?.vin&&o&&source?.vin,source?.commission!==o?.vin&&source?.commission,o?.model])+'</td>'+
+  const slot=o?.formationSlot,turn=slot?.turn||o?.turn;
+  const crew=slot?.driver||o?.driver||(o?'기사 미지정':'배차 미연결');
+  return '<tr><td><strong>'+cell(crew)+'</strong><br>'+lines([Number(turn)>0&&turn+'회전',o?.vehicleNo,source?.tp&&'SONA T/P '+source.tp,source?.truck,source?.driver,item.truckCheck,item.driverCheck])+'</td>'+
+    '<td><strong>'+cell(o?.vin||source?.vin)+'</strong><br>'+lines([source?.vin!==o?.vin&&o&&source?.vin,source?.commission!==o?.vin&&source?.commission,o?.model])+'</td>'+
     '<td>'+lines([o&&'배차 '+o.date+' · '+(o.destination||'도착지 미입력'),source&&'SONA '+source.day+' · '+(source.destination||'도착지 미입력')])+'</td>'+
     '<td>'+cell(source.approval)+'</td>'+
     '<td>'+lines([source&&'SONA '+(locationOf(source)||'미입력'),o&&'배차 '+(o.position||'미입력')])+'</td>'+
-    '<td>'+lines([o?.driver,o?.vehicleNo,source?.tp&&'SONA T/P '+source.tp,source?.truck,source?.driver,item.truckCheck,item.driverCheck])+'</td>'+
     '<td>'+lines([...notes.filter(note=>note!=='미출고'),...changes])+'</td></tr>';
 }
 export function openMvms(day,orders){
@@ -46,7 +48,7 @@ export function openMvms(day,orders){
       filters.innerHTML=Object.entries(categories).map(([key,[name,rows]])=>'<button type="button" data-filter="'+key+'" aria-pressed="'+(key===filter)+'" class="btn '+(key===filter?'btn-primary':'btn-ghost')+'">'+name+' '+rows.length+'</button>').join('');
       filters.querySelectorAll('button').forEach(b=>b.onclick=()=>{filter=b.dataset.filter;paint();});
       const rows=categories[filter][1];
-      q('[data-table]').innerHTML=rows.length?'<table class="data"><thead><tr>'+['VIN / Commission','일자 · 도착지','출고승인일','상품차량 위치','기사 · 운송차량','확인 사항'].map(t=>'<th scope="col">'+t+'</th>').join('')+'</tr></thead><tbody>'+rows.map(tableRow).join('')+'</tbody></table>':(snap.at?'<p>해당하는 미출고 차량이 없습니다.</p>':'');
+      q('[data-table]').innerHTML=rows.length?'<table class="data"><thead><tr>'+['편성 기사 · 회전 · 운송차량','VIN / Commission','일자 · 도착지','출고승인일','상품차량 위치','확인 사항'].map(t=>'<th scope="col">'+t+'</th>').join('')+'</tr></thead><tbody>'+rows.map(tableRow).join('')+'</tbody></table>':(snap.at?'<p>해당하는 미출고 차량이 없습니다.</p>':'');
     }
     async function reload(){
       if(busy)return;busy=true;controls();say('출고 자료 조회 중…');

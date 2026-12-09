@@ -82,6 +82,7 @@ import {readServerPeriod,workspaceStoresReady,ensureWorkspaceStores} from '../..
 import {routeStores} from '../../core/workspace-lazy.js';
 import {reportMasters} from '../board-period-report.js';
 import {retryWorkspaceRead} from '../../core/workspace-read-recovery.js';
+import {formationGroups} from '../../core/formation-policy.js';
 import {openMvms} from '../mvms-report.js';
 import {mountBoardYard} from '../board-yard.js';
 import {openProductYard} from '../product-yard.js';
@@ -254,7 +255,11 @@ export default async function renderBoard(view, ctx = {}) {
   if(yardAccess)$('#board-mvms').onclick=()=>{
     const day=boardDay();
     if(!ledger || day<ui.from || day>ui.to)return toast('배차 조회를 먼저 완료하세요.','warn');
-    const orders=ledger.summary.counted.filter(r=>r.date===day).map(effectiveRow);
+    const slots=new Map();
+    for(const group of formationGroups(day,state).groups){
+      for(const row of group.orders)slots.set(row.id,{rank:slots.size,driver:group.driverName,turn:group.turn});
+    }
+    const orders=ledger.summary.counted.filter(r=>r.date===day).map(r=>({...effectiveRow(r),formationSlot:slots.get(r.id)}));
     openMvms(day,orders);
   };
   if(yardAccess)$('#board-yard-upload').onclick=()=>openProductYard(boardDay(),day=>yard.invalidate(day));
