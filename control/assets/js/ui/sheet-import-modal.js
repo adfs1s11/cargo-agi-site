@@ -50,9 +50,9 @@ export function openSheetImport({from=state.workdate||todayStr(),to=from,onImpor
       const get=id=>el.querySelector('#gi-'+id),invalidate=()=>{preview=null;requestVersion++;get('import').disabled=true;get('results').innerHTML='';get('progress').textContent='조건을 확인한 뒤 미리보기를 다시 실행하세요.';};
       let centralSource=null,centralRequest=null,useLocal=false;
       const central=async()=>{
-        if(!centralRequest)centralRequest=sourceCall({server:true},'connectionInfo',{}).then(({spreadsheetId:id})=>{
+        if(!centralRequest)centralRequest=sourceCall({server:true},'connectionInfo',{}).then(({spreadsheetId:id,provider})=>{
           if(typeof id!=='string'||!/^[A-Za-z0-9_-]{20,150}$/.test(id))throw Error('서버 원본 시트 설정을 확인하세요.');
-          centralSource={server:true,id,sourceUrl:'https://docs.google.com/spreadsheets/d/'+id+'/edit'};
+          centralSource={server:true,id,provider,sourceUrl:'https://docs.google.com/spreadsheets/d/'+id+'/edit'};
           return centralSource;
         }).finally(()=>{centralRequest=null;});
         return centralRequest;
@@ -67,7 +67,7 @@ export function openSheetImport({from=state.workdate||todayStr(),to=from,onImpor
         central().then(config=>{
           if(!el.isConnected||editingConnection||!allowed())return;
           get('source').value=config.sourceUrl;
-          status.textContent='운영 서버 원본 배차판 연결됨';
+          status.textContent=config.provider==='sheets-v4'?'회사 배차판 연결됨 · Google Sheets API v4':'운영 서버 원본 배차판 연결됨';
         }).catch(error=>{
           if(!el.isConnected||editingConnection)return;
           status.textContent=validSheetConnection(saved)?'현재 탭의 관리자 연결을 사용합니다.':error.message;
@@ -91,7 +91,7 @@ export function openSheetImport({from=state.workdate||todayStr(),to=from,onImpor
             const meta=await sourceCall(config,'mainMeta',{spreadsheetId:config.id,year});
             if(!el.isConnected||!allowed()||meta.version!=='main-readonly-1'||meta.spreadsheetId!==config.id)throw Error('운영 서버의 원본 배차판을 다시 확인하세요.');
             get('source').value=config.sourceUrl;
-            get('connection-status').textContent='운영 서버 원본 배차판 연결됨';
+            get('connection-status').textContent=meta.provider==='sheets-v4'?'회사 배차판 연결됨 · Google Sheets API v4':'운영 서버 원본 배차판 연결됨';
             return {meta,sourceId:config.id,config};
           }
         }
@@ -123,7 +123,26 @@ export function openSheetImport({from=state.workdate||todayStr(),to=from,onImpor
           const selected=(meta.sheets||[]).filter(s=>{const d=tabDate(s.title,from.slice(0,4));return d&&d>=from&&d<=to;});
           if(!selected.length)throw Error('연결은 확인·저장되었습니다. 선택 기간의 일자 탭이 없습니다. 시작일·종료일을 확인하세요.');
           const batches=[],pages=[];
-          for(let i=0;i<selected.length;i++){
+          const direct=config.server && meta.provider==='sheets-v4';
+          const readDays=async(verifyOnly)=>{
+            for(let index=0;index<selected.length;index+=3){
+              const group=selected.slice(index,index+3);
+              progress(`원본 ${verifyOnly?'변경 확인':'조회'} · ${index+1}~${index+group.length}/${selected.length}개 일자 탭`);
+              const response=await sourceCall(config,'mainDays',{spreadsheetId:sourceId,year:from.slice(0,4),from,to,sheetIds:group.map(s=>s.sheetId),verifyOnly});
+              if(response?.batches?.length!==group.length)throw Error('선택한 일자 탭을 모두 확인하지 못했습니다.');
+              for(const [j,batch] of response.batches.entries()){
+                if(batch.sheetId!==group[j].sheetId||batch.title!==group[j].title||!/^[a-f0-9]{64}$/.test(batch.digest))throw Error('구글시트 일자 탭이 변경되었습니다. 다시 미리보기 하세요.');
+                if(verifyOnly){
+                  if(batch.digest!==batches[index+j].digest)throw Error('미리보기 이후 구글시트 편집으로 원본이 변경됐습니다. 다시 미리보기 하세요.');
+                }else{
+                  if(!Array.isArray(batch.rows)||!Array.isArray(batch.headers)||!batch.headers.length)throw Error('일자 탭 헤더와 행을 확인하세요.');
+                  batches.push(batch);
+                }
+              }
+            }
+          };
+          if(direct)await readDays(false);
+          else for(let i=0;i<selected.length;i++){
             const sheet=selected[i];let startRow=2,pageCount=0,firstHeaders;
             do{
               get('progress').textContent=`${i+1}/${selected.length} · ${sheet.title} 탭 ${startRow}행부터 조회 중…`;
@@ -137,6 +156,7 @@ export function openSheetImport({from=state.workdate||todayStr(),to=from,onImpor
           }
           const after=await sourceCall(config,'mainMeta',{spreadsheetId:sourceId,year:from.slice(0,4)});
           if(selected.some(s=>{const now=after.sheets.find(x=>x.sheetId===s.sheetId);return !now||now.title!==s.title||now.lastRow!==s.lastRow||now.columns!==s.columns;}))throw Error('구글시트 편집 중 변경이 확인됐습니다. 원본 탭 또는 행·열이 바뀌었습니다. 잠시 후 다시 미리보기 하세요.');
+          if(direct && selected.length>3)await readDays(true);
           progress('선택 기간의 운영 배차 조회 중…');
           const existing=supabaseMode()
             ? (await referencePeriod(from,to,({loaded})=>progress(`운영 배차 ${nf(loaded)}건 조회 중…`),['dispatch'])).records.dispatch
@@ -150,6 +170,15 @@ export function openSheetImport({from=state.workdate||todayStr(),to=from,onImpor
           const actionable=get('updates-only').checked?result.updates:[...result.rows,...result.updates];preview.actionable=actionable;
           const affected=new Set(actionable.map(r=>String(r.sourceSheetId)));
           preview.checkSource=async()=>{
+            if(direct){
+              try{
+                const latest=await sourceCall(config,'mainMeta',{spreadsheetId:sourceId,year:from.slice(0,4)});
+                const current=latest.sheets.filter(s=>{const d=tabDate(s.title,from.slice(0,4));return d&&d>=from&&d<=to;});
+                if(current.length!==selected.length||selected.some(s=>!current.some(t=>t.sheetId===s.sheetId&&t.title===s.title)))throw Error('선택 기간의 일자 탭이 변경됐습니다. 다시 미리보기 하세요.');
+                await readDays(true);
+              }catch(error){invalidate();throw error;}
+              return;
+            }
             for(const {startRow,data} of pages){
               if(!affected.has(String(data.sheetId)))continue;
               progress(data.title+' 탭 '+startRow+'행부터 미리보기 이후 변경 확인 중…');

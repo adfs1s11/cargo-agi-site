@@ -1,6 +1,6 @@
 /* M&M 통합 운송 관제 — 오프라인 앱 셸 */
 const CACHE_PREFIX = 'mmtc-control-';
-const CACHE = CACHE_PREFIX + 'v302-sheet-refresh';
+const CACHE = CACHE_PREFIX + 'v303-manual-sheets-v4';
 const ASSETS = [
   "./assets/js/ui/sheet-refresh-day.js?v=e8f33ac4f42a",
   "./assets/js/core/transport-brands.js?v=1d04c857c150",
@@ -264,7 +264,7 @@ const ASSETS = [
   "./assets/js/ui/route-packing.js?v=20261208-secure-layout",
   "./assets/js/ui/safety-plan-products.js",
   "./assets/js/ui/server-sheet-status.js?v=20261208-month-recovery",
-  "./assets/js/ui/sheet-import-modal.js?v=97cdc24d39fa",
+  "./assets/js/ui/sheet-import-modal.js?v=3b9c10e0d9f3",
   "./assets/js/ui/sheet-sync-panel.js?v=49f74a194d9d",
   "./assets/js/ui/shell.js?v=20261208-secure-layout",
   "./assets/js/ui/showroom-notices.js?v=20261207-zeekr-form",
