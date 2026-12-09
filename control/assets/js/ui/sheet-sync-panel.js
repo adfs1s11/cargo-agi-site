@@ -1,3 +1,4 @@
+import {mountSheetRefresh} from './sheet-refresh-day.js';
 import {readDispatchSheet as sourceCall} from '../core/supabase-session.js';
 import {loadClosingStatus} from '../core/closing-status.js';
 import {state} from '../core/data.js';
@@ -62,7 +63,15 @@ export async function refreshSheet(date){
 }
 export function mountSheetSync(view,date){
  if(!allowed())return;
- const panel=document.createElement('section');panel.className='card card-pad';panel.dataset.sheetSync='';
+ const panel=document.createElement('section');panel.className='card card-pad';
+ if(supabaseMode()){
+   panel.innerHTML='<section data-refresh></section><button class="btn btn-ghost" data-preview>선택 기간 미리보기 · 수동 반영</button>';
+   view.prepend(panel);
+   mountSheetRefresh(panel.querySelector('[data-refresh]'),()=>{view.closest('#view')?.querySelector('[data-check]')?.click();});
+   panel.querySelector('[data-preview]').onclick=()=>openSheetImport({from:date,to:date,periodReview:true});
+   return;
+ }
+ panel.dataset.sheetSync='';
  panel.innerHTML=`<h3>구글시트 배차 연결</h3><p>선택일 ${esc(date)} 원본 조회 · 기간별 대조</p><div class="row layout-gap-8px-19678f"><button class="btn btn-primary" data-run>구글시트 새로 불러오기</button><button class="btn btn-ghost" data-settings>연결 설정·기간별 검토</button><button class="btn btn-ghost" data-issues>문제 행 확인</button><label ${supabaseMode()?"hidden":""}><input type="checkbox" data-auto> 오늘 배차 30분 자동 불러오기</label></div><p data-status role="status"></p><div data-errors></div><p class="small muted">${supabaseMode()?"금일·익일 정기 실행은 대시보드의 구글시트 자동 갱신에서 확인하세요.":"이 화면을 열어 둔 동안 자동으로 실행합니다."} 문제 행은 원본 행을 열어 수정한 뒤 다시 불러오세요.</p>`;
  view.prepend(panel);panel.querySelector('[data-run]').onclick=()=>refreshSheet(date);
  panel.querySelector('[data-settings]').onclick=()=>openSheetImport({from:date,to:date});

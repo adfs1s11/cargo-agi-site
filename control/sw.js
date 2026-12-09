@@ -1,7 +1,8 @@
 /* M&M 통합 운송 관제 — 오프라인 앱 셸 */
 const CACHE_PREFIX = 'mmtc-control-';
-const CACHE = CACHE_PREFIX + 'v301-central-sheet';
+const CACHE = CACHE_PREFIX + 'v302-sheet-refresh';
 const ASSETS = [
+  "./assets/js/ui/sheet-refresh-day.js?v=e8f33ac4f42a",
   "./assets/js/core/transport-brands.js?v=1d04c857c150",
   "./assets/js/ui/pages/dispatch-advice.js?v=20261209-driver-advice",
   "./assets/js/ui/driver-directory-review.js?v=20261209-operations",
@@ -155,7 +156,7 @@ const ASSETS = [
   "./assets/js/core/vehicle-safety.js?v=20261208-bounded-reads",
   "./assets/js/core/workspace-access.js?v=20261209-driver-advice",
   "./assets/js/core/workspace-cache.js?v=20261208-ops-review",
-  "./assets/js/core/workspace-freshness.js?v=20261208-sale-identity",
+  "./assets/js/core/workspace-freshness.js?v=63cc72ac2ddf",
   "./assets/js/core/workspace-lazy.js?v=20261209-driver-advice",
   "./assets/js/core/workspace-period.js?v=20261208-billing-pages",
   "./assets/js/core/workspace-poll.js",
@@ -263,8 +264,8 @@ const ASSETS = [
   "./assets/js/ui/route-packing.js?v=20261208-secure-layout",
   "./assets/js/ui/safety-plan-products.js",
   "./assets/js/ui/server-sheet-status.js?v=20261208-month-recovery",
-  "./assets/js/ui/sheet-import-modal.js?v=60d78079f378",
-  "./assets/js/ui/sheet-sync-panel.js?v=20261208-secure-layout",
+  "./assets/js/ui/sheet-import-modal.js?v=97cdc24d39fa",
+  "./assets/js/ui/sheet-sync-panel.js?v=49f74a194d9d",
   "./assets/js/ui/shell.js?v=20261208-secure-layout",
   "./assets/js/ui/showroom-notices.js?v=20261207-zeekr-form",
   "./assets/js/ui/zeekr-contact-import.js",

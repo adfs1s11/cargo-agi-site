@@ -1,3 +1,4 @@
+import {mountSheetRefresh} from './sheet-refresh-day.js';
 import {readDispatchSheet as sourceCall} from '../core/supabase-session.js';
 import {loadClosingStatus} from '../core/closing-status.js';
 import {loadSheetConnection,rememberSheetConnection,validSheetConnection} from '../core/sheet-connection.js';
@@ -29,10 +30,17 @@ export function openSheetIssues(issues){
   }});
 }
 
-export function openSheetImport({from=state.workdate||todayStr(),to=from,onImported=()=>{}}={}){
+export function openSheetImport({from=state.workdate||todayStr(),to=from,onImported=()=>{},periodReview=false}={}){
   const account=workspaceProfile()?.id;
   const allowed=()=>!supabaseMode()||(account&&workspaceProfile()?.id===account&&workspaceProfile()?.role==='admin');
   if(!allowed()){toast('원본 시트 연결은 관리자만 사용할 수 있습니다.','warn');return;}
+  if(supabaseMode()&&!periodReview){
+    openModal({title:'구글시트에서 배차 불러오기',body:'<section data-refresh></section>',foot:'<button class="btn btn-ghost" data-close>닫기</button><button class="btn btn-ghost" data-preview>선택 기간 미리보기 · 수동 반영</button>',onMount(el,close){
+      mountSheetRefresh(el.querySelector('[data-refresh]'),job=>{if(job.inserted||job.updated)onImported();});
+      el.querySelector('[data-preview]').onclick=()=>{close();openSheetImport({from,to,onImported,periodReview:true});};
+    }});
+    return;
+  }
   let preview=null,busy=false,requestVersion=0,recorded=null;
   let saved=loadSheetConnection(),editingConnection=false;
   openModal({title:'구글시트에서 배차 불러오기',sub:'선택한 일자의 신규 운송과 기존 건의 배정 변경을 확인합니다. 원본 시트는 변경하지 않습니다.',size:'wide',
@@ -114,19 +122,21 @@ export function openSheetImport({from=state.workdate||todayStr(),to=from,onImpor
           const {meta,sourceId,config}=await checkConnection(from.slice(0,4));
           const selected=(meta.sheets||[]).filter(s=>{const d=tabDate(s.title,from.slice(0,4));return d&&d>=from&&d<=to;});
           if(!selected.length)throw Error('연결은 확인·저장되었습니다. 선택 기간의 일자 탭이 없습니다. 시작일·종료일을 확인하세요.');
-          const batches=[];
+          const batches=[],pages=[];
           for(let i=0;i<selected.length;i++){
-            const sheet=selected[i];let startRow=2,pageCount=0;
+            const sheet=selected[i];let startRow=2,pageCount=0,firstHeaders;
             do{
               get('progress').textContent=`${i+1}/${selected.length} · ${sheet.title} 탭 ${startRow}행부터 조회 중…`;
               const data=await sourceCall(config,'mainRows',{spreadsheetId:sourceId,sheetId:sheet.sheetId,year:from.slice(0,4),from,to,startRow,limit:500});
-              if(data.sheetId!==sheet.sheetId||data.title!==sheet.title||!Array.isArray(data.headers)||!Array.isArray(data.rows))throw Error('원본 조회 형식이 일치하지 않습니다.');
+              if(data.sheetId!==sheet.sheetId||typeof data.title!=='string'||!Array.isArray(data.headers)||!data.headers.length||!Array.isArray(data.rows))throw Error('원본 조회 형식이 일치하지 않습니다.');
+              if(data.title!==sheet.title||(firstHeaders&&JSON.stringify(firstHeaders)!==JSON.stringify(data.headers)))throw Error('구글시트 편집 중 변경이 확인됐습니다. 탭 이름 또는 열 제목이 바뀌었습니다. 잠시 후 다시 미리보기 하세요.');
+              firstHeaders??=data.headers;
               if(data.nextRow!==null&&(!Number.isInteger(data.nextRow)||data.nextRow<=startRow))throw Error('원본 페이지 순서가 올바르지 않습니다.');
-              batches.push(data);startRow=data.nextRow;if(++pageCount>200)throw Error('한 번에 조회할 행이 너무 많습니다.');
+              pages.push({startRow,data});batches.push(data);startRow=data.nextRow;if(++pageCount>200)throw Error('한 번에 조회할 행이 너무 많습니다.');
             }while(startRow!==null);
           }
           const after=await sourceCall(config,'mainMeta',{spreadsheetId:sourceId,year:from.slice(0,4)});
-          if(selected.some(s=>{const now=after.sheets.find(x=>x.sheetId===s.sheetId);return !now||now.lastRow!==s.lastRow||now.columns!==s.columns;}))throw Error('조회 중 원본의 행·열 수가 변경됐습니다. 일자 확인·미리보기를 다시 실행하세요.');
+          if(selected.some(s=>{const now=after.sheets.find(x=>x.sheetId===s.sheetId);return !now||now.title!==s.title||now.lastRow!==s.lastRow||now.columns!==s.columns;}))throw Error('구글시트 편집 중 변경이 확인됐습니다. 원본 탭 또는 행·열이 바뀌었습니다. 잠시 후 다시 미리보기 하세요.');
           progress('선택 기간의 운영 배차 조회 중…');
           const existing=supabaseMode()
             ? (await referencePeriod(from,to,({loaded})=>progress(`운영 배차 ${nf(loaded)}건 조회 중…`),['dispatch'])).records.dispatch
@@ -138,6 +148,19 @@ export function openSheetImport({from=state.workdate||todayStr(),to=from,onImpor
           preview={...result,sourceSnapshot:{...result.sourceSnapshot,checkedAt:new Date().toISOString()},from,to,title:meta.title,sourceSpreadsheetId:sourceId,allowProtectedEmpty};
           const issues=sheetIssueRows(result,batches,sourceId);
           const actionable=get('updates-only').checked?result.updates:[...result.rows,...result.updates];preview.actionable=actionable;
+          const affected=new Set(actionable.map(r=>String(r.sourceSheetId)));
+          preview.checkSource=async()=>{
+            for(const {startRow,data} of pages){
+              if(!affected.has(String(data.sheetId)))continue;
+              progress(data.title+' 탭 '+startRow+'행부터 미리보기 이후 변경 확인 중…');
+              const latest=await sourceCall(config,'mainRows',{spreadsheetId:sourceId,sheetId:data.sheetId,year:from.slice(0,4),from,to,startRow,limit:500});
+              if(latest?.sheetId!==data.sheetId||!Array.isArray(latest.headers)||!Array.isArray(latest.rows)||typeof latest.title!=='string'||!(latest.nextRow===null||Number.isInteger(latest.nextRow)))throw Error('원본 응답 형식을 확인할 수 없습니다. 잠시 후 다시 시도하세요.');
+              if(latest.title!==data.title||latest.nextRow!==data.nextRow||JSON.stringify(latest.headers)!==JSON.stringify(data.headers)||JSON.stringify(latest.rows)!==JSON.stringify(data.rows)){
+                invalidate();
+                throw Error('미리보기 이후 구글시트 편집으로 원본이 변경됐습니다. 일자 확인·미리보기로 최신 내용을 확인하세요.');
+              }
+            }
+          };
           const dates=[...new Set(actionable.map(r=>r.date))].sort();
           get('import').textContent=actionable.length?(get('updates-only').checked?'확인한 배정 변경만 반영':'확인한 신규·배정 갱신 반영'):'대조 결과 저장';
           get('progress').textContent=`${meta.title} · 조회한 일자 탭 ${selected.length}개`;
@@ -163,6 +186,8 @@ export function openSheetImport({from=state.workdate||todayStr(),to=from,onImpor
             if(!el.isConnected)return;
             progress('확인한 배차 반영 중…');
             const closedOrders=preview.actionable.some(r=>r.importDisposition==='registeredUpdate')?await loadClosingStatus(preview.from,preview.to):new Map();
+            await preview.checkSource();
+            if(!el.isConnected||!allowed())return;
             recorded=await commitSheetRows(preview.actionable,{...preview,closedOrders,onProgress:progress});
             if(recorded.inserted||recorded.updated)await setWorkdate(preview.to);
           }
@@ -171,7 +196,7 @@ export function openSheetImport({from=state.workdate||todayStr(),to=from,onImpor
           await flushShared();
           if(supabaseMode())await confirmSupabaseSaved();
           close();toast(`구글시트 신규 ${nf(result.inserted)}건 불러옴 · 배정 ${nf(result.updated)}건 갱신 · 중복 ${nf(result.duplicates)}건 · 변경 충돌 ${nf(result.conflicts)}건 제외`,'success',6000);onImported();
-        }catch(e){progress(e.message);if(recorded)get('import').textContent='서버 저장 다시 확인';toast(e.message,'warn',6000);get('import').disabled=false;}finally{lock(false);}
+        }catch(e){progress(e.message);if(recorded)get('import').textContent='서버 저장 다시 확인';toast(e.message,'warn',6000);get('import').disabled=!preview;}finally{lock(false);}
       };
     }
   });
