@@ -1,3 +1,4 @@
+export {parseSheetRows} from './mvms-sheet-rows.js';
 const clean = value => String(value ?? '').trim();
 const vinPattern = /^[A-HJ-NPR-Z0-9]{17}$/;
 const commissionPattern = /^\d{9,10}$/;
@@ -59,7 +60,7 @@ function indexRows(rows){
   return index;
 }
 const compact=value=>clean(value).replace(/[\s/-]/g,'').toUpperCase();
-const labels={...fields,...optional};
+const labels={...fields,...optional,model:'차종',status:'작업상태',dealerGroup:'딜러그룹',note:'출고요청비고'};
 function differences(old,row){
   if(!old)return [];
   return Object.keys(labels).filter(k=>(old[k]||'')!==(row[k]||'')).map(k=>labels[k]+' '+(old[k]||'공란')+' → '+(row[k]||'공란'));
