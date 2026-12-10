@@ -9,8 +9,8 @@ export function labelVins(raw){
 export function renderGwangmyeong(host,{rpc,signal,onDirty}){
   host.innerHTML=`<section><h1>광명 테슬라 상차</h1>
     <label>오늘 지정된 운송 묶음<select data-group></select></label>
-    <p data-count></p><button type="button" data-refresh>명단 다시 조회</button>
-    <fieldset data-work hidden><legend>상차할 상품차량</legend>
+    <p data-count></p><div data-trips></div><button type="button" data-refresh>명단 다시 조회</button>
+    <fieldset data-work hidden><legend data-turn>이번 회전 상차</legend>
       <button type="button" data-camera>QR 연속 촬영</button><video muted playsinline hidden></video>
       <label>QR 사진으로 확인<input type="file" accept="image/*" capture="environment" data-photo></label>
       <label>차대번호 검색<input type="search" data-search placeholder="VIN 전체 또는 끝자리"></label>
@@ -44,10 +44,33 @@ export function renderGwangmyeong(host,{rpc,signal,onDirty}){
     selected.set(vin,method);onDirty(true);status(vin.slice(-6)+' 선택됨');draw();
   }
   function draw(){
-    q('[data-count]').textContent=group?'사전 배정 '+group.quota+'대 · 상차 완료 '+group.loaded+'대 · 잔여 '+(group.quota-group.loaded)+'대':'오늘 지정된 광명 테슬라 상차 묶음이 없습니다.';
-    work.hidden=!group||!inspect.hidden;pick.disabled=busy||uncertain;
+    const remaining=group?group.quota-group.loaded:0;
+    q('[data-count]').textContent=group?'사전 배정 '+group.quota+'대 · 누적 상차 '+group.loaded+'대 · 남은 물량 '+remaining+'대':'오늘 지정된 광명 테슬라 상차 묶음이 없습니다.';
+    work.hidden=!group||remaining<=0||!inspect.hidden;pick.disabled=busy||uncertain;
     q('[data-refresh]').disabled=busy||uncertain;
+    const history=q('[data-trips]');history.replaceChildren();
     if(!group)return;
+    for(const trip of group.trips){
+      const card=el('article',''),details=el('details','');
+      const label=trip.turn?trip.turn+'회전':'이전 상차';
+      const state=trip.arrived===trip.loaded?'도착 완료':trip.arrived?'일부 도착':'운송 중';
+      card.append(el('strong',label+' · '+state),el('p','상차 '+trip.loaded+'대 · 도착 '+trip.arrived+'대'));
+      details.append(el('summary','상차 VIN '+trip.loaded+'대 확인'),...trip.vins.map(v=>el('p',v)));
+      card.append(details);
+      if(trip.arrived<trip.loaded){
+        const b=el('button',label+' 남은 '+(trip.loaded-trip.arrived)+'대 도착 완료');b.type='button';b.disabled=busy||uncertain||selected.size>0;
+        b.onclick=async()=>{
+          if(busy||selected.size||!window.confirm(label+' · '+group.destination+'에 남은 '+(trip.loaded-trip.arrived)+'대가 모두 도착했습니까?'))return;
+          const target=group.id;busy=true;stop();draw();
+          try{await rpc('mm_gm_arrive_turn',{p_report:trip.id,p_vins:trip.vins});
+            if(signal.aborted)return;busy=false;if(await load(target))status(label+' 도착을 기록했습니다.');
+          }catch(e){if(!signal.aborted)status('도착 상태를 다시 확인하세요. '+e.message);}
+          finally{busy=false;if(!signal.aborted)draw();}
+        };card.append(b);
+      }
+      history.append(card);
+    }
+    q('[data-turn]').textContent=group.nextTurn+'회전 상차 · 이번 선택 '+selected.size+'대';
     const buttons=document.createDocumentFragment(),query=q('[data-search]').value.trim().toUpperCase();
     for(const car of group.cars.filter(c=>c.vin.includes(query))){
       const b=el('button','');b.type='button';b.className='secondary';b.disabled=car.claimed||car.locked||selected.has(car.vin);
@@ -59,11 +82,11 @@ export function renderGwangmyeong(host,{rpc,signal,onDirty}){
       const b=el('button',vin+' ×');b.className='secondary';b.type='button';b.setAttribute('aria-label',vin+' 선택 해제');
       b.onclick=()=>{selected.delete(vin);onDirty(selected.size>0);draw();};return b;
     }));
-    q('[data-next]').disabled=!selected.size;
+    q('[data-next]').disabled=busy||!selected.size;
   }
   async function load(prefer){
     const seq=++loadSeq;clear();group=null;groups=[];pick.replaceChildren();draw();status('명단 조회 중…');
-    try{const next=await rpc('mm_gm_pool');if(signal.aborted||seq!==loadSeq)return false;
+    try{const next=await rpc('mm_gm_turn_pool');if(signal.aborted||seq!==loadSeq)return false;
       groups=next;for(const g of groups)pick.add(new Option(g.origin+' → '+g.destination+' · '+g.quota+'대 · '+g.id.slice(-4),g.id));
       group=groups.find(g=>g.id===prefer)||groups[0];if(group)pick.value=group.id;draw();status('');return true;
     }catch(e){if(!signal.aborted&&seq===loadSeq)status('명단 조회 실패 · '+e.message);return false;}
@@ -92,7 +115,7 @@ export function renderGwangmyeong(host,{rpc,signal,onDirty}){
     }catch(e){if(seq===scanEpoch&&!signal.aborted){stop();status('카메라를 열지 못했습니다. QR 사진 또는 VIN 검색을 이용하세요.');}}
   };
   q('[data-next]').onclick=()=>{if(!selected.size)return;stop();inspect.hidden=false;
-    q('[data-review]').replaceChildren(...Array.from(selected.keys(),vin=>el('p',vin)));
+    q('[data-review]').replaceChildren(el('strong',group.nextTurn+'회전 · '+selected.size+'대 상차'),...Array.from(selected.keys(),vin=>el('p',vin)));
     draw();status('각 차량을 실제로 확인한 뒤 보고하세요.');};
   q('[data-back]').onclick=()=>{if(busy||uncertain)return;inspect.hidden=true;request=null;for(const c of inspect.querySelectorAll('input'))c.checked=false;draw();};
   q('[data-submit]').onclick=async()=>{
@@ -100,9 +123,9 @@ export function renderGwangmyeong(host,{rpc,signal,onDirty}){
     const checks=Object.fromEntries(Array.from(inspect.querySelectorAll('input'),c=>[c.name,c.checked]));
     if(Object.values(checks).includes(false))return status('점검 항목을 모두 확인하세요.');
     request??=crypto.randomUUID();const target=group.id,selection=Array.from(selected,([vin,method])=>({vin,method}));
-    busy=true;inspect.disabled=true;draw();status('상차 보고 중…');
-    try{const count=await rpc('mm_gm_report',{p_group:target,p_request:request,p_selection:selection,p_checks:checks});
-      if(signal.aborted)return;busy=false;const refreshed=await load(target);if(refreshed)status(count+'대 상차 보고 완료 · 내 배차에서 도착을 처리하세요.');
+    const turn=group.nextTurn;busy=true;inspect.disabled=true;draw();status(turn+'회전 상차 보고 중…');
+    try{const count=await rpc('mm_gm_report_turn',{p_group:target,p_request:request,p_selection:selection,p_checks:checks,p_turn:turn});
+      if(signal.aborted)return;busy=false;const refreshed=await load(target);if(refreshed)status(turn+'회전 '+count+'대 상차 보고 완료');
       else if(!signal.aborted)status(count+'대 상차 보고 완료 · 명단 다시 조회가 필요합니다.');
     }catch(e){if(!signal.aborted){
       uncertain=!e.status||e.status>=500;

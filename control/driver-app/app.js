@@ -2,7 +2,7 @@ import {renderCredentials,deadlineText,koreaDay} from './credential-center.js?v=
 import {vinNotice,vehicleCard,bindVinConfirmation} from './yard.js?v=20261205-unified-yard';
 import {touchFields} from './touch-controls.js';
 import {driverMenu,bindMenu} from './touch-menu.js?v=20261211-gm-load';
-import {renderGwangmyeong} from './gwangmyeong.js';
+import {renderGwangmyeong} from './gwangmyeong.js?v=20261211-gm-turns';
 import {renderPortWork} from './port-work.js?v=20261207-port-crew';
 import {renderFreight,tripControls} from './transport.js?v=20261204-zeekr-gate';
 import {renderRegistration} from './registration.js?v=20261203-touch';

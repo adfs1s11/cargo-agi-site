@@ -1,6 +1,6 @@
 /* M&M 통합 운송 관제 — 오프라인 앱 셸 */
 const CACHE_PREFIX = 'mmtc-control-';
-const CACHE = CACHE_PREFIX + 'v315-sona-sheet';
+const CACHE = CACHE_PREFIX + 'v316-gm-turns';
 const ASSETS = [
   "./assets/js/core/mvms-sheet-rows.js?v=a952b5d7d30c",
   "./assets/js/ui/pages/customer-contacts.js?v=fed4cff344ee",
@@ -206,7 +206,7 @@ const ASSETS = [
   "./assets/js/ui/operation-profile-fields.js?v=20261208-secure-layout",
   "./assets/js/ui/pages/admin.js?v=20261208-secure-layout",
   "./assets/js/ui/pages/assign.js?v=20261208-secure-layout",
-  "./assets/js/ui/pages/board.js?v=3d319c49fb7b",
+  "./assets/js/ui/pages/board.js?v=fa0073669cbf",
   "./assets/js/core/mvms-report.js?v=b585e2efc6a2",
   "./assets/js/ui/mvms-report.js?v=85f2ba5bb1e4",
   "./assets/js/ui/pages/commercial-trucks.js?v=20261208-secure-layout",

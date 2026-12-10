@@ -683,7 +683,7 @@ export default async function renderBoard(view, ctx = {}) {
           <div class="side-title">배차 정보</div>
           ${kv('차대번호', `<span class="mono">${esc(r.vin || '-')}</span>`)}
           ${kv('차종', esc(r.model || '-'))}
-          ${r.gmLoad ? kv('광명 상차',esc((r.gmLoad.method==='qr'?'기사 QR':'기사 명단 선택')+' · 상품차량 점검 완료 · '+new Date(r.gmLoad.at).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})))+kv('사전 배정 → 실제 기사',esc(r.gmLoad.plannedName+' → '+r.gmLoad.name)) : gmBoard[r.id]?kv('광명 상차',esc('사전 배정 · '+gmBoard[r.id].planned+' · 실물 확인 대기')):''}
+          ${r.gmLoad ? kv('광명 상차',esc((r.gmLoad.turn?r.gmLoad.turn+'회전 · ':'')+(r.gmLoad.method==='qr'?'기사 QR':'기사 명단 선택')+' · 상품차량 점검 완료 · '+new Date(r.gmLoad.at).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})))+kv('사전 배정 → 실제 기사',esc(r.gmLoad.plannedName+' → '+r.gmLoad.name)) : gmBoard[r.id]?kv('광명 상차',esc('사전 배정 · '+gmBoard[r.id].planned+' · 실물 확인 대기')):''}
           ${r.gmLoad&&workspaceProfile()?.role==='admin'?'<button type="button" class="btn btn-sm" data-gm-undo="'+esc(r.id)+'" data-request="'+esc(r.gmLoad.request)+'">상차 보고 원복</button>':''}
           ${kv('상품차량 위치',yard.slot(r))}
           ${kv('출발 / 도착', `${esc(r.origin || '-')} → ${esc(r.destination || '-')}`)}
