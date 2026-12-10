@@ -219,6 +219,7 @@ export default async function renderBoard(view, ctx = {}) {
           <span class="bulk-count"><b id="bulk-n">0</b>건 선택</span>
           <button class="btn btn-xs btn-primary" id="bulk-assign">${icon('users')} 기사 일괄 배정</button>
           ${!supabaseMode()||canOpenPacking(workspaceProfile()?.role,'formation')?'<button class="btn btn-xs btn-primary" id="bulk-pack">선택 운송 편성</button>':''}<button class="btn btn-xs btn-ghost" id="bulk-export">${icon('download')} 선택 엑셀</button>
+          ${supabaseMode()&&workspaceProfile()?.role==='admin'?'<button class="btn btn-xs btn-primary" id="gm-prepare">광명 상차 묶음 지정</button><button class="btn btn-xs" id="gm-withdraw">미사용 묶음 회수</button>':''}
           <button class="btn btn-xs btn-ghost" id="bulk-clear">선택 해제</button>
           <span class="tiny muted" id="bulk-note"></span>
         </div>
@@ -340,7 +341,7 @@ export default async function renderBoard(view, ctx = {}) {
   let reviewUnavailable=false,reviewBasis=null,reviewLoad=Promise.resolve();
   const queueReason=r=>pendingReview(effectiveRow(r),reviewBasis);
   const eligible=r=>reviewBasis!==null&&ledger.byId.get(r.id)?.kind==='pending'&&!ledger.byId.get(r.id)?.duplicate&&!queueReason(r);
-  let sources=[];
+  let gmBoard={},sources=[];
   const refreshOverlay = () => {
     const inputs=[state.dispatch,state.assignments,state.drivers,state.equipment,ui.from,ui.to];
     if(period&&inputs.every((value,i)=>value===sources[i]))return;
@@ -545,7 +546,7 @@ export default async function renderBoard(view, ctx = {}) {
       case 'route': return `<td title="${esc([r.origin,r.destination].filter(Boolean).join(' → '))}"><div class="ellipsis layout-max-width-244px-713d00"><span class="muted">${esc(r.origin || '-')}</span> <span class="muted">→</span> <b>${hl(r.destination || '-', ui.q)}</b></div><div class="tiny muted ellipsis layout-max-width-244px-713d00">${esc(r.model || '')}</div></td>`;
       case 'yard': return '<td>'+yard.slot(r)+'</td>';
       case 'vehicle': return `<td title="${esc([r.model,r.vin].filter(Boolean).join(' · '))}"><div class="small ellipsis layout-max-width-180px-ce4214">${esc(r.model || '-')}</div><div class="tiny muted mono ellipsis layout-max-width-180px-ce4214">${hl(r.vin || '', ui.q)}</div></td>`;
-      case 'driver': { const links=fleetLinks.dispatch(r);return `<td>${record?.kind==='held'?`<span class="badge amber">자료 확인</span><div class="tiny muted">${esc(record.reason)}</div>`:record?.kind==='excluded'?'<span class="badge gray">집계 제외</span>':record?.kind==='assigned'?`<div class="t-title">${hl(driverDisplayName(r.driver),ui.q)}</div>${carrierAssigned(r)?'<span class="badge blue">업체 의뢰 · 실기사 입력 대기</span>':''}<div class="tiny muted mono">${esc(r.vehicleNo||'-')}</div>${plan?`<span class="badge blue">${plan.formation?'편성 확정':'가배차 확정'}</span>`:''}`:`<span class="badge amber">${esc(reviewBasis?(reviewLabels[queueReason(r)]||'기사 섭외 필요'):'대조 중')}</span>${r.manualAssignmentClearedAt?'<div class="tiny text-amber">사용자 배차 해제</div>':''}`}${record?.duplicate?'<div class="tiny text-amber">동일 중복 · 대수 제외</div>':''}<div class="tiny muted">${group?`${group.turn}회전 · 묶음 ${nf(group.units)}대`:'회전·차량 정보 확인'}</div>${links.issues.length?`<details class="op-link-check"><summary>현재 명부 대조 ${links.issues.length}건</summary>${links.issues.map(message=>`<div>${esc(message)}</div>`).join('')}<small>과거 배차의 기사·차량을 현재 명부로 자동 변경하지 않습니다.</small></details>`:''}</td>`;
+      case 'driver': { const links=fleetLinks.dispatch(r);return `<td>${record?.kind==='held'?`<span class="badge amber">자료 확인</span><div class="tiny muted">${esc(record.reason)}</div>`:record?.kind==='excluded'?'<span class="badge gray">집계 제외</span>':record?.kind==='assigned'?`<div class="t-title">${hl(driverDisplayName(r.driver),ui.q)}</div>${carrierAssigned(r)?'<span class="badge blue">업체 의뢰 · 실기사 입력 대기</span>':''}<div class="tiny muted mono">${esc(r.vehicleNo||'-')}</div>${plan?`<span class="badge blue">${plan.formation?'편성 확정':'가배차 확정'}</span>`:''}`:`<span class="badge amber">${esc(reviewBasis?(reviewLabels[queueReason(r)]||'기사 섭외 필요'):'대조 중')}</span>${r.manualAssignmentClearedAt?'<div class="tiny text-amber">사용자 배차 해제</div>':''}`}${record?.duplicate?'<div class="tiny text-amber">동일 중복 · 대수 제외</div>':''}<div class="tiny muted">${group?`${group.turn}회전 · 묶음 ${nf(group.units)}대`:'회전·차량 정보 확인'}</div>${r.gmLoad?'<span class="badge green">실상차 · 점검 완료</span>':'<span data-gm-plan="'+esc(r.id)+'">'+(gmBoard[r.id]?'사전 배정 · 상차 대기':'')+'</span>'}${links.issues.length?`<details class="op-link-check"><summary>현재 명부 대조 ${links.issues.length}건</summary>${links.issues.map(message=>`<div>${esc(message)}</div>`).join('')}<small>과거 배차의 기사·차량을 현재 명부로 자동 변경하지 않습니다.</small></details>`:''}</td>`;
       }
       case 'formation':return `<td>${group?`<b>${group.turn}회전 · 1배차</b><div class="tiny muted">전체 묶음 ${nf(group.units)}대 · ${esc(stopSummary(group.orders))} · ${group.confirmed?'편성 확정':'기록 기준 검토'}</div>${group.utilization==null?'<span class="tiny muted">과거 한도 기록 없음</span>':`<span class="tiny muted">적재 ${group.units}/${group.capacity}대 (${group.utilization}%)</span>`}`:'<span class="badge amber">편성 정보 미확인</span>'}</td>`;
       case 'count': return `<td class="num"><b>${dispatchUnits(r)?nf(dispatchUnits(r)):(esc(r.count??'')||'미입력')}</b></td>`;
@@ -682,6 +683,8 @@ export default async function renderBoard(view, ctx = {}) {
           <div class="side-title">배차 정보</div>
           ${kv('차대번호', `<span class="mono">${esc(r.vin || '-')}</span>`)}
           ${kv('차종', esc(r.model || '-'))}
+          ${r.gmLoad ? kv('광명 상차',esc((r.gmLoad.method==='qr'?'기사 QR':'기사 명단 선택')+' · 상품차량 점검 완료 · '+new Date(r.gmLoad.at).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})))+kv('사전 배정 → 실제 기사',esc(r.gmLoad.plannedName+' → '+r.gmLoad.name)) : gmBoard[r.id]?kv('광명 상차',esc('사전 배정 · '+gmBoard[r.id].planned+' · 실물 확인 대기')):''}
+          ${r.gmLoad&&workspaceProfile()?.role==='admin'?'<button type="button" class="btn btn-sm" data-gm-undo="'+esc(r.id)+'" data-request="'+esc(r.gmLoad.request)+'">상차 보고 원복</button>':''}
           ${kv('상품차량 위치',yard.slot(r))}
           ${kv('출발 / 도착', `${esc(r.origin || '-')} → ${esc(r.destination || '-')}`)}
           ${kv('대수 / 회전', `${dispatchUnits(r)?nf(dispatchUnits(r)):'대수 확인 필요'}${dispatchUnits(r)?'대':''} / ${Number(r.turn)>0?nf(r.turn)+'회전':'회전 미확인'}`)}
@@ -728,6 +731,12 @@ export default async function renderBoard(view, ctx = {}) {
 
   const bindSide = (root, close) => {
     yard.connect(root);
+    const undo=root.querySelector('[data-gm-undo]');
+    if(undo)undo.onclick=async()=>{
+      if(!confirm('이 VIN의 출발·상품차량 점검 기록을 해제하고 사전 배정으로 되돌릴까요?'))return;
+      undo.disabled=true;try{await workspaceRpc('mm_gm_undo',{p_order:undo.dataset.gmUndo,p_request:undo.dataset.request});close?.();$('#board-read').click();}
+      catch(error){toast(error.message,'warn');}finally{undo.disabled=false;}
+    };
     if(readOnly)root.querySelectorAll('#side-incident,#side-assign,#side-safety').forEach(el=>el.remove());
     root.querySelector('#side-close')?.addEventListener('click', () => {
       if (close) close();
@@ -975,6 +984,16 @@ export default async function renderBoard(view, ctx = {}) {
   }
   for(const id of ['#board-pack','#bulk-pack'])if($(id))$(id).onclick=openPacking;
   $('#bulk-export').onclick = () => exportRows(selectedRows(), `M&M_선택배차_${todayStr()}.xlsx`);
+  for(const [id,name] of [['gm-prepare','mm_gm_prepare'],['gm-withdraw','mm_gm_withdraw']]){
+    const button=view.querySelector('#'+id);if(!button)continue;
+    button.onclick=async()=>{
+      const rows=selectedRows();if(!rows.length||rows.length>200)return toast('같은 구간의 배차 1~200건을 선택하세요.','warn');
+      const counts=new Map();for(const r of rows)counts.set(r.driver||'기사 확인 필요',(counts.get(r.driver||'기사 확인 필요')||0)+1);
+      if(!confirm((id==='gm-prepare'?'사전 배정 기사에게 이 묶음의 VIN 조회·상차 권한을 부여할까요?':'아직 사용하지 않은 묶음을 회수할까요?')+'\n'+rows.length+'대 · '+[...counts].map(([k,v])=>k+' '+v+'대').join(' / ')))return;
+      button.disabled=true;try{await workspaceRpc(name,{p_ids:rows.map(r=>r.id),...(id==='gm-prepare'?{p_preview:Object.fromEntries(rows.map(r=>[r.id,['date','vin','driverId','driver','vehicleNo','origin','destination'].map(k=>String(r[k]??''))]))}:{})});toast(id==='gm-prepare'?'기사별 사전 배정 대수를 저장했습니다.':'묶음을 회수했습니다.','success');$('#board-read').click();}
+      catch(error){toast(error.message,'warn');}finally{button.disabled=false;}
+    };
+  }
   $('#btn-export').onclick = () => exportRows(allRows, `M&M_배차내역_${ui.from || 'all'}_${ui.to || 'all'}.xlsx`);
 
   /* ---------------- filters ---------------- */
@@ -1317,6 +1336,26 @@ export default async function renderBoard(view, ctx = {}) {
   $('#f-region').value=ui.region;
   resetView();
   renderImports();
+  if(scoped&&state.dispatch.some(r=>[r.origin,r.destination].some(site=>['광명보관소','광명딜리버리센터'].includes(String(site||'').replace(/\s/g,''))))){
+    const anchor=view.querySelector('#board-read');
+    async function checkLoads(){
+      if(!anchor?.isConnected)return;
+      try{
+        if(!document.hidden){
+          const snapshot=await workspaceRpc('mm_gm_board',{p_from:ui.from,p_to:ui.to});
+          if(!anchor.isConnected)return;
+          const changed=state.dispatch.some(r=>r.date>=ui.from&&r.date<=ui.to&&(r.gmLoad?.request||null)!==(snapshot[r.id]?.request||null));
+          if(changed&&!view.querySelector('input:focus,select:focus,textarea:focus')&&!ui.selected.size&&!document.querySelector('[aria-modal="true"]')){
+            await renderBoard(view,{...ctx,refreshRange:true});return;
+          }
+          gmBoard=snapshot;for(const el of view.querySelectorAll('[data-gm-plan]'))el.textContent=gmBoard[el.dataset.gmPlan]?'사전 배정 · 상차 대기':'';
+          if(ui.split)renderSide(state.dispatch.find(r=>r.id===ui.selectedId));
+        }
+      }catch{/* Manual date lookup remains available. */}
+      if(anchor.isConnected)setTimeout(checkLoads,30000);
+    }
+    checkLoads();
+  }
   if(supabaseMode()&&!['admin','dispatch'].includes(workspaceProfile()?.role))$('#btn-historical-upload').hidden=true;
   if(readOnly){
     view.querySelectorAll('#btn-duplicates,#btn-unassign-all,#btn-google-import,#btn-upload,#btn-clean,#bulk-assign,[data-del-import]').forEach(el=>{el.disabled=true;el.hidden=true;});

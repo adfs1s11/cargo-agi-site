@@ -1,5 +1,7 @@
 @import url('../assets/css/notice-center.css');
 @import url('../driver/mobile.css');
+[data-screen="gwangmyeong"] [hidden],.menu-tile[hidden]{display:none}
+.gm-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(10rem,1fr));gap:.5rem;max-height:45vh;overflow:auto}.gm-list small{display:block;overflow-wrap:anywhere}.gm-list button{min-height:3.5rem}[data-screen="gwangmyeong"] video{width:100%;max-height:40vh}
 :root{--ink:#1a1a1a;--blue:#07558b;--line:#d2dce5;--paper:#fff;color:var(--ink);background:#fff}
 body{font-family:'Noto Sans KR',system-ui,sans-serif;color:var(--ink);word-break:keep-all;overflow-wrap:anywhere}
 [hidden]{display:none!important}
