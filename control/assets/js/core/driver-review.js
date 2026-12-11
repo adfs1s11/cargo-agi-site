@@ -12,7 +12,7 @@ export function reviewPeriod(type,date){
 }
 export function shiftReviewPeriod(p,step){return reviewPeriod(p.type,iso(new Date(Date.UTC(Number(p.from.slice(0,4)),Number(p.from.slice(5,7))-1+{month:1,quarter:3,year:12}[p.type]*step,1))));}
 export function reviewReport(data,period){
- const raw=data.dispatch.filter(r=>r.date>=period.from&&r.date<=period.to),ledger=createDispatchLedger(raw,{assignments:data.assignments,drivers:data.drivers}),resolve=performanceResolver(data.drivers);
+ const raw=data.dispatch.filter(r=>r.date>=period.from&&r.date<=period.to),ledger=createDispatchLedger(raw,{assignments:data.assignments,drivers:data.drivers}),resolve=performanceResolver(data.drivers,{matchEvidence:true});
  const performance=summarizePerformance({...data,dispatch:ledger.summary.counted},{from:period.from,to:period.to}),byDriver=new Map(),ownerRows=new Map(),heldCounts=new Map(),incidentCounts=new Map();
  for(const r of ledger.summary.assigned){const id=resolve(r).key,list=ownerRows.get(id)||[];list.push(r);ownerRows.set(id,list);}
  for(const g of ledger.summary.held)for(const x of g.items){const id=resolve(x.row).key;heldCounts.set(id,(heldCounts.get(id)||0)+1);}

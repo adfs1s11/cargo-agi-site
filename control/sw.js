@@ -1,7 +1,9 @@
 /* M&M 통합 운송 관제 — 오프라인 앱 셸 */
 const CACHE_PREFIX = 'mmtc-control-';
-const CACHE = CACHE_PREFIX + 'v322-board-vin-paste';
+const CACHE = CACHE_PREFIX + 'v323-driver-performance';
 const ASSETS = [
+  "./assets/js/core/monthly-history-model.js?v=0f642c7ec9a7",
+  "./assets/js/core/driver-review.js?v=cdd930b0c769",
   "./assets/js/core/board-vin-paste.js?v=7f906b747f2b",
   "./assets/js/ui/pages/partner-accounts.js?v=12dc05bec63e",
   "./assets/js/ui/pages/partner-orders.js?v=596dc43cf7d7",
@@ -71,7 +73,6 @@ const ASSETS = [
   "./assets/js/core/driver-contact-store.js?v=20261209-driver-history",
   "./assets/js/core/driver-master.js?v=20261209-operations",
   "./assets/js/core/driver-qualification.js",
-  "./assets/js/core/driver-review.js",
   "./assets/js/core/education-workbook.js",
   "./assets/js/core/equipment-management.js?v=20261203-equipment-input",
   "./assets/js/core/equipment-policy.js",
@@ -102,7 +103,6 @@ const ASSETS = [
   "./assets/js/core/load-efficiency.js?v=20261208-month-recovery",
   "./assets/js/core/master-workbook.js?v=20261201-masterbook",
   "./assets/js/core/metro-fixed.js",
-  "./assets/js/core/monthly-history-model.js",
   "./assets/js/core/monthly-history-store.js",
   "./assets/js/core/monthly-history-worker.js",
   "./assets/js/core/official-product-specs.js",
@@ -151,7 +151,7 @@ const ASSETS = [
   "./assets/js/core/training-model.js",
   "./assets/js/core/training-store.js?v=20261201-review",
   "./assets/js/core/transport-history.js",
-  "./assets/js/core/transport-performance.js?v=20261209-operations",
+  "./assets/js/core/transport-performance.js?v=5624c26f3786",
   "./assets/js/core/two-car-demand.js",
   "./assets/js/core/unassign.js",
   "./assets/js/core/utils.js?v=20261209-operations",

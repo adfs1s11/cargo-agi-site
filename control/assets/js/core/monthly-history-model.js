@@ -10,7 +10,7 @@ export function monthRange(month){
  return {from:month+'-01',to:month+'-'+String(last).padStart(2,'0')};
 }
 export function historyDriverResolver(drivers=[]){
- const resolve=performanceResolver(drivers),cleanNames=new Map();
+ const resolve=performanceResolver(drivers,{matchEvidence:true}),cleanNames=new Map();
  for(const d of drivers)for(const n of [d.name,...d.aliases||[]]){const key=norm(planDriverName(n));if(!key)continue;if(!cleanNames.has(key))cleanNames.set(key,new Map());cleanNames.get(key).set(d.id,d);}
  return row=>{const exact=resolve(row);if(exact.master||exact.ambiguous)return {...exact,basis:'명부 이름·별칭'};const candidates=[...(cleanNames.get(norm(planDriverName(row.driver)))?.values()||[])];if(candidates.length>1)return {ambiguous:true,key:'',name:row.driver,basis:'동명이인 확인'};const d=candidates[0];return d?{key:d.id,name:d.name,master:d,basis:'소속 표기 제외 후 유일한 이름'}:{...exact,basis:'명부 미등록 이름'};};
 }

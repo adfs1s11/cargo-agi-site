@@ -1,17 +1,55 @@
 import {norm,normalizePlate} from './utils.js';
 import {providerOnly,carrierAssigned} from './dispatch-metrics.js';
 import {directoryKey,directoryDrivers,primaryDriverId} from './driver-directory.js';
-import {validDriverName} from './driver-master.js';
+import {validDriverName,driverIdentity} from './driver-master.js';
 import {validDate} from './schedule.js';
 import {transportKey} from './dispatch-identity.js';
 
 const excludedStatus=r=>['cancelled','notshipped','support'].includes(r.status);
 const missingName=v=>!validDriverName(v);
-export function performanceResolver(drivers=[]){
+const plateKey=value=>String(value||'').normalize('NFKC').replace(/[\s.·-]/g,'').toUpperCase();
+const phoneKey=value=>String(value||'').replace(/\D/g,'');
+function datedPlate(driver,date){
+ const history=[...(driver.vehicleHistory||[])];
+ if(!history.length)return plateKey(driver.vehicleNo);
+ if(!validDate(date)||history.some(h=>!validDate(h.effectiveDate)))return '';
+ history.sort((a,b)=>a.effectiveDate.localeCompare(b.effectiveDate));
+ if(history.some((h,i)=>i&&((h.effectiveDate===history[i-1].effectiveDate)||plateKey(h.previousPlate)!==plateKey(history[i-1].plateNo)))||
+    plateKey(history.at(-1).plateNo)!==plateKey(driver.vehicleNo))return '';
+ return plateKey(history.filter(h=>h.effectiveDate<=date).at(-1)?.plateNo??history[0].previousPlate);
+}
+function distinguish(row,matches,direct){
+ const signs=[],plate=plateKey(row.vehicleNo),phone=phoneKey(row.driverPhone);
+ if(direct)signs.push([direct]);
+ const company=driverIdentity(row.driver).company;
+ if(company)signs.push(matches.filter(d=>[d.company,driverIdentity(d.name).company].some(v=>String(v||'').toLowerCase()===company.toLowerCase())));
+ if(plate)signs.push(matches.filter(d=>datedPlate(d,row.date)===plate));
+ if(/^01\d{8,9}$/.test(phone))signs.push(matches.filter(d=>phoneKey(d.phone)===phone));
+ const approved=matches.filter(d=>validDate(row.date)&&(d.performanceNamePeriods||[]).some(r=>r.name===String(row.driver||'').trim()&&r.from<=row.date&&row.date<=r.to));
+ if(approved.length)signs.push(approved);
+ if(!signs.length)return null;
+ const candidates=matches.filter(d=>signs.every(list=>list.includes(d)));
+ return candidates.length===1?candidates[0]:null;
+}
+export function performanceResolver(drivers=[],{matchEvidence=false}={}){
  drivers=directoryDrivers(drivers);
  const byId=new Map(drivers.map(d=>[d.id,d])),names=new Map();
  for(const d of drivers)for(const value of [d.name,...d.aliases||[]]){if(missingName(value))continue;const key=directoryKey(value);const set=names.get(key)||new Map();set.set(d.id,d);names.set(key,set);}
- return row=>{if(providerOnly(row))return {key:'',name:''};const direct=byId.get(primaryDriverId(row.driverId)),matches=[...(names.get(directoryKey(row.driver))?.values()||[])];if(direct){if(row.driver&&![direct.name,...direct.aliases||[]].map(directoryKey).includes(directoryKey(row.driver)))return {ambiguous:true,name:String(row.driver||''),key:''};return {key:direct.id,name:direct.name,master:direct};}if(matches.length>1)return {ambiguous:true,name:String(row.driver||''),key:''};const master=matches[0];if(master)return {key:master.id,name:master.name,master};if(missingName(row.driver))return {key:'',name:''};return {key:'name:'+norm(row.driver),name:String(row.driver).trim(),master:null};};
+ return row=>{
+  if(providerOnly(row))return {key:'',name:''};
+  const direct=byId.get(primaryDriverId(row.driverId)),matches=[...(names.get(directoryKey(row.driver))?.values()||[])];
+  const held={ambiguous:true,name:String(row.driver||''),key:''};
+  if(direct&&row.driver&&!matches.includes(direct))return held;
+  let master=direct||matches[0];
+  if(matches.length>1&&matchEvidence){
+   if(row.driverId&&!direct)return held;
+   master=distinguish(row,matches,direct);
+   if(!master)return held;
+  }else if(matches.length>1&&!direct)return held;
+  if(master)return {key:master.id,name:master.name,master};
+  if(missingName(row.driver))return {key:'',name:''};
+  return {key:'name:'+norm(row.driver),name:String(row.driver).trim(),master:null};
+ };
 }
 export function deliveryStops(orders){
  const stops=new Set();let missing=0;
@@ -25,7 +63,7 @@ export function stopSummary(orders){
 }
 export function performanceTripKey(row,owner){const turn=Number(row.turn),plate=normalizePlate(row.vehicleNo);return owner.key&&plate&&Number.isInteger(turn)&&turn>0&&validDate(row.date)?JSON.stringify([row.date,owner.key,norm(plate),turn]):'';}
 export function mergePerformanceRows(data,{from='',to='9999-12-31',includeHistory=false}={}){
- const resolve=performanceResolver(data.drivers),overlay=new Map(),ambiguous=new Set(),entries=new Map(),invalid=[],quality={missingIdentity:0,overlap:0,duplicates:0,conflictingDuplicates:0,invalidDates:0,ambiguousAssignments:0};
+ const resolve=performanceResolver(data.drivers,{matchEvidence:true}),overlay=new Map(),ambiguous=new Set(),entries=new Map(),invalid=[],quality={missingIdentity:0,overlap:0,duplicates:0,conflictingDuplicates:0,invalidDates:0,ambiguousAssignments:0};
  for(const p of data.assignments||[])if(p.status==='confirmed')for(const id of p.orderIds||[]){if(overlay.has(id))ambiguous.add(id);overlay.set(id,p);}
  const inRange=r=>{if(!validDate(r.date)){quality.invalidDates++;return false;}return (!from||r.date>=from)&&r.date<=to;};
  const signature=r=>JSON.stringify([resolve(r).key||norm(r.driver),Number(r.count),Number(r.turn)||'',norm(normalizePlate(r.vehicleNo)),norm(r.model),norm(r.customer),r.status||'normal']);
