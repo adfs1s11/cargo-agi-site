@@ -276,6 +276,7 @@ export async function workspaceAction(action,payload={}){
 }
 export async function workspaceWrite(command){const result=await fetchJson('/functions/v1/workspace-write',command);if(!result.ok)throw Error(result.error||'운영 원장 저장 실패');return result.data;}
 export async function issueDriverAccount(input){const result=await fetchJson('/functions/v1/staff-driver-account',input);if(!result.ok)throw Error(result.error||'기사 계정 발급 실패');return result;}
+export const issuePartnerAccount=input=>fetchJson('/functions/v1/partner-account-issue',input);
 export const readDispatchSheet=async(config,action,payload)=>!supabaseMode()?(await import('./sheet-import.js')).sourceCall(config,action,payload):fetchJson('/functions/v1/dispatch-sheet-read',config.server?{connection:'server',action,payload}:{url:config.url,token:config.token,action,payload},{timeoutMs:50000});
 export async function transportEfficiencyMonth(month,revision,base,window){return fetchJson('/functions/v1/transport-efficiency-month',{month,revision,base,window},{timeoutMs:65000});}
 export async function registrationOcr(input){const result=await fetchJson('/functions/v1/vehicle-registration-ocr',input,{timeoutMs:45000});if(!result.ok)throw Error(result.error||'등록증 인식 실패');return result;}

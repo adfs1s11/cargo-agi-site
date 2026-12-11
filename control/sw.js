@@ -1,8 +1,8 @@
 /* M&M 통합 운송 관제 — 오프라인 앱 셸 */
 const CACHE_PREFIX = 'mmtc-control-';
-const CACHE = CACHE_PREFIX + 'v318-partner-accounts';
+const CACHE = CACHE_PREFIX + 'v319-partner-issue';
 const ASSETS = [
-  "./assets/js/ui/pages/partner-accounts.js?v=b42386ea3240",
+  "./assets/js/ui/pages/partner-accounts.js?v=5b97fceadd51",
   "./assets/js/ui/pages/partner-orders.js?v=596dc43cf7d7",
   "./assets/js/core/mvms-sheet-rows.js?v=a952b5d7d30c",
   "./assets/js/ui/pages/customer-contacts.js?v=fed4cff344ee",
@@ -141,7 +141,7 @@ const ASSETS = [
   "./assets/js/core/staff-device.js?v=20261206-session-security",
   "./assets/js/core/startup-parts.js?v=20261208-ops-review",
   "./assets/js/core/supabase-cloud.js?v=20261209-recovery",
-  "./assets/js/core/supabase-session.js?v=c0c94de417b9",
+  "./assets/js/core/supabase-session.js?v=55b74e2ad525",
   "./assets/js/core/system-use.js",
   "./assets/js/core/tesla-pool-report.js?v=20261203-equipment-input",
   "./assets/js/core/test-account-identity.js",
