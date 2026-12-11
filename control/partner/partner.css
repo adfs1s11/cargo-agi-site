@@ -1,0 +1,9 @@
+:root{font:16px/1.5 "Noto Sans KR",system-ui,sans-serif;color:#14283b;background:#f4f7fa}
+*{box-sizing:border-box}main{max-width:850px;margin:0 auto;padding:24px 16px}
+header p{color:#315c7d;margin:0;font-weight:700}h1,h2{margin:4px 0 16px}h2{font-size:1.1rem}
+form,article,.actions{background:white;border:1px solid #cfdae3;border-radius:12px;padding:16px;margin-bottom:12px}
+label{display:grid;gap:4px;font-weight:600}input,button{font:inherit;padding:9px;border:1px solid #8498a8;border-radius:6px}
+button{background:#145484;color:white;cursor:pointer}button:disabled{opacity:.6}button:focus-visible,input:focus-visible{outline:3px solid #df9f00}
+.actions,#search,.inputs{display:flex;align-items:end;gap:12px;flex-wrap:wrap}.actions{justify-content:space-between}
+form label{margin-bottom:8px}.inputs label{flex:1;min-width:155px}.inputs{border:0;padding:0;margin:10px 0 0}
+article p{margin:4px 0}.warning{font-weight:700;color:#923b12}[hidden]{display:none!important}

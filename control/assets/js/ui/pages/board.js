@@ -220,6 +220,7 @@ export default async function renderBoard(view, ctx = {}) {
           <button class="btn btn-xs btn-primary" id="bulk-assign">${icon('users')} 기사 일괄 배정</button>
           ${!supabaseMode()||canOpenPacking(workspaceProfile()?.role,'formation')?'<button class="btn btn-xs btn-primary" id="bulk-pack">선택 운송 편성</button>':''}<button class="btn btn-xs btn-ghost" id="bulk-export">${icon('download')} 선택 엑셀</button>
           ${supabaseMode()&&workspaceProfile()?.role==='admin'?'<button class="btn btn-xs btn-primary" id="gm-prepare">광명 상차 묶음 지정</button><button class="btn btn-xs" id="gm-withdraw">미사용 묶음 회수</button>':''}
+          ${supabaseMode()&&['admin','dispatch'].includes(workspaceProfile()?.role)?'<button class="btn btn-xs btn-primary" id="bulk-partner">협력사에 전달</button>':''}
           <button class="btn btn-xs btn-ghost" id="bulk-clear">선택 해제</button>
           <span class="tiny muted" id="bulk-note"></span>
         </div>
@@ -566,7 +567,7 @@ export default async function renderBoard(view, ctx = {}) {
     const cols = visibleCols();
     return `<tr class="clickable ${cls}" data-id="${esc(r.id)}">
       <td class="sel sticky-col layout-left-0-6aca26"><input type="checkbox" data-check="${esc(r.id)}" ${ui.selected.has(r.id) ? 'checked' : ''} aria-label="선택"></td>
-      ${cols.map((k) => cell(k, r)).join('')}
+      ${cols.map((k) => {const html=cell(k,r);return k==='driver'&&r.partnerArrivalAt?html.replace('</td>','<div class="tiny">'+esc(r.transportPartner||'협력사')+' · 도착예정 '+esc(new Date(r.partnerArrivalAt).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}))+'</div></td>'):html;}).join('')}
     </tr>`;
   };
 
@@ -994,6 +995,11 @@ export default async function renderBoard(view, ctx = {}) {
       catch(error){toast(error.message,'warn');}finally{button.disabled=false;}
     };
   }
+  const partnerButton=$('#bulk-partner');
+  if(partnerButton)partnerButton.onclick=async()=>{
+    try{const {choosePartner}=await import('./partner-orders.js');choosePartner([...ui.selected],()=>{ui.selected.clear();showPage(ui.page);});}
+    catch(e){toast(e.message,'error');}
+  };
   $('#btn-export').onclick = () => exportRows(allRows, `M&M_배차내역_${ui.from || 'all'}_${ui.to || 'all'}.xlsx`);
 
   /* ---------------- filters ---------------- */

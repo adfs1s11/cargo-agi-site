@@ -1,7 +1,8 @@
 /* M&M 통합 운송 관제 — 오프라인 앱 셸 */
 const CACHE_PREFIX = 'mmtc-control-';
-const CACHE = CACHE_PREFIX + 'v316-gm-turns';
+const CACHE = CACHE_PREFIX + 'v317-partner-orders';
 const ASSETS = [
+  "./assets/js/ui/pages/partner-orders.js?v=e4adf8a28132",
   "./assets/js/core/mvms-sheet-rows.js?v=a952b5d7d30c",
   "./assets/js/ui/pages/customer-contacts.js?v=fed4cff344ee",
   "./assets/js/ui/sheet-refresh-day.js?v=e8f33ac4f42a",
@@ -33,7 +34,7 @@ const ASSETS = [
   "./assets/css/workspace-navigation.css?v=20261208-month-recovery",
   "./assets/icon-192.png",
   "./assets/icon-512.png",
-  "./assets/js/app.js?v=20261209-recovery",
+  "./assets/js/app.js?v=739e56423a31",
   "./assets/js/core/assign.js?v=20261204-dispatch-routing",
   "./assets/js/core/auth.js?v=20261208-month-recovery",
   "./assets/js/core/brand-policy.js?v=ab3d1db3aaa0",
@@ -156,10 +157,10 @@ const ASSETS = [
   "./assets/js/core/vehicle-registration.js?v=20261202-reg-freight",
   "./assets/js/core/vehicle-safety-policy.js",
   "./assets/js/core/vehicle-safety.js?v=20261208-bounded-reads",
-  "./assets/js/core/workspace-access.js?v=20261209-driver-advice",
+  "./assets/js/core/workspace-access.js?v=deb1b397abc2",
   "./assets/js/core/workspace-cache.js?v=20261208-ops-review",
   "./assets/js/core/workspace-freshness.js?v=63cc72ac2ddf",
-  "./assets/js/core/workspace-lazy.js?v=892338d1fb4e",
+  "./assets/js/core/workspace-lazy.js?v=fe0b84405d4f",
   "./assets/js/core/workspace-period.js?v=20261208-billing-pages",
   "./assets/js/core/workspace-poll.js",
   "./assets/js/core/workspace-read-recovery.js?v=7fa6ea61bd3e",
@@ -199,14 +200,14 @@ const ASSETS = [
   "./assets/js/ui/load-efficiency-report.js?v=20261201-efficiency",
   "./assets/js/ui/login.js?v=20261208-secure-layout",
   "./assets/js/ui/master-workbook.js?v=20261201-masterbook",
-  "./assets/js/ui/menu-catalog.js?v=20261209-driver-advice",
+  "./assets/js/ui/menu-catalog.js?v=8b0538ad95df",
   "./assets/js/ui/metro-fixed-reference.js",
   "./assets/js/ui/mobile.js?v=20261208-secure-layout",
   "./assets/js/ui/operating-status-view.js?v=20261208-closing-review",
   "./assets/js/ui/operation-profile-fields.js?v=20261208-secure-layout",
   "./assets/js/ui/pages/admin.js?v=20261208-secure-layout",
   "./assets/js/ui/pages/assign.js?v=20261208-secure-layout",
-  "./assets/js/ui/pages/board.js?v=fa0073669cbf",
+  "./assets/js/ui/pages/board.js?v=02d6fad79140",
   "./assets/js/core/mvms-report.js?v=b585e2efc6a2",
   "./assets/js/ui/mvms-report.js?v=85f2ba5bb1e4",
   "./assets/js/ui/pages/commercial-trucks.js?v=20261208-secure-layout",

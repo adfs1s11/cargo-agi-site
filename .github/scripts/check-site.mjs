@@ -32,6 +32,7 @@ function checkRef(ref, source) {
   requireFile(!name || name.endsWith('/') ? name+'index.html' : name,source);
 }
 for (const file of ['CNAME','.nojekyll','robots.txt','index.html','control/index.html','control/customer/index.html','control/truck-customer/index.html','control/driver/index.html','control/driver-app/index.html','control/review/index.html','control/shared-access.json','control/sw.js','control/gov24-helper.zip','control/templates/district-contract-v1.xlsx','control/driver-app/config.json','control/driver/config.json','control/supabase-pilot/config.json','control/driver-app/manifest.json','control/manifest.webmanifest']) requireFile(file,'Pages');
+for (const name of ['index.html','partner.js','partner.css']) requireFile('control/partner/'+name,'Partner portal');
 for (const name of ['accept','reset','staff','migration','auxiliary','import','workspace'])
   requireFile('control/supabase-pilot/'+name+'.html','Account and migration pages');
 for (const name of ['AGENTS.md','control/apps-script/Code.gs','control/apps-script/MainBoardReadOnly.gs','control/supabase-pilot/index.html','control/supabase-pilot/hancom-registration.js'])

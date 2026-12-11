@@ -1,0 +1,69 @@
+const $=id=>document.getElementById(id);
+const config=(await (await fetch('../shared-access.json',{cache:'no-store'})).json()).supabase;
+let session='',expires=0,timer,sequence=0,cursor=null,activeDay='';
+const fmt=new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',dateStyle:'short',timeStyle:'short'});
+const day=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul'}).format(new Date());
+$('search').elements.day.value=day;
+const stages={sent:'회신 대기',review:'배차팀 확인 중',applied:'배차판 반영',withdrawn:'회수'};
+function element(tag,text){const el=document.createElement(tag);el.textContent=text;return el;}
+function clearSession(){
+  session='';clearTimeout(timer);sequence++;cursor=null;$('orders').replaceChildren();
+  $('inbox').hidden=true;$('login').hidden=false;$('company').textContent='';$('more').hidden=true;
+}
+async function request(path,body,token=session){
+  const res=await fetch(config.url+path,{method:'POST',cache:'no-store',credentials:'omit',
+    headers:{apikey:config.publishableKey,'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},
+    body:JSON.stringify(body),signal:AbortSignal.timeout(15000)});
+  const data=await res.json().catch(()=>null);
+  if(!res.ok){
+    if(token&&token===session&&[401,403].includes(res.status))clearSession();
+    throw Error(res.status===429?'요청이 많습니다. 잠시 후 다시 시도하세요.':
+      path.startsWith('/auth/')?'이메일과 비밀번호를 확인하세요.':
+      (data?.message&&/[가-힣]/.test(data.message)?data.message:'조회 권한 또는 서버 연결을 확인하세요.'));
+  }
+  return data;
+}
+function showError(e){$('message').textContent=e.name==='TimeoutError'?'응답이 지연됩니다. 먼저 다시 조회해 처리 상태를 확인하세요.':e.message;}
+async function load(append=false){
+  const number=++sequence,selected=$('search').elements.day.value;
+  if(!selected)return;
+  if(!append){cursor=null;activeDay=selected;$('orders').replaceChildren();}
+  $('more').hidden=true;$('message').textContent='오더를 확인하고 있습니다.';
+  try{
+    const data=await request('/rest/v1/rpc/mm_partner_inbox',{p_day:activeDay,p_external:true,p_after:cursor});
+    if(number!==sequence)return;
+    $('company').textContent=data.partner;$('login').hidden=true;$('inbox').hidden=false;
+    data.items.forEach(row=>$('orders').append(card(row)));cursor=data.items.at(-1)?.id;
+    $('more').hidden=data.items.length!==100;
+    $('message').textContent=$('orders').children.length?'':'이 운송일에 전달된 오더가 없습니다.';
+  }catch(e){if(number===sequence||!session)showError(e);}
+}
+function card(row){
+  const el=element('article',''),b=row.brief;
+  el.append(element('h2',(b.origin||'출발지 미입력')+' → '+(b.destination||'도착지 미입력')),
+    element('p',[b.model,b.vin].filter(Boolean).join(' · ')),element('strong',stages[row.stage]));
+  for(const alert of row.alerts||[]){const p=element('p',alert.source+' · '+(alert.result==='mismatch'?'출고 정보 불일치':'미출고 확인')+' · '+fmt.format(new Date(alert.at)));p.className='warning';el.append(p);}
+  if(row.reply)el.append(element('p',row.reply.name+' · '+row.reply.plate+' · 도착예정 '+fmt.format(new Date(row.reply.eta))));
+  if(row.reason)el.append(element('p',row.reason));
+  if(row.stage!=='sent')return el;
+  const form=document.createElement('form');form.className='inputs';
+  for(const [name,title,type] of [['driver','기사명','text'],['plate','운송차량번호','text'],['eta','도착예정시각 (한국시간)','datetime-local']]){
+    const label=element('label',title),input=document.createElement('input');input.name=name;input.type=type;input.required=true;
+    if(name==='eta')input.min=row.day+'T00:00';else input.maxLength=name==='driver'?50:20;
+    label.append(input);form.append(label);
+  }
+  const send=element('button','배차팀에 회신');form.append(send);el.append(form);
+  form.onsubmit=async e=>{e.preventDefault();send.disabled=true;
+    try{const f=form.elements;const stage=await request('/rest/v1/rpc/mm_partner_reply',{p_id:row.id,p_name:f.driver.value.trim(),p_plate:f.plate.value.trim(),p_eta:f.eta.value+':00+09:00'});
+      await load();if(session)$('message').textContent=stages[stage];}catch(err){showError(err);}finally{send.disabled=false;}};
+  return el;
+}
+$('login').onsubmit=async e=>{
+  e.preventDefault();const f=e.currentTarget,button=f.querySelector('button');button.disabled=true;
+  try{const data=await request('/auth/v1/token?grant_type=password',{email:f.elements.email.value.trim(),password:f.elements.password.value},'');
+    f.elements.password.value='';session=data.access_token;expires=Date.now()+data.expires_in*1000;
+    clearTimeout(timer);timer=setTimeout(()=>{clearSession();$('message').textContent='다시 로그인하세요.';},Math.max(0,expires-Date.now()));await load();
+  }catch(err){showError(err);}finally{button.disabled=false;f.elements.password.value='';}};
+$('search').onsubmit=e=>{e.preventDefault();load();};$('more').onclick=()=>load(true);
+$('logout').onclick=async()=>{const token=session;clearSession();$('message').textContent='로그아웃했습니다.';try{await request('/auth/v1/logout?scope=local',{},token);}catch{$('message').textContent='화면을 닫았습니다. 서버 로그아웃 확인이 지연됩니다.';}};
+window.addEventListener('pageshow',e=>{if(e.persisted)clearSession();});

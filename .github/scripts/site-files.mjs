@@ -4,6 +4,7 @@ const files = new Set([
   'recovery/index.html','recovery/status.js','recovery/recovery.css',
   'control/index.html', 'control/manifest.webmanifest', 'control/sw.js',
   'control/shared-access.json', 'control/gov24-helper.zip',
+  'control/partner/index.html', 'control/partner/partner.css', 'control/partner/partner.js',
   'control/templates/district-contract-v1.xlsx',
   'control/templates/zeekr-showroom-contacts.xlsx',
   'control/templates/product-yard.xlsx',
