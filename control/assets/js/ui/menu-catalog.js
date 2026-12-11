@@ -67,6 +67,7 @@ export const catalog = [
       item('dispatch-advice','거점·브랜드 관리','route','거점별 주의사항과 기사 정기 공지를 관리합니다.'),
       item('driver-app-admin','기사 앱 관리','mobile','기사별 앱 계정과 차량·배차 연결을 관리합니다.'),
       item('mobile','현장 모바일','mobile','기사·주재원·고객의 모바일 화면으로 이동합니다.')),
+    task('직원 계정 관리',item('staff-accounts','직원 계정 관리','users','직원 아이디 발급, 이메일 초대, 권한과 사용 상태를 관리합니다.')),
     task('설정·관리',item('settings','설정·연동','settings','구글시트 연결과 운영 기준값을 관리합니다.'),
       item('admin','관리자 페이지','lock','관리자 전용 계정 및 시스템 관리 도구를 엽니다.'))),
 ];

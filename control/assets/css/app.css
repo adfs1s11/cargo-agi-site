@@ -846,3 +846,41 @@ body.auth-mode .main{min-height:100vh}
 .partner-admin .partner-fleet-scroll p{padding:0 12px}
 .partner-admin .partner-fleet-scroll td{white-space:nowrap}
 .partner-admin .partner-fleet-scroll a{color:#005da7;text-decoration:underline;text-underline-offset:3px}
+
+/* 직원 계정 관리 */
+.staff-admin [hidden]{display:none!important}
+.staff-admin .staff-toolbar,.staff-admin .staff-filters{gap:8px;flex-wrap:wrap;margin:16px 0}
+.staff-admin .btn:not(.btn-primary):not(.btn-danger){background:#eef6ff;border-color:#bdd7ec;color:#0c5187}
+.staff-admin .btn:not(.btn-primary):not(.btn-danger):hover{background:#dbeeff;border-color:#8abce0}
+.staff-admin .staff-toolbar button.btn[aria-expanded=true],.staff-admin .staff-toolbar button.btn[aria-expanded=true]:hover{background:#123e67;color:white;border-color:#123e67}
+.staff-admin .staff-panel,.staff-admin table.data td.staff-edit{background:#f1f7ff;padding:16px}
+.staff-admin .staff-panel{border:1px solid #c8def1;border-radius:12px}
+.staff-admin .staff-panel p,.staff-admin [role=alert]:not(:empty),.staff-admin [role=status]:not(:empty){margin:10px 0}
+.staff-admin .staff-panel h3{font-size:16px}
+.staff-admin .staff-panel section h3{margin-top:20px}
+.staff-admin .staff-panel label,.staff-admin .staff-edit label{display:grid;gap:5px;color:#304a63;font-size:13px;font-weight:650}
+.staff-admin .staff-panel form,.staff-admin .staff-edit form{display:flex;align-items:end;flex-wrap:wrap;gap:12px;margin:8px 0}
+.staff-admin .staff-panel form>label{flex:1 1 160px}
+.staff-admin .staff-filters .input{max-width:300px}
+.staff-admin .staff-filters .select{width:auto;min-width:120px}
+.staff-admin .staff-filters strong{font-size:13px;margin-left:auto;color:#36526d}
+.staff-admin .scroll-x{overflow-x:auto}
+.staff-admin table.data{font-size:14px}
+.staff-admin table.data th,.staff-admin .btn-sm{font-size:13px}
+.staff-admin table.data td{white-space:nowrap}
+.staff-admin table.data tr:has(+tr>.staff-edit)>td{background:#eef6ff}
+.staff-admin .staff-toolbar .btn:focus-visible,.staff-admin td .btn:focus-visible{outline:3px solid #0a63a8;outline-offset:2px}
+.staff-admin table.data td .btn{margin:2px}
+.staff-admin table.data td.staff-edit{white-space:normal}
+.staff-admin .small.muted{margin-top:14px}
+.staff-admin #named-account-form{display:grid;align-items:stretch}
+.staff-admin #named-account-form textarea{width:100%;resize:vertical}
+.staff-admin #named-account-form button{justify-self:start}
+.staff-admin #named-account-form input{max-width:400px}
+.staff-admin #test-account-result{border:1px solid #e7c66c;background:#fff8db;padding:12px;border-radius:8px;overflow-wrap:anywhere}
+@media(max-width:700px){
+ .staff-admin .staff-filters .input{max-width:none;flex-basis:100%}
+ .staff-admin .staff-filters .select{flex:1}
+ .staff-admin .staff-filters strong{margin-left:0}
+ .staff-admin table.data td.staff-edit form{max-width:70vw;align-items:stretch;flex-direction:column}
+}
