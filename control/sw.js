@@ -1,8 +1,8 @@
 /* M&M 통합 운송 관제 — 오프라인 앱 셸 */
 const CACHE_PREFIX = 'mmtc-control-';
-const CACHE = CACHE_PREFIX + 'v319-partner-issue';
+const CACHE = CACHE_PREFIX + 'v320-partner-email';
 const ASSETS = [
-  "./assets/js/ui/pages/partner-accounts.js?v=5b97fceadd51",
+  "./assets/js/ui/pages/partner-accounts.js?v=12dc05bec63e",
   "./assets/js/ui/pages/partner-orders.js?v=596dc43cf7d7",
   "./assets/js/core/mvms-sheet-rows.js?v=a952b5d7d30c",
   "./assets/js/ui/pages/customer-contacts.js?v=fed4cff344ee",

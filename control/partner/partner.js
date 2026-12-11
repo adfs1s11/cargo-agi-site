@@ -18,7 +18,7 @@ async function request(path,body,token=session){
   if(!res.ok){
     if(token&&token===session&&[401,403].includes(res.status))clearSession();
     throw Error(res.status===429?'요청이 많습니다. 잠시 후 다시 시도하세요.':
-      path.startsWith('/auth/')?'아이디 또는 이메일과 비밀번호를 확인하세요.':
+      path.startsWith('/auth/')?'등록 이메일과 비밀번호를 확인하세요.':
       (data?.message&&/[가-힣]/.test(data.message)?data.message:'조회 권한 또는 서버 연결을 확인하세요.'));
   }
   return data;
@@ -60,7 +60,7 @@ function card(row){
 }
 $('login').onsubmit=async e=>{
   e.preventDefault();const f=e.currentTarget,button=f.querySelector('button');button.disabled=true;
-  const login=f.elements.email.value.trim().toLowerCase(),email=login.includes('@')?login:login+'@mm-partner.invalid';
+  const email=f.elements.email.value.trim().toLowerCase();
   try{const data=await request('/auth/v1/token?grant_type=password',{email,password:f.elements.password.value},'');
     f.elements.password.value='';session=data.access_token;expires=Date.now()+data.expires_in*1000;
     clearTimeout(timer);timer=setTimeout(()=>{clearSession();$('message').textContent='다시 로그인하세요.';},Math.max(0,expires-Date.now()));await load();

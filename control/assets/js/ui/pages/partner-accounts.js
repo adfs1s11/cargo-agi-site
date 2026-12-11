@@ -7,17 +7,17 @@ export default async function render(view){
   }
   view.innerHTML=`<section class="card card-pad">
     <div class="row-between"><h2>협력사 계정 관리</h2><a class="btn" href="#/partner-orders">협력사 오더 관리</a></div>
-    <h3>새 아이디·비밀번호 발급</h3>
-    <p>업체를 선택하고 담당자에게 전달할 아이디와 비밀번호를 정하세요. 발급 후 담당자는 <a href="./partner/" target="_blank" rel="noopener">협력사 로그인 화면</a>에서 해당 업체의 오더를 조회하고 회신할 수 있습니다.</p>
+    <h3>협력사 이메일 계정 발급</h3>
+    <p>업체를 선택하고 담당자 이메일과 초기 비밀번호를 입력하세요. 담당자는 이 이메일로 <a href="./partner/" target="_blank" rel="noopener">협력사 로그인 화면</a>에서 오더를 조회하고 회신할 수 있습니다.</p>
     <form class="row" data-issue>
       <label>소속 협력사 <select class="select" name="company" required disabled></select></label>
-      <label>새 아이디 <input class="input" name="id" autocomplete="off" required minlength="3" maxlength="32" placeholder="예: h1manager"></label>
+      <label>담당자 이메일 (로그인 아이디) <input class="input" type="email" name="email" autocomplete="off" autocapitalize="none" spellcheck="false" required maxlength="254" placeholder="name@company.co.kr"></label>
       <label>초기 비밀번호 <input class="input" name="password" type="password" autocomplete="new-password" minlength="10" required placeholder="10자 이상"></label>
       <button class="btn btn-primary" type="submit" disabled>계정 발급</button>
     </form><p role="status" data-issue-status></p>
     <details><summary>기존 계정 연결 · 해제</summary><form class="row" data-link>
       <label>협력사 <select class="select" name="company" required disabled></select></label>
-      <label>담당자 아이디 또는 이메일 <input class="input" name="email" required></label>
+      <label>등록 이메일 <input class="input" type="email" name="email" autocapitalize="none" spellcheck="false" required></label>
       <label>작업 <select class="select" name="action"><option value="link">계정 연결</option><option value="remove">연결 해제</option></select></label>
       <button class="btn btn-primary" type="submit" disabled>적용</button>
     </form><p role="status" data-link-status></p></details>
@@ -39,18 +39,17 @@ export default async function render(view){
   retry.onclick=load;
   issue.onsubmit=async event=>{
     event.preventDefault();if(issueButton.disabled)return;
-    const fields=issue.elements,id=fields.namedItem('id').value.trim().toLowerCase(),partner=fields.company.value;
-    if(!/^[a-z0-9][a-z0-9_-]{2,31}$/.test(id)){issued.textContent='아이디는 영문·숫자로 시작하는 3~32자로 입력하세요. 밑줄과 하이픈도 쓸 수 있습니다.';return;}
+    const fields=issue.elements,email=fields.email.value.trim().toLowerCase(),partner=fields.company.value;
     issueButton.disabled=true;issued.textContent='계정을 발급하는 중입니다.';
     try{
-      const result=await issuePartnerAccount({id,partner,password:fields.password.value});
+      const result=await issuePartnerAccount({email,partner,password:fields.password.value});
       if(!result?.ok)throw Error('발급 결과를 확인하세요.');
-      issue.reset();issued.textContent=partner+' · '+id+' 발급 완료. 담당자에게 협력사 로그인 주소와 로그인 정보를 전달하세요.';
+      issue.reset();issued.textContent=partner+' · '+email+' 발급 완료. 담당자에게 협력사 로그인 주소와 로그인 정보를 전달하세요.';
     }catch(e){issued.textContent=e.message;}finally{fields.password.value='';issueButton.disabled=false;}
   };
   form.onsubmit=async event=>{
     event.preventDefault();if(submit.disabled)return;
-    const remove=action.value==='remove',partner=company.value,login=email.value.trim().toLowerCase(),address=login.includes('@')?login:login+'@mm-partner.invalid';
+    const remove=action.value==='remove',partner=company.value,address=email.value.trim().toLowerCase();
     if(!confirm(partner+' · '+address+' 계정을 '+(remove?'연결 해제':'연결')+'할까요?'))return;
     submit.disabled=company.disabled=email.disabled=action.disabled=true;
     try{await workspaceRpc('mm_partner_account',{p_partner:partner,p_email:address,p_remove:remove});
