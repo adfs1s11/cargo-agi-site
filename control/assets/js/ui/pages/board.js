@@ -438,10 +438,10 @@ export default async function renderBoard(view, ctx = {}) {
       ${box('VIN 운송 기록', nf(total), '건', '', `${ui.from || '전체'} ~ ${ui.to || '전체'}`)}
       ${box('유효 운송', nf(demand), '대', '', '취소·지원 제외')}${box('기록상 배차',nf(visibleTripPerformance.total.tripCount),'건','',`편성 미확인 ${nf(visibleTripPerformance.total.unclassifiedRecords)}건`)}
       ${box('배정 운송', nf(assigned), '대', 'good', `배차율 ${coverage}%${ui.from!==ui.to?' · '+ui.from.slice(5)+'~'+ui.to.slice(5)+' 합계':''}`)}
-      ${box('기사 섭외 필요', nf(unassigned), '대', unassigned ? 'warn' : '', `${unassignedRows.length}건 · 수동 해제 ${nf(metrics.manualPendingUnits)} · 수정 보호 ${nf(metrics.modifiedPendingUnits)}대${reviewNote}`)}
-      ${box('별도 확인',nf(metrics.pendingUnits-unassigned),'대','','원본·업체·연기 대조'+reviewNote)}${box('예외',nf(metrics.excludedRecords),'행','','취소·미출고·지원')}${box('자료 확인',nf(metrics.heldRecords),'행',metrics.heldRecords?'warn':'','유효 대수 집계 보류')}${box('동일 내용 중복',nf(metrics.duplicateRecords),'행','','중복 대수 제외 · 원본 보존')}
+      ${box('기사 섭외 필요', reviewBasis ? nf(unassigned) : '—', '대', reviewBasis && unassigned ? 'warn' : '', `${reviewBasis ? unassignedRows.length : '—'}건 · 수동 해제 ${nf(metrics.manualPendingUnits)} · 수정 보호 ${nf(metrics.modifiedPendingUnits)}대${reviewNote}`)}
+      ${box('별도 확인',reviewBasis ? nf(metrics.pendingUnits-unassigned) : '—','대','','원본·업체·연기 대조'+reviewNote)}${box('예외',nf(metrics.excludedRecords),'행','','취소·미출고·지원')}${box('자료 확인',nf(metrics.heldRecords),'행',metrics.heldRecords?'warn':'','유효 대수 집계 보류')}${box('동일 내용 중복',nf(metrics.duplicateRecords),'행','','중복 대수 제외 · 원본 보존')}
       <div class="bm-progress"><div class="row-between tiny"><span>배차 진행</span><b>${coverage}%</b></div><div class="progress ${coverage >= 95 ? '' : coverage >= 70 ? 'warn' : 'bad'}"><span data-meter="${Math.max(0,Math.min(100,Math.round(Math.min(100, coverage)))) || 0}"></span></div><div class="tiny muted">${nf(assigned)} / ${nf(demand)}대</div></div>`;
-    $('#result-meta').innerHTML = `<b>${nf(total)}</b>원장 행 · 유효 ${nf(demand)}대 · 배정 미확정 ${nf(metrics.pendingUnits)}대 (사유 없음·기사 섭외 <b class="${unassigned ? 'text-orange' : ''}">${nf(unassigned)}</b>대 · 별도 확인 ${nf(metrics.pendingUnits-unassigned)}대)`;
+    $('#result-meta').innerHTML = `<b>${nf(total)}</b>원장 행 · 유효 ${nf(demand)}대 · 배정 미확정 ${nf(metrics.pendingUnits)}대 (사유 없음·기사 섭외 <b class="${unassigned ? 'text-orange' : ''}">${reviewBasis ? nf(unassigned) : '—'}</b>대 · 별도 확인 ${reviewBasis ? nf(metrics.pendingUnits-unassigned) : '—'}대)`;
   };
 
   let calendarRows, calendarPlans, calendarDrivers, calendarDays=[], monthDays=new Map(), dayUnits=new Map();

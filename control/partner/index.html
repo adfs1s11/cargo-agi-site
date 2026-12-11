@@ -11,9 +11,12 @@
   <form id="login"><h2>담당자 로그인</h2>
     <label>이메일 아이디<input name="email" type="email" autocapitalize="none" spellcheck="false" autocomplete="username" required></label>
     <label>비밀번호<input name="password" type="password" autocomplete="current-password" required></label>
-    <button>로그인</button>
+    <button>로그인</button><button id="recover" type="button">이메일로 비밀번호 재설정</button>
     <p><a href="../#/partner-accounts">직원 관리자용 · 협력사 계정 관리</a></p>
   </form>
+  <form id="enroll" hidden><h2>처음 사용할 비밀번호 설정</h2>
+    <label>새 비밀번호<input name="password" type="password" autocomplete="new-password" minlength="12" required></label>
+    <label>비밀번호 확인<input name="confirm" type="password" autocomplete="new-password" minlength="12" required></label><button>비밀번호 저장</button></form>
   <section id="inbox" hidden><div class="actions"><strong id="company"></strong><button id="logout">로그아웃</button></div>
     <form id="search"><label>운송일<input name="day" type="date" required></label><button>오더 조회</button></form>
     <div id="orders"></div><button id="more" hidden>더 보기</button>

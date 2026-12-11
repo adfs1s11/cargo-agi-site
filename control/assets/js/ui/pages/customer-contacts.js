@@ -1,14 +1,14 @@
 import {workspaceRpc} from '../../core/supabase-session.js';
 import {openModal,esc,confirmBox} from '../../core/utils.js';
 
-export async function openCustomerContacts(grant) {
+export async function openCustomerContacts(grant,refresh) {
   const request=(p_action,fields={})=>workspaceRpc('mm_customer_contact_admin',{p_action,p_grant:grant.id,...fields});
   const status=await request('list');
   const link=new URL('customer/',location.href);link.hash=new URLSearchParams({scope:grant.id}).toString();
   const rows=status.accounts.map(a=>`<tr><td>${esc(a.name)}</td><td>${esc(a.login)}</td><td>•••• ${esc(a.last4)}</td>
     <td>${a.active?'사용 중':'중지됨'}</td><td>${a.active?`<button class="btn btn-sm btn-ghost" data-disable="${esc(a.login)}">중지</button>`:''}
     <button class="btn btn-sm btn-danger" data-delete="${esc(a.id)}">계정 삭제</button></td></tr>`).join('');
-  openModal({title:'고객 담당자 계정',sub:grant.label,size:'wide',body:`
+  openModal({onClose:()=>{if(refresh)void refresh();},title:'고객 담당자 계정',sub:grant.label,size:'wide',body:`
     <p>이 거래처의 고객 계정과 휴대폰 문자 인증이 있어야 배차를 조회할 수 있습니다.</p>
     <p><a href="${esc(link.href)}" target="_blank" rel="noopener noreferrer">고객 로그인 페이지 열기</a></p>
     ${rows?`<table class="data"><thead><tr><th>담당자</th><th>아이디</th><th>휴대폰 끝자리</th><th>상태</th><th>관리</th></tr></thead><tbody>${rows}</tbody></table>`:'<p>아직 발급된 계정이 없습니다.</p>'}

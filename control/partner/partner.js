@@ -1,3 +1,4 @@
+import {requestPasswordRecovery} from '../assets/js/core/password-recovery.js';
 const $=id=>document.getElementById(id);
 const config=(await (await fetch('../shared-access.json',{cache:'no-store'})).json()).supabase;
 let session='',expires=0,timer,sequence=0,cursor=null,activeDay='';
@@ -10,8 +11,8 @@ function clearSession(){
   session='';clearTimeout(timer);sequence++;cursor=null;$('orders').replaceChildren();
   $('inbox').hidden=true;$('login').hidden=false;$('company').textContent='';$('more').hidden=true;
 }
-async function request(path,body,token=session){
-  const res=await fetch(config.url+path,{method:'POST',cache:'no-store',credentials:'omit',
+async function request(path,body,token=session,method='POST'){
+  const res=await fetch(config.url+path,{method,cache:'no-store',credentials:'omit',
     headers:{apikey:config.publishableKey,'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},
     body:JSON.stringify(body),signal:AbortSignal.timeout(15000)});
   const data=await res.json().catch(()=>null);
@@ -70,6 +71,31 @@ function card(row,roster,rosterError){
       await load();if(session)$('message').textContent=stages[stage];}catch(err){showError(err);}finally{send.disabled=false;}};
   return el;
 }
+let invite=new URLSearchParams(location.hash.slice(1)).get('setup'),setupToken='';
+if(invite){
+  history.replaceState(null,'',location.pathname);
+  $('login').hidden=true;$('enroll').hidden=false;
+}
+$('enroll').onsubmit=async e=>{
+  e.preventDefault();const form=e.currentTarget,button=form.querySelector('button');
+  if(form.elements.password.value!==form.elements.confirm.value){$('message').textContent='비밀번호가 서로 다릅니다.';return;}
+  button.disabled=true;
+  try{
+    if(!setupToken){const data=await request('/auth/v1/verify',{type:'recovery',token_hash:invite},'');setupToken=data.access_token;invite='';}
+    await request('/auth/v1/user',{password:form.elements.password.value},setupToken,'PUT');
+    try{await request('/auth/v1/logout?scope=local',{},setupToken);}catch{}
+    setupToken='';form.reset();form.hidden=true;$('login').hidden=false;
+    $('message').textContent='비밀번호가 설정되었습니다. 담당자 이메일로 로그인하세요.';
+  }catch{ $('message').textContent='등록 링크의 유효기간과 비밀번호 조건을 확인하세요. 만료되었다면 이메일로 재설정하세요.';
+    $('login').hidden=false;
+  }finally{button.disabled=false;}
+};
+$('recover').onclick=async e=>{
+  const email=$('login').elements.email;if(!email.reportValidity())return;
+  e.target.disabled=true;
+  try{$('message').textContent=await requestPasswordRecovery(email.value,config);}
+  catch(err){showError(err);}finally{$('recover').disabled=false;}
+};
 $('login').onsubmit=async e=>{
   e.preventDefault();const f=e.currentTarget,button=f.querySelector('button');button.disabled=true;
   const email=f.elements.email.value.trim().toLowerCase();

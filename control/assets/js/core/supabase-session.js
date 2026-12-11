@@ -113,7 +113,13 @@ async function fetchJson(path,body,{auth=true,method='POST',timeoutMs=60000,sign
   const r=await fetch(PROJECT+path,{method,credentials:'omit',cache:'no-store',headers:{apikey:config.publishableKey,'Content-Type':'application/json',...(auth?{Authorization:'Bearer '+credential}:{})},...(method==='GET'?{}:{body:JSON.stringify(body||{})}),signal:signal?AbortSignal.any([signal,controller.signal]):controller.signal});
   const result=r.status===204?{}:r.ok?await r.json():await r.json().catch(()=>({}));
   if(epoch!==generation)throw Error('로그인 계정이 변경되었습니다.');
-  if(!r.ok){const e=Error(r.status===401?'로그인이 만료되었습니다. 다시 로그인하세요.':r.status===403?'이 계정에 허용된 업무가 아닙니다.':r.status>=500&&!result.code?'자료 서버가 혼잡합니다. 잠시 후 다시 시도하세요.':result.error||result.message||result.msg||'서버 요청에 실패했습니다.');e.code=result.code||result.error_code||result.error;e.status=r.status;if(auth&&session?.access_token===credential){
+  if(!r.ok){const e=Error(r.status===401?'로그인이 만료되었습니다. 다시 로그인하세요.':r.status===403?'이 계정에 허용된 업무가 아닙니다.':r.status>=500&&!result.code?'자료 서버가 혼잡합니다. 잠시 후 다시 시도하세요.':result.error||result.message||result.msg||'서버 요청에 실패했습니다.');e.code=result.code||result.error_code||result.error;e.status=r.status;
+    if(r.status===400&&path.startsWith('/rest/v1/')){
+      const code=/^(?:PGRST[0-9]{3}|[A-Z0-9]{5})$/.test(e.code)?e.code:'unknown';
+      e.retryable=['57014','40001','40P01','55P03','PGRST003'].includes(code);
+      console.warn('자료 요청 오류',{path,status:r.status,code,retryable:e.retryable});
+    }
+    if(auth&&session?.access_token===credential){
     if(r.status===401 && ['/functions/v1/transport-efficiency-month','/functions/v1/dispatch-sheet-read'].includes(path)){
       await loadProfile();throw Object.assign(Error(path.endsWith('dispatch-sheet-read')?'시트 조회 연결 확인 필요':'월별 집계 연결 확인 필요'),{code:'report_gateway_unavailable',status:503});
     }

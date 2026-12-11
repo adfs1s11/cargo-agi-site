@@ -1,12 +1,27 @@
 import {esc,nf,exportXlsx,todayStr} from '../core/utils.js';
+import {workspaceRpc,workspaceProfile} from '../core/supabase-session.js';
+import {evaluationMonthRange} from '../core/evaluation-period.js';
 import {RATE_FIELDS} from '../core/settlement.js';
 const basis={vehicle:'대당',trip:'건당',km:'km당'};
 const labels={customer:'거래처',driver:'기사',brand:'브랜드',model:'차종',cargoClass:'상품차량 분류',origin:'출발지',destination:'도착지',transportType:'장비·운송방식',otherCondition:'기타 조건'};
 const safe=v=>/^[=+@\-\t\r]/.test(String(v??''))?"'"+v:v;
 export function rateState(rate,day){return rate.active===false?'중지':rate.from&&day<rate.from?'적용 예정':rate.to&&day>rate.to?'기간 종료':'적용 중';}
+export async function showEmptySaleRates(host,from,to,snapshot){
+ const status=document.createElement('span');host.replaceChildren(status);
+ if(!['admin','settlement'].includes(workspaceProfile()?.role))return;
+ try{
+   const result=snapshot===undefined?(await workspaceRpc('mm_sale_overview_ui',{p_from:from,p_to:to})).missing:snapshot;
+   if(!status.isConnected||!result?.orders)return;
+   status.className='badge amber';status.textContent=from+' ~ '+to+' · 단가 미등록 '+nf(result.orders)+'건 · 거래처 '+nf(result.customers)+'곳';
+   const link=document.createElement('a');link.className='btn btn-sm';link.href='#/sale-rates?upload=rates';link.textContent='단가 엑셀 일괄 등록';host.append(' ',link);
+ }catch{if(status.isConnected)status.textContent='단가 미등록 건수 확인 지연';}
+}
 export function renderRateTable(body,rates,{side='',edit,upload}={}){
- body.innerHTML=`<div class="card card-pad"><h3>${side==='sale'?'매출':side==='purchase'?'매입':'매출·매입'} 단가표</h3><p>모든 단가는 부가세 별도 공급가입니다. 빈 조건은 전체 적용이며, 특수조건과 적용기간까지 확인하세요.</p><div class="row layout-gap-12px-b02502"><label>구분<select id="rt-side" class="select"><option value="">매출·매입</option><option value="sale">매출</option><option value="purchase">매입</option></select></label><label>적용 기준일<input class="input" id="rt-date" type="date" value="${todayStr()}"></label><label>상태<select id="rt-status" class="select"><option value="">전체</option>${['적용 중','적용 예정','기간 종료','중지'].map(s=>`<option>${s}</option>`).join('')}</select></label><label>거래처·기사·브랜드·구간 검색<input class="input" type="search" id="rt-search"></label><button class="btn btn-primary" id="rt-add">단가 등록</button><button class="btn" id="rt-upload">단가표 업로드</button><button class="btn" id="rt-export">조회 단가표 엑셀</button></div><p id="rt-summary" role="status"></p></div><div class="card scroll-x layout-margin-top-16px-92c18f" id="rt-list"></div>`;
+ body.innerHTML=`<div class="card card-pad"><h3>${side==='sale'?'매출':side==='purchase'?'매입':'매출·매입'} 단가표</h3><div data-missing-rates></div><p>모든 단가는 부가세 별도 공급가입니다. 빈 조건은 전체 적용이며, 특수조건과 적용기간까지 확인하세요.</p><div class="row layout-gap-12px-b02502"><label>구분<select id="rt-side" class="select"><option value="">매출·매입</option><option value="sale">매출</option><option value="purchase">매입</option></select></label><label>적용 기준일<input class="input" id="rt-date" type="date" value="${todayStr()}"></label><label>상태<select id="rt-status" class="select"><option value="">전체</option>${['적용 중','적용 예정','기간 종료','중지'].map(s=>`<option>${s}</option>`).join('')}</select></label><label>거래처·기사·브랜드·구간 검색<input class="input" type="search" id="rt-search"></label><button class="btn btn-primary" id="rt-add">단가 등록</button><button class="btn" id="rt-upload">단가표 업로드</button><button class="btn" id="rt-export">조회 단가표 엑셀</button></div><p id="rt-summary" role="status"></p></div><div class="card scroll-x layout-margin-top-16px-92c18f" id="rt-list"></div>`;
  const $=id=>body.querySelector('#'+id);$('rt-side').value=side;if(side)$('rt-side').disabled=true;
+ if(side==='sale'){
+   const range=evaluationMonthRange(todayStr().slice(0,7));void showEmptySaleRates(body.querySelector('[data-missing-rates]'),range.from,range.to);
+ }
  let found=[];
  function draw(){const day=$('rt-date').value||todayStr(),selected=$('rt-side').value,q=$('rt-search').value.trim().toLowerCase(),status=$('rt-status').value;
   found=rates.filter(r=>(!selected||r.side===selected)&&(!status||rateState(r,day)===status)&&(!q||[r.name,...RATE_FIELDS.map(k=>r[k])].join(' ').toLowerCase().includes(q)));

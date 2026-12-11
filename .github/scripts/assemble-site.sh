@@ -29,3 +29,4 @@ for (const file of files) {
 await writeFile(join(root, '.nojekyll'), '');
 console.log('Prepared '+files.length+' public files.');
 NODE
+node .github/scripts/stamp-control.mjs "$site"

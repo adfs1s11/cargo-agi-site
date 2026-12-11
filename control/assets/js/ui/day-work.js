@@ -13,7 +13,7 @@ export function dayWorkRows(source,date){
  return rows.map(r=>{
    const party=resolve(r.customer),missingParty=['미등록','연결 중복 확인','원본 표기 확인'].includes(party);
    const missingRate=quotes.get(r.id)?.issues.includes('기본단가 없음');
-   return {...r,problem:[missingParty?'매출처 '+party:'',missingRate?'단가 없음':''].filter(Boolean).join(' · '),missingRate};
+   return {...r,missingParty,problem:[missingParty?'매출처 '+party:'',missingRate?'단가 없음':''].filter(Boolean).join(' · '),missingRate};
  });
 }
 export function showDayWork(host,date,filter=''){
@@ -26,17 +26,17 @@ export function showDayWork(host,date,filter=''){
    try{
      const source=await workspaceRpc('tms_day_work_inputs',{p_day:date});
      if(!host.isConnected)return;
-     const rows=dayWorkRows(source,date),issues=rows.filter(r=>r.problem);
-     const onlyRates=issues.length>0&&issues.every(r=>r.problem==='단가 없음');
-     status.textContent=date+' 기준 · 미마감 '+nf(rows.length)+'건 중 '+(onlyRates?'기본단가 미등록 ':'매출처·단가 확인 ')+nf(issues.length)+'건';
+     const rows=dayWorkRows(source,date);
+     const unlinked=rows.filter(r=>r.missingParty);
+     status.textContent=date+' 기준 · 미마감 '+nf(rows.length)+'건 중 '+'매출처 미연결 '+nf(unlinked.length)+'건';
      if(!filter){
        const expiry=workspaceProfile()?.role==='admin'?'<a class="btn" href="'+link('safety',{tab:'calendar',filter:'vehicle30',date})+'">30일 내 차량 만료 '+nf(source.due)+'대</a>':'';
-       body.innerHTML='<div class="row">'+expiry+['open','issues'].map((key,i)=>'<a class="btn" href="'+link('sale-closing',{todo:key,date})+'">'+['매출 미마감','미마감 중 매출처·단가 확인'][i]+' '+nf(i?issues.length:rows.length)+'건</a>').join('')+'</div>';
+       body.innerHTML='<div class="row">'+expiry+['open','issues'].map((key,i)=>'<a class="btn" href="'+link('sale-closing',{todo:key,date})+'">'+['매출 미마감','그중 매출처 미연결'][i]+' '+nf(i?unlinked.length:rows.length)+'건</a>').join('')+'</div>';
        return;
      }
-     const selected=filter==='issues'?issues:rows,groups=new Map();
+     const selected=filter==='issues'?unlinked:rows,groups=new Map();
      for(const r of selected){const name=r.customer||'거래처 미입력';if(!groups.has(name))groups.set(name,[]);groups.get(name).push(r);}
-     body.innerHTML='<h4>'+ (filter==='issues'?'매출처·단가 미연결':'거래처별 매출 미마감')+' '+nf(selected.length)+'건</h4>'+[...groups].sort((a,b)=>b[1].length-a[1].length).map(([name,list])=>'<details><summary>'+esc(name)+' · '+nf(list.length)+'건</summary><table class="data"><thead><tr><th>차대번호</th><th>차종</th><th>구간</th><th>확인 항목</th></tr></thead><tbody>'+list.map(r=>'<tr><td>'+esc(r.vin)+'</td><td>'+esc(r.model)+'</td><td>'+esc([r.origin,r.destination].filter(Boolean).join(' → '))+'</td><td>'+esc(r.problem||'마감 대기')+(r.missingRate?' <a class="btn" href="'+link('sale-rates',{newRate:1,customer:r.customer||'',origin:r.origin||'',destination:r.destination||'',model:r.model||''})+'">단가 등록</a>':'')+'</td></tr>').join('')+'</tbody></table></details>').join('');
+     body.innerHTML='<h4>'+ (filter==='issues'?'매출처 미연결':'거래처별 매출 미마감')+' '+nf(selected.length)+'건</h4>'+[...groups].sort((a,b)=>b[1].length-a[1].length).map(([name,list])=>'<details><summary>'+esc(name)+' · '+nf(list.length)+'건</summary><table class="data"><thead><tr><th>차대번호</th><th>차종</th><th>구간</th><th>확인 항목</th></tr></thead><tbody>'+list.map(r=>'<tr><td>'+esc(r.vin)+'</td><td>'+esc(r.model)+'</td><td>'+esc([r.origin,r.destination].filter(Boolean).join(' → '))+'</td><td>'+esc(r.problem||'마감 대기')+(r.missingRate?' <a class="btn" href="'+link('sale-rates',{newRate:1,customer:r.customer||'',origin:r.origin||'',destination:r.destination||'',model:r.model||''})+'">단가 등록</a>':'')+'</td></tr>').join('')+'</tbody></table></details>').join('');
    }catch(e){if(!host.isConnected)return;status.textContent='처리할 일 조회 지연 · '+e.message;const b=document.createElement('button');b.className='btn';b.textContent='다시 조회';b.onclick=load;body.replaceChildren(b);}
  }
  void load();

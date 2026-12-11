@@ -1,6 +1,7 @@
 import {canCheckUsage,openUsageEditor,usageSummary} from '../system-use.js';
 import {evaluationMonthRange,shiftEvaluationMonth,validateEvaluationRange} from '../../core/evaluation-period.js';
-import {ensureReferenceHistory,referenceHistoryReady} from '../../core/supabase-cloud.js';
+import {directoryDrivers} from '../../core/driver-directory.js';
+import {readServerPeriod,ensureWorkspaceStores,ensureReferenceHistory,referenceHistoryReady} from '../../core/supabase-cloud.js';
 import {supabaseMode} from '../../core/supabase-session.js';
 import {openDriverReviews} from '../driver-reviews.js';
 import {performancePanel} from '../performance-summary.js';
@@ -14,11 +15,36 @@ import { pageHead, kpi, sectionHead, donutChart, metricBars, banner, statTile, g
 
 const GRADE_COLORS = { S: '#d8920a', A: '#0f6fae', B: '#0b8261', C: '#c48215', D: '#cf5a28', F: '#9aa7b8' };
 
-export default function renderEvaluation(view,options={}) {
+export default async function renderEvaluation(view,options={}) {
   let selectedMonth=options.month||todayStr().slice(0,7),preset=options.preset||'month',custom=options.custom||null,gradeFilter=options.gradeFilter||'',q=options.q||'',includeHistory=options.includeHistory===true;
+  const pending=document.createElement('p');
+  let data=state;
+  if(supabaseMode()){
+    pending.setAttribute('role','status');pending.textContent='선택 기간의 평가 자료를 조회하고 있습니다.';
+    view.replaceChildren(pending);
+    try{
+      if(preset==='month'||preset==='custom'){
+        const range=preset==='custom'&&custom?validateEvaluationRange(custom):evaluationMonthRange(selectedMonth);
+        const period=await readServerPeriod(range.from,range.to,progress=>{if(pending.isConnected)pending.textContent='평가 기간 운송 자료 조회 · '+nf(progress.loaded)+'건';},['dispatch'],2000);
+        const {reportMasters}=await import('../board-period-report.js');
+        const masters=await reportMasters(period);
+        data={...state,drivers:masters.drivers,assignments:masters.assignments,dispatch:period.records.dispatch};
+      }else{
+        await ensureWorkspaceStores(['dispatch']);
+      }
+    }catch(error){
+      if(pending.isConnected){
+        pending.textContent='평가 자료를 조회하지 못했습니다. '+error.message+' ';
+        const retry=document.createElement('button');retry.textContent='다시 조회';retry.className='btn';
+        retry.onclick=()=>renderEvaluation(view,options);pending.append(retry);
+      }
+      return;
+    }
+    if(!pending.isConnected)return;
+  }
   const selectedRange=preset==='month'||preset==='custom'&&!custom?evaluationMonthRange(selectedMonth):preset==='custom'?validateEvaluationRange(custom):periodRange(preset,custom);
   if(includeHistory&&preset==='all')for(const r of state.transportHistory||[])if(validDate(r.date)&&r.date<selectedRange.from)selectedRange.from=r.date;
-  const ev = evaluate({...selectedRange,includeHistory});
+  const ev = evaluate({...selectedRange,includeHistory,data});
 
   view.innerHTML = `
     ${pageHead('기사 평가', '운송량·근무일수·효율·다양성·시스템 활용 6개 지표(100점)로 등급을 산정합니다.', `
@@ -35,7 +61,7 @@ export default function renderEvaluation(view,options={}) {
     <div class="toolbar layout-margin-bottom-12px-b56987"><label class="check"><input id="ev-history" type="checkbox" ${includeHistory?'checked':''}>참고 운송 이력 포함 · 검토용 점수</label><span class="small muted">기본은 운영 배차 + 확정 편성. 참고 이력은 동일 날짜·VIN·구간 중복을 제거하며, 포함 시 검토용 점수로 표시합니다.</span></div>
     <div id="range-box"></div><p class="small muted layout-margin-bottom-12px-b56987">평가 기간: ${ev.from} ~ ${ev.to}${ev.to>=todayStr()?' · 진행 중인 기간':''}</p><div class="insight layout-margin-bottom-12px-b56987">${includeHistory?'참고 이력 포함 검토용 점수':'운영 배차 기준 점수'} · 기록상 배차 ${nf(ev.performance.total.tripCount)}건 · 편성 정보 미확인 ${nf(ev.performance.total.unclassifiedRecords)}건 · 운영/참고 중복 ${nf(ev.performance.quality.overlap)}건 · 상충 중복 ${nf(ev.performance.quality.conflictingDuplicates)}건 · 복수 상차지 묶음 ${nf(ev.performance.total.mixedOriginTrips)}건 · 식별 정보 미확인 ${nf(ev.performance.quality.missingIdentity)}건. 기존 자료의 1회전 값 ${nf(ev.performance.total.legacyTurnRecords)}건은 과거 자동 입력 가능성이 있어 원본 확인이 필요합니다. 회전 수·적재율은 보조 지표이며 기존 6개 점수 기준에 새 가감점을 추가하지 않습니다.</div>
     <div class="grid grid-4 layout-margin-bottom-14px-42a6ce">
-      ${kpi({ label: '평가 기사', value: nf(ev.summary.activeDrivers), unit: '명', iconName: 'users', foot: `등록 ${state.drivers.length}명 중` })}
+      ${kpi({ label: '평가 기사', value: nf(ev.summary.activeDrivers), unit: '명', iconName: 'users', foot: `원장 기준 ${nf(data.drivers.length)}명 (명부 ${nf(directoryDrivers(data.drivers).length)}명)` })}
       ${kpi({ label: '평균 점수', value: ev.summary.avgScore, unit: '점', iconName: 'chart', foot: `표준편차·분포는 아래 참조` })}
       ${kpi({ label: 'A등급 이상', value: nf(ev.summary.distribution.S + ev.summary.distribution.A), unit: '명', iconName: 'target', tone: 'good', foot: `S ${ev.summary.distribution.S} · A ${ev.summary.distribution.A}` })}
       ${kpi({ label: '사고·클레임', value: nf(ev.summary.incidents), unit: '건', iconName: 'alert', tone: ev.summary.incidents ? 'warn' : '', foot: `비용 ${nf(round(ev.summary.incidentCost / 10000, 0))}만원` })}
@@ -183,7 +209,7 @@ export default function renderEvaluation(view,options={}) {
   }
 
   if(canCheckUsage())$('#ev-use').onclick=()=>openUsageEditor(()=>renderEvaluation(view,{preset,custom,gradeFilter,q,includeHistory,month:selectedMonth}),{day:ev.to<todayStr()?ev.to:todayStr()});
-  $('#ev-period-review').onclick=()=>openDriverReviews();
+  $('#ev-period-review').onclick=async()=>{try{if(supabaseMode())await ensureWorkspaceStores(['dispatch']);if(view.querySelector('#ev-period-review'))openDriverReviews();}catch(e){toast(e.message,'warn');}};
   $('#ev-preset').value=preset;$('#ev-q').value=q;$('#ev-grade').value=gradeFilter;
   $('#ev-history').onchange=async e=>{const requested=e.target.checked;e.target.disabled=true;try{if(requested&&supabaseMode()&&!referenceHistoryReady()){toast('선택한 참고 이력을 준비합니다. 최초 조회는 시간이 걸릴 수 있습니다.','info');await ensureReferenceHistory();if(!view.isConnected)return;}includeHistory=requested;renderEvaluation(view,{preset,custom,gradeFilter,q,includeHistory,month:selectedMonth});}catch(error){toast(error.message,'warn');e.target.checked=!requested;e.target.disabled=false;}};
   $('#ev-preset').addEventListener('change', (e) => {

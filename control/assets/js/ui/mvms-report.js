@@ -32,7 +32,7 @@ export function openMvms(day,orders){
     '<details><summary>최신 출고 리포트 등록</summary><p>SONA에서 딜러도착일 시작·종료를 '+esc(day)+'로 맞추고 출고유무와 그 외 조건을 전체로 조회한 뒤 엑셀을 내려받으세요. 반출일이 비어 있으면 미출고로 표시합니다.</p>'+
     '<label>SONA 엑셀 <input data-file type="file" accept=".xls,.xlsx"></label> <label>원본 조회 시각 (한국시간) <input data-time type="datetime-local"></label>'+
     '<p data-preview></p><label><input type="checkbox" data-all>선택한 일자의 전체 조회 결과와 대수를 확인했습니다.</label> <button class="btn btn-primary" data-apply disabled>공유 자료로 반영</button></details><p role="status" data-msg></p>';
-  openModal({title:'미출고 차량 조회',sub:day+' · 벤츠 / SONA · 딜러도착일 기준',size:'wide',body,foot:'<button class="btn" data-close>닫기</button>',onClose:()=>stopRefresh(),onMount(el){
+  openModal({title:'미출고 차량 조회',sub:day+' · 벤츠 / SONA · 딜러도착일 기준',size:'wide',body,foot:'<button class="btn" data-close>닫기</button>',onClose:()=>stopRefresh(),onMount(el,close){
     const q=s=>el.querySelector(s),say=t=>{q('[data-msg]').textContent=t;};
     let snap=null,locations=[],plan=null,filter='all',auditFilter='attention',busy=false,seq=0,yardFailed=false,closed=false;
     function controls(){
@@ -129,7 +129,8 @@ export function openMvms(day,orders){
     }
     const timer=setInterval(scheduledRead,60000);
     document.addEventListener('visibilitychange',scheduledRead);
-    stopRefresh=()=>{closed=true;clearInterval(timer);document.removeEventListener('visibilitychange',scheduledRead);};
+    window.addEventListener('hashchange',close,{once:true});
+    stopRefresh=()=>{window.removeEventListener('hashchange',close);closed=true;clearInterval(timer);document.removeEventListener('visibilitychange',scheduledRead);};
     reload();
   }});
 }

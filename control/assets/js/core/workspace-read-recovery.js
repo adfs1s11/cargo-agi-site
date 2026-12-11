@@ -5,6 +5,7 @@ export function readFailureReason(error) {
   if (error?.status >= 500 && error.status < 600) return '자료 서버가 혼잡합니다';
   if (error?.code === '40001' || error?.code === 'PT409') return '조회 중 원장 변경';
   if (!error?.status && /자료 서버에 연결하지 못했습니다/.test(error?.message||'')) return '자료 서버 연결 지연';
+  if(error?.retryable===true)return '자료 조회 일시 지연';
   return '';
 }
 
