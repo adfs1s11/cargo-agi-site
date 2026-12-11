@@ -25,6 +25,7 @@ import {
 import { parseWorkbook, toExportRow, EXPORT_HEADERS, buildTemplateRows, FIELD_DEFS } from '../../core/importer.js';
 import { safetyForPlate, safetySummary } from '../../core/safety.js';
 import { pageHead, banner, searchInput } from '../components.js';
+import {pastedVins,matchPastedVins} from '../../core/board-vin-paste.js';
 
 import { availabilityOn,validDate } from '../../core/schedule.js';
 
@@ -148,6 +149,7 @@ export default async function renderBoard(view, ctx = {}) {
   let overlay = new Map(),tripPerformance=null,visibleTripPerformance=null,ledger=null;
   const effectiveRow=r=>{if(ledger?.byId.has(r.id))return ledger.byId.get(r.id).row;const p=overlay.get(r.id);return p&&p.date===r.date?{...r,driver:p.driverName,driverId:p.driverId,vehicleNo:p.vehicleNo,turn:p.turn??r.turn}:r;};
   let allRows = [];
+  let vinBatch=null,selectPasted=false;
 
   const lastImport = state.imports[0];
   view.innerHTML = `
@@ -193,6 +195,7 @@ export default async function renderBoard(view, ctx = {}) {
         </div>
       </div>
       <div class="board-toolbar-line board-toolbar-sub">
+        <div id="vin-paste-result" hidden><span role="status"></span> <button type="button" class="btn btn-sm btn-ghost" id="vin-paste-clear">목록 검색 해제</button></div>
         <strong class="small">월별 조회</strong>
         <div class="date-strip" role="group" aria-label="배차 월 선택" id="month-strip"></div>
       </div>
@@ -595,6 +598,18 @@ export default async function renderBoard(view, ctx = {}) {
     const zeekr=view.querySelector('#board-zeekr');if(zeekr)zeekr.href='#/customer-share?tab=showrooms&brand=ZEEKR&day='+encodeURIComponent(ui.to||base);
     renderDates();
     allRows = filtered();
+    if(vinBatch){
+      const {ids,missing,ambiguous,hidden}=matchPastedVins(vinBatch.keys,period.rows,allRows);
+      allRows=allRows.filter(row=>ids.has(row.id));
+      if(selectPasted){ui.selected=new Set(ids);selectPasted=false;}
+      else for(const id of ui.selected){if(!ids.has(id))ui.selected.delete(id);}
+      const info=[`차대번호 ${vinBatch.keys.size}개 · 일치 ${ids.size}건`];
+      for(const [label,values] of [['조회 기간에 없음',missing],['여러 행 일치',ambiguous],['현재 필터 제외',hidden],['형식 확인',vinBatch.invalid]]){
+        if(values.length)info.push(label+' '+values.length+'개 ('+values.join(', ')+')');
+      }
+      $('#vin-paste-result span').textContent=info.join(' · ');
+    }
+    $('#vin-paste-result').hidden=!vinBatch;
     if (!keepLimit) ui.page = 0;
     $('#tbody').innerHTML = '';
     refreshSummary(allRows);
@@ -766,7 +781,7 @@ export default async function renderBoard(view, ctx = {}) {
       if (!r?.driver) return;
       if (close) close();
       if(scoped){location.hash='#/board?'+new URLSearchParams({q:r.driver,from:addDays(r.date,-90),date:addDays(r.date,30)});return;}
-      ui.q = r.driver; ui.from = addDays(r.date, -90); ui.to = addDays(r.date, 30); ui.assign = '';
+      clearBatch();ui.q = r.driver; ui.from = addDays(r.date, -90); ui.to = addDays(r.date, 30); ui.assign = '';
       $('#f-q').value = ui.q; $('#f-from').value = ui.from; $('#f-to').value = ui.to;
       resetView();
     });
@@ -1019,7 +1034,17 @@ export default async function renderBoard(view, ctx = {}) {
     $$('#range-seg button').forEach((b) => b.classList.toggle('active', b.dataset.range === segment));
     resetView();
   };
-  $('#f-q').addEventListener('input', debounce((e) => { ui.q = e.target.value; resetView(); }, 180));
+  const searchBox=$('#f-q');
+  searchBox.title='엑셀에서 전체 차대번호 또는 끝 9자리 여러 셀을 복사해 붙여넣으면 일치한 행을 선택합니다.';
+  const clearBatch=()=>{if(vinBatch)ui.selected.clear();vinBatch=null;selectPasted=false;};
+  const typeSearch=debounce(()=>{if(!vinBatch){ui.q=searchBox.value;resetView();}},180);
+  searchBox.addEventListener('input',()=>{clearBatch();typeSearch();});
+  searchBox.addEventListener('paste',event=>{
+    const batch=pastedVins(event.clipboardData?.getData('text/plain')||'');
+    if(!batch)return;
+    event.preventDefault();searchBox.value=ui.q='';vinBatch=batch;selectPasted=true;resetView();
+  });
+  $('#vin-paste-clear').onclick=()=>{clearBatch();resetView();searchBox.focus();};
   $('#month-strip').onclick=e=>{
     const month=e.target.closest('[data-month]')?.dataset.month;
     if(monthDays.has(month))setRange(...monthRange(month));
@@ -1097,7 +1122,7 @@ export default async function renderBoard(view, ctx = {}) {
       if (!ok) return;
       const result=await cancelAssignments(from,to);
       ui.selected.clear(); ui.selectedId=null; ui.assign='unassigned'; $('#f-assign').value='unassigned';
-      ui.q=''; $('#f-q').value=''; ui.region=''; $('#f-region').value=''; ui.status='';
+      clearBatch();ui.q=''; $('#f-q').value=''; ui.region=''; $('#f-region').value=''; ui.status='';
       refreshOverlay(); resetView(); renderSide(null);
       toast(`${nf(result.count)}건 배정 해제 완료. 미배차 건을 선택해 재배차하세요.`, 'success');
     } catch(e) {toast(e.message,'error');} finally {button.disabled=false;}
