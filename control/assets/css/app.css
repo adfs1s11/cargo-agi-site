@@ -833,3 +833,16 @@ body.auth-mode .main{min-height:100vh}
 .agent-yard button{min-height:46px}.agent-yard [aria-pressed=true]{background:#144d79;color:white}
 .agent-yard [role=status]{font-weight:700;color:#144d79}.agent-yard [data-match]{overflow-wrap:anywhere}
 .agent-yard [data-picker] h3{margin-top:1rem}.agent-yard [data-picker] p{margin:.65rem 0 .35rem}
+
+.partner-admin .scroll-x{overflow-x:auto;margin-top:12px}
+.partner-admin [hidden]{display:none!important}
+.partner-admin form:not([hidden]){background:#f3f8fe;padding:14px;border-radius:10px;margin:10px 0}
+.partner-admin .partner-count{color:#075699;background:#edf6ff;border-color:#a4c9e7;font-weight:700}
+.partner-admin .partner-count:hover,.partner-admin .partner-count[aria-expanded=true]{background:#125680;color:white}
+.partner-admin td .btn{margin:2px}
+.partner-admin .partner-detail{background:#f1f7ff;padding:14px}
+.partner-admin .partner-detail h3{margin:0;font-size:15px}
+.partner-admin .partner-fleet-scroll{max-height:390px;overflow:auto;background:white;border:1px solid #dbe7f3;border-radius:8px;margin-top:10px}
+.partner-admin .partner-fleet-scroll p{padding:0 12px}
+.partner-admin .partner-fleet-scroll td{white-space:nowrap}
+.partner-admin .partner-fleet-scroll a{color:#005da7;text-decoration:underline;text-underline-offset:3px}
