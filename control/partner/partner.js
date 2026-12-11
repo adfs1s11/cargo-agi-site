@@ -1,14 +1,14 @@
 import {requestPasswordRecovery} from '../assets/js/core/password-recovery.js';
 const $=id=>document.getElementById(id);
 const config=(await (await fetch('../shared-access.json',{cache:'no-store'})).json()).supabase;
-let session='',expires=0,timer,sequence=0,cursor=null,activeDay='';
+let challenge='',session='',expires=0,timer,sequence=0,cursor=null,activeDay='';
 const fmt=new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',dateStyle:'short',timeStyle:'short'});
 const day=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul'}).format(new Date());
 $('search').elements.day.value=day;
 const stages={sent:'회신 대기',review:'배차팀 확인 중',applied:'배차판 반영',withdrawn:'회수'};
 function element(tag,text){const el=document.createElement(tag);el.textContent=text;return el;}
 function clearSession(){
-  session='';clearTimeout(timer);sequence++;cursor=null;$('orders').replaceChildren();
+  session='';challenge='';$('sms').reset();$('sms').hidden=true;clearTimeout(timer);sequence++;cursor=null;$('orders').replaceChildren();
   $('inbox').hidden=true;$('login').hidden=false;$('company').textContent='';$('more').hidden=true;
 }
 async function request(path,body,token=session,method='POST'){
@@ -18,7 +18,7 @@ async function request(path,body,token=session,method='POST'){
   const data=await res.json().catch(()=>null);
   if(!res.ok){
     if(token&&token===session&&[401,403].includes(res.status))clearSession();
-    throw Error(res.status===429?'요청이 많습니다. 잠시 후 다시 시도하세요.':
+    throw Error((path.endsWith('/partner-sms') && typeof data?.error==='string' && /[가-힣]/.test(data.error))?data.error:res.status===429?'요청이 많습니다. 잠시 후 다시 시도하세요.':
       path.startsWith('/auth/')?'등록 이메일과 비밀번호를 확인하세요.':
       (data?.message&&/[가-힣]/.test(data.message)?data.message:'조회 권한 또는 서버 연결을 확인하세요.'));
   }
@@ -101,8 +101,32 @@ $('login').onsubmit=async e=>{
   const email=f.elements.email.value.trim().toLowerCase();
   try{const data=await request('/auth/v1/token?grant_type=password',{email,password:f.elements.password.value},'');
     f.elements.password.value='';session=data.access_token;expires=Date.now()+data.expires_in*1000;
-    clearTimeout(timer);timer=setTimeout(()=>{clearSession();$('message').textContent='다시 로그인하세요.';},Math.max(0,expires-Date.now()));await load();
+    clearTimeout(timer);timer=setTimeout(()=>{clearSession();$('message').textContent='다시 로그인하세요.';},Math.max(0,expires-Date.now()));
+    $('login').hidden=true;$('sms').hidden=false;await sendCode();
   }catch(err){showError(err);}finally{button.disabled=false;f.elements.password.value='';}};
+async function sendCode(){
+  const token=session, resend=$('resend'), submit=$('sms').querySelector('button');
+  resend.disabled=submit.disabled=true;$('sms').reset();$('message').textContent='인증 문자를 요청하고 있습니다.';
+  try{
+    const data=await request('/functions/v1/partner-sms',{action:'start'},token);
+    if(token!==session)return;
+    challenge=data.challenge;$('smsHint').textContent='끝번호 '+data.last4+'로 보낸 인증번호를 5분 안에 입력하세요.';
+    $('message').textContent='';$('sms').elements.code.focus();
+  }catch(e){if(!session||session===token)showError(e);}
+  finally{if(session===token){resend.disabled=false;submit.disabled=!challenge;}}
+}
+$('resend').onclick=sendCode;
+$('sms').onsubmit=async e=>{
+  e.preventDefault();if(!challenge)return;
+  const token=session,button=$('sms').querySelector('button');button.disabled=$('resend').disabled=true;
+  try{
+    await request('/functions/v1/partner-sms',{action:'verify',challenge,code:$('sms').elements.code.value},token);
+    if(session!==token)return;
+    challenge='';$('sms').reset();$('sms').hidden=true;$('inbox').hidden=false;await load();
+  }catch(err){if(!session||session===token)showError(err);}
+  finally{if(session===token)button.disabled=$('resend').disabled=false;}
+};
+$('back').onclick=()=>{const token=session;clearSession();$('message').textContent='';if(token)request('/auth/v1/logout?scope=local',{},token).catch(()=>{});};
 $('search').onsubmit=e=>{e.preventDefault();load();};$('more').onclick=()=>load(true);
 $('logout').onclick=async()=>{const token=session;clearSession();$('message').textContent='로그아웃했습니다.';try{await request('/auth/v1/logout?scope=local',{},token);}catch{$('message').textContent='화면을 닫았습니다. 서버 로그아웃 확인이 지연됩니다.';}};
 window.addEventListener('pageshow',e=>{if(e.persisted)clearSession();});
