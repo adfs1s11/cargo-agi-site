@@ -186,7 +186,7 @@ const ASSETS = [
   "./assets/js/ui/directory-photo-field.js?v=20261208-secure-layout",
   "./assets/js/ui/directory-thumbnails.js",
   "./assets/js/ui/dispatch-change-view.js?v=20261208-secure-layout",
-  "./assets/js/ui/dispatch-desk.js?v=2dc9346ccf75",
+  "./assets/js/ui/dispatch-desk.js?v=9e51653e5645",
   "./assets/js/ui/dispatch-workflow.js?v=20261130-ops-flow",
   "./assets/js/ui/driver-qualification-fields.js",
   "./assets/js/ui/driver-reviews.js?v=20261208-secure-layout",
@@ -299,7 +299,7 @@ const ASSETS = [
   "./assets/css/safety-plan-center-view.css?v=20261208-closing-review",
   "./assets/css/schedule-view.css?v=20261208-closing-review",
   "./assets/css/vehicle-safety-view.css?v=20261208-closing-review",
-  "./assets/js/core/billing-names.js?v=a58c2f5a21be",
+  "./assets/js/core/billing-names.js?v=957f4101518f",
   "./assets/js/ui/closing-review.js?v=20261208-secure-layout",
   "./assets/js/ui/board-daily.js?v=c1090479505c",
   "./assets/js/ui/document-deadlines.js?v=20261209-operations"

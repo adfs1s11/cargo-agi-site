@@ -11,6 +11,7 @@ export function displayBillingCustomer(raw){
  const key=partyKey(raw);
  if(key==='mbk'||key==='메르세데스벤츠코리아')return '메르세데스벤츠코리아 주식회사';
  if(key==='롯데미청구건')return '롯데 미청구건';
+ if(key==='기타')return '기타 거래처';
  return raw;
 }
 export function validParty(value){

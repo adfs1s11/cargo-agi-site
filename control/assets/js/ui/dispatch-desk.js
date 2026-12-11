@@ -1,5 +1,5 @@
 import {showDayWork,mayReadDayWork} from './day-work.js';
-import {esc,nf,addDays,normalizePlate} from '../core/utils.js';
+import {esc,nf,addDays,normalizePlate,openModal} from '../core/utils.js';
 import {REGIONS,destinationRegion} from '../core/destination-regions.js';
 import {loadRegionMappings} from '../core/destination-regions-store.js';
 import {transportBrand} from '../core/brand-policy.js';
@@ -41,7 +41,8 @@ export function matrixHtml(rows,assigned,date,focus){
  }
  const tr=([brand,g])=>{
   const args={date,assign:'effective'};if(brand!=='합계')args.brand=brand;
-  return '<tr><th scope="row">'+link(href('board',args),brand)+'</th><td>'+nf(g.total)+'</td><td>'+(g.total?Math.round(100*g.assigned/g.total)+'%':'—')+'</td>'+REGIONS.map(region=>{
+  const brandLabel=brand==='기타'?'기타 브랜드':brand==='MBK'?'벤츠 (MBK)':brand;
+  return '<tr><th scope="row">'+link(href('board',args),brandLabel)+'</th><td>'+nf(g.total)+'</td><td>'+(g.total?Math.round(100*g.assigned/g.total)+'%':'—')+'</td>'+REGIONS.map(region=>{
    const cell=g.cells.get(region),v=cell?.[focus?'pending':'all']||0;
    return '<td>'+ (v?link(href('board',{...args,region,assign:focus?'pendingAll':'effective'}),nf(v)):'0')+'</td>';
   }).join('')+'<td>'+link(href('board',{...args,assign:'pendingAll'}),nf(g.total-g.assigned))+'</td></tr>';
@@ -165,7 +166,7 @@ export async function renderDispatchDesk(view,attachSheets){
    card('업체 의뢰',number(company,'대'),'의뢰 확정 · 실기사 대기',board({assign:'carrier'})),
    card('별도 확인',number(other,'대'),'배정 미확정 중 추가 확인',board({assign:'followup'})),
    card('투입 기사 · 가용 차량',nf(staff.size)+'명','가용·대기 차량 조회',href('fleet',{date})),
-   card('기사 앱 차량 미확인','조회 중','실기사 배정 건의 VIN 확인 기록','#/driver-notices'),
+   '<button type="button" class="desk-kpi" data-vin-status disabled><span>기사 앱 차량 미확인</span><strong>조회 중</strong><small>실기사 배정 건의 VIN 확인 기록</small></button>',
    card('변경·취소·중복 검토',nf(attention)+'행','여러 사유가 겹친 행은 한 번 집계',board({assign:'attention'}))
   ].join('')+'</div><div class="desk-core">'+panel('브랜드 × 도착 권역','<div class="desk-switch"><button data-focus="0" aria-pressed="true">전체</button><button data-focus="1" aria-pressed="false">미확정만 강조</button></div><div data-matrix></div>')+'<div>'+panel('출발 거점별 배정 현황',siteList(siteCounts(m,review,dispatchOrigin),date,true))+panel('지금 처리할 배차 예외','<ol>'+queue('업체 의뢰 · 실기사 대기',board({assign:'carrier'}),company+'대')+queue('별도 확인',board({assign:'followup'}),number(other,'대'))+queue('변경·취소·중복 검토',board({assign:'attention'}),attention+'행')+queue('고객 안내 · 전시장 공유','#/customer-share')+'</ol>')+'</div></div><div class="desk-bottom">'+panel('최근 14일 배차 추이',trendChart(d.trend,date))+panel('기사별 배정 · 안전 확인','<p>고정 장비 용차A '+number(classesReady?ab.A.size:null,'대')+' · 용차B '+number(classesReady?ab.B.size:null,'대')+'</p><ul>'+[...staff.values()].sort((a,b)=>b.n-a.n).slice(0,3).map(v=>'<li class="desk-count-row"><span>'+esc(v.name)+'</span><b>'+v.n+'대</b></li>').join('')+'</ul><p data-safety></p>')+'</div>';
   const sitePanel=host.querySelector('.desk-core>div .desk-panel');
@@ -206,8 +207,31 @@ export async function renderDispatchDesk(view,attachSheets){
   if(x){extras=x;departments();}
   const linked=resolved.filter(r=>r.driver);
   const unconfirmed=mastersReady&&confirmed!==null?linked.length-confirmed:null;
-  host.querySelector('.desk-kpi[href="#/driver-notices"] small').textContent=mastersReady?'기사 ID 연결 '+linked.length+'건(자동 식별 포함) · 미식별 '+(people.length-linked.length)+'건':'기사·차량 명부 확인 필요';
-  host.querySelector('.desk-kpi[href="#/driver-notices"] strong').textContent=number(unconfirmed,'건');
+  const checkButton=host.querySelector('[data-vin-status]');
+  checkButton.querySelector('small').textContent=mastersReady?'기사 ID 연결 '+linked.length+'건 · 미식별 '+(people.length-linked.length)+'건':'기사·차량 명부 확인 필요';
+  checkButton.querySelector('strong').textContent=number(unconfirmed,'건');
+  checkButton.disabled=!mastersReady;
+  checkButton.onclick=()=>{
+    const ids=new Set(linked.map(r=>r.id)),lifetime=new AbortController();
+    openModal({title:'기사 앱 차량 확인',sub:date,size:'wide',onClose:()=>lifetime.abort(),
+      body:'<label>조회 구분 <select class="select"><option value="unchecked">기사 연결 · 차량 미확인</option><option value="unknown">기사 미식별</option></select></label><p role="status"></p><div data-vehicles></div>',
+      onMount(el,close){
+        const mode=el.querySelector('select'),status=el.querySelector('[role=status]'),list=el.querySelector('[data-vehicles]');
+        let checked=null,sequence=0;
+        async function draw(){
+          const ticket=++sequence;list.replaceChildren();status.textContent='확인 이력 조회 중';
+          try{
+            if(mode.value==='unchecked'&&!checked)checked=new Set(await workspaceRpc('mm_dispatch_confirmed_ids',{p_day:date,p_assigned:linked},{timeoutMs:9000}));
+            if(!el.isConnected||ticket!==sequence)return;
+            const rows=people.filter(r=>mode.value==='unknown'?!ids.has(r.id):ids.has(r.id)&&!checked.has(r.id));
+            status.textContent=mode.selectedOptions[0].textContent+' '+nf(rows.length)+'건';
+            list.innerHTML='<div class="scroll-x"><table class="data"><thead><tr><th>차대번호</th><th>차종</th><th>기사</th><th>도착지</th></tr></thead><tbody>'+rows.map(r=>'<tr>'+[r.vin,r.model,r.driver,r.destination].map(v=>'<td>'+esc(v||'—')+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
+          }catch(e){if(!el.isConnected||ticket!==sequence)return;status.textContent=e.message+' ';const retry=document.createElement('button');retry.className='btn';retry.textContent='다시 조회';retry.onclick=draw;status.append(retry);}
+        }
+        window.addEventListener('hashchange',close,{once:true,signal:lifetime.signal});
+        mode.onchange=draw;void draw();
+      }});
+  };
   const safetyText='테슬라 차량번호 확인 '+tesla.size+'대 · 당일 셀프점검 양호 미확인 '+number(x?tesla.size-x.inspected:null,'대');
   host.querySelector('[data-safety]').innerHTML=allowed('safety')?link('#/safety',safetyText):esc(safetyText);
  }catch(error){
