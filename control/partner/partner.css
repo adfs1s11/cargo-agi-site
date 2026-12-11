@@ -7,3 +7,5 @@ button{background:#145484;color:white;cursor:pointer}button:disabled{opacity:.6}
 .actions,#search,.inputs{display:flex;align-items:end;gap:12px;flex-wrap:wrap}.actions{justify-content:space-between}
 form label{margin-bottom:8px}.inputs label{flex:1;min-width:155px}.inputs{border:0;padding:0;margin:10px 0 0}
 article p{margin:4px 0}.warning{font-weight:700;color:#923b12}[hidden]{display:none!important}
+.inputs select{font:inherit;padding:9px;border:1px solid #8498a8;border-radius:6px;max-width:100%;background:#fff;color:inherit}
+.inputs select:focus-visible{outline:3px solid #df9f00}

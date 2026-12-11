@@ -33,12 +33,18 @@ async function load(append=false){
     const data=await request('/rest/v1/rpc/mm_partner_inbox',{p_day:activeDay,p_external:true,p_after:cursor});
     if(number!==sequence)return;
     $('company').textContent=data.partner;$('login').hidden=true;$('inbox').hidden=false;
-    data.items.forEach(row=>$('orders').append(card(row)));cursor=data.items.at(-1)?.id;
+    let roster=[],rosterError=false;
+    if(data.items.some(row=>row.stage==='sent')){
+      try{roster=await request('/rest/v1/rpc/mm_partner_roster',{});}
+      catch{rosterError=true;}
+      if(number!==sequence)return;
+    }
+    data.items.forEach(row=>$('orders').append(card(row,roster,rosterError)));cursor=data.items.at(-1)?.id;
     $('more').hidden=data.items.length!==100;
     $('message').textContent=$('orders').children.length?'':'이 운송일에 전달된 오더가 없습니다.';
   }catch(e){if(number===sequence||!session)showError(e);}
 }
-function card(row){
+function card(row,roster,rosterError){
   const el=element('article',''),b=row.brief;
   el.append(element('h2',(b.origin||'출발지 미입력')+' → '+(b.destination||'도착지 미입력')),
     element('p',[b.model,b.vin].filter(Boolean).join(' · ')),element('strong',stages[row.stage]));
@@ -46,15 +52,21 @@ function card(row){
   if(row.reply)el.append(element('p',row.reply.name+' · '+row.reply.plate+' · 도착예정 '+fmt.format(new Date(row.reply.eta))));
   if(row.reason)el.append(element('p',row.reason));
   if(row.stage!=='sent')return el;
-  const form=document.createElement('form');form.className='inputs';
-  for(const [name,title,type] of [['driver','기사명','text'],['plate','운송차량번호','text'],['eta','도착예정시각 (한국시간)','datetime-local']]){
-    const label=element('label',title),input=document.createElement('input');input.name=name;input.type=type;input.required=true;
-    if(name==='eta')input.min=row.day+'T00:00';else input.maxLength=name==='driver'?50:20;
-    label.append(input);form.append(label);
+  if(!roster.length){
+    el.append(element('p',rosterError?'기사 명부를 불러오지 못했습니다. 오더 조회를 다시 눌러주세요.':'선택할 소속 기사·차량이 없습니다. 배차팀에 기사 소속과 현재 차량번호 등록을 요청하세요.'));
+    return el;
   }
+  const form=document.createElement('form');form.className='inputs';
+  const label=element('label','소속 기사 · 차량번호'),choice=document.createElement('select');
+  choice.required=true;choice.append(new Option('기사와 차량 선택',''));
+  roster.forEach(({name,plate},i)=>choice.add(new Option(name+' · '+plate,String(i))));
+  label.append(choice);form.append(label);
+  const timeLabel=element('label','도착예정시각 (한국시간)'),eta=document.createElement('input');
+  eta.type='datetime-local';eta.required=true;eta.min=row.day+'T00:00';timeLabel.append(eta);form.append(timeLabel);
   const send=element('button','배차팀에 회신');form.append(send);el.append(form);
-  form.onsubmit=async e=>{e.preventDefault();send.disabled=true;
-    try{const f=form.elements;const stage=await request('/rest/v1/rpc/mm_partner_reply',{p_id:row.id,p_name:f.driver.value.trim(),p_plate:f.plate.value.trim(),p_eta:f.eta.value+':00+09:00'});
+  form.onsubmit=async e=>{e.preventDefault();
+    const selected=roster[choice.value];if(!selected||send.disabled)return;send.disabled=true;
+    try{const stage=await request('/rest/v1/rpc/mm_partner_reply',{p_id:row.id,p_name:selected.name,p_plate:selected.plate,p_eta:eta.value+':00+09:00'});
       await load();if(session)$('message').textContent=stages[stage];}catch(err){showError(err);}finally{send.disabled=false;}};
   return el;
 }
