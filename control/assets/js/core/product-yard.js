@@ -1,14 +1,23 @@
+import {commissionKey} from './mvms-sheet-rows.js';
 const vinPattern=/^[A-HJ-NPR-Z0-9]{17}$/;
 const clean=value=>String(value??'').trim();
 export function yardMatch(index,row){
  const key=clean(row.vin).toUpperCase();
  const linked=index.get('ORDER:'+row.id);
  if(linked&&linked.vin.slice(-7)===key&&/테슬라|tesla/i.test([row.brand,row.customer].join(' ')))return linked;
- return index.get(key)||(/^\d{9,10}$/.test(key)&&/벤츠|MBK|MERCEDES|BENZ/i.test([row.brand,row.customer].join(' '))?index.get('MBK:'+key):null);
+ const commission=commissionKey(key);
+ return index.get(key)||(commission&&/벤츠|MBK|MERCEDES|BENZ/i.test([row.brand,row.customer].join(' '))?index.get('MBK:'+commission):null);
 }
 export function yardIndex(rows){
  const map=new Map();
- for(const row of rows){map.set(row.vin,row);if(row.field_order_key)map.set('ORDER:'+row.field_order_key,row);if(row.commission)map.set('MBK:'+row.commission,row);}
+ for(const row of rows){
+  map.set(row.vin,row);
+  if(row.field_order_key)map.set('ORDER:'+row.field_order_key,row);
+  const number=commissionKey(row.commission);
+  if(!number)continue;
+  const key='MBK:'+number;
+  map.set(key,map.has(key)&&map.get(key)?.vin!==row.vin?null:row);
+ }
  return map;
 }
 export function parseYardWorkbook(book,XLSX){
@@ -28,7 +37,8 @@ export function parseYardWorkbook(book,XLSX){
    if(!vinPattern.test(vin)){if(position)issues.push(name+' '+n+'행 VIN 확인');continue;}
    if(!position){blank++;continue;}
    if(sheet['G'+n]?.t==='e'||position.length>120||!(/^[가-힣A-Z0-9() ]+-\d+-\d+$/i.test(position)||/^사무실\s*앞$/.test(position))){review++;issues.push(name+' '+n+'행 · 위치 확인 필요');continue;}
-   if(commission&&!/^\d{9,10}$/.test(commission)){issues.push(name+' '+n+'행 · 전체 VIN으로만 연결');commission='';}
+   if(commission&&!commissionKey(commission))issues.push(name+' '+n+'행 · 전체 VIN으로만 연결');
+   commission=commissionKey(commission);
    const prev=byVin.get(vin);
    if(prev&&(prev.position!==position||prev.commission!==commission)){conflicted.add(vin);issues.push(name+' '+n+'행 VIN 중복·내용 다름');}
    if(commission&&aliases.has(commission)&&aliases.get(commission)!==vin){conflicted.add(vin);conflicted.add(aliases.get(commission));issues.push(name+' '+n+'행 출고번호 중복');}

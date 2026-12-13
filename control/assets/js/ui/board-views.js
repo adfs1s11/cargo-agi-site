@@ -1,7 +1,7 @@
 import {mountTripGroups} from './board-trip-groups.js';
 import {loadRegionMappings} from '../core/destination-regions-store.js';
 
-import {state} from '../core/data.js';
+import {state,seoulWorkday} from '../core/data.js';
 import {esc,nf,norm,todayStr} from '../core/utils.js';
 import {validDate} from '../core/schedule.js';
 import {dashboardDay,displayedWorkspaceBasis} from '../core/supabase-cloud.js';
@@ -72,7 +72,7 @@ function showCrews(host,date,vehicles,reference){
 function boardContext(params){
   const request=params.get('view');
   const mode=request==='groups'||request==='period'||(request==='available'&&canPlan())?request:'list';
-  const date=validDate(params.get('date'))?params.get('date'):state.workdate||todayStr();
+  const date=validDate(params.get('date'))?params.get('date'):mode==='list'&&supabaseMode()?seoulWorkday():state.workdate||todayStr();
   return {mode,date};
 }
 export function mountBoardTabs(view,params){
@@ -80,7 +80,12 @@ export function mountBoardTabs(view,params){
   nav.id='board-view-switch';nav.className='board-tabs no-print';nav.setAttribute('aria-label','배차판 보기');
   nav.innerHTML=style+Object.entries(modes).filter(([k])=>k!=='available'||canPlan()).map(([k,name])=>`<a data-mode="${k}" href="${esc(link(k,date))}" ${k===mode?'aria-current="page"':''}>${k==='list'&&supabaseMode()?'배차 편집 · 업로드':name}</a>`).join('');
   if(mode==='list'){
-    const syncDate=()=>{const day=view.querySelector('#f-to')?.value||view.querySelector('[data-date]')?.value||date;for(const a of nav.querySelectorAll('a'))a.href=link(a.dataset.mode,validDate(day)?day:date);};
+    const syncDate=()=>{
+      const day=view.querySelector('#f-to')?.value||view.querySelector('[data-date]')?.value||date;
+      for(const a of nav.querySelectorAll('a')){
+        a.href=a.dataset.mode==='list'&&supabaseMode()?location.hash:link(a.dataset.mode,validDate(day)?day:date);
+      }
+    };
     nav.addEventListener('click',syncDate,true);nav.addEventListener('focusin',syncDate);nav.addEventListener('pointerover',syncDate);
   }
   view.before(nav);

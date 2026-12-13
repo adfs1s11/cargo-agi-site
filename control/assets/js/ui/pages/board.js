@@ -11,7 +11,7 @@ import {transportBrand,brandSearchText} from '../../core/transport-brands.js';
 import {changeBadges} from '../dispatch-change-view.js';
 import {createDispatchLedger,dispatchUnits,dispatchOrigin,carrierAssigned} from '../../core/dispatch-metrics.js';
 import {supabaseMode,workspaceProfile,workspaceRpc} from '../../core/supabase-session.js';
-import {readSheetStatus} from '../../core/workspace-freshness.js';
+import {readSheetStatus,watchDispatchClock,relativeBoardRange,sheetWindowVersion} from '../../core/workspace-freshness.js';
 import {summarizePerformance} from '../../core/transport-performance.js';
 import { reviewDuplicates, restoreDuplicateArchive } from '../../core/dispatch-duplicates.js';
 import {
@@ -79,7 +79,7 @@ const hl = (value, q) => {
   return s.split(rx).map((part, i) => (i % 2 ? `<mark>${esc(part)}</mark>` : esc(part))).join('');
 };
 
-import {readServerPeriod,workspaceStoresReady,ensureWorkspaceStores} from '../../core/supabase-cloud.js';
+import {readServerPeriod,workspaceStoresReady,ensureWorkspaceStores,hasPendingSupabase} from '../../core/supabase-cloud.js';
 import {routeStores} from '../../core/workspace-lazy.js';
 import {reportMasters} from '../board-period-report.js';
 import {retryWorkspaceRead} from '../../core/workspace-read-recovery.js';
@@ -95,18 +95,22 @@ export default async function renderBoard(view, ctx = {}) {
   const prefs = loadPrefs();
   const params = ctx.params || new URLSearchParams();
   const selectedDate=params.get('date');
-  let base = validDate(selectedDate)?selectedDate:params.has('q')?state.workdate||seoulWorkday():seoulWorkday();
-  const qParam = params.get('q') || '';
-  let rangeStart=validDate(params.get('from'))&&params.get('from')<=base?params.get('from'):qParam?addDays(base,-90):base;
-  const autoRange=!selectedDate&&!params.has('from')&&!qParam;
   const today=seoulWorkday();
-  const watchRange=autoRange||(rangeStart<=addDays(today,1)&&base>=today);
-  let lastSheetChange=null;
+  const relative=relativeBoardRange(params,today,addDays);
+  let base = relative?.to||(validDate(selectedDate)?selectedDate:params.has('q')?state.workdate||today:today);
+  const qParam = params.get('q') || '';
+  let rangeStart=relative?.from||(validDate(params.get('from'))&&params.get('from')<=base?params.get('from'):qParam?addDays(base,-90):base);
+  const watchRange=!!relative||(rangeStart<=addDays(today,1)&&base>=today);
+  let lastSheetChange='',tomorrowMissing=false;
+  const showMissing=()=>{
+    const stamp=view.querySelector('#board-read-time');
+    if(stamp&&!stamp.querySelector('button')&&stamp.dataset.time)stamp.textContent=stamp.dataset.time+(tomorrowMissing?' · 내일 구글시트 탭 없음 · 자동 확인 중':'');
+  };
   async function defaultWindow(){
     if(['admin','dispatch'].includes(workspaceProfile()?.role)){
       const status=await readSheetStatus();
-      const dates=(status.days||[]).filter(d=>d.day>=rangeStart&&d.day<=base);
-      return {from:rangeStart,to:base,changedAt:dates.map(d=>d.applied_at).filter(Boolean).sort().at(-1)||null};
+      tomorrowMissing=relative?.mode==='next-day'&&status.days?.some(d=>d.day===base&&d.status==='no_tab');
+      return {from:rangeStart,to:base,changedAt:sheetWindowVersion(status.days||[],rangeStart,base)};
     }
     return workspaceRpc('mm_board_default_window',{});
   }
@@ -122,7 +126,16 @@ export default async function renderBoard(view, ctx = {}) {
   if(scoped){
     view.innerHTML='<section class="card card-pad"><h2>배차 편집 · 업로드</h2><p role="status">선택 기간 배차 조회 중…</p></section>';
     const loading=view.firstElementChild;
-    if(watchRange)defaultWindow().then(result=>{lastSheetChange=result?.changedAt??null;}).catch(()=>{});
+    const label=document.querySelector('#workdate-label');
+    if(label)label.textContent=dateLabel(rangeStart);
+    if(watchRange){
+      // Take the sheet watermark before the period snapshot. A slow or failed
+      // status read must never block loading the dispatch list.
+      const initial=defaultWindow().catch(()=>null);
+      const result=await Promise.race([initial,new Promise(resolve=>setTimeout(resolve,800))]);
+      if(!loading.isConnected)return;
+      lastSheetChange=result?(result.changedAt||''):(ctx.knownSheetVersion||'');
+    }
     try{state=await rangeData(rangeStart,base,p=>{loading.querySelector('p').textContent=p.retry?(p.message||'배차 연결 재시도 중…'):'배차 조회 중 · '+nf(p.loaded)+'행 수신';});}
     catch(e){if(loading.isConnected){loading.querySelector('p').textContent='배차 조회 실패 · '+e.message;const b=document.createElement('button');b.className='btn';b.textContent='다시 조회';b.onclick=()=>renderBoard(view,ctx);loading.append(b);}return;}
     if(!loading.isConnected)return;
@@ -171,8 +184,8 @@ export default async function renderBoard(view, ctx = {}) {
         ${searchInput('f-q', '거래처·도착지·차대번호·기사·차량번호 검색', ui.q)}
         <div class="date-range">${icon('calendar')}<input class="input input-sm" type="date" id="f-from" aria-label="조회 시작일" value="${ui.from}"><span class="muted">~</span><input class="input input-sm" type="date" id="f-to" aria-label="조회 종료일" value="${ui.to}"></div><button type="button" class="btn btn-sm" id="board-read">배차 조회</button><small class="muted" id="board-read-time"></small>
         <div class="seg" id="range-seg">
-          <button data-range="today" class="${ui.from === ui.to && ui.to === todayStr() ? 'active' : ''}">오늘</button>
-          <button type="button" data-range="next-day" title="오늘부터 내일까지 조회" aria-label="+1일 · 오늘부터 내일까지 조회" class="${ui.from === today && ui.to === addDays(today, 1) ? 'active' : ''}">+1일</button>
+          <button data-range="today" class="${relative?.mode==='today' ? 'active' : ''}">오늘</button>
+          <button type="button" data-range="next-day" title="오늘부터 내일까지 조회" aria-label="+1일 · 오늘부터 내일까지 조회" class="${relative?.mode==='next-day' ? 'active' : ''}">+1일</button>
           <button data-range="7" class="${ui.from === addDays(ui.to, -6) ? 'active' : ''}">7일</button>
           <button data-range="30" class="${ui.from === addDays(ui.to, -29) ? 'active' : ''}">30일</button>
           <button data-range="all">전체</button>
@@ -288,37 +301,52 @@ export default async function renderBoard(view, ctx = {}) {
   if(scoped)$('#board-read-time').textContent='조회 완료 '+new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date());
   if(scoped&&watchRange){
     const stamp=view.querySelector('#board-read-time');
-    if(autoRange&&rangeStart!==base)stamp.append(' · 다음 운송일까지');
-    let lastInteraction=0;
+    let lastInteraction=0,lastCheck=Date.now(),changed=false;
+    stamp.dataset.time=stamp.textContent;showMissing();
+    const active=()=>stamp.isConnected&&scoped&&!document.hidden;
     function noteInteraction(){lastInteraction=Date.now();}
     const panel=stamp.closest('.board-toolbar').parentElement;
     panel.addEventListener('pointerdown',noteInteraction);
     panel.addEventListener('keydown',noteInteraction);
-    async function checkWindow(){
-      if(!stamp.isConnected)return;
-      try{
-        if(!document.hidden){
+    const blocked=()=>hasPendingSupabase()||document.querySelector('[aria-modal="true"],dialog[open]');
+    const busy=()=>blocked()||Date.now()-lastInteraction<60000||ui.selected.size||ui.selectedId||vinBatch||ui.page||ui.q||ui.assign||ui.change||ui.closing||ui.origin||ui.region||ui.brand||ui.status
+      ||view.querySelector('#f-from').value!==rangeStart||view.querySelector('#f-to').value!==base
+      ||view.contains(document.activeElement)&&document.activeElement.matches('input,select,textarea');
+    watchDispatchClock(stamp,async()=>{
+      if(!active())return;
+      const rollover=()=>relative&&seoulWorkday()!==today;
+      if(!rollover()&&!changed){
+        if(Date.now()-lastCheck<15000)return;
+        lastCheck=Date.now();
+        try{
           const next=await defaultWindow();
-          if(!stamp.isConnected)return;
-          if(validDate(next?.from)&&validDate(next?.to)&&(next.changedAt??null)!==lastSheetChange){
-            const busy=Date.now()-lastInteraction<60000||ui.selected.size||ui.page||ui.q||ui.assign||ui.change||ui.closing||ui.origin||ui.region||ui.brand||ui.status
-              ||panel.querySelector('#f-from').value!==rangeStart||panel.querySelector('#f-to').value!==base
-              ||panel.contains(document.activeElement)&&document.activeElement.matches('input,select,textarea');
-            if(scoped&&!busy&&!document.querySelector('[aria-modal="true"],dialog[open]')){
-              await renderBoard(view,ctx);return;
-            }
-            const shortcut=document.createElement('button');
-            shortcut.type='button';shortcut.className='btn btn-sm';shortcut.textContent='새 배차 반영됨 · 다시 조회';
-            shortcut.onclick=()=>view.querySelector('#board-read').click();
-            stamp.replaceChildren(shortcut);
-          }
-        }
-      }catch{ /* Try again on the next date check. */ }
-      if(stamp.isConnected)setTimeout(checkWindow,60000);
-    }
-    setTimeout(checkWindow,60000);
+          if(!active())return;
+          changed=validDate(next?.from)&&validDate(next?.to)&&(next.changedAt||'')!==lastSheetChange;
+          if(!changed)showMissing();
+          else lastSheetChange=next.changedAt||'';
+        }catch{ /* Midnight still advances when the status endpoint is down. */ }
+      }
+      if(!rollover()&&!changed)return;
+      if(!busy()){await renderBoard(view,{...ctx,knownSheetVersion:rollover()?'':lastSheetChange});return;}
+      const shortcut=document.createElement('button');
+      shortcut.type='button';shortcut.className='btn btn-primary btn-sm';
+      shortcut.textContent=rollover()?'날짜 변경 · '+(relative.mode==='next-day'?'오늘·내일':'오늘')+' 다시 조회':'새 배차 반영됨 · 다시 조회';
+      shortcut.onclick=()=>{
+        if(blocked())return toast('작업을 저장하고 열린 창을 닫은 후 다시 조회하세요.','warn');
+        if((ui.selected.size||vinBatch)&&!confirm('현재 선택을 해제하고 다시 조회할까요?'))return;
+        view.querySelector('#board-read').click();
+      };
+      stamp.replaceChildren(shortcut);
+    });
   }
-  $('#board-read').onclick=()=>{const from=$('#f-from').value,to=$('#f-to').value;if(!validDate(from)||!validDate(to)||from>to)return toast('조회 시작일과 종료일을 확인하세요.','warn');const params=new URLSearchParams({date:to,from,view:'manage',q:ui.q,assign:ui.assign,change:ui.change,region:ui.region,brand:ui.brand,origin:ui.origin});history.replaceState(null,'','#/board?'+params);renderBoard(view,{...ctx,params,refreshRange:true});};
+  $('#board-read').onclick=()=>{
+    const from=$('#f-from').value,to=$('#f-to').value;
+    if(!validDate(from)||!validDate(to)||from>to)return toast('조회 시작일과 종료일을 확인하세요.','warn');
+    const dates=relative&&from===rangeStart&&to===base?{follow:relative.mode}:{date:to,from};
+    const params=new URLSearchParams({...dates,view:'manage',q:ui.q,assign:ui.assign,change:ui.change,region:ui.region,brand:ui.brand,origin:ui.origin});
+    history.replaceState(null,'','#/board?'+params);
+    renderBoard(view,{...ctx,params,refreshRange:true});
+  };
   $('#f-assign').value=ui.assign;
   const brandFilter=document.createElement('select');
   brandFilter.className='select select-sm';brandFilter.setAttribute('aria-label','브랜드');
@@ -1022,10 +1050,12 @@ export default async function renderBoard(view, ctx = {}) {
 
   /* ---------------- filters ---------------- */
   const setRange = async (from, to, segment = '') => {
-    if(scoped && (from!==ui.from||to!==ui.to)){
+    const follow=segment==='today'||segment==='next-day'?segment:'';
+    if(scoped && (follow||relative||from!==ui.from||to!==ui.to)){
       if(validDate(from)&&validDate(to)&&from<=to){
-        const query=new URLSearchParams({view:'manage',date:to,from});
+        const query=new URLSearchParams({view:'manage',...(follow?{follow}:{date:to,from})});
         for(const k of ['q','change','assign','region','brand','origin'])if(ui[k])query.set(k,ui[k]);
+        if(location.hash==='#/board?'+query)return renderBoard(view,{...ctx,params:query,refreshRange:true});
         location.hash='#/board?'+query;
         return;
       }
@@ -1068,7 +1098,7 @@ export default async function renderBoard(view, ctx = {}) {
   $$('#range-seg button').forEach((b) => {
     b.onclick = () => {
       const v = b.dataset.range;
-      const d = state.workdate || todayStr();
+      const d = seoulWorkday();
       if (v === 'today') setRange(d, d, 'today');
       else if (v === 'next-day') {
         const start = seoulWorkday();
@@ -1378,7 +1408,7 @@ export default async function renderBoard(view, ctx = {}) {
           const snapshot=await workspaceRpc('mm_gm_board',{p_from:ui.from,p_to:ui.to});
           if(!anchor.isConnected)return;
           const changed=state.dispatch.some(r=>r.date>=ui.from&&r.date<=ui.to&&(r.gmLoad?.request||null)!==(snapshot[r.id]?.request||null));
-          if(changed&&!view.querySelector('input:focus,select:focus,textarea:focus')&&!ui.selected.size&&!document.querySelector('[aria-modal="true"]')){
+          if(changed&&!hasPendingSupabase()&&!view.querySelector('input:focus,select:focus,textarea:focus')&&!ui.selected.size&&!vinBatch&&!document.querySelector('[aria-modal="true"],dialog[open]')){
             await renderBoard(view,{...ctx,refreshRange:true});return;
           }
           gmBoard=snapshot;for(const el of view.querySelectorAll('[data-gm-plan]'))el.textContent=gmBoard[el.dataset.gmPlan]?'사전 배정 · 상차 대기':'';

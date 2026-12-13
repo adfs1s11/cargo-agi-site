@@ -1,7 +1,7 @@
+import {commissionKey} from './mvms-sheet-rows.js';
 export {parseSheetRows} from './mvms-sheet-rows.js';
 const clean = value => String(value ?? '').trim();
 const vinPattern = /^[A-HJ-NPR-Z0-9]{17}$/;
-const commissionPattern = /^\d{9,10}$/;
 const fields = {
   vin:'차대번호', commission:'Commission', day:'딜러도착일', approval:'출고승인일',
   release:'반출일', destination:'도착', tp:'T/P', zone:'구역', area:'지역', slot:'위치', number:'번호'
@@ -40,7 +40,7 @@ export function parseReport(bytes, lib, day) {
       row[key]=value;
     }
     row.vin=row.vin.toUpperCase();
-    if(!vinPattern.test(row.vin)||(row.commission&&!commissionPattern.test(row.commission)))throw Error((i+1)+'행 차대번호 또는 Commission을 확인하세요.');
+    if(!vinPattern.test(row.vin)||(row.commission&&!commissionKey(row.commission)))throw Error((i+1)+'행 차대번호 또는 Commission을 확인하세요.');
     if(row.day!==day)throw Error('배차판에서 딜러도착일 '+(row.day||'미입력')+'에 해당하는 하루를 선택하고, 그 날짜 전체 보고서를 올리세요.');
     rows.push(row);
   }
@@ -50,7 +50,10 @@ export function parseReport(bytes, lib, day) {
 
 // SONA preserves a leading zero which numeric dispatch spreadsheets discard.
 // Only the full 9/10-digit commission field participates in this normalization.
-function reportKey(value){return commissionPattern.test(value)?'COM:'+value.padStart(10,'0'):value;}
+function reportKey(value){
+  const number=commissionKey(value);
+  return number?'COM:'+number:clean(value).toUpperCase();
+}
 function indexRows(rows){
   const index=new Map();
   for(const row of rows)for(const key of [row.vin,row.commission].filter(Boolean).map(reportKey)){
@@ -63,7 +66,8 @@ const compact=value=>clean(value).replace(/[\s/-]/g,'').toUpperCase();
 const labels={...fields,...optional,model:'차종',status:'작업상태',dealerGroup:'딜러그룹',note:'출고요청비고'};
 function differences(old,row){
   if(!old)return [];
-  return Object.keys(labels).filter(k=>(old[k]||'')!==(row[k]||'')).map(k=>labels[k]+' '+(old[k]||'공란')+' → '+(row[k]||'공란'));
+  const value=(r,k)=>k==='commission'?reportKey(r[k]):r[k]||'';
+  return Object.keys(labels).filter(k=>value(old,k)!==value(row,k)).map(k=>labels[k]+' '+(old[k]||'공란')+' → '+(row[k]||'공란'));
 }
 export function compareReport(orders,snapshot,nearby=[]){
   const current=snapshot?.rows||[], previous=snapshot?.previous||[];
@@ -71,7 +75,7 @@ export function compareReport(orders,snapshot,nearby=[]){
   const used=new Set(), output=[],counts=new Map();
   const candidates=orders.map(order=>{
     const key=clean(order.vin).toUpperCase();
-    const keys=[key,order.yardVin,order.commission].filter(x=>vinPattern.test(x)||commissionPattern.test(x));
+    const keys=[key,order.yardVin,order.commission].map(v=>clean(v).toUpperCase()).filter(x=>vinPattern.test(x)||commissionKey(x));
     const hits=Array.from(new Set(keys.flatMap(k=>index.get(reportKey(k))||[])));
     for(const row of hits)counts.set(row,(counts.get(row)||0)+1);
     return {order,keys,hits};
@@ -79,7 +83,7 @@ export function compareReport(orders,snapshot,nearby=[]){
   for(const {order,keys,hits} of candidates){
     hits.forEach(row=>used.add(row));
     const row=hits[0],notes=[];
-    if(!row || hits.length!==1 || counts.get(row)!==1 || (order.yardVin && row.vin!==order.yardVin) || (vinPattern.test(keys[0])&&keys[0]!==row.vin)){
+    if(!row || hits.length!==1 || counts.get(row)!==1 || keys.some(k=>vinPattern.test(k)?k!==row.vin:row.commission&&commissionKey(k)!==commissionKey(row.commission))){
       const alternatives=Array.from(new Set(keys.flatMap(k=>other.get(reportKey(k))||[]).map(x=>x.day)));
       notes.push(row?'식별번호 중복·충돌':alternatives.length?'다른 딜러도착일 후보 '+alternatives.join(', '):'출고 원본 미확인');
       output.push({order,notes,category:'unknown',changes:[]});continue;

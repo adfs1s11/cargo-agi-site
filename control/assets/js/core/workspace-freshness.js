@@ -6,6 +6,53 @@ export function koreaTime(value,missing='기록 없음'){
   return Number.isFinite(time)?format.format(time):missing;
 }
 const scope=()=>JSON.stringify([workspaceProfile()?.id,workspaceProfile()?.accessRevision,workspaceSession()?.nonce]);
+// A sleeping tab can miss midnight. Recheck the day immediately on return,
+// independently of sheet timestamps, with one timer per mounted view.
+export function watchDispatchClock(anchor,tick){
+  let timer,running=false,again=false,stopped=false;
+  function stop(){
+    stopped=true;clearTimeout(timer);
+    document.removeEventListener('visibilitychange',check);
+    window.removeEventListener('pageshow',check);
+    window.removeEventListener('focus',check);
+    observer.disconnect();
+  }
+  async function check(){
+    if(stopped||!anchor.isConnected)return stop();
+    if(running){again=true;return;}
+    clearTimeout(timer);
+    if(document.hidden)return;
+    running=true;
+    try{await tick();}
+    finally{
+      running=false;
+      if(stopped||!anchor.isConnected)stop();
+      else{
+        const untilMidnight=86400000-(Date.now()+9*3600000)%86400000;
+        timer=setTimeout(check,again?0:Math.min(60000,untilMidnight+30));
+        again=false;
+      }
+    }
+  }
+  const observer=new MutationObserver(()=>{if(!anchor.isConnected)stop();});
+  for(let el=anchor.parentElement;el;el=el.parentElement)observer.observe(el,{childList:true});
+  document.addEventListener('visibilitychange',check);
+  window.addEventListener('pageshow',check);
+  window.addEventListener('focus',check);
+  timer=setTimeout(check,0);
+  return stop;
+}
+export function relativeBoardRange(params,today,addDays){
+  if(params.has('date')||params.has('from'))return null;
+  const mode=params.get('follow');
+  if(mode==='next-day')return {from:today,to:addDays(today,1),mode};
+  if(mode==='today'||!params.get('q'))return {from:today,to:today,mode:'today'};
+  return null;
+}
+export function sheetWindowVersion(days,from,to){
+  return days.filter(d=>d.day>=from&&d.day<=to&&d.applied_at)
+    .map(d=>d.day+'='+d.applied_at).sort().join('|');
+}
 let latestTime,latestSheet;
 export const revisionLabel=value=>Number.isSafeInteger(value)?'원장 개정 '+value.toLocaleString('ko-KR')+'차':'원장 개정 미확인';
 export function showRevisionTime(host,manifest,label='표시 원장',compact=false){

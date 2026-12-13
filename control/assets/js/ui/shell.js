@@ -5,7 +5,7 @@ import {workspaceStoresReady} from '../core/supabase-cloud.js';
 import {supabaseMode,workspaceProfile} from '../core/supabase-session.js';
 import {canOpenPage} from '../core/workspace-access.js';
 import { $, $$, esc, icon, dateLabel, todayStr, toast, openModal, num } from '../core/utils.js';
-import { state, setWorkdate, subscribe } from '../core/data.js';
+import { state, setWorkdate, subscribe, seoulWorkday, operatingWorkdate } from '../core/data.js';
 import * as db from '../core/db.js';
 import { safetySnapshot } from '../core/safety.js';
 
@@ -45,6 +45,10 @@ export function visibleMenuGroups(){
 function taskHash(item, current) {
   const target=item.hash==='#/board'&&supabaseMode()?'#/board?view=manage':item.hash;
   if (!['board','formation'].includes(item.id) || !['board','formation','assign','engine'].includes(current.path)) return target;
+  if(current.path==='board'&&!current.params.has('date')&&supabaseMode()){
+    if(item.id==='board')return target+(current.params.get('follow')==='next-day'?'&follow=next-day':'');
+    return target+(target.includes('?')?'&':'?')+'date='+seoulWorkday();
+  }
   const day = current.params.get('date') || state.workdate;
   if (!validDate(day)) return target;
   return target + (target.includes('?') ? '&' : '?') + 'date=' + day;
@@ -133,10 +137,15 @@ export function setTopbarActions(html) {
   $('#topbar-actions').innerHTML = html || '';
 }
 
-export function updateWorkdateLabel() {
+function displayedDate() {
   const {segments,params}=parseHash(),day=segments[0]==='dashboard'&&params.get('date');
   const valid=/^20\d{2}-\d{2}-\d{2}$/.test(day)&&Number.isFinite(Date.parse(day))&&new Date(day).toISOString().slice(0,10)===day;
-  $('#workdate-label').textContent = dateLabel(valid?day:currentFlow()?.date || state.workdate || todayStr());
+  const boardDay=segments[0]==='board'&&supabaseMode()&&(params.get('from')||params.get('date')||seoulWorkday());
+  const deskDay=segments[0]==='dashboard'&&supabaseMode()&&(params.get('follow')==='today'?seoulWorkday():operatingWorkdate());
+  return valid?day:boardDay&&validDate(boardDay)?boardDay:deskDay||currentFlow()?.date||state.workdate||todayStr();
+}
+export function updateWorkdateLabel() {
+  $('#workdate-label').textContent = dateLabel(displayedDate());
 }
 
 export async function updateStorage() {
@@ -160,13 +169,14 @@ export async function applyWorkdate(date) {
   if (flow && !window.dispatchEvent(new Event('formation-date-change',{cancelable:true}))) return;
   await setWorkdate(date);
   if (flow) location.hash = workflowHash(flow.tab,date);
-  else if(parseHash().segments[0]==='board'){
-    const query=parseHash().params;query.set('date',date);
-    const next='#/board?'+query;if(next===location.hash)renderRoute();else location.hash=next;
+  else if(['board','dashboard'].includes(parseHash().segments[0])){
+    const {path,params:query}=parseHash();query.set('date',date);query.delete('from');query.delete('follow');
+    const next='#/'+path+'?'+query;if(next===location.hash)renderRoute();else location.hash=next;
   }else renderRoute();
 }
 
 export function openWorkdatePicker() {
+  const selected=displayedDate();
   const dates = [...new Set(state.dispatch.map((r) => r.date).filter(Boolean))].sort().reverse();
   openModal({
     title: '기준일 선택',
@@ -174,12 +184,12 @@ export function openWorkdatePicker() {
     body: `
       <div class="field">
         <label>직접 선택</label>
-        <input class="input" type="date" id="wd-input" value="${currentFlow()?.date || state.workdate || todayStr()}">
+        <input class="input" type="date" id="wd-input" value="${selected}">
       </div>
       <div class="section layout-margin-top-16px-92c18f">
         <div class="section-head"><h3>배차 데이터가 있는 날짜</h3><span class="hint">${dates.length}일</span></div>
         <div class="chips layout-max-height-220px-e9391a">
-          ${dates.slice(0, 60).map((d) => `<button class="chip-toggle ${d === state.workdate ? 'on' : ''}" data-wd="${d}">${d.slice(5)}</button>`).join('') || `<span class="muted small">${supabaseMode()&&!workspaceStoresReady(['dispatch'])?'날짜를 직접 선택하면 해당 일자를 조회합니다.':'배차 데이터가 없습니다.'}</span>`}
+          ${dates.slice(0, 60).map((d) => `<button class="chip-toggle ${d === selected ? 'on' : ''}" data-wd="${d}">${d.slice(5)}</button>`).join('') || `<span class="muted small">${supabaseMode()&&!workspaceStoresReady(['dispatch'])?'날짜를 직접 선택하면 해당 일자를 조회합니다.':'배차 데이터가 없습니다.'}</span>`}
         </div>
       </div>`,
     foot: `<button class="btn btn-ghost" data-close>취소</button><button class="btn btn-primary" id="wd-apply">기준일 적용</button>`,
