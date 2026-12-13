@@ -34,8 +34,11 @@ export function readSheetStatus({force=false}={}){
 export function sheetRunLabel(day){
  const count=Array.isArray(day.issues)?day.issues.length:0;
  const editing=(day.issues||[]).filter(i=>String(i.reason||'').startsWith('조회 도중 원본 변경')).length;
- if(day.status==='verified'&&editing)return '대조 완료 · 구글시트 편집 중 바뀐 '+editing+'행은 다음 갱신에서 재확인 · 전체 확인 필요 '+count+'행';
- if(day.status==='verified')return count?'대조 완료 · 원본 확인 '+count+'건':'대조 완료';
+ if(day.status==='verified'){
+   const amount=value=>Number.isSafeInteger(value)&&value>=0?value.toLocaleString('ko-KR')+'건':'미집계';
+   const changed=editing?' · 편집 중 변경 '+editing+'건은 다음 갱신에서 재확인':'';
+   return '대조 완료 '+amount(day.reviewed)+' · 신규 '+amount(day.inserted)+' · 수정 '+amount(day.updated)+' · 확인 필요 '+amount(Array.isArray(day.issues)?count:null)+changed;
+ }
  if(day.status!=='failed')return ({no_tab:'날짜 탭 없음',queued:'실행 대기',running:'확인 중'})[day.status]||'상태 확인';
  const detail=[day.stage,day.error_code].filter(Boolean).join(' ');
  if(/조회 도중 원본 탭 또는 열 변경|원본 편집 확인/.test(detail))return '구글시트 편집 중 변경이 확인됐습니다. 잠시 후 다시 갱신하세요.';

@@ -37,7 +37,7 @@ export async function mountStaffDirectory(root,{rpc,call,recover,initial}){
     <div class="row staff-toolbar">
       <button type="button" class="btn btn-primary" data-open="register">직원 아이디 등록</button>
       <button type="button" class="btn" data-open="invite">이메일 초대</button>
-      <button type="button" class="btn" data-open="batch">일괄 발급</button>
+      <button type="button" class="btn" data-open="batch">일괄 초대</button>
       <button type="button" class="btn" data-open="test">테스트 계정</button>
       <button type="button" class="btn" data-open="history">초대 내역</button>
     </div>
@@ -48,7 +48,7 @@ export async function mountStaffDirectory(root,{rpc,call,recover,initial}){
         <label>직원 이름<input class="input" name="name" required maxlength="100"></label>
         <label>직원 아이디<input class="input" name="username" required minlength="4" maxlength="32" autocomplete="off" autocapitalize="none" placeholder="영문으로 시작하는 4~32자"></label>
         <label>업무 권한<select name="role" class="select" required></select></label>
-        <label>초기 비밀번호<input class="input" name="password" type="password" required autocomplete="new-password" minlength="6" maxlength="128"></label>
+        <label>초기 비밀번호<input class="input" name="password" type="password" required autocomplete="new-password" minlength="12" maxlength="128" placeholder="12자 이상"></label>
         <label>비밀번호 확인<input class="input" name="repeat" type="password" required autocomplete="new-password"></label>
         <button class="btn btn-primary">아이디 발급</button>
       </form>
@@ -227,6 +227,7 @@ export async function mountStaffDirectory(root,{rpc,call,recover,initial}){
     work(async()=>{
       const name=fields.name.value.trim(),username=staffAccountId(fields.username.value),role=fields.role.value;
       if(!name||!regularRoles.includes(role))throw Error('이름과 업무 권한을 확인하세요.');
+      if(fields.password.value.length<12)throw Error('초기 비밀번호를 12자 이상으로 입력하세요.');
       if(fields.password.value!==fields.repeat.value)throw Error('입력한 비밀번호가 일치하지 않습니다.');
       if(!confirm(name+' · '+username+' · '+label(role)+' 계정을 발급할까요?'))return;
       try{

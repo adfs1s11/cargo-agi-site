@@ -319,3 +319,50 @@ export function committedReportMasters(period){
     !storesReady(snapshot,['assignments','drivers']))return null;
  return {assignments:snapshot.records.assignments,drivers:snapshot.records.drivers};
 }
+
+// Read-only, revision-pinned projections. Never install these rows in editable stores.
+const scoreFields=['id','date','arrivalDate','origin','destination','customer','model','brand','vin','driver','driverId','vehicleNo','turn','count','status',
+ 'driverPhone','turnBasis','sourceRecordType','archivedAt','duplicateOf','confirmedPlanId','manualAssignmentClearedAt','performancePlanId','note'];
+export async function readScorePeriod(range,{history=false,progress=()=>{},signal,preset='',rpc=workspaceRpc}={}){
+ const call=(name,args={})=>rpc(name,args,{timeoutMs:15000,signal});
+ const head=await call('tms_workspace_head');
+ let {from,to}=range;
+ const shift=(d,n)=>new Date(Date.parse(d)+86400000*n).toISOString().slice(0,10);
+ if(['3m','6m','all'].includes(preset)){
+   const bounds=await call('mm_performance_dates',{p_revision:head.revision,p_history:history&&preset==='all'});
+   to=bounds.last||to;
+   from=preset==='all'?(bounds.first||to):shift(to,preset==='3m'?-89:-181);
+ }
+ const valid=d=>/^20\d{2}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d))&&shift(d,0)===d;
+ if(!valid(from)||!valid(to)||from>to)throw Error('평가 조회 기간을 확인하세요.');
+ const records={dispatch:[],transportHistory:[]};
+ const changed=()=>Object.assign(Error('조회 중 원장이 변경됐습니다. 다시 조회하세요.'),{code:'PT409'});
+ for(const store of history?['dispatch','transportHistory']:['dispatch']){
+  const rows=records[store],seen=new Set();
+  for(let start=from;start<=to;){
+   const end=shift(start,30)<to?shift(start,30):to;
+   let after='';
+   do{
+    signal?.throwIfAborted();
+    const page=await call('mm_performance_page',{p_store:store,p_from:start,p_to:end,p_revision:head.revision,p_access_revision:head.profile.accessRevision,p_after:after});
+    if(page.role!==head.profile.role||page.revision!==head.revision)throw changed();
+    if(!Array.isArray(page.rows)||page.rows.length>4000)throw Error('집계 응답 오류');
+    for(const a of page.rows){
+     if(!Array.isArray(a)||a.length!==scoreFields.length+1||!a[0]||a[0]!==a[1]||seen.has(a[0])||!valid(a[2])||a[2]<start||a[2]>end)throw Error('집계 자료의 중복 또는 일자 오류입니다.');
+     const row={};
+     for(let i=0;i<scoreFields.length;i++)if(a[i+1]!=null)row[scoreFields[i]]=a[i+1];
+     rows.push(row);seen.add(a[0]);
+    }
+    if(page.next!==null&&(page.rows.length!==4000||typeof page.next!=='string'||page.next!==page.rows.at(-1)[0]))throw Error('집계 자료의 연결을 확인하세요.');
+    after=page.next;
+    progress({store,loaded:rows.length,from:start,to:end});
+   }while(after!==null);
+   start=shift(end,1);
+  }
+  // Match the order returned by the original keyset reader across period boundaries.
+  rows.sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0);
+ }
+ const last=await call('tms_workspace_head');
+ if(last.baseImportId!==head.baseImportId||last.revision!==head.revision||!['role','id','accessRevision'].every(k=>last.profile[k]===head.profile[k]))throw changed();
+ return {records,profile:head.profile,revision:head.revision,baseImportId:head.baseImportId,from,to};
+}

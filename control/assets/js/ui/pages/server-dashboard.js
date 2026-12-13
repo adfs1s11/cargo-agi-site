@@ -29,24 +29,33 @@ export default async function renderServerDashboard(view,staffControls=null){
  const progress=showQueryProgress(result,date+' 운송 현황 서버 집계 중…');
  try{
   const current=()=>view.dashboardRequest===request&&result.isConnected;
-  const [d,reviews]=await Promise.all([retryDashboardRead(()=>workspaceAction('dashboard.summary',{date,...(staffControls?{regions:true,queues:true}:{})}),current),staffControls?retryDashboardRead(()=>loadDispatchReview(date,date),current):{}]);
+  const reviewsTask=staffControls?retryDashboardRead(()=>loadDispatchReview(date,date),current).catch(()=>null):Promise.resolve({});
+  const d=await retryDashboardRead(()=>workspaceAction('dashboard.summary',{date,...(staffControls?{regions:true,queues:true}:{})}),current);
   if(view.dashboardRequest!==request||!result.isConnected)return;
   const s=d.summary,basis=displayedWorkspaceBasis();
   const brands=d.brands.map(b=>({name:b.brand,total:b.units,allocated:b.assignedUnits,pending:b.pendingUnits}));
   const queueRows=d.queueRows;
   const split=staffControls&&Array.isArray(queueRows)&&queueRows.reduce((n,r)=>n+Number(r.count),0)===s.pendingUnits;
-  const followup=split?queueRows.filter(r=>pendingReview(r,reviews)).reduce((n,r)=>n+Number(r.count),0):0;
   result.innerHTML=`
 
    <div class="dash-numbers">${[
-    ['유효 운송',s.units,'대','all'],['배정 완료',s.assignedUnits,'대','assigned'],...(split?[['기사 섭외 필요',s.pendingUnits-followup,'대','pending'],['별도 확인',followup,'대','review']]:[['배정 미확정',s.pendingUnits,'대','pending']]),['확인 필요',s.heldRecords,'행','review'],['중복',s.duplicateRecords,'행','inactive'],['운송 제외',s.excludedRecords,'행','inactive']
+    ['유효 운송',s.units,'대','all'],['배정 완료',s.assignedUnits,'대','assigned'],['배정 미확정',s.pendingUnits,'대','pending'],['확인 필요',s.heldRecords,'행','review'],['중복',s.duplicateRecords,'행','inactive'],['운송 제외',s.excludedRecords,'행','inactive']
    ].map(([label,value,unit,status])=>kpi({label,tone:'dispatch-'+status,value:nf(value),unit})).join('')}</div>
-   ${staffControls?`<nav class="bo-tools card card-pad"><a class="btn" href="#/board?date=${date}&assign=unassigned">기사 섭외 필요 목록</a><a class="btn btn-primary" href="#/board?date=${date}&assign=followup">별도 확인 목록</a><span>${esc(reviewNotice(reviews))}</span></nav>`:''}
+   ${staffControls?`<nav class="bo-tools card card-pad"><a class="btn" href="#/board?date=${date}&assign=unassigned">기사 섭외 필요 목록</a><a class="btn btn-primary" href="#/board?date=${date}&assign=followup">별도 확인 목록</a><span data-review-note role="status">${split?"배정 미확정 사유 조회 중…":"배정 미확정 사유는 목록에서 확인하세요."}</span></nav>`:''}
    ${staffControls&&Array.isArray(d.regions)?`<section class="card card-pad"><h3>권역별 운송</h3><div class="scroll-x"><table class="dash-table"><thead><tr><th>도착 권역</th><th>유효 운송</th><th>배정 완료</th><th>배정 미확정</th></tr></thead><tbody>${d.regions.map(r=>'<tr><td>'+esc(r.region)+'</td>'+[r.units,r.assigned,r.pending].map(n=>'<td class="num">'+nf(n)+'</td>').join('')+'</tr>').join('')}</tbody></table></div></section>`:''}
    <div class="dash-reports">${brandTable(brands,date)}</div>
    <section class="desk-panel"><h3>최근 14일 배차 추이</h3>${trendChart(d.trend,date)}</section>
    ${d.changes?`<section class="card layout-padding-16px-3b0d88"><b>날짜 변경 · 수정 · 취소</b>${dashboardChangeLinks(date,d.changes,{links:!['executive','finance'].includes(workspaceProfile()?.role)})}<b>배정 미확정 변경 이력</b>${dashboardChangeLinks(date,d.changes,{pending:true,links:!['executive','finance'].includes(workspaceProfile()?.role)})}</section>`:''}
    <details><summary>조회 기준</summary><p class="muted">${esc(d.date)} · 서버 ${nf(d.revision)}차 기준 · 실제 운송과 중복·확인 필요 내역을 구분합니다.</p></details>`;
+  if(split)void reviewsTask.then(reviews=>{
+    if(!current())return;
+    const note=result.querySelector('[data-review-note]');
+    if(!reviews){note.textContent='사유 조회 지연 · 배정 미확정 합계만 표시합니다.';return;}
+    const followup=queueRows.filter(r=>pendingReview(r,reviews)).reduce((n,r)=>n+Number(r.count),0);
+    const total=result.querySelector('.dash-numbers').children[2];
+    total.outerHTML=[['기사 섭외 필요',s.pendingUnits-followup,'pending'],['별도 확인',followup,'review']].map(([label,value,status])=>kpi({label,tone:'dispatch-'+status,value:nf(value),unit:'대'})).join('');
+    note.textContent=reviewNotice(reviews);
+  });
   const completedAt=new Date().toISOString();
   queryStatus.innerHTML='<span>운송 현황 조회 완료</span> <time datetime="'+completedAt+'">'+esc(koreaTime(completedAt))+'</time> <small>한국시간</small>';
   if(basis && basis.revision===d.revision){const time=document.createElement('p');result.querySelector('details').append(time);showRevisionTime(time,basis);}

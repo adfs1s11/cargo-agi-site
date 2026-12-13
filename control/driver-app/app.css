@@ -94,3 +94,5 @@ small,.muted,article p,.nc-card p{color:#384754}
 .route-warning-dialog button{width:100%;min-height:48px;margin-top:.5rem}
 .route-warning-card{margin:.6rem 0;padding:.7rem;border-left:4px solid #d6a40b;background:#fff7d5}
 .route-warning-card summary{font-weight:700;cursor:pointer}
+
+.plan-multiline{white-space:pre-wrap}

@@ -63,7 +63,13 @@ export function stopSummary(orders){
 }
 export function performanceTripKey(row,owner){const turn=Number(row.turn),plate=normalizePlate(row.vehicleNo);return owner.key&&plate&&Number.isInteger(turn)&&turn>0&&validDate(row.date)?JSON.stringify([row.date,owner.key,norm(plate),turn]):'';}
 export function mergePerformanceRows(data,{from='',to='9999-12-31',includeHistory=false}={}){
- const resolve=performanceResolver(data.drivers,{matchEvidence:true}),overlay=new Map(),ambiguous=new Set(),entries=new Map(),invalid=[],quality={missingIdentity:0,overlap:0,duplicates:0,conflictingDuplicates:0,invalidDates:0,ambiguousAssignments:0};
+ const resolveOnce=performanceResolver(data.drivers,{matchEvidence:true}),owners=new WeakMap();
+ // Each report owns a single immutable snapshot. Reuse the same identity evidence for all calculations.
+ const resolve=row=>{
+   if(!owners.has(row))owners.set(row,resolveOnce(row));
+   return owners.get(row);
+ };
+ const overlay=new Map(),ambiguous=new Set(),entries=new Map(),invalid=[],quality={missingIdentity:0,overlap:0,duplicates:0,conflictingDuplicates:0,invalidDates:0,ambiguousAssignments:0};
  for(const p of data.assignments||[])if(p.status==='confirmed')for(const id of p.orderIds||[]){if(overlay.has(id))ambiguous.add(id);overlay.set(id,p);}
  const inRange=r=>{if(!validDate(r.date)){quality.invalidDates++;return false;}return (!from||r.date>=from)&&r.date<=to;};
  const signature=r=>JSON.stringify([resolve(r).key||norm(r.driver),Number(r.count),Number(r.turn)||'',norm(normalizePlate(r.vehicleNo)),norm(r.model),norm(r.customer),r.status||'normal']);

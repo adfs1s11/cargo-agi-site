@@ -15,7 +15,7 @@ import {canImportContacts} from '../../core/driver-contact-store.js';
 import {openContactImport} from './driver-contact-import-ui.js';
 import {createFleetLinks} from '../../core/operating-status.js';
 import {retryWorkspaceRead} from "../../core/workspace-read-recovery.js";
-import {readServerPeriod,ensureWorkspaceStores,ensureReferenceHistory,confirmSupabaseSaved,retrySupabase} from '../../core/supabase-cloud.js';
+import {readServerPeriod,readScorePeriod,ensureWorkspaceStores,confirmSupabaseSaved,retrySupabase} from '../../core/supabase-cloud.js';
 import {canOpenPage} from '../../core/workspace-access.js';
 import {workspaceRpc,workspaceProfile,supabaseMode} from '../../core/supabase-session.js';
 import {performancePanel} from '../performance-summary.js';
@@ -399,10 +399,10 @@ export default function renderDrivers(view,ctx={}) {
       const {reportMasters}=await import('../board-period-report.js');
       const data=await retryWorkspaceRead(async()=>{
         signal.throwIfAborted();
-        const period=await readServerPeriod(range.from,range.to,()=>{},['dispatch'],2000,signal);
+        const period=['admin','dispatch'].includes(workspaceProfile()?.role)?await readScorePeriod(range,{history:true,signal}):await readServerPeriod(range.from,range.to,()=>{},['dispatch'],2000,signal);
         const masters=await reportMasters(period,signal);
         return {dispatch:period.records.dispatch,drivers:masters.drivers,assignments:masters.assignments,
-          settings:state.settings,incidents:state.incidents,transportHistory:state.transportHistory};
+          settings:state.settings,incidents:state.incidents,transportHistory:period.records.transportHistory||[]};
       },()=>{if(statusBox.isConnected)statusBox.textContent='변경된 원장을 기준으로 실적을 다시 조회합니다.';});
       if(!statusBox.isConnected)return;
       applyScores(evaluate({...range,data}));
@@ -450,17 +450,33 @@ export default function renderDrivers(view,ctx={}) {
 }
 
 export async function openFleetManager(onChanged,{registerMissing=false}={}) {
-  try{if(supabaseMode())await ensureWorkspaceStores(registerMissing?['settings','drivers','equipment']:['settings','drivers','equipment','dispatch']);if(!registerMissing)await ensureReferenceHistory(p=>toast('용차 분석 이력 준비 '+p.loaded.toLocaleString()+'건','info',1200));}catch(e){toast(e.message,'warn');return;}
+  try{if(supabaseMode())await ensureWorkspaceStores(['settings','drivers','equipment']);}catch(e){toast(e.message,'warn');return;}
   const date=state.workdate || todayStr();let parsed=null,version=0;
   openModal({title:'용차 분류 · 운영 명단 관리',sub:'차량번호로 용차A·B를 연결하고, 그 외 용차C 중 고정용차를 별도 지정합니다.',size:'xwide',
     body:`<div class="insight"><b>분류 기준</b><br>용차A·B: 회사 운영 명단의 차량번호와 구분을 우선합니다. C: 명단 외 장비입니다. C 고정용차: 담당자가 사유와 함께 확정합니다. 기사 이름만 유사한 경우나 차량 변경은 자동 병합하지 않습니다.<br>고용 유형·평가 등급·출근 스케줄과 별도이며, 명단에서 빠졌다고 기존 A·B를 자동 강등하지 않습니다.</div><h4>운영 현황 명단 반영</h4><p class="small muted" id="fl-meta">현재 명단 기준일 ${esc(state.settings.fleet?.asOf || '미등록')} · ${(state.settings.fleet?.roster || []).length}대 · 공용 원장에 저장되어 직원들이 함께 사용합니다.</p><label>반영할 업무 <select class="select" id="fl-department"><option value="all">전체 운영 명단</option><option value="kgm">KGM 기사·차량만</option></select></label><input type="file" id="fl-file" accept=".xls,.xlsx"><div id="fl-preview" data-ui-layout="layout-margin-14px-0-526d1d"></div><div class="divider"></div><h4>용차C 고정용차 검토</h4><p class="small muted">검토 기준 기본값: 최근 90일 운송일 20일 이상 + 최근 30일 운송일 5일 이상. 아래에서 조정·저장할 수 있습니다. 한 회전의 여러 대수보다 실제 운행일을 우선하며, 후보일 뿐 자동 확정하지 않습니다.</p><div class="form-grid">${field('최근 90일 최소 운송일', `<input class="input" type="number" min="1" max="90" id="fl-days" value="${state.settings.fleet?.policy?.minDays || 20}">`)}${field('최근 30일 최소 운송일',`<input class="input" type="number" min="1" max="30" id="fl-recent" value="${state.settings.fleet?.policy?.recentDays || 5}">`)}</div><button class="btn btn-ghost" id="fl-policy">검토 기준 저장</button><p class="small muted">조회 기준일 ${esc(date)} · 차량번호 없는 이력은 빈도 산정에서 제외합니다. 기존 명단 분류는 현재 기준입니다.</p><div id="fl-usage"></div>`,
     foot:'<button class="btn btn-primary" data-close>닫기</button>',
     onMount(el) {
       const refresh=async()=>{const settings=await getSetting('settings',{});state.settings.fleet=settings.fleet || {};await reloadAll();el.querySelector('#fl-meta').textContent=`현재 명단 기준일 ${state.settings.fleet.asOf || '미등록'} · ${(state.settings.fleet.roster || []).length}대 · 공용 원장 반영 대상`;onChanged();};
+      let serverUsage=null,reading=false;
       const usage=()=>{if(registerMissing){el.querySelector('#fl-usage').innerHTML='<p class="small muted">등록 작업에서는 대용량 운송 이력을 읽지 않습니다. 기존 고정용차 검토는 기사 관리에서 사용할 수 있습니다.</p>';return;}
         const minDays=Number(el.querySelector('#fl-days').value),recentDays=Number(el.querySelector('#fl-recent').value);
         if(!Number.isInteger(minDays)||minDays<1||minDays>90||!Number.isInteger(recentDays)||recentDays<1||recentDays>30)return;
-        const rows=fleetUsage(state.dispatch,state.transportHistory,date,{minDays,recentDays});
+        if(supabaseMode()&&!serverUsage){
+          if(reading)return;
+          const box=el.querySelector('#fl-usage');
+          if(!['admin','dispatch'].includes(workspaceProfile()?.role)){box.textContent='운행일 검토는 관리자와 배차 담당자에게만 제공됩니다.';return;}
+          reading=true;box.textContent='지난 90일 차량별 운행일 집계 중…';
+          workspaceRpc('mm_fleet_usage_summary',{p_as_of:date},{timeoutMs:12000}).then(list=>{
+            if(!Array.isArray(list)||list.some(x=>!x.plate||!Array.isArray(x.names)||!Number.isInteger(x.days)||!Number.isInteger(x.recent)))throw Error('집계 형식 오류');
+            serverUsage=list;if(box.isConnected)usage();
+          }).catch(()=>{
+            if(!box.isConnected)return;
+            box.innerHTML='운행일을 확인하지 못했습니다. <button class="btn btn-sm" type="button">다시 조회</button>';
+            box.querySelector('button').onclick=usage;
+          }).finally(()=>{reading=false;});
+          return;
+        }
+        const rows=serverUsage?serverUsage.map(x=>({...x,candidate:x.days>=minDays&&x.recent>=recentDays})):fleetUsage(state.dispatch,state.transportHistory,date,{minDays,recentDays});
         const byPlate=new Map(rows.map(r=>[r.plate,r]));
         for(const d of state.drivers) {const plate=normalizePlate(d.vehicleNo);if(plate&&!byPlate.has(plate))byPlate.set(plate,{plate,days:0,recent:0,count:0,names:[d.name],lastDate:'',candidate:false});}
         for(const [plate,f] of Object.entries(state.settings.fleet?.fixed || {}))if(f.enabled&&!byPlate.has(plate))byPlate.set(plate,{plate,days:0,recent:0,count:0,names:[],lastDate:'',candidate:false});

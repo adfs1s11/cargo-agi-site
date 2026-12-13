@@ -1,10 +1,55 @@
-const roles={dispatch:'배차·현장·상용트럭',settlement:'정산 (포워딩 정산 포함)',forwarding:'포워딩·컨테이너 업무',finance:'재무 조회·내보내기 (포워딩 포함)',safety:'차량·안전',executive:'경영진 조회'};
-const aliases={'배차':'dispatch','정산':'settlement','포워딩':'forwarding','재무':'finance','안전':'safety','경영진':'executive'};
-export function parseStaffRoster(text){const rows=text.split(/\r?\n/).map(s=>s.trim()).filter(Boolean).map(line=>{const parts=line.split('/').map(s=>s.trim());if(parts.length!==3)throw Error('각 줄에 이름 / 권한 / 아이디를 입력하세요.');const[name,label,username]=parts,role=aliases[label]||label;if(!name||name.length>100||!roles[role]||!/^[a-z][a-z0-9_]{3,31}$/.test(username)||/^(test|driver)_/.test(username))throw Error('이름·권한·아이디를 확인하세요: '+line);return{name,role,username};});if(!rows.length||rows.length>10)throw Error('한 번에 1~10명까지 발급할 수 있습니다.');if(new Set(rows.map(r=>r.username)).size!==rows.length||new Set(rows.map(r=>r.name.toLowerCase())).size!==rows.length)throw Error('명단에 이름 또는 아이디가 중복됩니다.');return rows;}
-export function initNamedAccountForm({root=document.querySelector("#work"),call,load,work}){const section=document.createElement('section');section.id='named-accounts';section.innerHTML='<p>이메일 없이 이름별 정식 아이디를 발급합니다. 기존 계정은 덮어쓰지 않으며, 이미 발급된 아이디의 비밀번호도 변경하지 않습니다.</p><form id="named-account-form"><label>발급 명단 (이름 / 권한 / 아이디)<textarea name="roster" class="input" rows="5" required placeholder="직원 이름 / 배차 / staff_id"></textarea></label><p>권한: 배차 · 정산 · 포워딩 · 재무 · 안전 · 경영진. 배차에는 현장·상용트럭 업무가 포함됩니다. 정산에는 포워딩 정산, 재무에는 포워딩 조회·내보내기가 포함됩니다.</p><button class="btn" type="button" data-preview>명단·권한 확인</button><div data-preview-result></div><label>신규 계정 공통 비밀번호<input class="input" name="password" type="password" minlength="6" maxlength="128" autocomplete="new-password" required></label><button class="btn btn-primary" type="submit">확인한 직원 아이디 발급</button></form><div data-results role="status"></div>';
- root.prepend(section);const form=section.querySelector('form'),preview=section.querySelector('[data-preview-result]'),results=section.querySelector('[data-results]');let reviewed='';
- function show(rows){preview.replaceChildren();const table=document.createElement('table');table.className='data';for(const r of rows){const tr=document.createElement('tr');for(const value of [r.name,r.username,roles[r.role]]){const td=document.createElement('td');td.textContent=value;tr.append(td);}table.append(tr);}preview.append(table);}
- section.querySelector('[data-preview]').onclick=()=>{try{const rows=parseStaffRoster(form.elements.roster.value);show(rows);reviewed=JSON.stringify(rows);results.textContent=rows.length+'명 명단을 확인했습니다. 비밀번호를 입력한 뒤 발급하세요.';}catch(e){results.textContent=e.message;}};
- form.onsubmit=e=>{e.preventDefault();work(async()=>{const rows=parseStaffRoster(form.elements.roster.value);if(reviewed!==JSON.stringify(rows))throw Error('명단·권한 확인을 먼저 누르세요.');const password=form.elements.password.value;if(!confirm(rows.length+'명의 직원 계정을 위 권한으로 발급할까요?'))return;results.replaceChildren();try{for(const row of rows){const line=document.createElement('p');line.textContent=row.name+' / '+row.username+' : 발급 중…';results.append(line);try{const r=await call('/functions/v1/staff-issue-account',{...row,password});if(!r.ok)throw Error('서버 결과 확인 필요');line.textContent=row.name+' / '+row.username+' : '+r.message;}catch(err){line.textContent=row.name+' / '+row.username+' : '+err.message;throw Error('일부 계정에서 중단했습니다. 완료된 계정은 유지됩니다. 직원 목록 확인 후 같은 명단으로 재시도하면 기존 계정을 건너뜁니다.');}}await load();}finally{form.elements.password.value='';}});};
- return()=>{form.reset();preview.replaceChildren();results.replaceChildren();reviewed='';};
+const roles={dispatch:'배차',settlement:'정산',finance:'재무',safety:'안전',executive:'경영진'};
+export function parseStaffRoster(text){
+ const rows=text.split(/\r?\n/).map(s=>s.trim()).filter(Boolean).map(line=>{
+   const parts=line.split(/\s*[/\t]\s*/);
+   const [name,label,address]=parts,email=address?.trim().toLowerCase();
+   const role=Object.keys(roles).find(key=>roles[key]===label||key===label);
+   if(parts.length!==3||!name||name.length>100||!role||!email||email.length>254||!/^\S+@[^\s@]+\.[^\s@]+$/.test(email)||email.split('@').length!==2||/\.invalid$/i.test(email))
+     throw Error('이름, 권한, 실제 수신 이메일을 확인하세요. '+line);
+   return {name,role,email};
+ });
+ if(!rows.length||rows.length>10)throw Error('한 번에 1~10명까지 초대할 수 있습니다.');
+ if(new Set(rows.map(r=>r.email)).size!==rows.length)throw Error('명단에 중복 이메일이 있습니다.');
+ return rows;
+}
+export function initNamedAccountForm({root,call,load,work}){
+ root.innerHTML='<form id="named-account-form"><p>직원별 이메일로 초대 링크를 보냅니다. 각자 링크에서 비밀번호를 12자 이상으로 설정합니다.</p><label>이름 / 권한 / 이메일 (최대 10명)<textarea name="roster" class="input" rows="5" required placeholder="김직원 / 배차 / staff@example.com"></textarea></label><p>배차 · 정산 · 재무 · 안전 · 경영진 중 하나를 입력하세요. 엑셀 3열을 복사해도 됩니다. 관리자 초대는 개별 이메일 초대를 이용하세요.</p><button class="btn" type="button" data-preview>명단·권한 확인</button><div data-preview-result></div><button class="btn btn-primary" disabled>확인한 직원에게 초대 발송</button><div data-results role="status"></div></form>';
+ const form=root.querySelector('form'),preview=root.querySelector('[data-preview-result]'),results=root.querySelector('[data-results]'),submit=root.querySelector('.btn-primary');
+ let reviewed='';
+ const invalidate=()=>{reviewed='';submit.disabled=true;preview.replaceChildren();results.replaceChildren();};
+ form.elements.roster.oninput=invalidate;
+ root.querySelector('[data-preview]').onclick=()=>{
+   invalidate();
+   try{
+     const rows=parseStaffRoster(form.elements.roster.value);
+     for(const row of rows){
+       const line=document.createElement('p');
+       line.textContent=[row.name,roles[row.role],row.email].join(' · ');preview.append(line);
+     }
+     reviewed=JSON.stringify(rows);submit.disabled=false;
+   }catch(e){results.textContent=e.message;}
+ };
+ form.onsubmit=e=>{
+   e.preventDefault();
+   work(async()=>{
+     const rows=parseStaffRoster(form.elements.roster.value);
+     if(JSON.stringify(rows)!==reviewed)throw Error('명단과 권한을 다시 확인하세요.');
+     if(!confirm(rows.length+'명의 이름과 권한, 이메일을 확인하셨나요? 각자에게 초대 메일을 보냅니다.'))return;
+     reviewed='';submit.disabled=true;
+     let sent=0;
+     for(const row of rows){
+       if(!root.isConnected)break;
+       try{
+         await call('/functions/v1/staff-invite',row);
+         preview.children[sent].append(' · 발송 완료');sent++;
+       }catch(error){
+         results.textContent=sent+'명 발송 완료. '+row.email+'부터 중단했습니다. 초대 내역 확인 후 미발송자만 다시 입력하세요.';
+         throw error;
+       }
+     }
+     results.textContent=sent+'명 초대 발송 완료';
+     await load();
+   });
+ };
+ return ()=>{form.reset();invalidate();};
 }

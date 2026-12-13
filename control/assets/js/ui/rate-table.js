@@ -12,7 +12,7 @@ export async function showEmptySaleRates(host,from,to,snapshot){
  try{
    const result=snapshot===undefined?(await workspaceRpc('mm_sale_overview_ui',{p_from:from,p_to:to})).missing:snapshot;
    if(!status.isConnected||!result?.orders)return;
-   status.className='badge amber';status.textContent=from+' ~ '+to+' · 단가 미등록 '+nf(result.orders)+'건 · 거래처 '+nf(result.customers)+'곳';
+   status.className='badge amber';status.textContent=from+' ~ '+to+' · 기본단가 등록률 0% · 단가 미등록 '+nf(result.orders)+'건 · 거래처 '+nf(result.customers)+'곳';
    const link=document.createElement('a');link.className='btn btn-sm';link.href='#/sale-rates?upload=rates';link.textContent='단가 엑셀 일괄 등록';host.append(' ',link);
  }catch{if(status.isConnected)status.textContent='단가 미등록 건수 확인 지연';}
 }

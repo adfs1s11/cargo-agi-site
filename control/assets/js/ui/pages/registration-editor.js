@@ -20,11 +20,11 @@ export async function openOcrVehicles(options={}){
  let file=null,previewUrl='',worker=null,closed=false,busy=false,ready=false,matched=false,expected=null,saved=null,provider='manual';
  const hancom=hancomJob(staffHancom),ocrController=new AbortController();
  const dispose=()=>{closed=true;ocrController.abort();worker?.terminate();if(previewUrl)URL.revokeObjectURL(previewUrl);};
- 
+
  openModal({title:registry?'자동차등록원부(갑)로 차량 등록·수정':'등록증 업로드 · 차량 현황 반영',sub:'1. 파일 선택 → 2. 인식·원본 대조 → 3. 선택 항목 저장',size:'wide',onClose:dispose,
  body:`${registry?`<p>① 정부24에서 자동차등록원부(갑) 최종내역을 PDF로 저장하세요. ② 이곳에 PDF를 올리면 첫 페이지를 이 기기에서 읽습니다. ③ 원본과 대조한 항목만 저장하세요.</p>
  <p><a class="btn btn-ghost" href="https://www.gov.kr/mw/AA020InfoCappView.do?CappBizCD=15000000334#mnm-registry-start" target="_blank" rel="noopener noreferrer">정부24 원부 발급 열기</a></p>
- <details><summary>로그인·신청 화면 자동 연결 설정 (PC)</summary><p>같은 브라우저의 정부24 로그인 상태를 이용합니다. 자동 연결을 쓰려면 <a href="./gov24-helper.zip" download>연결 도우미 ZIP</a>을 풀고 Chrome 또는 Edge 확장 프로그램의 개발자 모드에서 ‘압축해제된 확장 프로그램을 로드’로 폴더를 선택하세요. 위 발급 버튼으로 열면 발급 신청과 회원 로그인 화면까지 이동합니다. 인증이 필요할 때는 정부24에서 직접 승인하세요.</p></details>
+ <details><summary>로그인·신청 화면 자동 연결 설정 (PC)</summary><p>같은 브라우저의 정부24 로그인 상태를 이용합니다. 자동 연결을 쓰려면 관리자에게 받은 연결 도우미 ZIP을 풀고 Chrome 또는 Edge 확장 프로그램의 개발자 모드에서 ‘압축해제된 확장 프로그램을 로드’로 폴더를 선택하세요. 위 발급 버튼으로 열면 발급 신청과 회원 로그인 화면까지 이동합니다. 인증이 필요할 때는 정부24에서 직접 승인하세요.</p></details>
  <label class="field">발급받은 갑부 PDF<input type="file" id="vr-file" accept="application/pdf,.pdf"></label><p class="small muted">원본은 이 기기에서 부분 읽기 · 한 파일에 한 차량 · 인식이 어려운 값은 원본을 보며 직접 입력하세요.</p><a id="vr-pdf" hidden target="_blank" rel="noopener">선택한 원부 PDF 원본 보기</a>
  `:`<p>차량 한 대의 등록증 한 페이지를 올려주세요. 사진은 이 화면에서만 사용하고, 확인한 차량 제원만 저장합니다. 소유자 주소·주민번호는 가린 파일을 권장합니다.</p><label class="field">등록증 파일<input type="file" id="vr-file" accept=".jpg,.jpeg,.png,.pdf,.json,image/jpeg,image/png,application/pdf,application/json"></label><p class="small muted">JPG·PNG 20MB 이하 / PDF 1MB 이하. 기존 OCR 확정 JSON도 가져올 수 있습니다.</p><img id="vr-image" alt="선택한 등록증" hidden data-ui-layout="layout-max-width-100--7962e1"><a id="vr-pdf" hidden target="_blank" rel="noopener">선택한 PDF 원본 보기</a>` }
  <div ${registry?'hidden':''}><p id="vr-connection" role="status">OCR.space 연결 확인 중…</p><label class="check"><input type="checkbox" id="vr-consent"> 이 등록증을 회사 연결 서버와 OCR.space (외부 서버)에 전송하여 인식합니다.</label><div class="toolbar"><button class="btn btn-primary" id="vr-paddle" disabled>PaddleOCR로 읽기 · 이 기기</button><button class="btn btn-ghost" id="vr-cloud" disabled>OCR.space로 읽기</button><button class="btn btn-ghost" id="vr-local" disabled>기본 인식 (외부 전송 없음)</button></div><p class="small muted">기본 인식은 최초 약 23MB를 내려받으며 JPG·PNG만 지원합니다. 인식하지 않고 아래에 직접 입력해도 됩니다.</p>

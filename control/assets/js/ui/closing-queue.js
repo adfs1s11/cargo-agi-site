@@ -36,6 +36,18 @@ export function renderClosingQueue(host,{rows,calculated,dispatchById,side,admin
     const missing=items.filter(r=>r.missingRate);
     if(missing.length){const link=document.createElement('a');link.className='btn';link.href='#/sale-rates?upload=rates';link.textContent='기본단가 미등록 '+nf(missing.length)+'건 · '+new Set(missing.map(r=>r.customer)).size+'개 거래처 · 단가 일괄 등록';host.prepend(link);}
   }
+  if(!purchase){
+    const open=rows.filter(row=>!row.closed);
+    const linked=open.filter(row=>calculated.get(row.id)?.sale?.lines?.some(l=>l.kind==='base'&&l.rateId)).length;
+    const coverage=document.createElement('p');
+    coverage.className='insight';
+    coverage.textContent=open.length?'조회한 미마감 '+nf(open.length)+'건 중 기본단가 연결 '+nf(linked)+'건 ('+(linked*100/open.length).toFixed(1)+'%) · 미연결 또는 확인 필요 '+nf(open.length-linked)+'건':'선택 범위의 미마감 건이 없습니다.';
+    if(linked<open.length){
+      const link=document.createElement('a');link.href='#/sale-rates?upload=rates';link.className='btn btn-sm';link.textContent='단가 엑셀 일괄 등록';
+      coverage.append(' ',link);
+    }
+    host.prepend(coverage);
+  }
   const el=k=>host.querySelector('[data-'+k+']');
   const queueTable=el('orders');
   const selectors=Array.from(host.querySelectorAll('[data-filter]'));

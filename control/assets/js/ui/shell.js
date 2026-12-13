@@ -134,7 +134,9 @@ export function setTopbarActions(html) {
 }
 
 export function updateWorkdateLabel() {
-  $('#workdate-label').textContent = dateLabel(currentFlow()?.date || state.workdate || todayStr());
+  const {segments,params}=parseHash(),day=segments[0]==='dashboard'&&params.get('date');
+  const valid=/^20\d{2}-\d{2}-\d{2}$/.test(day)&&Number.isFinite(Date.parse(day))&&new Date(day).toISOString().slice(0,10)===day;
+  $('#workdate-label').textContent = dateLabel(valid?day:currentFlow()?.date || state.workdate || todayStr());
 }
 
 export async function updateStorage() {

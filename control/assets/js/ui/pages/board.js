@@ -205,7 +205,7 @@ export default async function renderBoard(view, ctx = {}) {
         <span class="small muted" id="result-meta"></span>
       </div>
     </div>
-    <div class="board-work board-mode ${ui.split ? 'with-side' : ''}" id="board-work">
+    <div class="board-work board-mode" id="board-work">
       <div class="board-panel">
         <div class="board-actionbar">
           <div class="row layout-gap-7px-0b797e">
@@ -238,7 +238,7 @@ export default async function renderBoard(view, ctx = {}) {
           <div class="table-foot" id="board-foot"></div>
         </div>
       </div>
-      <aside class="board-side" id="board-side"></aside>
+      <aside class="board-side" id="board-side" hidden></aside>
     </div>
     <details class="section import-history">
       <summary>${icon('database')} 가져오기 이력 <span class="tiny muted">파일 단위로 되돌리기</span></summary>
@@ -587,7 +587,7 @@ export default async function renderBoard(view, ctx = {}) {
     $('#tbody').innerHTML=slice.map(rowHtml).join('');
     yard.connect($('#tbody'));
     if($('#board-scroll').scrollTop)$('#board-scroll').scrollTop=0;
-    if(slice.length&&!slice.some(row=>row.id===ui.selectedId))ui.selectedId=slice[0].id;
+    if(!slice.some(row=>row.id===ui.selectedId))ui.selectedId=null;
     if(ui.split)renderSide(slice.find(row=>row.id===ui.selectedId));
     renderFoot();
     syncSelection();
@@ -756,7 +756,7 @@ export default async function renderBoard(view, ctx = {}) {
     if(readOnly)root.querySelectorAll('#side-incident,#side-assign,#side-safety').forEach(el=>el.remove());
     root.querySelector('#side-close')?.addEventListener('click', () => {
       if (close) close();
-      else { ui.split = false; $('#board-work').classList.remove('with-side'); $('#btn-split').classList.remove('btn-soft'); renderSide(null); }
+      else { ui.selectedId=null; renderSide(null); syncSelection(); }
     });
     root.querySelector('#side-copy')?.addEventListener('click', async () => {
       const raw = state.dispatch.find((x) => x.id === ui.selectedId),r=raw?effectiveRow(raw):null;
@@ -803,7 +803,10 @@ export default async function renderBoard(view, ctx = {}) {
   const renderSide = (r) => {
     const side = $('#board-side');
     if (!side) return;
-    if (!ui.split) { side.innerHTML = ''; return; }
+    const visible=!!(ui.split && r);
+    $('#board-work').classList.toggle('with-side',visible);
+    side.hidden=!visible;
+    if (!visible) { side.replaceChildren(); return; }
     side.innerHTML = sideHtml(r);
     bindSide(side);
   };
@@ -1086,10 +1089,9 @@ export default async function renderBoard(view, ctx = {}) {
   };
   $('#btn-split').onclick = () => {
     ui.split = !ui.split;
-    $('#board-work').classList.toggle('with-side', ui.split);
     $('#btn-split').classList.toggle('btn-soft', ui.split);
     savePrefs(ui);
-    if (ui.split) renderSide(state.dispatch.find((r) => r.id === ui.selectedId)); else $('#board-side').innerHTML = '';
+    renderSide(state.dispatch.find((r) => r.id === ui.selectedId));
   };
   $('#btn-columns').onclick = openColumns;
   const setFull = (v) => {

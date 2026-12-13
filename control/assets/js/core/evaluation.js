@@ -63,7 +63,7 @@ export function evaluate({ from, to, includeHistory=false, data=state, performan
   };
 
   const performance=performanceSummary??summarizePerformance(data,{from:fromDate,to:toDate,includeHistory});
-  const historyPerformance=includeHistory?performance:summarizePerformance(data,{from:fromDate,to:toDate,includeHistory:true});
+  const historyPerformance=includeHistory||!data.transportHistory?.length?performance:summarizePerformance(data,{from:fromDate,to:toDate,includeHistory:true});
   const rows=performance.rows;
   const driverMap = new Map();
   const resolve=performance.resolve;

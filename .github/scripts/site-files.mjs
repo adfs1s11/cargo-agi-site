@@ -3,7 +3,7 @@ const files = new Set([
   'CNAME', 'index.html', '404.html', 'robots.txt',
   'recovery/index.html','recovery/status.js','recovery/recovery.css',
   'control/index.html', 'control/manifest.webmanifest', 'control/sw.js',
-  'control/shared-access.json', 'control/gov24-helper.zip',
+  'control/shared-access.json',
   'control/partner/index.html', 'control/partner/partner.css', 'control/partner/partner.js',
   'control/templates/district-contract-v1.xlsx',
   'control/templates/zeekr-showroom-contacts.xlsx',
@@ -16,7 +16,7 @@ const files = new Set([
 // Account pages and existing administrator migration workflows have direct links.
 // The pilot login test and server-side function sources are not web assets.
 for (const name of [
-  'pilot.css', 'staff.html', 'staff.js', 'staff-named.css', 'staff-named-account-ui.js',
+  'pilot.css', 'staff-named.css', 'staff-named-account-ui.js',
   'staff-test-account-ui.js', 'reset.html', 'reset.js', 'accept.html', 'accept.js',
   'migration.html', 'migration.js', 'auxiliary.html', 'auxiliary.js', 'import.html',
   'import.js', 'workspace.html', 'workspace.js', 'migration-core.js', 'resume-core.js',
