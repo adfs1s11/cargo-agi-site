@@ -36,6 +36,8 @@ const TYPES = EQUIPMENT_STRUCTURES;
 export default function renderEquipment(view,ctx={}) {
   const fleetLinks=createFleetLinks(state.drivers,state.equipment);
   const editable=canManageEquipment(), planAccess=!supabaseMode()||canOpenPage(workspaceProfile()?.role,'vehicle-safety');
+  const canCases=supabaseMode()&&['admin','dispatch','safety'].includes(workspaceProfile()?.role);
+  const cases=id=>import('./vehicle-admin.js').then(m=>{if(view.isConnected)m.openVehicleAdmin(state.equipment,id);}).catch(e=>toast(e.message,'error'));
   let filteredRows=[];
   const ui = { q: ctx.params?.get('q')||new URLSearchParams(location.hash.split('?')[1]).get('q')||'', status: '', structure:'', capacity:'', attention:'',operation:'' };
   let safetyReady=!supabaseMode()||workspaceStoresReady(['safety']);
@@ -65,7 +67,8 @@ export default function renderEquipment(view,ctx={}) {
     ${pageHead('장비 관리', '차량번호로 관리 카드를 열고, 차량 정보 수정에서 소속·적재·검사·운행 정보를 입력합니다.', `
 
       ${editable?'<button class="btn btn-ghost" id="btn-master-workbook">표준 엑셀 일괄 등록</button>':''}
-      ${supabaseMode()&&['admin','safety','dispatch'].includes(workspaceProfile()?.role)?'<button class="btn btn-primary" id="district-contracts">구청 점검 · 운수종사자 계약 현황</button>':''}
+      ${canCases?'<button class="btn btn-primary" id="vehicle-admin">대관업무</button>':''}
+      ${canCases?'<button class="btn btn-primary" id="district-contracts">구청 점검 · 운수종사자 계약 현황</button>':''}
       ${editable?'<button class="btn btn-ghost" id="equipment-changes">장비 변경 이력</button>':''}<button class="btn btn-primary" id="btn-add">${icon('plus')} 차량 추가</button>
       <button class="btn btn-ghost" id="btn-ocr-vehicles">등록증 OCR · 장비정보</button>
       ${editable?'<button class="btn btn-ghost" id="btn-registry">등록원부 한 대 확인</button> <button class="btn btn-ghost" id="btn-registry-batch">등록원부 PDF 일괄 대조</button>':''}
@@ -113,6 +116,7 @@ export default function renderEquipment(view,ctx={}) {
 
   if(!editable){for(const id of ['btn-ocr-vehicles','btn-fleet-import','btn-safety-import','btn-add'])view.querySelector('#'+id)?.setAttribute('hidden','');}
   if(!editable){view.querySelectorAll('.kpi')[2]?.setAttribute('hidden','');}
+  view.querySelector('#vehicle-admin')?.addEventListener('click',()=>cases(''));
   view.querySelector('#district-contracts')?.addEventListener('click',()=>import('./district-contract-view.js').then(m=>m.openDistrictContracts()).catch(e=>toast(e.message,'error')));
   view.querySelector('#btn-directory')?.addEventListener('click',()=>import('./fleet-directory.js').then(m=>m.openFleetDirectory()).catch(e=>toast(e.message,'error')));
   view.querySelector('#btn-fleet-integrity')?.addEventListener('click',()=>openFleetIntegrity().catch(e=>toast(e.message,'error')));
@@ -143,7 +147,7 @@ export default function renderEquipment(view,ctx={}) {
       const fleet=fleetClass(e,[],state.settings.fleet);
       const roster=fleet.source||e.sourceRoster;
       return `<tr class="clickable" data-id="${esc(e.id)}">
-        <td><button class="btn btn-sm btn-ghost" data-card="${esc(e.id)}" aria-label="${esc(e.plateNo)} 관리 카드">${esc(e.plateNo)}</button><div data-ui-layout="layout-margin-5px-0-de6aed">${operationBadge(e)} ${structuralIncidents.has(e.id)?'<span class="badge amber">사고 구조 점검 대상</span>':''}</div><div class="tiny muted">${esc(e.memo || '')}</div>${editable?equipmentAlerts(e,todayStr()).map(a=>`<div class="tiny ${a.level==='overdue'?'text-danger':'muted'}">${esc(a.label)}</div>`).join(''):''}</td>
+        <td><button class="btn btn-sm btn-ghost" data-card="${esc(e.id)}" aria-label="${esc(e.plateNo)} 관리 카드">${esc(e.plateNo)}</button>${canCases?'<button type="button" class="btn btn-sm btn-ghost" data-case-id="'+esc(e.id)+'" aria-label="'+esc(e.plateNo)+' 대관업무">대관업무</button>':''}<div data-ui-layout="layout-margin-5px-0-de6aed">${operationBadge(e)} ${structuralIncidents.has(e.id)?'<span class="badge amber">사고 구조 점검 대상</span>':''}</div><div class="tiny muted">${esc(e.memo || '')}</div>${editable?equipmentAlerts(e,todayStr()).map(a=>`<div class="tiny ${a.level==='overdue'?'text-danger':'muted'}">${esc(a.label)}</div>`).join(''):''}</td>
         <td><div class="small">${esc(equipmentStructure(e)||'구조 확인 필요')}</div><div class="tiny muted">원본 참고: ${esc(e.model || '-')}</div>${(e.year||roster?.vehicleYear)?`<div class="tiny muted">연식 ${esc(e.year||roster.vehicleYear)}</div>`:''}<div class="small strong">${esc(fleet.label)}</div></td>
         <td class="num">${esc(capacityLabel(e.capacity))}${capacityCategory(e.capacity)==='7plus'?`<div class="tiny muted">실제 한도 ${nf(e.capacity)}대</div>`:''}</td>
         <td>${linked.name?`<a data-fleet-link class="link" href="#/drivers?q=${encodeURIComponent(linked.name)}">${esc(linked.name)}</a>`:'<span class="muted small">미배정</span>'}${linked.issues.map(message=>`<div class="op-link-warning">${esc(message)}</div>`).join('')}</td>
@@ -156,6 +160,7 @@ export default function renderEquipment(view,ctx={}) {
     }).join('');
     tbody.querySelectorAll('[data-fleet-link]').forEach(a=>a.addEventListener('click',e=>e.stopPropagation()));
     tbody.querySelectorAll('[data-vehicle-safety]').forEach(a=>a.addEventListener('click',e=>e.stopPropagation()));
+    tbody.querySelectorAll('[data-case-id]').forEach(b=>b.onclick=event=>{event.stopPropagation();cases(b.dataset.caseId);});
     tbody.querySelectorAll('[data-card]').forEach(button=>button.onclick=async event=>{event.stopPropagation();try{await openEquipmentCard(state.equipment.find(e=>e.id===button.dataset.card),{onSafetySaved:()=>{if(view.querySelector('#btn-ocr-vehicles'))renderEquipment(view,ctx);}});}catch(e){toast(e.message,'error');}});
     if(!editable)tbody.querySelectorAll('[data-edit]').forEach(button=>button.hidden=true);
     tbody.querySelectorAll('tr[data-id]').forEach((tr) => tr.onclick = () => {

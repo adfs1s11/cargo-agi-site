@@ -884,3 +884,24 @@ body.auth-mode .main{min-height:100vh}
  .staff-admin .staff-filters strong{margin-left:0}
  .staff-admin table.data td.staff-edit form{max-width:70vw;align-items:stretch;flex-direction:column}
 }
+
+/* Transport vehicle administrative cases */
+.va{color:#123550;font-size:14px;overflow-wrap:anywhere}
+.va fieldset{border:0;padding:0;min-width:0;margin:0}
+.va-row,.va-check{display:flex;flex-wrap:wrap;align-items:center;gap:9px;margin:8px 0}
+.va .va-row .input{flex:1;min-width:148px;width:auto}
+.va-item{display:grid;grid-template-columns:1fr 1fr 1.2fr;text-align:left;background:white;color:#193e60;border:1px solid #bad2e8;border-radius:9px;width:100%;gap:8px;cursor:pointer;padding:12px;margin:8px 0;font:inherit;line-height:1.65}
+.va-item:hover,.va-item:focus-visible{background:#e8f4ff;border-color:#0165be}
+.va-item b,.va summary{color:#005bac;font-weight:700}
+.va-grid{display:grid;grid-template-columns:1fr 1fr;gap:0 15px}
+.va label:not(.va-check){display:block;font-weight:600;margin:8px 0;min-width:0}
+.va label .input{display:block;width:100%;margin-top:4px}
+.va .va-check input{width:18px;height:18px;accent-color:#065faa}
+.va .va-check{cursor:pointer;flex-wrap:nowrap}
+.va-help,.va details p{padding:12px 14px;background:#edf5fc;line-height:1.65;border-radius:10px;font-size:13px;margin:10px 0}
+.va details{border-top:1px solid #d2dfeb;padding:10px 0}
+.va summary{cursor:pointer}
+.va textarea.input{min-height:62px}
+.va h4{margin:20px 0 8px}
+.va [role=alert]:not(:empty){padding:10px;color:#a51b29}
+@media(max-width:640px){.va-grid,.va-item{grid-template-columns:1fr}.va-item span{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.va-item br{display:none}}
