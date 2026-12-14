@@ -45,6 +45,10 @@ export function watchDispatchClock(anchor,tick){
 export function relativeBoardRange(params,today,addDays){
   if(params.has('date')||params.has('from'))return null;
   const mode=params.get('follow');
+  if(mode==='tomorrow'){
+    const tomorrow=addDays(today,1);
+    return {from:tomorrow,to:tomorrow,mode};
+  }
   if(mode==='next-day')return {from:today,to:addDays(today,1),mode};
   if(mode==='today'||!params.get('q'))return {from:today,to:today,mode:'today'};
   return null;

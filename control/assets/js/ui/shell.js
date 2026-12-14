@@ -4,7 +4,7 @@ import {dispatchWorkflow,workflowHash} from './dispatch-workflow.js';
 import {workspaceStoresReady} from '../core/supabase-cloud.js';
 import {supabaseMode,workspaceProfile} from '../core/supabase-session.js';
 import {canOpenPage} from '../core/workspace-access.js';
-import { $, $$, esc, icon, dateLabel, todayStr, toast, openModal, num } from '../core/utils.js';
+import { $, $$, esc, icon, dateLabel, todayStr, addDays, toast, openModal, num } from '../core/utils.js';
 import { state, setWorkdate, subscribe, seoulWorkday, operatingWorkdate } from '../core/data.js';
 import * as db from '../core/db.js';
 import { safetySnapshot } from '../core/safety.js';
@@ -46,8 +46,10 @@ function taskHash(item, current) {
   const target=item.hash==='#/board'&&supabaseMode()?'#/board?view=manage':item.hash;
   if (!['board','formation'].includes(item.id) || !['board','formation','assign','engine'].includes(current.path)) return target;
   if(current.path==='board'&&!current.params.has('date')&&supabaseMode()){
-    if(item.id==='board')return target+(current.params.get('follow')==='next-day'?'&follow=next-day':'');
-    return target+(target.includes('?')?'&':'?')+'date='+seoulWorkday();
+    const follow=current.params.get('follow');
+    if(item.id==='board')return target+(['next-day','tomorrow'].includes(follow)?'&follow='+follow:'');
+    const today=seoulWorkday();
+    return target+(target.includes('?')?'&':'?')+'date='+(follow==='tomorrow'?addDays(today,1):today);
   }
   const day = current.params.get('date') || state.workdate;
   if (!validDate(day)) return target;

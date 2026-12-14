@@ -109,7 +109,7 @@ export default async function renderBoard(view, ctx = {}) {
   async function defaultWindow(){
     if(['admin','dispatch'].includes(workspaceProfile()?.role)){
       const status=await readSheetStatus();
-      tomorrowMissing=relative?.mode==='next-day'&&status.days?.some(d=>d.day===base&&d.status==='no_tab');
+      tomorrowMissing=['tomorrow','next-day'].includes(relative?.mode)&&status.days?.some(d=>d.day===base&&d.status==='no_tab');
       return {from:rangeStart,to:base,changedAt:sheetWindowVersion(status.days||[],rangeStart,base)};
     }
     return workspaceRpc('mm_board_default_window',{});
@@ -185,6 +185,7 @@ export default async function renderBoard(view, ctx = {}) {
         <div class="date-range">${icon('calendar')}<input class="input input-sm" type="date" id="f-from" aria-label="조회 시작일" value="${ui.from}"><span class="muted">~</span><input class="input input-sm" type="date" id="f-to" aria-label="조회 종료일" value="${ui.to}"></div><button type="button" class="btn btn-sm" id="board-read">배차 조회</button><small class="muted" id="board-read-time"></small>
         <div class="seg" id="range-seg">
           <button data-range="today" class="${relative?.mode==='today' ? 'active' : ''}">오늘</button>
+          <button type="button" data-range="tomorrow" title="내일 하루만 조회" class="${relative?.mode==='tomorrow' ? 'active' : ''}">내일</button>
           <button type="button" data-range="next-day" title="오늘부터 내일까지 조회" aria-label="+1일 · 오늘부터 내일까지 조회" class="${relative?.mode==='next-day' ? 'active' : ''}">+1일</button>
           <button data-range="7" class="${ui.from === addDays(ui.to, -6) ? 'active' : ''}">7일</button>
           <button data-range="30" class="${ui.from === addDays(ui.to, -29) ? 'active' : ''}">30일</button>
@@ -334,7 +335,7 @@ export default async function renderBoard(view, ctx = {}) {
       if(!busy()){await renderBoard(view,{...ctx,knownSheetVersion:rollover()?'':lastSheetChange});return;}
       const shortcut=document.createElement('button');
       shortcut.type='button';shortcut.className='btn btn-primary btn-sm';
-      shortcut.textContent=rollover()?'날짜 변경 · '+(relative.mode==='next-day'?'오늘·내일':'오늘')+' 다시 조회':'새 배차 반영됨 · 다시 조회';
+      shortcut.textContent=rollover()?'날짜 변경 · '+({today:'오늘',tomorrow:'내일','next-day':'오늘·내일'}[relative.mode])+' 다시 조회':'새 배차 반영됨 · 다시 조회';
       shortcut.onclick=()=>{
         if(blocked())return toast('작업을 저장하고 열린 창을 닫은 후 다시 조회하세요.','warn');
         if((ui.selected.size||vinBatch)&&!confirm('현재 선택을 해제하고 다시 조회할까요?'))return;
@@ -1054,7 +1055,7 @@ export default async function renderBoard(view, ctx = {}) {
 
   /* ---------------- filters ---------------- */
   const setRange = async (from, to, segment = '') => {
-    const follow=segment==='today'||segment==='next-day'?segment:'';
+    const follow=['today','tomorrow','next-day'].includes(segment)?segment:'';
     if(scoped && (follow||relative||from!==ui.from||to!==ui.to)){
       if(validDate(from)&&validDate(to)&&from<=to){
         const query=new URLSearchParams({view:'manage',...(follow?{follow}:{date:to,from})});
@@ -1103,11 +1104,8 @@ export default async function renderBoard(view, ctx = {}) {
     b.onclick = () => {
       const v = b.dataset.range;
       const d = seoulWorkday();
-      if (v === 'today') setRange(d, d, 'today');
-      else if (v === 'next-day') {
-        const start = seoulWorkday();
-        setRange(start, addDays(start, 1), v);
-      }
+      const range = relativeBoardRange(new URLSearchParams({follow:v}),d,addDays);
+      if (range?.mode === v) setRange(range.from,range.to,v);
       else if (v === '7') setRange(addDays(d, -6), d, '7');
       else if (v === '30') setRange(addDays(d, -29), d, '30');
       else setRange('', '', 'all');
