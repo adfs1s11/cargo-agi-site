@@ -13,14 +13,10 @@ const files = new Set([
   'control/ocr/vendor/PP-OCRv5_mobile_det.tar',
   'control/ocr/vendor/korean_PP-OCRv5_mobile_rec.tar',
 ]);
-// Account pages and existing administrator migration workflows have direct links.
-// The pilot login test and server-side function sources are not web assets.
+// Invitation, recovery and staff account forms only.
 for (const name of [
-  'pilot.css', 'staff-named.css', 'staff-named-account-ui.js',
+  'pilot.css', 'staff-named-account-ui.js',
   'staff-test-account-ui.js', 'reset.html', 'reset.js', 'accept.html', 'accept.js',
-  'migration.html', 'migration.js', 'auxiliary.html', 'auxiliary.js', 'import.html',
-  'import.js', 'workspace.html', 'workspace.js', 'migration-core.js', 'resume-core.js',
-  'delta-plan.js', 'import-file.js', 'migration-source.js',
 ]) files.add('control/supabase-pilot/' + name);
 
 export function publishableSecurityNotice(body) {

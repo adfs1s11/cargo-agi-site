@@ -2,7 +2,7 @@ const marker='mmtc.staff.device.v1';
 export const deviceId=()=>localStorage.getItem(marker);
 export const canRemember=()=>!!(globalThis.isSecureContext&&navigator.locks&&crypto.subtle&&globalThis.indexedDB);
 export const withDeviceLock=fn=>navigator.locks.request(marker,fn);
-const maxDeviceAge = 14 * 24 * 60 * 60 * 1000;
+const maxDeviceAge = 24 * 60 * 60 * 1000;
 let connection;
 function open(){
   if(!connection)connection=new Promise((resolve,reject)=>{
@@ -35,9 +35,9 @@ export async function readDevice(id,onExpired){
   }
   return saved;
 }
-export async function writeDevice(id,session,issuedAt=Date.now()){
+export async function writeDevice(id,session,issuedAt=session.deadline-maxDeviceAge){
   const expiresAt=issuedAt+maxDeviceAge;
-  if(expiresAt<=Date.now())throw Object.assign(Error("로그인 유지 기간이 끝났습니다."),{code:"session_not_found"});
+  if(!Number.isSafeInteger(expiresAt)||expiresAt!==session.deadline||expiresAt<=Date.now())throw Object.assign(Error("로그인 유지 기간이 끝났습니다."),{code:"session_not_found"});
   const key=await crypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt']);
   const iv=crypto.getRandomValues(new Uint8Array(12));
   const bytes=new TextEncoder().encode(JSON.stringify({issuedAt,expiresAt,userId:session.user.id,first:session.deviceWorkspace||session.nonce,refresh:session.refresh_token}));

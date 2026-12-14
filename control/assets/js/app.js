@@ -158,7 +158,7 @@ function topbarFor(id) {
     remember.disabled=deviceLoginEnabled();
     remember.onclick=async()=>{
       remember.disabled=true;
-      try{await rememberThisBrowser();remember.textContent='이 PC 로그인 유지 중';toast('이 PC에서는 최초 설정일부터 최대 14일간 로그인을 유지합니다.');}
+      try{await rememberThisBrowser();remember.textContent='이 PC 로그인 유지 중';toast('이 PC에서는 최초 로그인부터 최대 24시간 동안 로그인을 유지합니다.');}
       catch(error){remember.disabled=false;toast(error.message,'error');}
     };
   }
@@ -336,7 +336,7 @@ async function boot() {
 }
 
 window.addEventListener('workspace-device-expiring',()=>{
- toast('이 PC의 14일 로그인 유지 기간이 10분 이내에 끝납니다. 저장을 확인하고 미전송 작업은 백업하세요.');
+ toast('직원 로그인 유지 기간이 10분 이내에 끝납니다. 저장을 확인하고 미전송 작업은 백업하세요.');
 });
 window.addEventListener('workspace-purge-blocked',()=>{
  document.body.classList.add('auth-pending');
@@ -353,7 +353,7 @@ boot();
 
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('sw.js').catch(() => { /* 오프라인 캐시는 부가 기능 */ });
+    navigator.serviceWorker.register('sw.js?v=staffday',{updateViaCache:'none'}).catch(() => { /* 오프라인 캐시는 부가 기능 */ });
   });
 }
 

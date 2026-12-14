@@ -35,22 +35,28 @@ export async function mountStaffDirectory(root,{rpc,call,recover,initial}){
   root.innerHTML=`<section class="card card-pad staff-admin">
     <div class="row-between"><h2>직원 목록</h2><button type="button" class="btn" data-refresh>새로고침</button></div>
     <div class="row staff-toolbar">
-      <button type="button" class="btn btn-primary" data-open="register">직원 아이디 등록</button>
-      <button type="button" class="btn" data-open="invite">이메일 초대</button>
-      <button type="button" class="btn" data-open="batch">일괄 초대</button>
+      <button type="button" class="btn btn-primary" data-open="phones">휴대폰 등록 · 일괄 발급</button>
+      <button type="button" class="btn" data-open="register">신규 직원 등록</button>
       <button type="button" class="btn" data-open="test">테스트 계정</button>
       <button type="button" class="btn" data-open="history">초대 내역</button>
     </div>
     <p data-status role="status"></p><p data-error role="alert" class="text-danger"></p>
     <div class="staff-panel" hidden>
       <div class="row-between"><h3 data-title></h3><button type="button" class="btn btn-sm" data-close>닫기</button></div>
+      <div data-panel="phones" hidden>
+        <p>① 본인 번호 확인 → ② 번호 저장 → ③ 대상 선택 후 임시 비밀번호 발급 → ④ 직원이 문자 인증 후 비밀번호 변경</p>
+        <p>번호 저장만 하면 기존 로그인은 유지됩니다. 발급 시 직원의 기존 로그인이 중지됩니다. 관리자 본인은 최초 문자 인증을 완료하면 전환됩니다.</p>
+        <div class="scroll-x"><table class="data"><thead><tr><th>발급</th><th>직원</th><th>조직</th><th>휴대폰 아이디</th><th>진행 상태</th></tr></thead><tbody data-phone-list></tbody></table></div>
+        <div class="row"><button class="btn" type="button" data-save-phone>입력한 번호 저장</button>
+        <button class="btn btn-primary" type="button" data-issue-phone>선택 직원 임시 비밀번호 발급</button></div>
+        <div data-credentials hidden><p>직원 본인에게만 개별 전달하세요. 임시 비밀번호는 24시간 유효하며 이 화면을 닫거나 5분이 지나면 다시 볼 수 없습니다.</p>
+        <div data-results></div><button class="btn" type="button" data-hide>발급 결과 숨기기</button></div>
+      </div>
       <form class="row" data-panel="register" hidden>
         <label>직원 이름<input class="input" name="name" required maxlength="100"></label>
-        <label>직원 아이디<input class="input" name="username" required minlength="4" maxlength="32" autocomplete="off" autocapitalize="none" placeholder="영문으로 시작하는 4~32자"></label>
+        <label>본인 휴대폰 아이디<input class="input" name="phone" type="tel" required maxlength="13" autocomplete="off" placeholder="010-0000-0000"></label>
         <label>업무 권한<select name="role" class="select" required></select></label>
-        <label>초기 비밀번호<input class="input" name="password" type="password" required autocomplete="new-password" minlength="12" maxlength="128" placeholder="12자 이상"></label>
-        <label>비밀번호 확인<input class="input" name="repeat" type="password" required autocomplete="new-password"></label>
-        <button class="btn btn-primary">아이디 발급</button>
+        <button class="btn btn-primary">등록 후 발급 준비</button>
       </form>
       <form class="row" data-panel="invite" hidden>
         <label>직원 이름<input class="input" name="name" maxlength="100" required></label>
@@ -108,9 +114,68 @@ export async function mountStaffDirectory(root,{rpc,call,recover,initial}){
       busy=false;section.inert=false;section.removeAttribute('aria-busy');
     }
   }
+  let phones=new Map(),available=false,hideTimer;
+  const phoneList=find('[data-phone-list]'),results=find('[data-results]');
+  function clearResults(){
+    clearTimeout(hideTimer);results.replaceChildren();find('[data-credentials]').hidden=true;
+  }
+  find('[data-hide]').onclick=clearResults;
+  async function fetchPhones(){
+    phones.clear();available=false;
+    const response=await call('staff-day',{action:'list'});
+    phones=new Map(response.rows.map(r=>[r.id,r]));available=true;
+  }
+  function mobileRows(){
+    phoneList.replaceChildren();
+    if(!available){cell(phoneList.insertRow(),'인증 서버 응답을 확인한 뒤 새로고침하세요.').colSpan=5;return;}
+    for(const row of data.members.filter(m=>m.active&&accountType(m.email)!=='테스트')){
+      const saved=phones.get(row.id),tr=phoneList.insertRow();
+      const name=saved?.person||row.name;
+      const pick=document.createElement('input');pick.type='checkbox';pick.disabled=!saved;
+      pick.setAttribute('aria-label',name+' 발급 선택');
+      const input=document.createElement('input');input.type='tel';input.autocomplete='off';input.maxLength=13;
+      input.className='input';input.value=saved?.phone||'';input.placeholder='010-0000-0000';input.setAttribute('aria-label',name+' 휴대폰');
+      cell(tr,'').append(pick);cell(tr,name);cell(tr,saved?.org||label(row.role));cell(tr,'').append(input);
+      cell(tr,saved?.state||'번호 미등록');
+      tr.entry={row,saved,pick,input,name};
+    }
+  }
+  function processPhones(issue){return work(async()=>{
+    if(!available)throw Error('새로고침 후 다시 확인하세요.');
+    if(results.childElementCount)throw Error('앞서 발급된 결과를 전달한 후 숨기기를 눌러 주세요.');
+    const entries=Array.from(phoneList.rows,tr=>tr.entry).map(e=>({...e,phone:e.input.value.trim().replace(/[ -]/g,'')}));
+    const targets=entries.filter(e=>issue?e.pick.checked:e.phone&&e.phone!==e.saved?.phone);
+    if(!targets.length)throw Error(issue?'발급 대상을 선택하세요.':'저장할 변경 번호가 없습니다.');
+    for(const e of targets){
+      if(!/^010[0-9]{8}$/.test(e.phone)||entries.filter(t=>t.phone===e.phone).length!==1)throw Error(e.name+' 번호의 길이와 중복을 확인하세요.');
+      if(!issue&&e.saved&&e.saved.state!=='번호 등록')throw Error('전환한 직원은 변경된 번호를 확인한 후 해당 직원을 선택해 재발급하세요.');
+      if(issue&&e.saved?.phone!==e.phone&&e.saved?.state==='번호 등록')throw Error('번호를 먼저 저장하세요.');
+    }
+    if(issue&&!confirm(targets.map(e=>e.name+' · '+e.phone.slice(-4)).join('\n')+'\n총 '+targets.length+'명에게 개인별 임시 비밀번호를 발급할까요? 기존 로그인과 이전 임시 비밀번호가 중단됩니다.'))return;
+    let count=0;
+    try{
+      for(const e of targets){
+        if(!section.isConnected)break;
+        const result=await call('staff-day',{action:issue?'issue':'prepare',target:e.row.id,revision:e.saved?.revision,phone:e.phone});
+        if(!result.ok)throw Error('처리 결과 확인 필요');
+        count++;
+        if(issue){
+          const line=document.createElement('p'),secret=document.createElement('code');
+          secret.textContent=result.temp;line.append(e.name+' · '+e.phone.slice(-4)+'  ',secret);results.append(line);
+          find('[data-credentials]').hidden=false;
+          clearTimeout(hideTimer);hideTimer=setTimeout(clearResults,300000);
+        }
+      }
+    }finally{
+      status.textContent=(issue?'임시 비밀번호 발급 ':'번호 저장 ')+count+' / '+targets.length+'명';
+      try{await fetchPhones();}finally{mobileRows();paint();}
+    }
+  });}
+  find('[data-save-phone]').onclick=()=>processPhones(false);
+  find('[data-issue-phone]').onclick=()=>processPhones(true);
   function closeEditor(){editor?.remove();editor=null;}
   function closePanel(){
-    panel.hidden=true;
+    panel.hidden=true;clearResults();phoneList.replaceChildren();
     for(const item of section.querySelectorAll('[data-panel]'))item.hidden=true;
     for(const trigger of section.querySelectorAll('[data-open]'))trigger.setAttribute('aria-expanded','false');
     register.reset();invite.reset();clearBatch();clearTest();
@@ -119,7 +184,7 @@ export async function mountStaffDirectory(root,{rpc,call,recover,initial}){
     const target=find('[data-panel="'+key+'"]');
     const trigger=find('[data-open="'+key+'"]');
     closeEditor();closePanel();
-    panel.hidden=false;target.hidden=false;
+    panel.hidden=false;target.hidden=false;if(key==='phones')mobileRows();
     trigger.setAttribute('aria-expanded','true');
     find('[data-title]').textContent=trigger.textContent;
     target.querySelector('input,textarea')?.focus();
@@ -132,7 +197,7 @@ export async function mountStaffDirectory(root,{rpc,call,recover,initial}){
     const visible=data.members.filter(r=>
       (!roleFilter.value||r.role===roleFilter.value)&&
       (!stateFilter.value||String(r.active)===stateFilter.value)&&
-      (r.name+' '+displayLoginIdentity(r.email)).toLowerCase().includes(term)
+      ([r.name,displayLoginIdentity(r.email),phones.get(r.id)?.person,phones.get(r.id)?.org,phones.get(r.id)?.phone].join(' ')).toLowerCase().includes(term)
     );
     const active=data.members.filter(r=>r.active).length;
     find('[data-count]').textContent='조회 '+visible.length+'명 / 전체 '+data.members.length+'명 · 사용 중 '+active+' · 중지 '+(data.members.length-active);
@@ -140,8 +205,12 @@ export async function mountStaffDirectory(root,{rpc,call,recover,initial}){
     for(const row of visible){
       const tr=members.insertRow(),type=accountType(row.email);
       const identity=displayLoginIdentity(row.email);
-      cell(tr,row.name+(row.id===data.self?' (나)':'')).className='t-title';
-      cell(tr,identity);cell(tr,type);cell(tr,label(row.role));
+      const mobile=phones.get(row.id);
+      const title=cell(tr,(mobile?.person||row.name)+(row.id===data.self?' (나)':''));
+      title.className='t-title';
+      if(mobile?.org){const org=document.createElement('div');org.className='small muted';org.textContent=mobile.org;title.append(org);}
+      cell(tr,mobile?'010-****-'+mobile.phone.slice(-4)+(mobile.enrolled||identity.startsWith('mob_')?'':' · 기존 '+identity):identity);
+      cell(tr,mobile?.state||type);cell(tr,label(row.role));
       const badge=document.createElement('span');
       badge.className='badge '+(row.active?'green':'gray');
       badge.textContent=row.active?'사용 중':'중지';
@@ -152,7 +221,7 @@ export async function mountStaffDirectory(root,{rpc,call,recover,initial}){
       if(!lastAdmin&&roles[row.role]){
         controls.append(action(row.active?'중지':'재개',()=>work(()=>update(row,row.name,row.role,!row.active)),row.active?'btn-danger':''));
       }
-      if(type==='이메일'&&row.active&&row.email?.includes('@')){
+      if(!mobile?.enrolled&&type==='이메일'&&row.active&&row.email?.includes('@')){
         controls.append(action('비밀번호 재설정 메일',()=>work(async()=>{
           if(confirm(identity+' 주소로 비밀번호 재설정 메일을 보낼까요?'))status.textContent=await recover(row.email);
         })));
@@ -203,7 +272,9 @@ export async function mountStaffDirectory(root,{rpc,call,recover,initial}){
   async function load(snapshot){
     const next=snapshot??await rpc('tms_staff_list');
     if(!section.isConnected)return;
-    data=next;paint();
+    data=next;
+    try{await fetchPhones();}catch{error.textContent='직원 인증 현황을 불러오지 못했습니다. 새로고침하세요.';}
+    paint();
     const history=find('[data-invites]');history.replaceChildren();
     for(const r of data.invitations){
       const tr=history.insertRow();
@@ -219,23 +290,29 @@ export async function mountStaffDirectory(root,{rpc,call,recover,initial}){
     trigger.onclick=()=>find('[data-panel="'+trigger.dataset.open+'"]').hidden?openPanel(trigger.dataset.open):closePanel();
   }
   find('[data-close]').onclick=closePanel;
-  find('[data-refresh]').onclick=()=>work(load);
+  find('[data-refresh]').onclick=()=>work(async()=>{closePanel();await load();});
   search.oninput=roleFilter.onchange=stateFilter.onchange=paint;
   register.onsubmit=e=>{
     e.preventDefault();
     const fields=register.elements;
     work(async()=>{
-      const name=fields.name.value.trim(),username=staffAccountId(fields.username.value),role=fields.role.value;
+      const name=fields.name.value.trim(),phone=fields.phone.value.replace(/[ -]/g,''),role=fields.role.value;
       if(!name||!regularRoles.includes(role))throw Error('이름과 업무 권한을 확인하세요.');
-      if(fields.password.value.length<12)throw Error('초기 비밀번호를 12자 이상으로 입력하세요.');
-      if(fields.password.value!==fields.repeat.value)throw Error('입력한 비밀번호가 일치하지 않습니다.');
-      if(!confirm(name+' · '+username+' · '+label(role)+' 계정을 발급할까요?'))return;
-      try{
-        const result=await call('/functions/v1/staff-issue-account',{name,username,role,password:fields.password.value});
-        if(!result.ok)throw Error('계정 발급 상태를 확인하세요.');
-        status.textContent=result.message||'계정을 등록했습니다.';
-        closePanel();search.value=roleFilter.value=stateFilter.value='';await load();
-      }finally{fields.password.value=fields.repeat.value='';}
+      if(!available||!/^010[0-9]{8}$/.test(phone))throw Error('인증 서버와 휴대폰 번호를 확인하세요.');
+      if([...phones.values()].some(r=>r.phone===phone))throw Error('등록된 번호입니다. 기존 직원 목록을 확인하세요.');
+      if(data.members.some(r=>r.name===name&&r.role===role))throw Error('같은 이름과 권한의 계정이 있습니다. 기존 계정의 번호를 확인하세요.');
+      if(!confirm(name+' · '+phone.slice(-4)+' · '+label(role)+' 직원으로 등록할까요? 임시 비밀번호는 별도로 발급합니다.'))return;
+      const username=staffAccountId('mob_'+crypto.randomUUID().replaceAll('-','').slice(0,24));
+      const result=await call('staff-issue-account',{name,username,role,password:'Aa9!'+crypto.randomUUID()});
+      if(!result.ok)throw Error('계정 등록 상태를 확인하세요.');
+      closePanel();search.value=roleFilter.value=stateFilter.value='';
+      status.textContent='계정 생성 완료 · 번호 연결이 끝나지 않으면 휴대폰 등록에서 기존 직원을 선택하세요.';
+      await load();
+      const target=data.members.find(r=>r.email===username+'@mm-staff.invalid');
+      if(!target||!available)throw Error('직원 목록에서 번호 연결을 확인하세요.');
+      await call('staff-day',{action:'prepare',target:target.id,phone});
+      await load();openPanel('phones');
+      status.textContent='직원과 번호 등록 완료 · 발급 대상에 체크하세요.';
     });
   };
   invite.onsubmit=e=>{

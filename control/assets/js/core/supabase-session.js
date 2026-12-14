@@ -10,19 +10,22 @@ export const resetWorkspacePassword=email=>requestPasswordRecovery(email,config)
 export const workspaceProfile=()=>profile;
 export const workspaceSession=()=>session;
 export const supabaseAuthenticated=()=>!!(session?.access_token&&profile&&session.expiresAt>Date.now());
+const DAY=86400000;
+const dayExpired=()=>session&&(!Number.isSafeInteger(session.deadline)||Date.now()>=session.deadline||session.deadline>Date.now()+DAY);
+for(const event of ['pageshow','focus','visibilitychange'])window.addEventListener(event,()=>{if(dayExpired())void expireSession();});
 let deadlineTimer, warningTimer, warnedDevice;
 function armDeviceDeadline(){
  clearTimeout(deadlineTimer);
  clearTimeout(warningTimer);
- if(!session?.device||!Number.isFinite(session.deviceExpiresAt))return;
- const id=session.device, remaining=session.deviceExpiresAt-Date.now();
+ if(!session?.deadline)return;
+ const id=session.user.id, remaining=session.deadline-Date.now();
  if(remaining>0&&warnedDevice!==id)warningTimer=setTimeout(()=>{
-   if(session?.device!==id)return;
+   if(session?.user?.id!==id)return;
    warnedDevice=id;
    window.dispatchEvent(new Event('workspace-device-expiring'));
  },Math.max(0,remaining-10*60*1000));
  deadlineTimer=setTimeout(()=>{
-   if(session?.device&&session.deviceExpiresAt<=Date.now())void expireSession();
+   if(dayExpired())void expireSession();else armDeviceDeadline();
  },Math.max(0,remaining));
 }
 function persist(){armDeviceDeadline();sessionStorage.setItem(KEY,JSON.stringify(session));}
@@ -147,6 +150,7 @@ async function fetchJson(path,body,{auth=true,method='POST',timeoutMs=60000,sign
 }
 async function ensureToken(){
  if(!session)throw Error('개인 이메일로 로그인하세요.');
+ if(dayExpired()){await expireSession();throw Error('24시간 로그인 기간이 끝났습니다. 다시 로그인하세요.');}
  if(session.device&&(!deviceLoginEnabled()||!(session.deviceExpiresAt>Date.now()))){await expireSession();throw Error('이 브라우저의 로그인 유지가 해제되었습니다.');}
  if(session.expiresAt>Date.now()+60000)return;
  if(!refreshing){
@@ -159,7 +163,7 @@ async function ensureToken(){
      const next=await fetchJson('/auth/v1/token?grant_type=refresh_token',{refresh_token:saved?.refresh||current.refresh_token},{auth:false,timeoutMs:15000});
      if(epoch!==generation||(id&&deviceId()!==id))throw Error('로그인 계정이 변경되었습니다.');
      if(!next.access_token||!next.refresh_token||!(next.expires_in>0)||next.user?.id!==current.user?.id)throw Error('로그인 갱신 응답을 확인할 수 없습니다.');
-     const renewed={...next,expiresAt:Date.now()+next.expires_in*1000,nonce:current.nonce,...(id?{device:id,deviceWorkspace:saved.first,deviceExpiresAt:saved.expiresAt}:{})};
+     const renewed={...next,deadline:current.deadline,expiresAt:Date.now()+next.expires_in*1000,nonce:current.nonce,...(id?{device:id,deviceWorkspace:saved.first,deviceExpiresAt:saved.expiresAt}:{})};
      if(id)await writeDevice(id,renewed,saved.issuedAt);
      if(epoch!==generation||(id&&deviceId()!==id)){if(id)forgetDevice(id);throw Error('로그인이 변경되었습니다.');}
      session=renewed;persist();
@@ -189,7 +193,10 @@ export async function initSupabaseSession(settings){
  if(settings.supabase?.url!==PROJECT||typeof settings.supabase.publishableKey!=='string')throw Error('운영 DB 연결 설정 오류');
  config=settings.supabase;
  try{session=JSON.parse(sessionStorage.getItem(KEY)||'null');}catch{session=null;}
- if(session?.device&&!Number.isFinite(session.deviceExpiresAt)){
+ if(session&&!session.deadline){
+   session.deadline=session.device?Math.min(session.deviceExpiresAt,session.deviceExpiresAt-13*DAY):Number(session.expiresAt);
+ }
+ if(session?.device&&(!Number.isFinite(session.deviceExpiresAt)||session.deviceExpiresAt!==session.deadline)){
    rememberRecoverySlot(session.user?.id,session.nonce);
    const oldDevice=session.device;
    session=null;profile=null;generation++;
@@ -208,7 +215,7 @@ export async function initSupabaseSession(settings){
        return purgeSessionDatabases({user:{id:old.userId},nonce:old.first},true);
      });
      if(!saved?.userId||!saved.refresh){await forgetDevice(id);await clearSupabaseSession();return true;}
-     session={user:{id:saved.userId},nonce:saved.first,deviceWorkspace:saved.first,device:id,deviceExpiresAt:saved.expiresAt,expiresAt:0};
+     session={user:{id:saved.userId},nonce:saved.first,deviceWorkspace:saved.first,device:id,deviceExpiresAt:saved.expiresAt,deadline:saved.expiresAt,expiresAt:0};
    }
  }
  if(session){
@@ -227,6 +234,15 @@ export async function initSupabaseSession(settings){
  }
  return true;
 }
+export async function staffPhoneLogin(data){
+ const epoch=generation;
+ const response=await fetchJson('/functions/v1/staff-day',data,{auth:false,timeoutMs:35000});
+ if(data.action==='start')return response;
+ if(!response.access_token||!response.refresh_token||!response.deadline||!response.user?.id)throw Error('인증 응답을 확인하세요.');
+ if(epoch!==generation)throw Error('로그인 화면이 변경되었습니다.');
+ await clearSupabaseSession();
+ return finishStaffLogin(response,generation);
+}
 export async function supabaseLogin(email,password){
  await clearSupabaseSession();
  const epoch=generation;let next;
@@ -237,9 +253,12 @@ export async function supabaseLogin(email,password){
   if(e.code==='email_not_confirmed')throw Error('초대 메일에서 계정 확인과 비밀번호 설정을 먼저 완료해 주세요.');
   throw e;
  }
+ return finishStaffLogin(next,epoch);
+}
+async function finishStaffLogin(next,epoch){
  if(generation!==epoch)throw Error('다른 로그인 요청이 진행되었습니다.');
  const previousSlot=recoverySlot(next.user?.id);
- session={...next,expiresAt:Date.now()+next.expires_in*1000,nonce:crypto.randomUUID()};
+ session={...next,deadline:Math.min(next.deadline||Infinity,Date.now()+DAY),expiresAt:Date.now()+next.expires_in*1000,nonce:crypto.randomUUID()};
  try{
    await loadProfile();
    // cacheScope also checks the current role and permission revision.
@@ -283,7 +302,7 @@ export async function workspaceAction(action,payload={}){
 export async function workspaceWrite(command){const result=await fetchJson('/functions/v1/workspace-write',command);if(!result.ok)throw Error(result.error||'운영 원장 저장 실패');return result.data;}
 export async function issueDriverAccount(input){const result=await fetchJson('/functions/v1/staff-driver-account',input);if(!result.ok)throw Error(result.error||'기사 계정 발급 실패');return result;}
 export function staffAccountAction(action,body){
- if(!['staff-invite','staff-issue-account','staff-test-account'].includes(action))throw Error('지원하지 않는 계정 작업입니다.');
+ if(!['staff-invite','staff-issue-account','staff-test-account','staff-day'].includes(action))throw Error('지원하지 않는 계정 작업입니다.');
  return fetchJson('/functions/v1/'+action,body);
 }
 export const issuePartnerAccount=input=>fetchJson('/functions/v1/partner-account-issue',input);

@@ -29,7 +29,7 @@ export function needsLocalSetup(){return !sharedMode()&&['localhost','127.0.0.1'
 export async function createLocalAccount(username,password){
   if(await initSharedAccess()||!needsLocalSetup())throw Error('로컬 체험 계정을 설정할 수 없습니다.');
   username=username.trim();
-  if(!/^[A-Za-z0-9_-]{3,40}$/.test(username)||password.length<10||password.length>128)throw Error('아이디는 영문·숫자·밑줄·하이픈 3~40자, 비밀번호는 10~128자로 입력하세요.');
+  if(!/^[A-Za-z0-9_-]{3,40}$/.test(username)||Array.from(password).length < 12||password.length>128)throw Error('아이디는 영문·숫자·밑줄·하이픈 3~40자, 비밀번호는 12~128자로 입력하세요.');
   const account=await makeAccount(username,password);
   if(!needsLocalSetup())throw Error('이미 계정이 설정되었습니다. 다시 로그인하세요.');
   localStorage.setItem(ACCOUNT_KEY,JSON.stringify(account));
@@ -80,7 +80,7 @@ export async function changeAccount({ currentPassword, username, password }) {
   if (await derive(currentPassword, account.salt) !== account.hash) throw Error('현재 비밀번호가 일치하지 않습니다.');
   username = username.trim();
   if (!/^[A-Za-z0-9_-]{3,40}$/.test(username)) throw Error('아이디는 영문·숫자·밑줄·하이픈 3~40자로 입력하세요.');
-  if (password && (password.length < 10 || password.length > 128)) throw Error('새 비밀번호는 10~128자로 입력하세요.');
+  if (password && (Array.from(password).length < 12 || password.length > 128)) throw Error('새 비밀번호는 12~128자로 입력하세요.');
   const updated = password ? await makeAccount(username, password) : { ...account, username, revision: crypto.randomUUID() };
   localStorage.setItem(ACCOUNT_KEY, JSON.stringify(updated));
   sessionStorage.removeItem(SESSION_KEY);

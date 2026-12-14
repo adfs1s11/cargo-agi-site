@@ -17,6 +17,9 @@ async function inspect(dir = '') {
   }
 }
 await inspect();
+const accountPages=['config.json','pilot.css','staff-named-account-ui.js','staff-test-account-ui.js','reset.html','reset.js','accept.html','accept.js'];
+for(const file of files)if(file.startsWith('control/supabase-pilot/')&&!accountPages.includes(path.basename(file)))throw Error('Unexpected account asset '+file);
+for(const file of accountPages)requireFile('control/supabase-pilot/'+file,'Account assets');
 if (files.has('.well-known/security.txt') && !publishableSecurityNotice(await readFile(path.join(root,'.well-known/security.txt'),'utf8')))
   throw Error('Invalid or expired security contact notice.');
 const text = file => readFile(path.join(root,file),'utf8');
@@ -33,8 +36,8 @@ function checkRef(ref, source) {
 }
 for (const file of ['CNAME','.nojekyll','robots.txt','index.html','control/index.html','control/customer/index.html','control/truck-customer/index.html','control/driver/index.html','control/driver-app/index.html','control/review/index.html','control/shared-access.json','control/sw.js','control/templates/district-contract-v1.xlsx','control/driver-app/config.json','control/driver/config.json','control/supabase-pilot/config.json','control/driver-app/manifest.json','control/manifest.webmanifest']) requireFile(file,'Pages');
 for (const name of ['index.html','partner.js','partner.css']) requireFile('control/partner/'+name,'Partner portal');
-for (const name of ['accept','reset','migration','auxiliary','import','workspace'])
-  requireFile('control/supabase-pilot/'+name+'.html','Account and migration pages');
+for (const name of ['accept','reset'])
+  requireFile('control/supabase-pilot/'+name+'.html','Account pages');
 for (const name of ['AGENTS.md','control/gov24-helper.zip','control/supabase-pilot/staff.html','control/supabase-pilot/staff.js','control/apps-script/Code.gs','control/apps-script/MainBoardReadOnly.gs','control/supabase-pilot/index.html','control/supabase-pilot/hancom-registration.js'])
   if (files.has(name)) throw Error('Internal file published: '+name);
 for (const name of [
@@ -128,6 +131,15 @@ const worker = 'control/sw.js';
 const cacheList = (await text(worker)).match(/const ASSETS = (\[[\s\S]*?\]);/);
 if (!cacheList) throw Error('Could not validate service worker files.');
 const resources = JSON.parse(cacheList[1]);
+const tag=(await text(worker)).match(/const CACHE = CACHE_PREFIX \+ '(r-[\da-f]{16})'/)?.[1];
+if(!tag)throw Error('Missing deployment version');
+for(const prefix of ['','partner/','customer/','driver-app/','driver/','truck-customer/']){
+  const html=await text('control/'+prefix+'index.html');
+  for(const [,ref] of html.matchAll(/(?:href|src)=["']([^"']+\.(?:js|css)(?:\?[^"']*)?)["']/g)){
+    if(!ref.includes('://')&&!ref.endsWith('?v='+tag))throw Error('Application version mismatch '+ref);
+  }
+}
+for(const ref of resources)if(/\.(js|css)(\?|$)/.test(ref)&&!ref.endsWith('?v='+tag))throw Error('Cache version mismatch '+ref);
 if(new Set(resources.map(url=>url.split('?')[0])).size!==resources.length)throw Error('Duplicate service worker paths.');
 for(const value of Object.values(JSON.parse(staffPage.match(/<script type="importmap">([\s\S]*?)<\/script>/)[1]).imports))if(!resources.includes(value))throw Error('Service worker and import map versions differ: '+value);
 for(const ref of resources) checkRef(ref,worker);
