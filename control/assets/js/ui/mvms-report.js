@@ -26,7 +26,7 @@ function tableRow(item){
     '<td>'+lines([source&&'SONA '+(locationOf(source)||'미입력'),o&&'배차 '+(o.position||'미입력')])+'</td>'+
     '<td>'+lines([...notes.filter(note=>note!=='미출고'),...changes,source?.dealerGroup,source?.note])+'</td></tr>';
 }
-export function openMvms(day,orders){
+export function openMvms(day,orders,initial='sona'){
   const refreshMs=30*60*1000;
   let stopRefresh=()=>{};
   const body='<div class="toolbar"><button type="button" class="btn btn-primary" data-sync>구글시트 최신 불러오기</button><button class="btn" data-reload>저장 자료 다시 조회</button><a class="btn btn-ghost" target="_blank" rel="noreferrer noopener" href="'+reportUrl+'">SONA 출고 리포트 열기</a></div>'+
@@ -36,7 +36,7 @@ export function openMvms(day,orders){
     '<label>SONA 엑셀 <input data-file type="file" accept=".xls,.xlsx"></label> <label>원본 조회 시각 (한국시간) <input data-time type="datetime-local"></label>'+
     '<p data-preview></p><label><input type="checkbox" data-all>선택한 일자의 전체 조회 결과와 대수를 확인했습니다.</label> <button class="btn btn-primary" data-apply disabled>공유 자료로 반영</button></details><p role="status" data-msg></p>';
   const tabs='<div class="toolbar" role="group" aria-label="출고장 선택"><button type="button" class="btn btn-primary" data-sona aria-pressed="true">벤츠 · SONA</button><button type="button" class="btn" data-ph aria-pressed="false">테슬라 · PH선광</button></div>';
-  openModal({title:'미출고 차량 조회',sub:day+' · 딜러도착일 기준',size:'wide',body:tabs+'<section data-benz>'+body+'</section><section data-tesla hidden></section>',foot:'<button class="btn" data-close>닫기</button>',onClose:()=>stopRefresh(),onMount(el,close){
+  openModal({title:initial==='ph'?'출고 리포트 조회':'미출고 차량 조회',sub:day+' · 딜러도착일 기준',size:'wide',body:tabs+'<section data-benz>'+body+'</section><section data-tesla hidden></section>',foot:'<button class="btn" data-close>닫기</button>',onClose:()=>stopRefresh(),onMount(el,close){
     const benz=el.querySelector('[data-benz]'),tesla=el.querySelector('[data-tesla]');
     const q=s=>benz.querySelector(s),say=t=>{q('[data-msg]').textContent=t;};
     let ph;
@@ -45,7 +45,8 @@ export function openMvms(day,orders){
       if(btn.getAttribute('aria-pressed')==='true')return;
       benz.hidden=i===1;tesla.hidden=i===0;
       buttons.forEach(b=>{b.classList.toggle('btn-primary',b===btn);b.setAttribute('aria-pressed',String(b===btn));});
-      if(i===1){ph??=mountPh(tesla,day,orders);ph.load();}
+      if(i===1){ph??=mountPh(tesla,day,orders,initial==='ph');ph.load();}
+      else if(!snap)reload();
       else scheduledRead();
     });
     let snap=null,locations=[],plan=null,filter='all',auditFilter='attention',busy=false,seq=0,yardFailed=false,closed=false;
@@ -148,6 +149,7 @@ export function openMvms(day,orders){
     document.addEventListener('visibilitychange',scheduledRead);
     window.addEventListener('hashchange',close,{once:true});
     stopRefresh=()=>{ph?.stop();window.removeEventListener('hashchange',close);closed=true;clearInterval(timer);document.removeEventListener('visibilitychange',scheduledRead);};
-    reload();
+    if(initial==='ph')buttons[1].click();
+    else reload();
   }});
 }
