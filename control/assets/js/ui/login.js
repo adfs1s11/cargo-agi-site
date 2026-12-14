@@ -30,9 +30,9 @@ export default function renderLogin(view) {
     view.querySelector('#login-submit').after(recovery);
     recovery.textContent='기존 이메일 계정 비밀번호 재설정';
     view.querySelector('#login-error').insertAdjacentHTML('beforebegin',`<div id="staff-sms" hidden>
-      <p>본인 휴대폰으로 보낸 인증번호를 5분 안에 입력하세요.</p>
+      <div id="staff-code-step"><p>문자 발송 후 5분 안에 인증과 첫 비밀번호 설정을 마쳐 주세요.</p>
       <label for="staff-code">문자 인증번호</label><input id="staff-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}">
-      <div id="staff-first" hidden><p>임시 비밀번호를 본인만 아는 비밀번호로 바꿔 주세요.</p>
+      </div><div id="staff-first" hidden><p>문자 인증 완료 · 임시 비밀번호와 다른 개인 비밀번호를 설정해 주세요.</p>
       <label for="staff-new">새 비밀번호 · 12자 이상, 최대 72바이트</label><input id="staff-new" type="password" autocomplete="new-password" maxlength="72">
       <label for="staff-repeat">새 비밀번호 확인</label><input id="staff-repeat" type="password" autocomplete="new-password" maxlength="72"></div>
       <button id="staff-back" class="btn" type="button">다시 로그인 · 문자 재요청</button></div>`);
@@ -74,11 +74,22 @@ export default function renderLogin(view) {
           view.querySelector('label[for="login-password"]').hidden=true;
           view.querySelector('#login-recovery').hidden=true;
           view.querySelector('#staff-sms').hidden=false;code.required=true;
-          view.querySelector('#staff-first').hidden=!challenge.first;
-          fresh.required=repeat.required=challenge.first;code.focus();return;
+          if(!challenge.first)view.querySelector('#staff-code-step p').textContent='본인 휴대폰으로 보낸 인증번호를 5분 안에 입력하세요.';
+          code.focus();return;
+        }
+        if(challenge.first&&!challenge.checked){
+          button.textContent='문자 인증 확인 중…';
+          const proof=await staffPhoneLogin({action:'check',phone,challenge:challenge.challenge,ticket:challenge.ticket,code:code.value});
+          if(!button.isConnected)return;
+          challenge={first:true,checked:true,ticket:proof.ticket,challenge:proof.challenge};
+          code.value='';code.required=false;code.disabled=true;
+          view.querySelector('#staff-code-step').hidden=true;
+          view.querySelector('#staff-first').hidden=false;
+          fresh.required=repeat.required=true;fresh.focus();return;
         }
         if(challenge.first&&(fresh.value!==repeat.value||Array.from(fresh.value).length<12||new TextEncoder().encode(fresh.value).length>72))throw Error('새 비밀번호 두 칸과 길이를 확인하세요.');
-        signedIn=await staffPhoneLogin({action:'verify',phone,challenge:challenge.challenge,ticket:challenge.ticket,code:code.value,next:challenge.first?fresh.value:undefined});
+        const proof={phone,challenge:challenge.challenge,ticket:challenge.ticket};
+        signedIn=await staffPhoneLogin(challenge.first?{...proof,action:'finish',next:fresh.value}:{...proof,action:'verify',code:code.value});
       }else for(let attempt=0;attempt<=3;attempt++){
         try{signedIn=await login(id,password);break;}
         catch(e){
@@ -99,6 +110,6 @@ export default function renderLogin(view) {
       }
       location.reload();
     } catch (e) { error.textContent = e.message || '로그인에 실패했습니다. 연결 상태를 확인하세요.'; }
-    finally { button.disabled = false;button.textContent=challenge?(challenge.first?'변경하고 로그인':'인증하고 로그인'):needsLocalSetup()?'계정 설정 후 로그인':'로그인'; }
+    finally { button.disabled = false;button.textContent=challenge?(challenge.checked?'비밀번호 변경 후 로그인':challenge.first?'문자 인증 확인':'인증하고 로그인'):needsLocalSetup()?'계정 설정 후 로그인':'로그인'; }
   };
 }

@@ -237,7 +237,10 @@ export async function initSupabaseSession(settings){
 export async function staffPhoneLogin(data){
  const epoch=generation;
  const response=await fetchJson('/functions/v1/staff-day',data,{auth:false,timeoutMs:35000});
- if(data.action==='start')return response;
+ if(data.action==='start'||data.action==='check'){
+  if(epoch!==generation||!response?.challenge||!response.ticket)throw Error('인증 요청을 다시 시작하세요.');
+  return response;
+ }
  if(!response.access_token||!response.refresh_token||!response.deadline||!response.user?.id)throw Error('인증 응답을 확인하세요.');
  if(epoch!==generation)throw Error('로그인 화면이 변경되었습니다.');
  await clearSupabaseSession();
