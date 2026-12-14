@@ -64,6 +64,12 @@ export function renderShowrooms(view){
  <label data-channel-wrap hidden>이 거래처의 안내 방식<select class="select" data-channel><option value="sms">전시장 담당자 문자</option><option value="external">거래처 자체 시스템</option><option value="internal">사내 처리</option></select></label><button class="btn" data-save-channel hidden>안내 방식 저장</button>
  <div class="row" data-phase-tabs role="group" aria-label="배송 단계"></div></div>
  <label>기사·차량번호·도착지·차종·차대번호 검색 <input class="input" type="search" data-search></label>
+ <section data-receipts hidden class="sms-receipts">
+  <div class="row-between"><h3>문자 발송 결과</h3><div class="row"><button type="button" class="btn" data-stats-assigned>배정 문자</button><button type="button" class="btn" data-stats-departed>출발 문자</button><button type="button" class="btn" data-check-status>결과 새로고침</button></div></div>
+  <div class="sms-stats" data-receipt-stats></div>
+  <div class="row"><button type="button" class="btn btn-primary" data-only-unsent>미발송만 선택</button><button type="button" class="btn" data-stats-all>결과 필터 해제</button></div>
+  <p class="small" data-stats-note></p>
+ </section>
  <p role="status" data-count></p><div class="row" data-bulk hidden><button type="button" class="btn btn-primary" data-batch-open>선택 문자 미리보기</button><strong data-batch-info role="status"></strong></div><div class="table-wrap" data-orders></div></section>`;
  const el=k=>view.querySelector('[data-'+k+']'),form=view.querySelector('form'),f=form.elements;
  let contacts=[],rows=[],ticket=0,locked=false,loaded=false,editingRevision=0,phaseFilter='all';
@@ -101,7 +107,7 @@ function customersAllowed(){
   return desk&&loaded&&!practice&&scope().brand!=='TESLA';
  }
  function eligible(r){
-  return customersAllowed()&&desk.canSend&&!r.reason&&!r.external&&r.last4&&['ready','failed'].includes(r.status)&&['assigned','departed'].includes(r.phase);
+  return customersAllowed()&&desk.canSend&&!r.reason&&!r.external&&r.last4&&r.status==='ready'&&['assigned','departed'].includes(r.phase);
  }
  function renderDesk(){
   el('center').hidden=!customersAllowed();
@@ -110,7 +116,7 @@ function customersAllowed(){
   const brandName=brands.get(brand)||brand;
   const total=rows.length;
   const tag=desk.sealed?'마감 완료':desk.changed?'재확인 필요':'미마감';
-  el('summary').innerHTML=[[brandName+' · '+day,tag,!desk.sealed],['전체 운송',total+'건'],['기사 미배정',desk.missing+'건',desk.missing],['수신처·배차 확인',desk.issues+'건',desk.issues],['배정 문자 미접수',desk.pending+'건',desk.pending]].map(([name,val,warn])=>'<div class="'+(warn?'needs-review':'')+'">'+esc(name)+'<strong>'+esc(val)+'</strong></div>').join('');
+  el('summary').innerHTML=[[brandName+' · '+day,tag,!desk.sealed],['전체 운송',total+'건'],['기사 미배정',desk.missing+'건',desk.missing],['수신처·배차 확인',desk.issues+'건',desk.issues],['배정 문자 미발송',desk.pending+'대',desk.pending]].map(([name,val,warn])=>'<div class="'+(warn?'needs-review':'')+'">'+esc(name)+'<strong>'+esc(val)+'</strong></div>').join('');
   el('seal').disabled=!desk.canSend||!desk.closedOK||desk.sealed;
   el('clear').disabled=!desk.canSend||!desk.sealed;
   el('seal-info').textContent=!desk.canSend?'마감·일괄 발송은 관리자와 지정된 배차 담당자만 가능합니다.':desk.sealed?'확인자 '+desk.closedBy+' · '+kst(desk.closedAt):!total?'운송 없음':desk.missing||desk.issues?'기사와 수신처를 확인하세요.':desk.changed?'배차·문안 또는 담당자가 변경됐습니다. 다시 마감하세요.':'기사 배정과 수신처를 확인한 후 마감하세요.';
@@ -128,7 +134,7 @@ function customersAllowed(){
    for(const key of ['name','vehicle','phone'])el('d-'+key).checked=desk.templates.driver?.[key]??(key!=='phone');
    for(const key of ['assigned','departed','alert'])el(key).value=desk.templates[key];
   }
-  const label={save:'설정 저장',seal:'마감',clear:'마감 해제',alert:'내부 알림',customer:'고객 문자',ready:'발송 준비',empty:'오더 없음',accepted:'발송사 접수',failed:'발송 거절',sending:'접수 확인 중',uncertain:'결과 미확인',held:'보류',queued:'실행 대기',running:'확인 중',more:'다음 묶음 대기',done:'처리 완료',error:'확인 필요'};
+  const label={delivered:'전달 완료',delivery_failed:'전달 실패',save:'설정 저장',seal:'마감',clear:'마감 해제',alert:'내부 알림',customer:'고객 문자',ready:'발송 준비',empty:'오더 없음',accepted:'발송사 접수',failed:'발송 거절',sending:'접수 확인 중',uncertain:'접수 불명확',held:'보류',queued:'실행 대기',running:'확인 중',more:'다음 묶음 대기',done:'처리 완료',error:'확인 필요'};
   const time=v=>v?String(v).slice(0,2)+':'+String(v).slice(-2):'수동';
   el('trace').innerHTML=desk.runs.map(r=>'<p>'+time(r.slot)+' · '+esc(label[r.state]||r.state)+' · '+esc(r.info||'')+'</p>').join('')+
     (desk.events.length?'<div class="table-wrap"><table class="data"><thead><tr><th>최근 80건</th><th>담당자</th><th>구분</th><th>대상·상태</th><th>문안</th></tr></thead><tbody>'+desk.events.map(e=>'<tr><td>'+esc(kst(e.created))+'</td><td>'+esc(e.operator||'')+'</td><td>'+time(e.slot)+' · '+esc(label[e.event])+'</td><td>'+esc(e.caption)+' '+esc(label[e.outcome]||'')+'</td><td>'+(e.message?'<details><summary>내용</summary><pre>'+esc(e.message)+'</pre></details>':'—')+'</td></tr>').join('')+'</tbody></table></div>':'<p>기록된 마감·발송 내역이 없습니다.</p>');
@@ -205,25 +211,84 @@ function customersAllowed(){
    if(locked||running||t!==ticket||go.disabled)return;
    running=locked=true;go.disabled=back.disabled=true;
    if(date)date.disabled=period.disabled=true;
-   let ok=0,units=0,count=0,problem='';
+   const results={accepted:0,failed:0,uncertain:0,check:0,skipped:0};
+   let units=0,processed=0;
+   const cards=[...list.querySelectorAll('article')];
    try{
-    for(let i=0;i<items.length;i+=4){
+    for(let i=0;i<items.length;i+=2){
      if(!dialog.isConnected||t!==ticket)break;
+     const chunk=items.slice(i,i+2);
      progress.textContent='발송 중 '+(i+1)+' / '+items.length;
-     const r=await workspaceAction('showroom.notice',{...ctx,stage,mode:'batch',eta,stamp,items:items.slice(i,i+4)});
-     r.states.forEach((s,n)=>{if(s==='accepted')units+=items[i+n].items.length;});
-     ok+=r.states.filter(s=>s==='accepted').length;count+=r.states.length;
-     if(count!==ok){problem='발송 상태를 확인한 뒤 남은 건을 선택하세요.';break;}
+     let states=[];
+     try{
+      const answer=await workspaceAction('showroom.notice',{...ctx,stage,mode:'batch',eta,stamp,items:chunk});
+      states=answer?.states||[];
+     }catch{/* A lost response must not trigger a retry. Check the server ledger after all other groups. */}
+     chunk.forEach((g,n)=>{
+      const status=Object.hasOwn(results,states[n])?states[n]:'check';
+      results[status]++;processed++;
+      if(status==='accepted')units+=g.items.length;
+      const tag=document.createElement('div');tag.className='sms-outcome';tag.dataset.result=status;
+      tag.textContent=labels[status]||({skipped:'배차·문안 변경 또는 기존 이력 확인',check:'결과 재조회 필요'}[status]);
+      cards[i+n].append(tag);
+     });
     }
-   }catch(e){problem=e.message;}
-   finally{
+   }finally{
     running=locked=false;go.hidden=true;back.disabled=false;
-    progress.textContent='발송사 접수 '+units+'대 · 문자 '+ok+'건 / 확인 필요 또는 미처리 '+(items.length-ok)+'건 '+problem;
+    progress.textContent='접수 '+results.accepted+'건('+units+'대) · 실패 '+results.failed+'건 · 접수 불명확 '+results.uncertain+'건 · 재확인 '+results.check+'건 · 건너뜀 '+(results.skipped+items.length-processed)+'건';
+    receiptStage=stage;receiptFilter='all';
     if(view.isConnected&&t===ticket){await load();el('feedback').textContent=progress.textContent;}
    }
   };
  }
 
+ const labels={ready:'미발송',accepted:'접수 · 전달 대기',delivered:'전달 완료',failed:'발송 실패',delivery_failed:'전달 실패',uncertain:'접수 불명확',sending:'접수 확인 중',queued:'출문 대기'};
+ let receiptStage='assigned',receiptFilter='all';
+ const receiptOf=(r,kind)=>r.results?.[kind]||{state:r.phase===kind?r.status:'ready'};
+ const category=s=>s==='delivery_failed'?'failed':['queued','sending'].includes(s)?'accepted':s;
+ function resultBadge(r){
+  return ['assigned','departed'].map(stage=>{
+   const x=receiptOf(r,stage);
+   if(!x.state||x.state==='ready'&&(r.phase!==stage||r.external))return '';
+   return '<div class="sms-outcome" data-result="'+esc(category(x.state))+'">'+(stage==='assigned'?'배정':'출발')+' · '+esc(labels[x.state]||'확인 필요')+'</div>'+
+    (x.code||x.checked?'<small>'+esc([x.checked?kst(x.checked):'',x.code?'코드 '+x.code:'',x.issue?'조회 재확인 필요':''].filter(Boolean).join(' · '))+'</small>':'');
+  }).join('');
+ }
+ function resultList(list){
+  const section=el('receipts');section.hidden=!customersAllowed();
+  if(section.hidden)return list;
+  const counters=new Map(['ready','accepted','delivered','failed','uncertain'].map(k=>[k,{count:0,ids:new Set()}]));
+  let latest='',issues=0;
+  const chosen=[];
+  for(const row of list){
+   const x=receiptOf(row,receiptStage),kind=category(x.state);
+   if(!counters.has(kind)||kind==='ready'&&(row.phase!==receiptStage||row.external))continue;
+   const counter=counters.get(kind);counter.count++;counter.ids.add(x.group||row.id);
+   if(x.checked&&x.checked>latest)latest=x.checked;
+   if(x.issue)issues++;
+   if(kind===receiptFilter)chosen.push(row);
+  }
+  el('receipt-stats').innerHTML=Array.from(counters,([key,item])=>
+   '<button type="button" data-receipt="'+key+'" aria-pressed="'+(receiptFilter===key)+'">'+esc(key==='accepted'?'접수·처리 중':key==='failed'?'실패':labels[key])+
+   '<strong>'+(key==='ready'?item.count+'대':item.ids.size+'건 · '+item.count+'대')+'</strong></button>').join('');
+  el('receipt-stats').querySelectorAll('button').forEach(b=>b.onclick=()=>{receiptFilter=receiptFilter===b.dataset.receipt?'all':b.dataset.receipt;draw();});
+  for(const stage of ['assigned','departed']){
+   const b=el('stats-'+stage);b.classList.toggle('btn-primary',stage===receiptStage);
+   b.onclick=()=>{receiptStage=stage;receiptFilter='all';draw();};
+  }
+  el('stats-all').onclick=()=>{receiptFilter='all';draw();};
+  el('stats-note').textContent=(latest?'최근 대조 '+kst(latest)+' · ':'')+(issues?'조회 지연 '+issues+'대 · ':'')+'접수번호가 있으면 서버가 자동 대조합니다. 전달 완료는 통신사 결과이며 읽음 여부는 알 수 없습니다. 접수 불명확 건은 재발송이 차단됩니다.';
+  el('only-unsent').hidden=!desk.canSend;
+  el('only-unsent').disabled=!list.some(r=>r.phase===receiptStage&&eligible(r));
+  el('only-unsent').textContent=(receiptStage==='assigned'?'배정':'출발')+' 미발송만 선택';
+  el('only-unsent').onclick=()=>{
+   if(locked)return;
+   receiptFilter='ready';draw();
+   const all=el('all-eligible');
+   if(all){all.checked=true;all.onchange();}
+  };
+  return receiptFilter==='all'?list:chosen;
+ }
  function draw(){
   const term=matchKey(el('search').value),client=el('client').value;
   const matches=rows.filter(r=>(!client||r.customer===client)&&[r.destination,r.showroom,r.model,r.vinEnd,r.driverLabel,r.truckLabel].some(v=>matchKey(v).includes(term)));
@@ -233,18 +298,18 @@ function customersAllowed(){
   if(canSet)el('channel').value=clientRows[0].channel;
   const stages={all:'전체',...phaseLabels};
   el('phase-tabs').innerHTML=Object.entries(stages).map(([key,label])=>'<button class="btn '+(phaseFilter===key?'btn-primary':'')+'" data-phase="'+key+'" aria-pressed="'+(phaseFilter===key)+'">'+label+' '+matches.filter(r=>key==='all'||r.phase===key).length+'</button>').join(' ');
-  el('phase-tabs').querySelectorAll('button').forEach(b=>b.onclick=()=>{phaseFilter=b.dataset.phase;draw();});
-  const filtered=matches.filter(r=>phaseFilter==='all'||phaseFilter===r.phase);
+  el('phase-tabs').querySelectorAll('button').forEach(b=>b.onclick=()=>{phaseFilter=b.dataset.phase;receiptFilter='all';if(['assigned','departed'].includes(phaseFilter))receiptStage=phaseFilter;draw();});
+  const filtered=resultList(matches.filter(r=>phaseFilter==='all'||phaseFilter===r.phase));
   el('count').textContent=loaded?'조회 '+filtered.length+'건 · 문자 발송 가능 '+filtered.filter(r=>!r.reason&&r.status!=='queued').length+'건':'';
-  const bulk=customersAllowed()&&desk.canSend;
+  const bulk=customersAllowed()&&desk.canSend&&['all','ready'].includes(receiptFilter);
   el('bulk').hidden=!bulk;
   const head=bulk?'<th><label><input type="checkbox" data-all-eligible> 전체 선택</label></th>':'';
   el('orders').innerHTML=filtered.length?'<table class="data"><thead><tr>'+head+'<th>배송 단계</th><th>거래처 · 전시장</th><th>상품차량 / 운송기사</th><th>수신 담당자</th><th>문자 안내</th></tr></thead><tbody>'+filtered.map(r=>{
    const idx=r.screenIndex,attach=!r.external&&!r.last4&&r.phase!=='completed'&&r.phase!=='pending';
    const receiver=r.external?(r.channel==='internal'?'사내 처리':'자체 안내'):r.last4?esc(r.manager)+' · 끝 '+esc(r.last4):attach?'<button class="btn" data-match="'+idx+'">담당자 연결</button>':'—';
-   const action=desk?.version&&!desk.canSend&&!r.reason?'지정 담당자만 발송':r.status==='queued'?'출문 문자 접수 대기':r.reason?esc(r.reason):'<button class="btn btn-primary" data-preview="'+idx+'">'+(r.phase==='departed'?'출발 문자 작성':'배정 문자 작성')+'</button>';
+   const action=receiptFilter!=='all'&&receiptStage!==r.phase?'':desk?.version&&!desk.canSend&&!r.reason?'지정 담당자만 발송':r.status==='queued'?'출문 문자 접수 대기':r.reason?esc(r.reason):'<button class="btn btn-primary" data-preview="'+idx+'">'+(r.phase==='departed'?'출발 문자 작성':'배정 문자 작성')+'</button>';
    const pick=bulk?'<td>'+(eligible(r)?'<input type="checkbox" data-pick="'+idx+'" aria-label="'+esc(r.destination+' '+r.vinEnd)+' 문자 선택">':'—')+'</td>':'';
-   return '<tr>'+pick+'<td><strong class="sms-phase" data-state="'+esc(r.phase)+'">'+esc(phaseLabels[r.phase]||'확인 필요')+'</strong>'+(r.arrivalWindow?'<br>도착 예정 '+esc(r.arrivalWindow):'')+'</td><td>'+esc(r.customer)+'<br>'+esc([r.showroom,r.destination].filter(Boolean).join(' · '))+'</td><td>'+esc(r.model)+' · '+esc(r.vinEnd)+'<br><strong>'+esc([r.driverLabel,r.truckLabel].filter(Boolean).join(' · ')||'기사 확인 필요')+'</strong></td><td>'+receiver+'</td><td>'+action+'</td></tr>';
+   return '<tr>'+pick+'<td><strong class="sms-phase" data-state="'+esc(r.phase)+'">'+esc(phaseLabels[r.phase]||'확인 필요')+'</strong>'+(r.arrivalWindow?'<br>도착 예정 '+esc(r.arrivalWindow):'')+'</td><td>'+esc(r.customer)+'<br>'+esc([r.showroom,r.destination].filter(Boolean).join(' · '))+'</td><td>'+esc(r.model)+' · '+esc(r.vinEnd)+'<br><strong>'+esc([r.driverLabel,r.truckLabel].filter(Boolean).join(' · ')||'기사 확인 필요')+'</strong></td><td>'+receiver+'</td><td>'+resultBadge(r)+action+'</td></tr>';
   }).join('')+'</tbody></table>':loaded?'선택한 조건의 운송이 없습니다.':'';
   if(bulk){
    const checks=[...el('orders').querySelectorAll('[data-pick]')],all=el('all-eligible');
@@ -282,7 +347,7 @@ function customersAllowed(){
  }
  el('editor').ontoggle=loadContacts;
  async function load(){
-  const t=++ticket,query=scope();desk=null;el('center').hidden=true;gateChange();loaded=false;rows=[];contacts=[];contactsReady=false;contactRequest=null;matchDestination='';edit();draw();enableEditor(false);el('directory').replaceChildren();destinations();loadContacts();el('feedback').textContent='선택한 운송일의 배차를 조회하고 있습니다…';
+  const t=++ticket,query=scope();desk=null;receiptFilter='all';el('center').hidden=true;gateChange();loaded=false;rows=[];contacts=[];contactsReady=false;contactRequest=null;matchDestination='';edit();draw();enableEditor(false);el('directory').replaceChildren();destinations();loadContacts();el('feedback').textContent='선택한 운송일의 배차를 조회하고 있습니다…';
   try{
    const orders=await workspaceAction('showroom.notice',{...query,mode:'list'});
    if(t!==ticket||!view.isConnected)return;
@@ -332,6 +397,7 @@ function customersAllowed(){
  };
  el('client').onchange=draw;
  for(const k of ['source','day'])el(k).onchange=load;
+ el('check-status').onclick=()=>{if(!locked)load();};
  el('search').oninput=draw;el('refresh').onclick=load;sourceForBrand();load();
 }
 
