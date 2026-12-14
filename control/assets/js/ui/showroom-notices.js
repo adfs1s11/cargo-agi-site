@@ -67,6 +67,7 @@ export function renderShowrooms(view){
  <section data-receipts hidden class="sms-receipts">
   <div class="row-between"><h3>문자 발송 결과</h3><div class="row"><button type="button" class="btn" data-stats-assigned>배정 문자</button><button type="button" class="btn" data-stats-departed>출발 문자</button><button type="button" class="btn" data-check-status>결과 새로고침</button></div></div>
   <div class="sms-stats" data-receipt-stats></div>
+  <div class="sms-retry-panel" data-retry-panel hidden></div>
   <div class="row"><button type="button" class="btn btn-primary" data-only-unsent>미발송만 선택</button><button type="button" class="btn" data-stats-all>결과 필터 해제</button></div>
   <p class="small" data-stats-note></p>
  </section>
@@ -254,9 +255,78 @@ function customersAllowed(){
     (x.code||x.checked?'<small>'+esc([x.checked?kst(x.checked):'',x.code?'코드 '+x.code:'',x.issue?'조회 재확인 필요':''].filter(Boolean).join(' · '))+'</small>':'');
   }).join('');
  }
+ function showRetries(list){
+  const host=el('retry-panel'),stage=receiptStage;
+  const visible=new Set(list.map(r=>r.id)),index=new Map(rows.map(r=>[r.id,r]));
+  const groups=(desk.retryGroups||[]).filter(g=>g.stage===stage&&g.ids.some(id=>visible.has(id)));
+  host.hidden=!groups.length||!desk.canSend||!['all','uncertain','failed'].includes(receiptFilter);
+  host.replaceChildren();
+  if(host.hidden)return;
+  host.innerHTML='<h4>결과 확인 · 재발송</h4><p>선택한 차량이 포함된 문자 전체를 표시합니다. 같은 기사·전시장에 보낸 묶음은 한 번만 재발송합니다.</p>';
+  for(const g of groups){
+   if(receiptFilter!=='all'&&receiptFilter!==category(g.state))continue;
+   const items=g.ids.map(id=>index.get(id)).filter(Boolean),r=items[0];
+   const card=document.createElement('article');
+   const title=g.hint==='balance'?'잔액 부족 · 미발송 확인':labels[g.state]||'결과 확인';
+   card.innerHTML='<div><strong>'+esc(title)+' · 문자 1건 / '+g.ids.length+'대</strong><br>'+esc([r.showroom||r.destination,r.manager,'끝 '+r.last4,r.driverLabel,r.truckLabel].filter(Boolean).join(' · '))+
+    '<br><small>'+esc(kst(g.at))+' · '+esc(items.map(v=>v.vinEnd).join(', '))+'</small></div>'+
+    (g.stop?'<strong>'+esc(g.stop)+'</strong>':'<button type="button" class="btn btn-primary">결과 확인 및 재발송</button>');
+   if(!g.stop)card.querySelector('button').onclick=()=>openRetry(g);
+   host.append(card);
+  }
+  if(!host.querySelector('article'))host.hidden=true;
+ }
+ function openRetry(g){
+  if(locked||!desk?.canSend||g.stop)return;
+  const t=ticket,ctx={...scope(),stage:g.stage,event:g.event,stamp:desk.stamp};
+  const dialog=document.createElement('dialog');dialog.className='kgm-dialog sms-compose sms-repeat';
+  dialog.innerHTML='<h3>재발송 전 확인 · '+(g.stage==='assigned'?'차량 배정':'배송 출발')+'</h3>'+
+   '<p>'+esc(kst(g.at))+' 요청 · '+g.ids.length+'대 / 문자 1건</p>'+
+   '<a href="https://console.solapi.com/message-log/detail" target="_blank" rel="noopener noreferrer">솔라피 건별 내역 열기 ↗</a>'+
+   (g.needsId?'<label>원본 메시지 ID<input class="input" maxlength="100" placeholder="M으로 시작하는 메시지 ID"></label><label><input type="checkbox" data-proof> 그룹 상태가 사용자요청대기이고, 잔액 부족으로 발송되지 않았음을 확인했습니다.</label><button type="button" class="btn" data-lookup>솔라피 결과 조회</button>':'')+
+   '<p role="status"></p><section hidden><strong></strong><pre></pre><label><input type="checkbox" data-approved> 위 문자 전체가 미발송이고 따로 다시 보내지 않았습니다. 솔라피에서 기존 요청을 다시 실행하지 않겠습니다.</label></section>'+
+   '<button type="button" class="btn" data-dismiss>닫기</button> <button type="button" class="btn btn-primary" data-repeat hidden disabled>문자 1건 재발송</button>';
+  const get=s=>dialog.querySelector(s),note=get('[role=status]'),panel=get('section'),agree=get('[data-approved]'),go=get('[data-repeat]'),back=get('[data-dismiss]'),mid=get('input.input'),proof=get('[data-proof]'),lookup=get('[data-lookup]');
+  let preview=null,request=null,busy=false,serial=0;
+  function reset(){serial++;preview=null;go.hidden=go.disabled=panel.hidden=true;agree.checked=false;note.textContent='';}
+  async function check(){
+   reset();const seq=serial;
+   request={...ctx,messageId:mid?.value.trim(),balanceConfirmed:!!proof?.checked};
+   note.textContent='솔라피 결과와 현재 배차를 확인하고 있습니다…';
+   try{
+    const result=await workspaceAction('showroom.notice',{...request,mode:'retryPreview'});
+    if(seq!==serial||t!==ticket||!dialog.isConnected)return;
+    if(!result.draft||result.count!==g.ids.length||!result.proof)throw Error('발송 목록을 새로고침하세요.');
+    preview=result;
+    note.textContent=({balance:'잔액 부족 · 사용자요청대기',failed:'전달 실패',rejected:'발송 거절'})[result.proof]+' · 현재 잔액과 수신처를 확인하세요.';
+    get('section strong').textContent=result.manager+' · 끝 '+result.last4;
+    get('pre').textContent=result.draft;panel.hidden=go.hidden=false;
+   }catch(e){if(seq===serial)note.textContent=e.message||'조회 실패 · 재발송 보류';}
+  }
+  view.append(dialog);dialog.showModal();
+  dialog.onclose=()=>dialog.remove();dialog.oncancel=e=>{if(busy)e.preventDefault();};back.onclick=()=>dialog.close();
+  if(mid){mid.oninput=proof.onchange=reset;lookup.onclick=check;}else check();
+  agree.onchange=()=>{go.disabled=!agree.checked||!preview||busy;};
+  go.onclick=async()=>{
+   if(!preview||!agree.checked||busy||locked||go.disabled||t!==ticket||!dialog.isConnected)return;
+   busy=locked=true;serial++;back.disabled=go.disabled=agree.disabled=true;
+   if(mid)mid.disabled=proof.disabled=lookup.disabled=true;
+   note.textContent='최종 상태 확인 및 재발송 중…';
+   try{
+    const result=await workspaceAction('showroom.notice',{...request,mode:'retrySend',draft:preview.draft,proof:preview.proof,confirmed:true});
+    note.textContent='재발송 결과 · '+(labels[result.state]||'결과 확인 필요');
+   }catch(e){note.textContent=(e.message||'결과 확인 필요')+' · 다시 누르기 전에 발송 이력을 확인하세요.';}
+   finally{
+    go.hidden=true;preview=null;busy=locked=false;back.disabled=false;
+    if(view.isConnected&&t===ticket)await load();
+   }
+  };
+ }
+
  function resultList(list){
   const section=el('receipts');section.hidden=!customersAllowed();
   if(section.hidden)return list;
+  showRetries(list);
   const counters=new Map(['ready','accepted','delivered','failed','uncertain'].map(k=>[k,{count:0,ids:new Set()}]));
   let latest='',issues=0;
   const chosen=[];
@@ -277,7 +347,7 @@ function customersAllowed(){
    b.onclick=()=>{receiptStage=stage;receiptFilter='all';draw();};
   }
   el('stats-all').onclick=()=>{receiptFilter='all';draw();};
-  el('stats-note').textContent=(latest?'최근 대조 '+kst(latest)+' · ':'')+(issues?'조회 지연 '+issues+'대 · ':'')+'접수번호가 있으면 서버가 자동 대조합니다. 전달 완료는 통신사 결과이며 읽음 여부는 알 수 없습니다. 접수 불명확 건은 재발송이 차단됩니다.';
+  el('stats-note').textContent=(latest?'최근 대조 '+kst(latest)+' · ':'')+(issues?'조회 지연 '+issues+'대 · ':'')+'접수번호가 있으면 서버가 자동 대조합니다. 전달 완료는 통신사 결과이며 읽음 여부는 알 수 없습니다. 미발송이 확인된 문자만 별도 검토 후 재발송할 수 있습니다.';
   el('only-unsent').hidden=!desk.canSend;
   el('only-unsent').disabled=!list.some(r=>r.phase===receiptStage&&eligible(r));
   el('only-unsent').textContent=(receiptStage==='assigned'?'배정':'출발')+' 미발송만 선택';

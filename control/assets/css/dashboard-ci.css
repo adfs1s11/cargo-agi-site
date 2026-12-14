@@ -162,3 +162,14 @@
 .sms-stats [data-receipt=failed],.sms-outcome[data-result=failed]{--ink:#a51e26;--tint:#fff0ef}
 .sms-stats [data-receipt=uncertain],.sms-outcome:is([data-result=uncertain],[data-result=check],[data-result=skipped]){--ink:#855002;--tint:#fff1c8}
 @media(max-width:720px){.notice-steps,.notice-edit{grid-template-columns:1fr}.notice-overview{grid-template-columns:repeat(2,minmax(0,1fr))}.notice-center{padding:12px}}
+
+.sms-retry-panel{border:1px solid #e8ba62;background:#fffaed;border-radius:12px;padding:14px;margin:12px 0;color:#513408}
+.sms-retry-panel h4,.sms-retry-panel p{margin:0 0 6px}
+.sms-retry-panel article{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;border-top:1px solid #ead7ad;padding:12px 0 2px;font-size:14px;line-height:1.65}
+.sms-retry-panel article small{font-size:13px}
+.sms-repeat label,.sms-repeat a{display:block;line-height:1.6;margin:12px 0}
+.sms-repeat a{color:#074fa8;text-decoration:underline}
+.sms-repeat pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#eef5ff;color:#102844;padding:14px;border-radius:8px;font:inherit}
+.sms-repeat input[type=checkbox]{vertical-align:middle;width:18px;height:18px}
+.sms-repeat [role=status]{font-weight:700;color:#855002}
+.sms-repeat [hidden],.sms-retry-panel[hidden]{display:none!important}
