@@ -30,7 +30,7 @@ export function openMvms(day,orders){
   const refreshMs=30*60*1000;
   let stopRefresh=()=>{};
   const body='<div class="toolbar"><button type="button" class="btn btn-primary" data-sync>구글시트 최신 불러오기</button><button class="btn" data-reload>저장 자료 다시 조회</button><a class="btn btn-ghost" target="_blank" rel="noreferrer noopener" href="'+reportUrl+'">SONA 출고 리포트 열기</a></div>'+
-    '<p data-summary aria-live="polite"></p><p data-health role="status"></p><p class="small">자동 조회는 매일 06:05 · 07:05 · 11:05 · 13:05 · 15:05 (한국시간)입니다. 날짜는 딜러도착일 기준이며, 원본에 반출일이 없는 차량만 미출고 목록에 표시합니다.</p><div class="toolbar" data-filters></div><div data-table class="scroll-x"></div>'+
+    '<p data-summary aria-live="polite"></p><p data-health role="status"></p><p class="small">매일 06:05 · 07:05 · 08:05 · 09:05 · 10:05 · 11:05 · 13:05 · 15:05 · 17:05에 자동 조회합니다(한국시간, 하루 9회). 날짜는 딜러도착일 기준이며, 원본에 반출일이 없는 차량만 미출고 목록에 표시합니다.</p><div class="toolbar" data-filters></div><div data-table class="scroll-x"></div>'+
     '<details data-audit><summary>전체 배차 대조 및 변경 내역</summary><div data-audit-body></div></details>'+
     '<details><summary>최신 출고 리포트 등록</summary><p>SONA에서 딜러도착일 시작·종료를 '+esc(day)+'로 맞추고 출고유무와 그 외 조건을 전체로 조회한 뒤 엑셀을 내려받으세요. 반출일이 비어 있으면 미출고로 표시합니다.</p>'+
     '<label>SONA 엑셀 <input data-file type="file" accept=".xls,.xlsx"></label> <label>원본 조회 시각 (한국시간) <input data-time type="datetime-local"></label>'+
