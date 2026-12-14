@@ -2,7 +2,7 @@ import {directoryKey,directoryDrivers,primaryDriverId} from '../core/driver-dire
 import {workspaceRpc} from '../core/supabase-session.js';
 import {referencePeriod} from '../core/supabase-cloud.js';
 import {showEmptySaleRates} from './rate-table.js';
-import {validParty,indexParties,displayBillingCustomer} from '../core/billing-names.js';
+import {validParty,indexParties,displayBillingCustomer,orderCustomer,saleGroupKey,groupSaleSummary} from '../core/billing-names.js';
 import {esc,nf} from '../core/utils.js';
 import {fleetClass,refreshFleetClasses} from '../core/fleet.js';
 import {fleetPairs,types} from '../core/fixed-rotation.js';
@@ -41,8 +41,8 @@ export function closingGroups(state,flags,from,to,side){
       const id=primaryDriverId(p?p.driverId:r.driverId),name=directoryKey(p?p.driverName:r.driver);
       key=id?byId.has(id)&&(!name||byId.get(id).has(name))&&id:names.get(name);
       if(!key)continue;
-    }else key=JSON.stringify([r.date,text(r.customer)]);
-    const b=buckets.get(key)||{day:r.date,customer:text(r.customer),total:0,closed:0};
+    }else key=saleGroupKey(r.date,r.customer);
+    const b=buckets.get(key)||{day:r.date,customer:side==='sale'?orderCustomer(r.customer):text(r.customer),total:0,closed:0};
     b.total++;
     if(flags.get(r.id)?.[side]){
       b.closed++;
@@ -97,7 +97,7 @@ export function bindClosingOverview(host,{state,side,period,selectDriver,selecte
       const totals=rows.reduce((a,r)=>[a[0]+r.total,a[1]+r.closed],[0,0]);
       if(!resolveParty){box.textContent='등록 매출처와 기간 운송을 대조하고 있습니다…';return;}
       const matched=rows.reduce((sum,row)=>sum+(['미등록','연결 중복 확인','원본 표기 확인'].includes(resolveParty(row.customer))?0:row.total),0);
-      const cells=r=>'<tr><td>'+esc(r.day)+'</td><td>'+esc(displayBillingCustomer(r.customer)||'거래처 미입력')+'</td><td>'+(resolveParty(r.customer)==='미등록'&&validParty(r.customer)&&promote?'<button class="btn btn-sm" data-promote="'+esc(r.customer)+'">이 거래처를 매출처로 등록</button>':esc(resolveParty(r.customer)))+'</td><td>'+nf(r.total)+'</td><td>'+(r.closed?'<button class="btn btn-sm" data-sales="'+esc(JSON.stringify([r.day,r.customer]))+'">'+nf(r.closed)+'건 보기</button>':'0')+'</td><td>'+nf(r.total-r.closed)+'</td></tr>';
+      const cells=r=>'<tr><td>'+esc(r.day)+'</td><td>'+esc(displayBillingCustomer(r.customer)||'거래처 미입력')+'</td><td>'+(resolveParty(r.customer)==='미등록'&&validParty(r.customer)&&promote?'<button class="btn btn-sm" data-promote="'+esc(r.customer)+'">이 거래처를 매출처로 등록</button>':esc(resolveParty(r.customer)))+'</td><td>'+nf(r.total)+'</td><td>'+(r.closed?'<button class="btn btn-sm" data-sales="'+esc(saleGroupKey(r.day,r.customer))+'">'+nf(r.closed)+'건 보기</button>':'0')+'</td><td>'+nf(r.total-r.closed)+'</td></tr>';
       const pages=Math.ceil(rows.length/50);page=Math.max(0,Math.min(page,pages-1));
       box.innerHTML='<p>전체 '+nf(totals[0])+'건 · 매출처 연결 '+nf(matched)+'건 · 연결 확인 필요 '+nf(totals[0]-matched)+'건 · 마감 '+nf(totals[1])+'건 · 미마감 '+nf(totals[0]-totals[1])+'건</p><div class="closing-scroll"><table class="data"><thead><tr><th>운송일</th><th>오더 거래처</th><th>등록 매출처</th><th>전체</th><th>마감</th><th>미마감</th></tr></thead><tbody>'+rows.slice(page*50,(page+1)*50).map(cells).join('')+'</tbody></table></div>'+(rows.length?'':'<p>선택한 기간에 해당 운송이 없습니다.</p>')+(pages>1?'<p><button class="btn" data-step="-1" '+(!page?'disabled':'')+'>이전</button> '+(page+1)+' / '+pages+' <button class="btn" data-step="1" '+(page+1===pages?'disabled':'')+'>다음</button></p>':'')+'<div data-closed-lines></div>';return;
     }
@@ -130,8 +130,8 @@ export function bindClosingOverview(host,{state,side,period,selectDriver,selecte
         if(seq!==epoch||!host.isConnected)return;
         void showEmptySaleRates(host.querySelector('[data-empty-rates]'),p_from,p_to,missing);
         box.textContent='2/2 · 거래처별 표시 준비 중';
-        counts=new Map(groups.map(g=>[JSON.stringify([g.day,g.customer]),g]));
-        sourceChoices(groups.map(g=>g.customer));
+        counts=groupSaleSummary(groups);
+        sourceChoices([...counts.values()].map(g=>g.customer));
         host.setAttribute('aria-label','서버 집계 완료 · '+Math.ceil((performance.now()-started)/1000)+'초');
       }else{
         const groups=await workspaceRpc('tms_purchase_overview',{p_from,p_to});

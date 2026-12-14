@@ -1,5 +1,5 @@
 import {directoryDrivers} from '../core/driver-directory.js';
-import {partyKey,validParty} from '../core/billing-names.js';
+import {partyKey,validParty,orderCustomer} from '../core/billing-names.js';
 import {loadDispatchReview,needsReviewBeforeAssignment,pendingReview,reviewLabels} from '../core/dispatch-review.js';
 import {bindFreight} from './freight-statement.js';
 import {bindClosingOverview} from './closing-overview.js';
@@ -204,7 +204,7 @@ export async function renderPartyClosing(body,{month,side='sale',day=''}){
          if(progress.through&&(timeout||e.status>=500)&&supabaseReviewBasis().revision===args.p_revision){
            resume=progress;
            msg.textContent='일부 자료만 표시 중 · '+args.p_from+' ~ '+progress.through+' 조회 완료 · '+nf(progress.rows.length)+'건';
-           result.innerHTML=table(['운송일','오더 거래처','차대번호','도착지'],progress.rows.map(r=>[r.day,r.customer,r.vin,r.destination]));
+           result.innerHTML=table(['운송일','오더 거래처','차대번호','도착지'],progress.rows.map(r=>[r.day,orderCustomer(r.customer),r.vin,r.destination]));
            const retry=document.createElement('button');retry.type='button';retry.className='btn';retry.textContent=progress.cursor+'부터 이어서 조회';retry.onclick=()=>preview();result.append(retry);return;
          }
          throw e;

@@ -8,7 +8,7 @@ function tr({row,old,other,order:o,notes,label,changes,duplicate},locations){
   const r=row||other||old,slot=o?.formationSlot,turn=slot?.turn||o?.turn;
   const state=!row?(other?'다른 일자':'미확인'):row.release?'출고':'미출고';
   const field=locations.get(row?.vin||o?.vin);
-  const position=field?.position&&(!o?.position||Date.parse(field.updated_at)>=Date.parse(o.positionUpdatedAt||'1970-01-01'))?field.position:o?.position;
+  const position=field?.position;
   const crew=slot?.driver||o?.driver||(duplicate?'배차 중복':o?'기사 미지정':row?'배차 미연결':'—');
   return '<tr><td><strong>'+lines(crew)+'</strong><br>'+
     lines(Number(turn)>0&&turn+'회전',o?.vehicleNo,r?.tp&&'PH T/P '+r.tp)+'</td><td><strong>'+
@@ -16,7 +16,7 @@ function tr({row,old,other,order:o,notes,label,changes,duplicate},locations){
     '</td><td>'+lines(o&&'배차 '+o.date+' · '+(o.destination||'미입력'),r&&(row?'PH ':other?'다른 일자 ':'이전 ')+r.day+' · '+(r.destination||'미입력'))+
     '</td><td><span class="badge '+(state==='미출고'?'amber':'')+'">'+state+'</span><br>'+
     lines(row?.release,r?.status,r?.code)+'</td><td>'+lines(r&&'PH '+[r.yard||'—',r.line||'—',r.cell||'—'].join(' / '),
-      (o||position)&&'배차 '+(position||'미입력'))+'</td><td>'+lines(row&&o&&'VIN 일치',label,...notes,...changes)+'</td></tr>';
+      (o||position)&&'현장 '+(position||'미입력'))+'</td><td>'+lines(row&&o&&'VIN 일치',label,...notes,...changes)+'</td></tr>';
 }
 export function mountPh(root,day,orders){
   root.innerHTML='<div class="toolbar"><button type="button" class="btn btn-primary" data-latest>구글시트 최신 불러오기</button>'+

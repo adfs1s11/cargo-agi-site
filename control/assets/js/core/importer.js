@@ -285,7 +285,7 @@ export function parseWorkbook(buffer, fileName, { monthFilter = null, mappingOve
         destination: raw.destination,
         vin: raw.vin,
         color: raw.color,
-        position: raw.position,
+        // Dispatch workbooks may contain routing text here, not a yard location.
         model: raw.model,
         driver,
         count,
@@ -388,7 +388,7 @@ export const EXPORT_HEADERS = ['거래처', '출발시간', '출발지', '도착
 export function toExportRow(r) {
   return [
     r.customer || '', r.date || '', r.origin || '', r.destination || '', r.vin || '', r.color || '',
-    r.position || '', r.model || '', r.driver || '', num(r.count) || 1, Number.isInteger(Number(r.turn))&&Number(r.turn)>0?Number(r.turn):'', r.code || '',
+    '', r.model || '', r.driver || '', num(r.count) || 1, Number.isInteger(Number(r.turn))&&Number(r.turn)>0?Number(r.turn):'', r.code || '',
     r.note || '', num(r.billed) || '', num(r.unpaid) || '', r.unloadName || '', r.unloadPhone || '',
     r.customerName || '', r.customerPhone || '', r.vehicleNo || '', r.driverPhone || '',
   ];

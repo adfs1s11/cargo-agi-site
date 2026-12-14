@@ -1,3 +1,4 @@
+import {orderCustomer} from '../../core/billing-names.js';
 import {driverDisplayName} from '../../core/driver-master.js';
 import {loadDispatchReview,pendingReview,reviewLabels} from '../../core/dispatch-review.js';
 import {stopSummary} from '../../core/transport-performance.js';
@@ -420,7 +421,7 @@ export default async function renderBoard(view, ctx = {}) {
     if (ui.region) rows = rows.filter((r) => (destinationRegion(r)) === ui.region);
     if(tokens.length)rows=rows.filter(r=>{
       const effective=effectiveRow(r);
-      const text=[r.customer,r.destination,r.vin,effective.driver,effective.vehicleNo,r.model,r.origin,r.brand,transportBrand(r),brandSearchText(r)].filter(Boolean).join(' ').toLowerCase();
+      const text=[r.customer,orderCustomer(r.customer),r.destination,r.vin,effective.driver,effective.vehicleNo,r.model,r.origin,r.brand,transportBrand(r),brandSearchText(r)].filter(Boolean).join(' ').toLowerCase();
       return tokens.every(token=>text.includes(token));
     });
     const va = (r) => {
@@ -575,7 +576,7 @@ export default async function renderBoard(view, ctx = {}) {
 
     switch (k) {
       case 'date': return `<td class="nowrap ${COLS[k].sticky ? 'sticky-col' : ''}" ${COLS[k].sticky ? `data-fixed-column="${k}"` : ''}><div class="t-title num">${shortDate(r.date)}</div>${r.arrivalDate?`<div class="tiny muted">도착 ${esc(r.arrivalDate)}</div>`:''}<div class="tiny muted">${esc(r.sheet || '')}</div></td>`;
-      case 'customer': return `<td class="${COLS[k].sticky ? 'sticky-col' : ''}" ${COLS[k].sticky ? `data-fixed-column="${k}"` : ''}><div class="t-title ellipsis layout-max-width-146px-a74ab3">${hl(r.customer || '-', ui.q)}</div><div class="tiny muted">${esc(brandOf(r)==='지커'?'지커':r.brand || brandOf(r))}</div></td>`;
+      case 'customer': return `<td class="${COLS[k].sticky ? 'sticky-col' : ''}" ${COLS[k].sticky ? `data-fixed-column="${k}"` : ''}><div class="t-title ellipsis layout-max-width-146px-a74ab3">${hl(orderCustomer(r.customer) || '-', ui.q)}</div><div class="tiny muted">${esc(brandOf(r)==='지커'?'지커':r.brand || brandOf(r))}</div></td>`;
       case 'route': return `<td title="${esc([r.origin,r.destination].filter(Boolean).join(' → '))}"><div class="ellipsis layout-max-width-244px-713d00"><span class="muted">${esc(r.origin || '-')}</span> <span class="muted">→</span> <b>${hl(r.destination || '-', ui.q)}</b></div><div class="tiny muted ellipsis layout-max-width-244px-713d00">${esc(r.model || '')}</div></td>`;
       case 'yard': return '<td>'+yard.slot(r)+'</td>';
       case 'vehicle': return `<td title="${esc([r.model,r.vin].filter(Boolean).join(' · '))}"><div class="small ellipsis layout-max-width-180px-ce4214">${esc(r.model || '-')}</div><div class="tiny muted mono ellipsis layout-max-width-180px-ce4214">${hl(r.vin || '', ui.q)}</div></td>`;
@@ -718,7 +719,7 @@ export default async function renderBoard(view, ctx = {}) {
       <div class="side-head">
         <div data-ui-layout="layout-flex-1-286372">
           <div class="row layout-gap-6px-3f0497"><span class="badge ${meta.cls}">${meta.label}</span><span class="tag">${esc(brandOf(r)==='지커'?'지커':r.brand || brandOf(r))}</span><span class="tag">${esc(destinationRegion(r))}</span></div>
-          <h3 data-ui-layout="layout-font-size-17px-fef184">${esc(r.customer || '거래처 미상')}</h3>
+          <h3 data-ui-layout="layout-font-size-17px-fef184">${esc(orderCustomer(r.customer) || '거래처 미상')}</h3>
           <div class="small muted">${dateLabel(r.date, true)} · ${esc(r.origin || '-')} → ${esc(r.destination || '-')}</div>
         </div>
         ${inDrawer ? '' : `<button class="icon-btn" id="side-close" title="닫기" aria-label="닫기">${icon('close')}</button>`}
@@ -848,7 +849,7 @@ export default async function renderBoard(view, ctx = {}) {
       return;
     }
     const drawer = openDrawer({
-      title: r.customer || '배차 상세',
+      title: orderCustomer(r.customer) || '배차 상세',
       sub: `${dateLabel(r.date, true)} · ${r.origin || '-'} → ${r.destination || '-'}`,
       wide: true,
       body: sideHtml(r, true),
@@ -865,7 +866,7 @@ export default async function renderBoard(view, ctx = {}) {
     if(readOnly||!await wholeWorkspace())return;
     openModal({
       title: '사고·클레임 등록',
-      sub: `${r.customer || ''} · ${r.vin || ''} · ${r.destination || ''}`,
+      sub: `${orderCustomer(r.customer) || ''} · ${r.vin || ''} · ${r.destination || ''}`,
       body: `<div class="form-grid">
         <div class="field"><label>유형</label><select class="select" id="inc-type"><option>클레임</option><option>사고</option><option>지연</option><option>미출고</option><option>기타</option></select></div>
         <div class="field"><label>심각도</label><select class="select" id="inc-sev"><option>중</option><option>상</option><option>하</option></select></div>
@@ -1315,7 +1316,7 @@ export default async function renderBoard(view, ctx = {}) {
         <table class="preview-table">
           <thead><tr><th>일자</th><th>거래처</th><th>출발지</th><th>도착지</th><th>차종</th><th>차대번호</th><th>기사</th><th>대수</th><th>상태</th></tr></thead>
           <tbody>
-            ${preview.map((r) => `<tr><td>${esc(r.date)}</td><td>${esc(r.customer)}</td><td>${esc(r.origin)}</td><td>${esc(r.destination)}</td><td>${esc(r.model).slice(0, 24)}</td><td>${esc(r.vin)}</td><td>${esc(r.driver) || '<span class="muted">미배차</span>'}</td><td>${num(r.count) || 1}</td><td>${statusMeta[r.status]?.label || '정상'}</td></tr>`).join('')}
+            ${preview.map((r) => `<tr><td>${esc(r.date)}</td><td>${esc(orderCustomer(r.customer))}</td><td>${esc(r.origin)}</td><td>${esc(r.destination)}</td><td>${esc(r.model).slice(0, 24)}</td><td>${esc(r.vin)}</td><td>${esc(r.driver) || '<span class="muted">미배차</span>'}</td><td>${num(r.count) || 1}</td><td>${statusMeta[r.status]?.label || '정상'}</td></tr>`).join('')}
           </tbody>
         </table>
       </div>`;

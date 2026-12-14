@@ -1,3 +1,4 @@
+import {orderCustomer} from '../core/billing-names.js';
 import {loadDispatchReview,pendingReview,reviewLabels,reviewNotice} from '../core/dispatch-review.js';
 import {isZeekr} from '../core/brand-policy.js';
 import {brandOf, esc, exportXlsx, nf, norm} from '../core/utils.js';
@@ -81,7 +82,7 @@ export function summarizeReport(items,filter) {
 const summaryValues=t=>[t.rows,t.assigned,t.pending,t.followup,t.units];
 function detailValues(item){
   const r=item.row;
-  return [r.date,item.region,r.destination,item.brand,r.customer,r.origin,r.model,r.vin,r.driver,r.vehicleNo,r.turn,item.label,r.count,item.units,item.source];
+  return [r.date,item.region,r.destination,item.brand,orderCustomer(r.customer),r.origin,r.model,r.vin,r.driver,r.vehicleNo,r.turn,item.label,r.count,item.units,item.source];
 }
 export function periodSheets(result,from,to,criteria){
   const sheets={'배차 전체 목록':[detailHeaders,...result.rows.map(detailValues)]};

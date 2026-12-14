@@ -23,7 +23,7 @@ function tableRow(item){
     '<td><strong>'+cell(o?.vin||source?.vin)+'</strong><br>'+lines([source?.vin!==o?.vin&&o&&source?.vin,source?.commission!==String(o?.vin)&&source?.commission&&(sameNumber?'SONA '+source.commission+' · 앞자리 0 보정 일치':source.commission),o?.model||source?.model])+'</td>'+
     '<td>'+lines([o&&'배차 '+o.date+' · '+(o.destination||'도착지 미입력'),source&&'SONA '+source.day+' · '+(source.destination||'도착지 미입력')])+'</td>'+
     '<td>'+lines([source?.approval&&'승인 '+source.approval,source?.release&&'반출 '+source.release,source?.status])+'</td>'+
-    '<td>'+lines([source&&'SONA '+(locationOf(source)||'미입력'),o&&'배차 '+(o.position||'미입력')])+'</td>'+
+    '<td>'+lines([source&&'SONA '+(locationOf(source)||'미입력'),o&&'현장 '+(o.position||'미입력')])+'</td>'+
     '<td>'+lines([...notes.filter(note=>note!=='미출고'),...changes,source?.dealerGroup,source?.note])+'</td></tr>';
 }
 export function openMvms(day,orders){
@@ -58,7 +58,7 @@ export function openMvms(day,orders){
       const index=yardIndex(locations);
       const linked=orders.filter(sonaOrder).map(order=>{
         const y=yardMatch(index,order);
-        return {...order,yardVin:y?.vin,position:y?.position&&(!order.position||Date.parse(y.updated_at)>=Date.parse(order.positionUpdatedAt||'1970-01-01'))?y.position:order.position};
+        return {...order,yardVin:y?.vin,position:y?.position};
       });
       const list=unreleasedVehicles(linked,snap);
       const sync=snap.sync||{};

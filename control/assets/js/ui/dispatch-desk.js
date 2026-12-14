@@ -200,7 +200,7 @@ export async function renderDispatchDesk(view,attachSheets){
    try{
     const positions=yardIndex(await workspaceRpc('mm_staff_yard',{p_day:date}));if(!alive())return;
     const groups=siteCounts(m,review,row=>{
-     const position=yardMatch(positions,row)?.position||row.position||'위치 미등록';
+     const position=yardMatch(positions,row)?.position||'위치 미등록';
      return dispatchOrigin(row)+' · '+position;
     });
     content.innerHTML=siteList(groups,date,false);

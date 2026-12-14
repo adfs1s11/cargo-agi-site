@@ -1,3 +1,4 @@
+import {orderCustomer} from '../../core/billing-names.js';
 import {retryDashboardRead} from '../../core/workspace-read-recovery.js';
 import {loadDispatchReview,pendingReview} from '../../core/dispatch-review.js';
 import {brandTable,financePanel,loadFinanceTrend} from '../dashboard-performance.js';
@@ -66,7 +67,7 @@ async function attachSheetControls(view,date,staffView){
 
 function dailyRowsPreview(rows,date){
   const cols=['거래처','차종','도착지','기사'];
-  const body=rows.slice(0,12).map(r=>'<tr>'+[r.customer,r.model,r.destination,r.driver].map(v=>'<td>'+esc(v||'—')+'</td>').join('')+'</tr>').join('');
+  const body=rows.slice(0,12).map(r=>'<tr>'+[orderCustomer(r.customer),r.model,r.destination,r.driver].map(v=>'<td>'+esc(v||'—')+'</td>').join('')+'</tr>').join('');
   return `<h3>${esc(date)} 배차 원장 · ${nf(rows.length)}행</h3>
     <p>서버에서 확인한 운송 목록입니다. 배정·미배차 대수와 14일 추이는 집계가 완료되면 표시합니다.</p>
     ${rows.length?`<div class="scroll-x"><table class="data"><thead><tr>${cols.map(c=>'<th>'+c+'</th>').join('')}</tr></thead><tbody>${body}</tbody></table></div>`:''}
@@ -172,7 +173,7 @@ export default async function renderDashboard(view,{refreshSummary=false}={}) {
   const customers = new Map();
   for (const r of counted) {
     const units = num(r.count) || 1;
-    const customer = r.customer || '거래처 미입력';
+    const customer = orderCustomer(r.customer) || '거래처 미입력';
     customers.set(customer, (customers.get(customer) || 0) + units);
     if (!hasDriver(r) && !overlay.has(r.id)) continue;
     const name = overlay.get(r.id)?.driverName || r.driver;
@@ -290,7 +291,7 @@ ${regionLoadError?`<p class="badge amber">${esc(regionLoadError)} · 권역 집�
               <thead><tr><th>거래처</th><th>도착지</th><th>차종 / 변경 사항</th><th class="num">대수</th><th>권역</th></tr></thead>
               <tbody>
                 ${unassignedRows.slice(0, 6).map((r) => `<tr>
-                  <td class="t-title">${esc(r.customer || '-')}</td>
+                  <td class="t-title">${esc(orderCustomer(r.customer) || '-')}</td>
                   <td><div data-ui-layout="layout-max-width-230px-b7b129">${esc(r.destination || '-')}</div></td>
                   <td class="small muted">${esc(r.model || '-')}${changeBadges(r)}</td>
                   <td class="num">${nf(num(r.count) || 1)}</td>

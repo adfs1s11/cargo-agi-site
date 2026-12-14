@@ -8,7 +8,7 @@ export function mountBoardYard(owner,allowed,read=readYard){
   let running=0,timer;
   function slot(row){
     records.set(String(row.id),row);
-    return '<span class="board-yard" data-order-yard="'+esc(row.id)+'">'+esc(row.position||'위치 미등록')+'</span>';
+    return '<span class="board-yard" data-order-yard="'+esc(row.id)+'">'+(allowed?'위치 조회 중…':'위치 미등록')+'</span>';
   }
   function paint(){
     if(!owner.isConnected)return;
@@ -24,8 +24,7 @@ export function mountBoardYard(owner,allowed,read=readYard){
         if(eligible&&!days.has(row.date))days.set(row.date,{status:'queued'});
         const entry=eligible&&days.get(row.date);
         const found=entry?.index&&yardMatch(entry.index,row);
-        const localTime=Date.parse(row.positionUpdatedAt)||0;
-        const location=found?.position&&(!row.position||(Date.parse(found.updated_at)||0)>=localTime)?found.position:row.position;
+        const location=found?.position;
         const failed=entry?.status==='error',loading=entry&&['queued','loading'].includes(entry.status);
         const label=location|| (loading?'위치 조회 중…':failed?'위치 확인 필요':'위치 미등록');
         cell.textContent=label;
