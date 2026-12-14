@@ -18,7 +18,7 @@ function tr({row,old,other,order:o,notes,label,changes,duplicate},locations){
     lines(row?.release,r?.status,r?.code)+'</td><td>'+lines(r&&'PH '+[r.yard||'—',r.line||'—',r.cell||'—'].join(' / '),
       (o||position)&&'배차 '+(position||'미입력'))+'</td><td>'+lines(row&&o&&'VIN 일치',label,...notes,...changes)+'</td></tr>';
 }
-export function mountPh(root,day,orders,showReport=false){
+export function mountPh(root,day,orders){
   root.innerHTML='<div class="toolbar"><button type="button" class="btn btn-primary" data-latest>구글시트 최신 불러오기</button>'+
     '<button type="button" class="btn" data-read>저장 자료 다시 조회</button>'+
     '<a class="btn btn-ghost" href="https://phspdi.com/" target="_blank" rel="noopener noreferrer">PH선광 PDI 열기</a></div>'+
@@ -30,7 +30,7 @@ export function mountPh(root,day,orders,showReport=false){
     '<div data-groups class="toolbar" role="group" aria-label="PH선광 대조 조건"></div><div data-audit-list class="scroll-x"></div></details>'+
     '<div data-results class="scroll-x"></div>';
   const q=s=>root.querySelector(s),say=s=>{q('[data-message]').textContent=s;};
-  let snap=null,groups=null,filter=showReport?'report':'pending',auditFilter='review',closed=false,busy=false;
+  let snap=null,groups=null,filter='pending',auditFilter='review',closed=false,busy=false;
   let locations=new Map(),yardFailed=false,version=0;
   const audit=q('[data-ph-audit]');
   function list(target,key){
@@ -67,7 +67,7 @@ export function mountPh(root,day,orders,showReport=false){
     const names={pending:'전체 미출고',linked:'미출고 · 배차 연결',missing:'미출고 · 배차 미연결'};
     if(groups.conflict.length)names.conflict='미출고 · 배차 중복';
     else if(filter==='conflict')filter='pending';
-    buttons(q('[data-options]'),{...names,report:'전체 리포트',released:'출고'},filter,k=>{audit.open=false;filter=k;render();});
+    buttons(q('[data-options]'),{...names,report:'PH선광 리포트',released:'출고'},filter,k=>{audit.open=false;filter=k;render();});
     list(q('[data-results]'),filter);
     showAudit();
   }
