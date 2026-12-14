@@ -32,6 +32,12 @@ export function renderShowrooms(view){
   <div class="notice-edit"><label>고객용 · 배정 완료<textarea data-assigned class="input" rows="5" maxlength="460"></textarea></label>
    <label>고객용 · 출발 안내<textarea data-departed class="input" rows="5" maxlength="460"></textarea></label>
    <label>사내용 · 미완료 알림<textarea data-alert class="input" rows="5" maxlength="460"></textarea></label></div>
+  <fieldset class="sms-driver-set"><legend>고객 문자에 넣을 운송기사 정보</legend>
+   <div class="row"><label><input type="checkbox" data-d-name> 기사명</label>
+   <label><input type="checkbox" data-d-vehicle> 운송차량 번호</label>
+   <label><input type="checkbox" data-d-phone> 기사 휴대폰 번호</label></div>
+   <p class="small">배정·출발 문자에 한 번만 표시합니다. 지커 QR 출문에도 적용됩니다. 휴대폰 번호는 고객에게 제공할 수 있는 경우에만 선택하세요. 번호가 일치하지 않으면 ‘확인 필요’로 표시합니다.</p>
+  </fieldset>
   <p class="small">고객용 변수　{브랜드} {운송일} {차종} {도착지} {전시장} {차대끝}　·　출발 시 도착 예정일과 오전·오후는 자동 추가됩니다.</p>
   <p class="small">사내용 변수　{브랜드} {운송일} {시각} {전체} {미배정} {사유}　·　{미배정}과 {사유}는 필수입니다.</p>
   <button type="button" class="btn btn-primary" data-save-rule>설정 저장</button> <span>저장 시 기존 마감은 다시 확인해야 합니다.</span>
@@ -57,7 +63,7 @@ export function renderShowrooms(view){
  <div data-directory></div></details><p role="status" data-feedback></p><h3>운송별 문자 안내</h3><div class="bo-tools"><label>거래처<select class="select" data-client><option value="">전체 거래처</option></select></label>
  <label data-channel-wrap hidden>이 거래처의 안내 방식<select class="select" data-channel><option value="sms">전시장 담당자 문자</option><option value="external">거래처 자체 시스템</option><option value="internal">사내 처리</option></select></label><button class="btn" data-save-channel hidden>안내 방식 저장</button>
  <div class="row" data-phase-tabs role="group" aria-label="배송 단계"></div></div>
- <label>도착지·차종·차대번호 끝자리 검색 <input class="input" type="search" data-search></label>
+ <label>기사·차량번호·도착지·차종·차대번호 검색 <input class="input" type="search" data-search></label>
  <p role="status" data-count></p><div class="row" data-bulk hidden><button type="button" class="btn btn-primary" data-batch-open>선택 문자 미리보기</button><strong data-batch-info role="status"></strong></div><div class="table-wrap" data-orders></div></section>`;
  const el=k=>view.querySelector('[data-'+k+']'),form=view.querySelector('form'),f=form.elements;
  let contacts=[],rows=[],ticket=0,locked=false,loaded=false,editingRevision=0,phaseFilter='all';
@@ -80,7 +86,7 @@ export function renderShowrooms(view){
  function scope(){return {brand:el('brand').value,source:el('source').value,day:el('day').value,stage:'auto',...(practice?{practice:true}:{})};}
  const gateChange=initZeekrWeb(view,{scope,reload:load,feedback:el('feedback'),getRows:()=>{
   const client=el('client').value,term=matchKey(el('search').value);
-  return rows.filter(r=>(!client||r.customer===client)&&(phaseFilter==='all'||r.phase===phaseFilter)&&[r.destination,r.showroom,r.model,r.vinEnd].some(v=>matchKey(v).includes(term)));
+  return rows.filter(r=>(!client||r.customer===client)&&(phaseFilter==='all'||r.phase===phaseFilter)&&[r.destination,r.showroom,r.model,r.vinEnd,r.driverLabel,r.truckLabel].some(v=>matchKey(v).includes(term)));
  }});
  function edit(dest=''){
   const c=contacts.find(x=>matchKey(x.destination)===matchKey(dest));
@@ -119,6 +125,7 @@ function customersAllowed(){
     select.value=desk[name]||'';
    }
    el('enabled').checked=desk.enabled;
+   for(const key of ['name','vehicle','phone'])el('d-'+key).checked=desk.templates.driver?.[key]??(key!=='phone');
    for(const key of ['assigned','departed','alert'])el(key).value=desk.templates[key];
   }
   const label={save:'설정 저장',seal:'마감',clear:'마감 해제',alert:'내부 알림',customer:'고객 문자',ready:'발송 준비',empty:'오더 없음',accepted:'발송사 접수',failed:'발송 거절',sending:'접수 확인 중',uncertain:'결과 미확인',held:'보류',queued:'실행 대기',running:'확인 중',more:'다음 묶음 대기',done:'처리 완료',error:'확인 필요'};
@@ -136,10 +143,11 @@ function customersAllowed(){
   if(mode==='save'){
    request.enabled=el('enabled').checked;request.one=el('one').value;request.two=el('two').value;
    request.templates=Object.fromEntries(['assigned','departed','alert'].map(k=>[k,el(k).value]));
+   request.templates.driver=Object.fromEntries(['name','vehicle','phone'].map(k=>[k,el('d-'+k).checked]));
    if((request.enabled&&(!request.one||!request.two))||(request.one&&request.one===request.two)){
     el('center-info').textContent='예약 사용 시 1순위와 2순위에 서로 다른 두 명을 지정하세요.';return;
    }
-   text=(brands.get(ctx.brand)||ctx.brand)+' 설정을 저장할까요? 기존 마감은 재확인이 필요합니다.\n'+(request.enabled?'매일 내일 운송분을 19시부터 확인합니다. 20시 마감 완료 시 전시장 담당자에게 실제 유료 문자가 발송됩니다. 미완료 시 저장한 관리자에게 알립니다.':'자동 발송과 예약 알림을 끕니다.');
+   text=(brands.get(ctx.brand)||ctx.brand)+' 설정을 저장할까요? 기존 마감은 재확인이 필요합니다.\n'+(request.enabled?'매일 내일 운송분을 19시부터 확인합니다. 20시 마감 완료 시 전시장 담당자에게 실제 유료 문자가 발송됩니다. 미완료 시 저장한 관리자에게 알립니다.':'자동 발송과 예약 알림을 끕니다.')+(request.templates.driver.phone?'\n고객 문자에 운송기사 휴대폰 번호를 표시합니다.':'');
   }
   if(!confirm(text))return;
   const t=ticket;locked=true;
@@ -155,38 +163,62 @@ function customersAllowed(){
   const t=ticket,ctx=scope(),stamp=desk.stamp,stage=selected[0].phase;
   if(selected.some(r=>r.phase!==stage)){el('batch-info').textContent='배정과 출발은 단계별로 나누어 선택하세요.';return;}
   const dialog=document.createElement('dialog');dialog.className='kgm-dialog sms-compose';
-  dialog.innerHTML='<h3>'+esc(brands.get(ctx.brand)||ctx.brand)+' · '+(stage==='assigned'?'배정 완료':'배송 출발')+' '+selected.length+'건</h3><p>운송 1건당 문자 1건입니다. 같은 담당자에게 여러 건이 갈 수 있습니다.</p>'+
-   (!desk.sealed?'<p class="text-danger">미마감 상태입니다. 선택한 운송만 지금 발송합니다.</p>':'')+
+  dialog.innerHTML='<h3>'+esc(brands.get(ctx.brand)||ctx.brand)+' · '+(stage==='assigned'?'배정 완료':'배송 출발')+' '+selected.length+'대</h3><p>같은 기사·차량이 같은 거래처의 같은 전시장으로 배송하는 건을 묶습니다. 회전·도착 예정이 다르거나 기사 식별이 어렵거나 문안이 길면 나누어 표시합니다.</p><strong data-total></strong>'+
+   (!desk.sealed?'<p class="text-danger">미마감 상태입니다. 발송 버튼을 누르면 선택한 운송만 실제 발송됩니다.</p>':'')+
    (stage==='departed'?'<label>공통 도착 예정일 <input type="date" class="input" min="'+esc(ctx.day)+'"></label> <select class="select" aria-label="도착 시간대"><option value="">시간대 선택</option><option>오전</option><option>오후</option></select>':'')+
    '<div class="sms-batch-list"></div><p role="status"></p><button type="button" class="btn" data-cancel>닫기</button> <button type="button" class="btn btn-primary" data-go>확인 후 '+selected.length+'건 발송</button>';
   const go=dialog.querySelector('[data-go]'),back=dialog.querySelector('[data-cancel]'),list=dialog.querySelector('.sms-batch-list'),progress=dialog.querySelector('[role=status]');
   const date=dialog.querySelector('input'),period=dialog.querySelector('select');
   let eta=null,items=[],running=false;
-  function previewBatch(){
-   if(date)eta={day:date.value,period:period.value};
-   go.disabled=!!date&&(!eta.day||!eta.period||!date.validity.valid);
-   items=selected.map(r=>({id:r.id,draft:r.draft+(date&&!go.disabled?'\n도착 예정: '+eta.day+' '+eta.period:''),orderRevision:r.orderRevision,contactRevision:r.contactRevision}));
-   list.innerHTML=selected.map((r,i)=>'<article><strong>'+esc(r.manager)+' · 끝 '+esc(r.last4)+' · '+esc(r.destination)+'</strong><pre>'+esc(items[i].draft)+'</pre></article>').join('');
+  const picks=selected.map(({id,orderRevision,contactRevision})=>({id,orderRevision,contactRevision}));
+  const sourceRows=new Map(selected.map(r=>[r.id,r])),total=dialog.querySelector('[data-total]');
+  let serial=0;
+  async function previewBatch(){
+   const current=++serial;
+   items=[];list.replaceChildren();total.textContent='';go.disabled=true;go.textContent='미리보기 확인 후 발송';
+   if(date){
+    eta={day:date.value,period:period.value};
+    if(!eta.day||!eta.period||!date.validity.valid){progress.textContent='도착 예정일과 시간대를 선택하세요. 다른 시간대 차량은 따로 선택하세요.';return;}
+   }
+   progress.textContent='차량별 배차와 수신처를 대조하고 있습니다.';
+   try{
+    const result=await workspaceAction('showroom.notice',{...ctx,stage,mode:'preview',stamp,items:picks,eta});
+    if(current!==serial||t!==ticket||!dialog.isConnected)return;
+    const ids=result.bundles.flatMap(g=>g.items.map(r=>r.id));
+    if(ids.length!==selected.length||new Set(ids).size!==ids.length||ids.some(id=>!sourceRows.has(id)))throw Error('선택 차량이 바뀌었습니다. 다시 확인하세요.');
+    items=result.bundles;
+    list.innerHTML=items.map((g,i)=>{
+     const r=sourceRows.get(g.items[0].id);
+     return '<article><strong>'+(i+1)+'. '+esc(r.manager)+' · 끝 '+esc(r.last4)+' · '+esc(r.destination)+' · '+g.items.length+'대</strong><pre>'+esc(g.draft)+'</pre></article>';
+    }).join('');
+    total.textContent=selected.length+'대 → 문자 '+items.length+'건'+(selected.length>items.length?' · '+(selected.length-items.length)+'건 절감':'');
+    progress.textContent='수신처와 차량 목록을 확인하세요. 실제 발송 전입니다.';
+    go.textContent='확인 후 문자 '+items.length+'건 발송';go.disabled=false;
+   }catch(e){if(current===serial)progress.textContent=e.message||'미리보기를 다시 열어 주세요.';}
   }
-  if(date){date.value=ctx.day;date.oninput=period.onchange=previewBatch;}
-  previewBatch();view.append(dialog);dialog.showModal();back.onclick=()=>dialog.close();dialog.onclose=()=>dialog.remove();dialog.oncancel=e=>{if(running)e.preventDefault();};
+  if(date){
+   const days=new Set(selected.map(r=>r.arrivalDate||ctx.day));
+   if(days.size!==1){el('batch-info').textContent='도착 예정일이 같은 차량끼리 선택하세요.';return;}
+   date.value=[...days][0];date.oninput=period.onchange=previewBatch;}
+  view.append(dialog);dialog.showModal();previewBatch();back.onclick=()=>dialog.close();dialog.onclose=()=>dialog.remove();dialog.oncancel=e=>{if(running)e.preventDefault();};
   go.onclick=async()=>{
    if(locked||running||t!==ticket||go.disabled)return;
    running=locked=true;go.disabled=back.disabled=true;
    if(date)date.disabled=period.disabled=true;
-   let ok=0,count=0,problem='';
+   let ok=0,units=0,count=0,problem='';
    try{
     for(let i=0;i<items.length;i+=4){
      if(!dialog.isConnected||t!==ticket)break;
      progress.textContent='발송 중 '+(i+1)+' / '+items.length;
      const r=await workspaceAction('showroom.notice',{...ctx,stage,mode:'batch',eta,stamp,items:items.slice(i,i+4)});
+     r.states.forEach((s,n)=>{if(s==='accepted')units+=items[i+n].items.length;});
      ok+=r.states.filter(s=>s==='accepted').length;count+=r.states.length;
      if(count!==ok){problem='발송 상태를 확인한 뒤 남은 건을 선택하세요.';break;}
     }
    }catch(e){problem=e.message;}
    finally{
     running=locked=false;go.hidden=true;back.disabled=false;
-    progress.textContent='발송사 접수 '+ok+'건 · 확인 필요 또는 미처리 '+(items.length-ok)+'건 '+problem;
+    progress.textContent='발송사 접수 '+units+'대 · 문자 '+ok+'건 / 확인 필요 또는 미처리 '+(items.length-ok)+'건 '+problem;
     if(view.isConnected&&t===ticket){await load();el('feedback').textContent=progress.textContent;}
    }
   };
@@ -194,7 +226,7 @@ function customersAllowed(){
 
  function draw(){
   const term=matchKey(el('search').value),client=el('client').value;
-  const matches=rows.filter(r=>(!client||r.customer===client)&&[r.destination,r.showroom,r.model,r.vinEnd].some(v=>matchKey(v).includes(term)));
+  const matches=rows.filter(r=>(!client||r.customer===client)&&[r.destination,r.showroom,r.model,r.vinEnd,r.driverLabel,r.truckLabel].some(v=>matchKey(v).includes(term)));
   const clientRows=client?rows.filter(r=>r.customer===client):[];
   const canSet=!practice&&workspaceProfile()?.role==='admin'&&clientRows.length>0&&el('brand').value!=='TESLA'&&!clientRows.some(r=>r.ruleConflict)&&new Set(clientRows.map(r=>r.ruleBrand)).size===1;
   el('channel-wrap').hidden=!canSet;el('save-channel').hidden=!canSet;
@@ -207,19 +239,19 @@ function customersAllowed(){
   const bulk=customersAllowed()&&desk.canSend;
   el('bulk').hidden=!bulk;
   const head=bulk?'<th><label><input type="checkbox" data-all-eligible> 전체 선택</label></th>':'';
-  el('orders').innerHTML=filtered.length?'<table class="data"><thead><tr>'+head+'<th>배송 단계</th><th>거래처 · 전시장</th><th>차량</th><th>수신 담당자</th><th>문자 안내</th></tr></thead><tbody>'+filtered.map(r=>{
+  el('orders').innerHTML=filtered.length?'<table class="data"><thead><tr>'+head+'<th>배송 단계</th><th>거래처 · 전시장</th><th>상품차량 / 운송기사</th><th>수신 담당자</th><th>문자 안내</th></tr></thead><tbody>'+filtered.map(r=>{
    const idx=r.screenIndex,attach=!r.external&&!r.last4&&r.phase!=='completed'&&r.phase!=='pending';
    const receiver=r.external?(r.channel==='internal'?'사내 처리':'자체 안내'):r.last4?esc(r.manager)+' · 끝 '+esc(r.last4):attach?'<button class="btn" data-match="'+idx+'">담당자 연결</button>':'—';
    const action=desk?.version&&!desk.canSend&&!r.reason?'지정 담당자만 발송':r.status==='queued'?'출문 문자 접수 대기':r.reason?esc(r.reason):'<button class="btn btn-primary" data-preview="'+idx+'">'+(r.phase==='departed'?'출발 문자 작성':'배정 문자 작성')+'</button>';
    const pick=bulk?'<td>'+(eligible(r)?'<input type="checkbox" data-pick="'+idx+'" aria-label="'+esc(r.destination+' '+r.vinEnd)+' 문자 선택">':'—')+'</td>':'';
-   return '<tr>'+pick+'<td><strong class="sms-phase" data-state="'+esc(r.phase)+'">'+esc(phaseLabels[r.phase]||'확인 필요')+'</strong>'+(r.arrivalWindow?'<br>도착 예정 '+esc(r.arrivalWindow):'')+'</td><td>'+esc(r.customer)+'<br>'+esc([r.showroom,r.destination].filter(Boolean).join(' · '))+'</td><td>'+esc(r.model)+' · '+esc(r.vinEnd)+'</td><td>'+receiver+'</td><td>'+action+'</td></tr>';
+   return '<tr>'+pick+'<td><strong class="sms-phase" data-state="'+esc(r.phase)+'">'+esc(phaseLabels[r.phase]||'확인 필요')+'</strong>'+(r.arrivalWindow?'<br>도착 예정 '+esc(r.arrivalWindow):'')+'</td><td>'+esc(r.customer)+'<br>'+esc([r.showroom,r.destination].filter(Boolean).join(' · '))+'</td><td>'+esc(r.model)+' · '+esc(r.vinEnd)+'<br><strong>'+esc([r.driverLabel,r.truckLabel].filter(Boolean).join(' · ')||'기사 확인 필요')+'</strong></td><td>'+receiver+'</td><td>'+action+'</td></tr>';
   }).join('')+'</tbody></table>':loaded?'선택한 조건의 운송이 없습니다.':'';
   if(bulk){
    const checks=[...el('orders').querySelectorAll('[data-pick]')],all=el('all-eligible');
    const selected=()=>checks.filter(c=>c.checked).map(c=>rows[+c.dataset.pick]);
    const refresh=()=>{
     const n=selected().length;
-    el('batch-info').textContent='현재 목록 발송 가능 '+checks.length+'건 중 '+n+'건 선택';
+    el('batch-info').textContent='현재 목록 발송 가능 '+checks.length+'건 중 '+n+'건 선택 · 같은 기사·전시장 묶음은 미리보기에서 확인하세요.';
     el('batch-open').disabled=!n;
     if(all){all.disabled=!checks.length;all.checked=n>0&&n===checks.length;all.indeterminate=n>0&&n<checks.length;}
    };

@@ -140,4 +140,13 @@
 .notice-center pre,.sms-batch-list pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit}
 .sms-work [data-bulk]{padding:10px 0;color:#0e4775}.sms-work input[type=checkbox]{width:18px;height:18px;vertical-align:middle;accent-color:#0758b5}
 .sms-batch-list article{margin-bottom:8px}
+.sms-driver-set{min-width:0;margin:16px 0 10px;padding:12px 14px;border:1px solid #b4cce9;border-radius:10px;background:#fff}
+.sms-driver-set legend{font-weight:700;color:#133859;padding:0 6px}
+.sms-driver-set .row{display:flex;gap:8px;flex-wrap:wrap}
+.sms-driver-set label{display:inline-flex;align-items:center;gap:6px;min-height:42px;padding:6px 12px;border-radius:8px;cursor:pointer;border:1px solid #bacde4}
+.sms-driver-set label:has(:checked){background:#edf5ff;border-color:#3274bb;color:#074998;font-weight:700}
+.sms-driver-set .small{margin:10px 0 0;color:#3a5069;line-height:1.6}
+.sms-compose [data-total]:not(:empty){display:block;padding:12px 14px;background:#e6f6f3;color:#065847;border-radius:10px;margin:10px 0;font-size:17px}
+.sms-compose .sms-batch-list article strong{color:#084f98}
+.sms-compose .sms-batch-list article pre{margin:8px 0 0;line-height:1.6}
 @media(max-width:720px){.notice-steps,.notice-edit{grid-template-columns:1fr}.notice-overview{grid-template-columns:repeat(2,minmax(0,1fr))}.notice-center{padding:12px}}
