@@ -4,7 +4,7 @@ import {comparePh} from '../core/tesla-ph.js';
 
 const stamp=v=>v?new Date(v).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',hour12:false}):'기록 없음';
 const lines=(...xs)=>xs.filter(Boolean).map(esc).join('<br>')||'—';
-function tr({row,old,other,order:o,notes,changes}){
+function tr({row,old,other,order:o,notes,label,changes}){
   const r=row||other||old,slot=o?.formationSlot,turn=slot?.turn||o?.turn;
   const state=!row?(other?'다른 일자':'미확인'):row.release?'출고':'미출고';
   return '<tr><td><span class="badge '+(state==='미출고'?'amber':'')+'">'+state+'</span><br>'+
@@ -13,7 +13,7 @@ function tr({row,old,other,order:o,notes,changes}){
     lines(r?.vin||o?.vin)+'</strong><br>'+lines(r?.model||o?.model,[r?.option,r?.exterior,r?.interior].filter(Boolean).join(' · '))+
     '</td><td>'+lines(r&&(row?'PH ':other?'타일 ':'이전 ')+r.day+' · '+(r.destination||'미입력'),o&&'배차 '+o.date+' · '+(o.destination||'미입력'))+
     '</td><td>'+lines(r&&[r.yard||'—',r.line||'—',r.cell||'—'].join(' / '))+'</td><td>'+
-    lines(...notes,...changes,notes.length===0&&changes.length===0&&'VIN 일치')+'</td></tr>';
+    lines(row&&o&&'VIN 일치',label,...notes,...changes)+'</td></tr>';
 }
 export function mountPh(root,day,orders){
   root.innerHTML='<div class="toolbar"><button type="button" class="btn btn-primary" data-latest>구글시트 최신 불러오기</button>'+
@@ -30,16 +30,17 @@ export function mountPh(root,day,orders){
       ' · 전체 시트 '+(sync.at?Number(sync.total)+'대':'—')+(snap.previousAt?' · 변경 비교 '+esc(stamp(snap.previousAt)):' · 이전 조회 없음');
     q('[data-health]').textContent=[sync.error&&'최신 조회 실패 · '+sync.error,snap.archived&&'최신 시트에 선택일이 없어 '+stamp(snap.at)+' 보관 자료를 표시합니다.',
       !snap.at&&'선택한 날짜의 출고 여부를 판단할 수 없습니다.'].filter(Boolean).join(' ');
-    const names={pending:'미출고',released:'출고',all:'전체 배차 대조',review:'확인 필요',unlinked:'배차 미연결',changes:'변경',nearby:'다른 도착일'};
+    const names={pending:'미출고',released:'출고',matched:'VIN 일치',unlinked:'배차 미연결',all:'전체 배차 대조',review:'확인 필요',changes:'변경',nearby:'다른 도착일'};
     q('[data-options]').innerHTML=Object.entries(names).map(([k,label])=>'<button type="button" class="btn '+(filter===k?'btn-primary':'')+'" data-key="'+k+'" aria-pressed="'+(filter===k)+'">'+label+' '+
       ((!snap.at&&k!=='nearby'||k==='changes'&&!snap.previousAt)?'—':groups[k].length)+'</button>').join('');
     q('[data-options]').querySelectorAll('button').forEach(b=>b.onclick=()=>{filter=b.dataset.key;render();});
     const rows=groups[filter];
     const empty=!snap.at&&filter!=='nearby'?'선택일 자료가 없습니다.':filter==='changes'&&!snap.previousAt?'두 번째 정상 조회부터 변경 사항을 확인할 수 있습니다.':
       filter==='pending'?'이 자료에서 출고일이 비어 있는 차량은 없습니다.':'해당 내역이 없습니다.';
-    q('[data-results]').innerHTML=rows.length?'<table class="data"><thead><tr>'+
+    const hint=filter==='all'||filter==='review'?'<p class="small">배차만 있는 건도 포함합니다. VIN이 일치해도 도착지가 불분명하면 확인 대상입니다.</p>':'';
+    q('[data-results]').innerHTML=hint+(rows.length?'<table class="data"><thead><tr>'+
       ['출고 · 작업','기사 · 편성','VIN · 차종','딜러도착일 · 도착지','Yard / Line / Cell','대조 · 변경 사항'].map(h=>'<th scope="col">'+h+'</th>').join('')+
-      '</tr></thead><tbody>'+rows.map(tr).join('')+'</tbody></table>':'<p>'+empty+'</p>';
+      '</tr></thead><tbody>'+rows.map(tr).join('')+'</tbody></table>':'<p>'+empty+'</p>');
   }
   async function load(fresh=false){
     if(closed||busy)return;
