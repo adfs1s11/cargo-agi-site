@@ -5,7 +5,7 @@ const vinPattern=/^[A-HJ-NPR-Z0-9]{17}$/;
 const cameraIcon='<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 7h4l2-3h6l2 3h4v13H3z"/><circle cx="12" cy="13" r="4"/></svg>';
 const zoneButton=(zone,selected)=>'<button type="button" class="btn" data-zone="'+zone+'" aria-pressed="'+(selected===zone)+'">'+zone+'</button>';
 
-export function mountAgentYard(host,request=args=>workspaceRpc('mm_agent_yard',args)){
+export function mountAgentYard(host,request=args=>workspaceRpc('mm_agent_yard',args),sync=args=>workspaceRpc('mm_yard_refresh',args,{timeoutMs:10000})){
  host.innerHTML='<div class="role-card"><button class="btn btn-primary yard-camera" type="button" data-camera>'+cameraIcon+' QR 실시간 촬영</button><div data-live hidden><div class="yard-preview"><video muted playsinline autoplay></video><span aria-hidden="true"></span></div><button class="btn" type="button" data-stop>촬영 닫기</button></div><button class="btn" type="button" data-album>사진에서 QR 읽기</button><input data-photo type="file" accept="image/*" hidden><details><summary>차대번호 직접 입력</summary><form><label>차대번호 17자리<input autocomplete="off" autocapitalize="characters" maxlength="17" required></label><button class="btn" type="submit">배차 확인</button></form></details></div><p role="status" aria-live="polite"></p><div data-match></div><div data-picker></div>';
  const q=s=>host.querySelector(s),status=q('[role=status]'),match=q('[data-match]'),picker=q('[data-picker]');
  let seq=0,vin='',orders=[],order=null,zone='',ten='',saving=false;
@@ -13,17 +13,69 @@ export function mountAgentYard(host,request=args=>workspaceRpc('mm_agent_yard',a
  const canvas=document.createElement('canvas');
  let closeCamera=()=>{};
  const current=n=>seq===n&&host.isConnected;
+ const panel=document.createElement('section');
+ panel.className='role-card yard-sync';panel.hidden=true;
+ picker.after(panel);
+ const kst=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul'}).format(new Date());
+ const workDay=offset=>{
+  const date=new Date(kst()+'T00:00:00Z');
+  date.setUTCDate(date.getUTCDate()+offset);
+  return date.toISOString().slice(0,10);
+ };
+ const time=t=>t?new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(t)):'기록 없음';
+ const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+ function retryPanel(n,raw,message=''){
+  if(!current(n))return;
+  panel.hidden=false;
+  panel.innerHTML='<b>배차가 안 보이나요?</b><p>구글시트의 운송일을 선택하세요. 갱신 후 같은 차대번호를 다시 찾습니다.</p>'+
+   '<div class="yard-days"><button type="button" class="btn btn-primary" data-sync="0">오늘 갱신</button><button type="button" class="btn btn-primary" data-sync="1">내일 갱신</button></div>'+
+   '<p role="status" data-progress></p><button type="button" class="btn" data-again>같은 차량 다시 조회</button><p>계속 없으면 배차 담당자에게 운송일과 차대번호 끝 7자리를 알려주세요.</p>';
+  const note=panel.querySelector('[data-progress]');
+  const here=()=>current(n)&&note.isConnected;
+  note.textContent=message;
+  panel.querySelector('[data-again]').onclick=()=>{if(here())lookup(raw,reset(''));};
+  for(const button of panel.querySelectorAll('[data-sync]')){
+   const offset=Number(button.dataset.sync),day=workDay(offset);
+   button.textContent=(offset?'내일':'오늘')+' '+day.slice(5).replace('-','/')+' 갱신';
+   button.onclick=async()=>{
+    if(!here()||button.disabled)return;
+    if(day!==workDay(offset)){retryPanel(n,raw,'날짜가 변경됐습니다. 다시 선택하세요.');return;}
+    panel.querySelectorAll('button').forEach(b=>b.disabled=true);
+    note.textContent='배차 갱신 요청 중…';
+    try{
+     let job=await sync({p_day:day,p_start:true});
+     const until=Date.now()+45000;
+     while(here()&&job.status==='running'&&Date.now()<until){
+      note.textContent=day+' · '+(job.reused?'서버 대조 진행 중':'갱신 진행 중')+' · 마지막 성공 '+time(job.last);
+      await wait(3000);
+      if(!here())return;
+      job=await sync({p_day:day,p_start:false});
+     }
+     if(!here())return;
+     if(job.day!==day||day!==workDay(offset)){retryPanel(n,raw,'운송일을 다시 확인하세요.');return;}
+     if(job.status==='verified'){
+      const msg=(job.reused?'최근 갱신 결과 사용':'대조 완료')+' · '+time(job.last)+(job.wait>0?' · '+job.wait+'초 후 새 요청 가능':'');
+      await lookup(raw,reset('같은 차량 재조회 중…'),msg);return;
+     }
+     const reasons={running:'대조 중입니다. 잠시 후 같은 차량을 다시 조회하세요.',disabled:'자동 연결이 꺼져 있습니다. 관리자에게 알려주세요.',failed:'갱신하지 못했습니다. 기존 배차는 유지됩니다.',no_tab:'해당 운송일의 시트 탭이 없습니다.',busy:'서버에서 대조 중입니다. 잠시 후 다시 시도하세요.'};
+     note.textContent=(reasons[job.status]||'갱신 상태를 확인하세요.')+' · 마지막 성공 '+time(job.last)+(job.wait>0?' · '+job.wait+'초 후 재요청 가능':'');
+    }catch{if(here())note.textContent='갱신 상태를 확인하지 못했습니다. 연결과 로그인을 확인한 뒤 같은 차량을 다시 조회하세요.';}
+    finally{if(here())panel.querySelectorAll('button').forEach(b=>b.disabled=false);}
+   };
+  }
+ }
  function reset(message){
+  panel.hidden=true;panel.replaceChildren();
   closeCamera();
   seq++;vin='';orders=[];order=null;zone='';ten='';match.replaceChildren();picker.replaceChildren();status.textContent=message;
   return seq;
  }
  function select(row){
   order=row;zone='';ten='';
-  match.innerHTML='<div class="role-card"><b>'+esc(row.model||'상품차량')+' · '+esc(vin)+'</b><p>'+esc(row.origin||'출발지 미입력')+' → '+esc(row.destination||'도착지 미입력')+'</p><p>배차 '+esc(row.day)+(row.arrival?' · 도착 '+esc(row.arrival):'')+'</p><strong>현재 위치 '+esc(row.position||'미등록')+'</strong></div>';
+  match.innerHTML='<div class="role-card"><b>'+esc(row.model||'상품차량')+(row.round?' · 재출고 -'+esc(row.round):'')+' · '+esc(vin)+'</b><p>'+esc(row.origin||'출발지 미입력')+' → '+esc(row.destination||'도착지 미입력')+'</p><p>배차 '+esc(row.day)+(row.arrival?' · 도착 '+esc(row.arrival):'')+'</p><strong>현재 위치 '+esc(row.position||'미등록')+'</strong></div>';
   status.textContent='배차 확인 완료 · 차량 위치를 선택하세요.';draw();
  }
- async function lookup(raw,n){
+ async function lookup(raw,n,feedback=''){
   if(!current(n))return;
   vin=raw.trim().toUpperCase();
   if(!vinPattern.test(vin)){status.textContent='차대번호 17자리를 확인하세요.';return;}
@@ -31,11 +83,11 @@ export function mountAgentYard(host,request=args=>workspaceRpc('mm_agent_yard',a
   try{
    const rows=await request({p_vin:vin});if(!current(n))return;
    orders=rows;
-   if(!orders.length){status.textContent='오늘 배차 또는 내일 도착 예정에서 일치하는 차량이 없습니다.';return;}
+   if(!orders.length){status.textContent='오늘 배차 또는 내일 도착 예정에 일치하는 차량이 없습니다. · 끝번호 '+vin.slice(-7);retryPanel(n,vin,feedback);return;}
    if(orders.length===1){select(orders[0]);return;}
    status.textContent='일치하는 배차가 여러 건입니다. 운송일과 도착지를 선택하세요.';
-   match.innerHTML=orders.map((r,i)=>'<button class="btn" data-order="'+i+'">'+esc(r.day)+' · '+esc(r.origin||'미입력')+' → '+esc(r.destination||'미입력')+'</button>').join('');
-  }catch(e){if(current(n))status.textContent=e.message||'조회에 실패했습니다. 다시 시도하세요.';}
+   match.innerHTML=orders.map((r,i)=>'<button class="btn" data-order="'+i+'">'+esc(r.day)+(r.round?' · 재출고 -'+esc(r.round):'')+' · '+esc(r.origin||'미입력')+' → '+esc(r.destination||'미입력')+'</button>').join('');
+  }catch(e){if(current(n)){status.textContent=e.message||'조회에 실패했습니다. 다시 시도하세요.';if(e.message?.includes('최근 구글시트에서 빠진 배차'))retryPanel(n,vin,feedback);}}
  }
  function draw(){
   const digits=Array.from({length:10},(_,i)=>'<button class="btn" type="button" data-digit="'+i+'" '+(ten==='0'&&i===0?'disabled':'')+'>'+i+'</button>').join('');

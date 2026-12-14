@@ -1,5 +1,5 @@
 import {esc} from '../core/utils.js';
-import {yardIndex,yardMatch} from '../core/product-yard.js';
+import {yardIndex,yardMatch,teslaReleaseVin} from '../core/product-yard.js';
 import {readYard} from './product-yard.js';
 
 // Each board owns its results. Only visible shipments trigger a read.
@@ -19,7 +19,7 @@ export function mountBoardYard(owner,allowed,read=readYard){
         const row=records.get(cell.dataset.orderYard);
         if(!row)continue;
         const key=String(row.vin||'').trim().toUpperCase();
-        const eligible=allowed&&/^\d{4}-\d{2}-\d{2}$/.test(row.date)&&(/^[A-HJ-NPR-Z0-9]{17}$/.test(key)||(/^[A-Z][0-9]{6}$/.test(key)&&/테슬라|tesla/i.test([row.brand,row.customer].join(' ')))||(/^\d{9,10}$/.test(key)&&/벤츠|MBK|MERCEDES|BENZ/i.test([row.brand,row.customer].join(' '))));
+        const eligible=allowed&&/^\d{4}-\d{2}-\d{2}$/.test(row.date)&&(!!teslaReleaseVin(row)||/^[A-HJ-NPR-Z0-9]{17}$/.test(key)||(/^[A-Z][0-9]{6}$/.test(key)&&/테슬라|tesla/i.test([row.brand,row.customer].join(' ')))||(/^\d{9,10}$/.test(key)&&/벤츠|MBK|MERCEDES|BENZ/i.test([row.brand,row.customer].join(' '))));
         if(eligible)visibleDays.add(row.date);
         if(eligible&&!days.has(row.date))days.set(row.date,{status:'queued'});
         const entry=eligible&&days.get(row.date);

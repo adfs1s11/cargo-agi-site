@@ -1,9 +1,15 @@
 import {commissionKey} from './mvms-sheet-rows.js';
 const vinPattern=/^[A-HJ-NPR-Z0-9]{17}$/;
 const clean=value=>String(value??'').trim();
+export function teslaReleaseVin(row){
+ const key=clean(row.vin).toUpperCase();
+ if(!/테슬라|tesla|삼성\s*sds|samsung\s*sds/i.test([row.brand,row.customer].join(' ')))return '';
+ return /^(?:LRW|5YJ|7SA|XP7|7G2)[A-HJ-NPR-Z0-9]{14}-[1-9][0-9]?$/.test(key)?key.slice(0,17):'';
+}
 export function yardMatch(index,row){
  const key=clean(row.vin).toUpperCase();
  const linked=index.get('ORDER:'+row.id);
+ if(linked&&linked.vin===teslaReleaseVin(row))return linked;
  if(linked&&linked.vin.slice(-7)===key&&/테슬라|tesla/i.test([row.brand,row.customer].join(' ')))return linked;
  const commission=commissionKey(key);
  return index.get(key)||(commission&&/벤츠|MBK|MERCEDES|BENZ/i.test([row.brand,row.customer].join(' '))?index.get('MBK:'+commission):null);

@@ -905,3 +905,11 @@ body.auth-mode .main{min-height:100vh}
 .va h4{margin:20px 0 8px}
 .va [role=alert]:not(:empty){padding:10px;color:#a51b29}
 @media(max-width:640px){.va-grid,.va-item{grid-template-columns:1fr}.va-item span{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.va-item br{display:none}}
+
+.agent-yard .yard-sync[hidden]{display:none}
+.agent-yard .yard-sync{border:1px solid #abc9eb;margin-top:10px}
+.agent-yard .yard-sync p{font-size:14px;margin:.55rem 0;line-height:1.55}
+.agent-yard .yard-days{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.agent-yard .yard-days button{white-space:normal;min-height:58px;padding:.6rem .35rem;font-weight:700}
+.agent-yard [data-again]{width:100%;color:#084f92;border:1px solid #a8c8e5}
+.agent-yard [data-progress]:empty{display:none}
