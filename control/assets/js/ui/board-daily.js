@@ -1,4 +1,4 @@
-import {orderCustomer} from '../core/billing-names.js';
+import {orderCustomer as fallbackName,readOrderNames} from '../core/billing-names.js';
 import {brandSearchText} from '../core/transport-brands.js';
 import {driverDisplayName} from '../core/driver-master.js';
 import {openProductYard,readYard} from './product-yard.js';
@@ -16,13 +16,14 @@ import {carrierAssigned} from '../core/dispatch-metrics.js';
 import {loadClosingStatus} from '../core/closing-status.js';
 const states={pendingAll:'배정 미확정 전체',unassigned:'기사 섭외 필요',followup:'별도 확인',assigned:'배정 완료',planned:'가배차 확정',carrier:'업체 의뢰',exception:'취소·미출고·지원',review:'자료 확인',duplicate:'중복',closed:'마감 포함'};
 import {loadWorkbookLibrary} from '../core/utils.js';
-import {workspaceProfile} from '../core/supabase-session.js';
+import {workspaceProfile,workspaceRpc} from '../core/supabase-session.js';
 export function renderDailyBoard(view,date,params=new URLSearchParams()){
  const assign=params.get('assign'),change=CHANGE_FILTERS.find(([key])=>key&&key===params.get('change'));
  const manage=new URLSearchParams(params);manage.set('date',date);
  manage.set('view','full');
  const yardAccess=['admin','dispatch'].includes(workspaceProfile()?.role),locations=new Map(),yardErrors=new Set();
  let flags=new Map();
+ let orderCustomer=fallbackName;
  function matches(item){
    if(change&&!dispatchChanges(item.row)[change[0]])return false;
    switch(assign){
@@ -124,6 +125,8 @@ export function renderDailyBoard(view,date,params=new URLSearchParams()){
      if(assign==='closed')flags=await retryWorkspaceRead(()=>loadClosingStatus(date,date),retryNotice);
      status.textContent='배정 상태 대조 중…';
      reviews=await retryWorkspaceRead(()=>loadDispatchReview(date,date),retryNotice);
+     if(!root.isConnected)return;
+     orderCustomer=await readOrderNames(workspaceProfile(),workspaceRpc);
      if(!root.isConnected)return;
      items=reportRows(period.records.dispatch,masters.assignments,masters.drivers,[],reviews);
      ready=true;draw();void refreshRegions();if(yardAccess)void refreshYards([date]);

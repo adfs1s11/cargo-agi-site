@@ -1,4 +1,4 @@
-import {orderCustomer} from '../core/billing-names.js';
+import {orderCustomer,readOrderNames} from '../core/billing-names.js';
 import {loadDispatchReview,pendingReview,reviewLabels,reviewNotice} from '../core/dispatch-review.js';
 import {isZeekr} from '../core/brand-policy.js';
 import {brandOf, esc, exportXlsx, nf, norm} from '../core/utils.js';
@@ -82,7 +82,7 @@ export function summarizeReport(items,filter) {
 const summaryValues=t=>[t.rows,t.assigned,t.pending,t.followup,t.units];
 function detailValues(item){
   const r=item.row;
-  return [r.date,item.region,r.destination,item.brand,orderCustomer(r.customer),r.origin,r.model,r.vin,r.driver,r.vehicleNo,r.turn,item.label,r.count,item.units,item.source];
+  return [r.date,item.region,r.destination,item.brand,item.partyLabel||orderCustomer(r.customer),r.origin,r.model,r.vin,r.driver,r.vehicleNo,r.turn,item.label,r.count,item.units,item.source];
 }
 export function periodSheets(result,from,to,criteria){
   const sheets={'배차 전체 목록':[detailHeaders,...result.rows.map(detailValues)]};
@@ -189,7 +189,10 @@ export function renderPeriodReport(view,date){
         if(includeHistory)history=(state.transportHistory||[]).filter(inPeriod);
       }
       if(id!==request||!view.isConnected)return;
+      const displayParty=await readOrderNames(workspaceProfile(),workspaceRpc);
+      if(id!==request||!view.isConnected)return;
       items=reportRows(rows,masters.assignments,masters.drivers,history,reviews);
+      for(const item of items)item.partyLabel=displayParty(item.row.customer);
       period={start,end,includeHistory};exact='';
       setOptions(region,'권역',items.map(r=>r.region));showBrandOptions();
       const skipped=rows.length+history.length-items.length;

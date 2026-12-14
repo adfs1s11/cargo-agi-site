@@ -1,5 +1,5 @@
 import {directoryDrivers} from '../core/driver-directory.js';
-import {partyKey,validParty,orderCustomer} from '../core/billing-names.js';
+import {partyKey,canRegisterParty as validParty,orderCustomer} from '../core/billing-names.js';
 import {loadDispatchReview,needsReviewBeforeAssignment,pendingReview,reviewLabels} from '../core/dispatch-review.js';
 import {bindFreight} from './freight-statement.js';
 import {bindClosingOverview} from './closing-overview.js';
@@ -48,7 +48,7 @@ export async function renderPartyClosing(body,{month,side='sale',day=''}){
  el('register-open').onclick=()=>{el('party-box').open=true;el('name').focus();};
  const drivers=directoryDrivers(state.drivers).filter(d=>d.id).slice().sort((a,b)=>a.name.localeCompare(b.name,'ko'));
  function sourceChoices(labels){
- const customers=[...new Set(labels.filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ko'));
+ const customers=[...new Set(labels.filter(validParty))].sort((a,b)=>a.localeCompare(b,'ko'));
  el('source-choice').innerHTML='<option value="">오더 거래처 선택</option>'+options(customers.map(s=>[s,s]));
  el('source-choice').onchange=()=>{const source=el('source-choice');if(source.value)el('sources').value=[...new Set([...el('sources').value.split(/\r?\n/).map(s=>s.trim()).filter(Boolean),source.value])].join('\n');source.value='';};
  if(!purchase){

@@ -24,11 +24,11 @@ export function orderCustomer(raw){
 export function saleGroupKey(day,name){
  return JSON.stringify([day,validParty(name)?partyKey(name):String(name??'').trim()]);
 }
-export function groupSaleSummary(rows){
+export function groupSaleSummary(rows,nameOf=orderCustomer){
  const buckets=new Map(),labels=new Map();
  for(const row of rows){
-  const key=saleGroupKey(row.day,row.customer);
-  const customer=orderCustomer(row.customer),id=saleGroupKey('',customer);
+  const key=saleGroupKey(row.day,nameOf(row.customer));
+  const customer=nameOf(row.customer),id=saleGroupKey('',customer);
   if(!labels.has(id))labels.set(id,customer);
   const b=buckets.get(key)??{day:row.day,customer:labels.get(id),total:0,closed:0};
   b.total+=Number(row.total);
@@ -38,6 +38,13 @@ export function groupSaleSummary(rows){
  return buckets;
 }
 
+export async function readOrderNames(profile,rpc){
+ if(!['admin','dispatch','settlement'].includes(profile?.role))return orderCustomer;
+ try{
+  const names=await rpc('mm_order_party_names',{}, {timeoutMs:2500});
+  return raw=>{const k=partyKey(raw);return names&&Object.hasOwn(names,k)&&names[k]||orderCustomer(raw);};
+ }catch{return orderCustomer;}
+}
 export function displayBillingCustomer(raw){
  const key=partyKey(raw);
  if(key==='mbk'||key==='메르세데스벤츠코리아')return '메르세데스벤츠코리아 주식회사';
@@ -48,6 +55,9 @@ export function displayBillingCustomer(raw){
 export function validParty(value){
  const raw=String(value??'').normalize('NFKC').trim();
  return !!partyKey(raw)&&/[가-힣a-z]/i.test(raw)&&!/^\d{4}[-./년]\s*\d|^(sun|mon|tue|wed|thu|fri|sat)\s|gmt[+-]\d/i.test(raw);
+}
+export function canRegisterParty(label){
+ return validParty(label)&&!/(미청구|회송차량)|^(기타|지원|취소|미배차|미출고|사장님차량|없음|미입력|미정|해당없음|미등록|미확인|운전자|거래처명?|null|undefined)$/i.test(partyKey(label));
 }
 export function indexParties(parties){
  const index=new Map();

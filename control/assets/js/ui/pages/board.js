@@ -1,4 +1,4 @@
-import {orderCustomer} from '../../core/billing-names.js';
+import {readOrderNames} from '../../core/billing-names.js';
 import {driverDisplayName} from '../../core/driver-master.js';
 import {loadDispatchReview,pendingReview,reviewLabels} from '../../core/dispatch-review.js';
 import {stopSummary} from '../../core/transport-performance.js';
@@ -91,6 +91,7 @@ import {openProductYard} from '../product-yard.js';
 import {selectBoardOrders} from '../route-packing.js';
 import {canOpenPage as canOpenPacking} from '../../core/workspace-access.js';
 export default async function renderBoard(view, ctx = {}) {
+  const namesReady=readOrderNames(workspaceProfile(),workspaceRpc);
   let state=workspace;
   const readOnly=supabaseMode()&&workspaceProfile()?.role==='settlement';
   const prefs = loadPrefs();
@@ -141,6 +142,9 @@ export default async function renderBoard(view, ctx = {}) {
     catch(e){if(loading.isConnected){loading.querySelector('p').textContent='배차 조회 실패 · '+e.message;const b=document.createElement('button');b.className='btn';b.textContent='다시 조회';b.onclick=()=>renderBoard(view,ctx);loading.append(b);}return;}
     if(!loading.isConnected)return;
   }
+  const owner=view.firstElementChild;
+  const orderCustomer=await namesReady;
+  if(!view.isConnected||view.firstElementChild!==owner)return;
   const ui = {
     from: rangeStart,
     to: base,
