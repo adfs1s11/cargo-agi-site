@@ -14,6 +14,7 @@ import {koreaTime,sheetDayText,watchDispatchClock} from '../core/workspace-fresh
 import {state,operatingWorkdate,seoulWorkday} from '../core/data.js';
 import {fleetClass,refreshFleetClasses} from '../core/fleet.js';
 import {yardIndex,yardMatch} from '../core/product-yard.js';
+import {sonaDay,sonaOrder} from '../core/mvms-report.js';
 import {retryWorkspaceRead,requireSameRevision} from '../core/workspace-read-recovery.js';
 
 const brands=['TESLA','MBK','BYD','VOLVO','POLSTAR','GM','ZEEKR','KGM','기타'];
@@ -198,13 +199,19 @@ export async function renderDispatchDesk(view,attachSheets){
    if(!places.open||places.dataset.loaded)return;
    places.dataset.loaded='loading';const content=places.querySelector('div');content.textContent='선택일 위치 조회 중…';
    try{
-    const positions=yardIndex(await workspaceRpc('mm_staff_yard',{p_day:date}));if(!alive())return;
+    const [yard,report]=await Promise.all([
+      workspaceRpc('mm_staff_yard',{p_day:date}),
+      m.counted.some(sonaOrder)?workspaceRpc('mm_sona_sheet_view',{p_day:date},{timeoutMs:12000}).catch(()=>null):{}
+    ]);
+    if(!alive())return;
+    const positions=yardIndex(yard);
+    const {byId,stale}=sonaDay(date,m.counted,report,positions);
     const groups=siteCounts(m,review,row=>{
-     const position=yardMatch(positions,row)?.position||'위치 미등록';
+     const position=byId.get(row.id)?.position||yardMatch(positions,row)?.position||'위치 미등록';
      return dispatchOrigin(row)+' · '+position;
     });
-    content.innerHTML=siteList(groups,date,false);
-    places.dataset.loaded='yes';
+    content.innerHTML=(!report||stale?'<p>SONA 최신 위치 확인 지연 · 닫았다 다시 열어주세요.</p>':'')+siteList(groups,date,false);
+    if(!report||stale)delete places.dataset.loaded;else places.dataset.loaded='yes';
    }catch{if(alive()){delete places.dataset.loaded;content.textContent='위치 조회 실패 · 닫았다 다시 열어주세요.';}}
   });
   const draw=focus=>{host.querySelector('[data-matrix]').innerHTML=mapped?matrixHtml(m.counted,assigned,date,focus):'도착 권역 전환표를 확인하지 못했습니다. 다시 조회해 주세요.';

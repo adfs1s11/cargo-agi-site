@@ -86,6 +86,12 @@
 }
 
 .board-yard{display:inline-block;color:#485968;white-space:normal;min-width:5em}.board-yard.has-location{padding:.18em .5em;border-radius:.35em;background:#e7f2fc;color:#124772;font-weight:700;font-variant-numeric:tabular-nums}
+.board-yard:has(.yard-release){max-width:100%;overflow-wrap:anywhere;white-space:normal;line-height:1.4}
+.board-yard .yard-release{display:block;font-size:12px;color:#475569;font-weight:600;word-break:keep-all}
+.board-yard .yard-release.pending{color:#983e00}
+.board-yard .yard-release.released{color:#006447}
+.board-yard .yard-edit{display:inline-block;background:white;border:1px solid #6398cc;color:#094b93;font:inherit;font-size:12px;font-weight:700;cursor:pointer;padding:2px 7px;border-radius:5px;margin:3px 0}
+.board-yard .yard-edit:is(:hover,:focus-visible){background:#094b93;color:white}
 .dispatch-desk{display:grid;gap:16px;min-width:0;color:#152f47}
 .desk-head,.desk-panel,.desk-kpi{min-width:0;border:1px solid #c8d7e3;border-radius:12px;background:#fff;padding:16px}
 .desk-dates,.desk-actions,.desk-depts,.desk-switch{display:flex;gap:8px;align-items:center;flex-wrap:wrap}

@@ -274,7 +274,7 @@ export default async function renderBoard(view, ctx = {}) {
   if(scoped){const line=view.querySelector('#board-safety-basis');workspaceRpc('tms_workspace_manifest').then(m=>{
     if(line.isConnected&&m.profile?.stores?.includes('safety')&&Number.isSafeInteger(m.counts?.safety))line.textContent='안전점검 기록 '+nf(m.counts.safety)+'건';
   }).catch(()=>{if(line.isConnected)line.textContent='안전점검 건수 조회 지연';});}
-  const yard=mountBoardYard(boardRoot,yardAccess);
+  const yard=mountBoardYard(boardRoot,yardAccess,undefined,()=>ledger?.summary.counted||[]);
   const boardDay=()=>state.dispatch.find(r=>r.id===ui.selectedId)?.date||ui.to||base;
   if(yardAccess)$('#board-mvms').onclick=()=>{
     const day=boardDay();
@@ -284,7 +284,7 @@ export default async function renderBoard(view, ctx = {}) {
       for(const row of group.orders)slots.set(row.id,{rank:slots.size,driver:group.driverName,turn:group.turn});
     }
     const orders=ledger.summary.counted.filter(r=>r.date===day).map(r=>({...effectiveRow(r),formationSlot:slots.get(r.id)}));
-    openMvms(day,orders);
+    openMvms(day,orders,yard.sync);
   };
   if(yardAccess)$('#board-yard-upload').onclick=()=>openProductYard(boardDay(),day=>yard.invalidate(day));
   let preparation=null;

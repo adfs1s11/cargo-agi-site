@@ -1,4 +1,6 @@
 import {commissionKey} from './mvms-sheet-rows.js';
+import {transportBrand} from './transport-brands.js';
+import {yardMatch} from './product-yard.js';
 export {parseSheetRows} from './mvms-sheet-rows.js';
 const clean = value => String(value ?? '').trim();
 const vinPattern = /^[A-HJ-NPR-Z0-9]{17}$/;
@@ -8,7 +10,22 @@ const fields = {
 };
 const optional = {driver:'기사명', truck:'운송차량번호'};
 const dateFields = new Set(['day','approval','release']);
-export const locationOf = row => ['zone','area','slot','number'].map(k=>row?.[k]).filter(Boolean).join(' / ');
+export function locationOf(row){
+  const parts=['area','slot','number'].map(k=>clean(row?.[k]));
+  return parts.every(Boolean)&&!parts.every(x=>/^0+$/.test(x))?parts.join(' / '):'';
+}
+export function sonaOrder(order){
+  const brand=transportBrand(order);
+  if(brand!=='기타')return brand==='MBK';
+  return /벤츠|MBK|MERCEDES|BENZ/i.test([order.brand,order.customer].join(' '))||
+    (!/테슬라|TESLA|지커|ZEEKR/i.test(order.brand||'')&&/SONA|소나/i.test(order.origin||''));
+}
+export function releaseStatus(row){
+  if(typeof row?.release!=='string')return '출고 미확인';
+  const d=clean(row.release);
+  if(!d)return '미출고';
+  return /^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d))&&new Date(d).toISOString().slice(0,10)===d?'출고':'출고 미확인';
+}
 export function parseReport(bytes, lib, day) {
   const head = new TextDecoder().decode(bytes.slice(0,600));
   const html = /<html\b/i.test(head);
@@ -86,7 +103,7 @@ export function compareReport(orders,snapshot,nearby=[]){
     if(!row || hits.length!==1 || counts.get(row)!==1 || keys.some(k=>vinPattern.test(k)?k!==row.vin:row.commission&&commissionKey(k)!==commissionKey(row.commission))){
       const alternatives=Array.from(new Set(keys.flatMap(k=>other.get(reportKey(k))||[]).map(x=>x.day)));
       notes.push(row?'식별번호 중복·충돌':alternatives.length?'다른 딜러도착일 후보 '+alternatives.join(', '):'출고 원본 미확인');
-      output.push({order,notes,category:'unknown',changes:[]});continue;
+      output.push({order,notes,conflict:!!row,category:'unknown',changes:[]});continue;
     }
     const plate=compact(order.vehicleNo);
     const tp=clean(row.tp);
@@ -117,8 +134,55 @@ export function compareReport(orders,snapshot,nearby=[]){
     output.push({old:row,notes:['최신 보고서에서 빠짐'],changes:['이전 보고서에만 있음'],category:'removed'});
   return output;
 }
+// Resolve against the whole day's active orders, never a filtered page. Do not
+// write report values into the manual yard store or the dispatch spreadsheet.
+export function sonaDay(day,orders,snapshot,index){
+  const rows=(snapshot?.rows||[]).filter(r=>r.day===day);
+  const report={...snapshot,rows};
+  const stale=!!(report.source==='sheet'&&report.sync?.error);
+  const linked=orders.filter(o=>o.date===day&&sonaOrder(o)).map(order=>{
+    const yard=yardMatch(index,order)||index.get('MBK:'+commissionKey(order.vin));
+    return {...order,yardVin:yard?.vin,yard};
+  });
+  const comparison=compareReport(linked,report,snapshot?.nearby);
+  const byId=new Map(),seen=new Set(),duplicates=new Set();
+  for(const r of rows){
+    for(const k of [r.vin,commissionKey(r.commission)].filter(Boolean)){
+      if(seen.has(k))duplicates.add(k);
+      seen.add(k);
+    }
+  }
+  for(const item of comparison){
+    const {order,row}=item;
+    if(!order)continue;
+    const existing=order.yard||index.get(row?.vin);
+    const number=commissionKey(row?.commission);
+    const conflict=item.conflict||!!row&&(
+      duplicates.has(row.vin)||duplicates.has(number)||
+      (number&&index.has('MBK:'+number)&&index.get('MBK:'+number)?.vin!==row.vin)||
+      (number&&existing?.commission&&commissionKey(existing.commission)!==number));
+    const source=conflict?null:row;
+    const automatic=locationOf(source);
+    const useManual=existing?.source==='field'&&existing.position;
+    const position=useManual||automatic||existing?.position||'';
+    const origin=useManual?'직접 입력':automatic?(stale?'SONA 이전':'SONA'):existing?.position?'위치 엑셀':'';
+    const vin=source?.vin||existing?.vin||clean(order.vin).toUpperCase();
+    const commission=existing?.commission||source?.commission||commissionKey(order.vin)||null;
+    const status=stale||conflict?'출고 미확인':releaseStatus(source);
+    item.yard={vin,commission,position,origin,status,revision:existing?.revision||0,
+      editable:!conflict&&vinPattern.test(vin),conflict,release:source?.release,automatic};
+    if(conflict&&!item.conflict){
+      item.category='unknown';
+      item.notes.push('식별번호 중복·충돌');
+    }
+    byId.set(order.id,item.yard);
+  }
+  return {byId,report,linked,comparison,stale};
+}
 export function unreleasedVehicles(orders,snapshot){
-  const comparison=compareReport(orders,snapshot);
+  return vehiclesByRelease(snapshot,compareReport(orders,snapshot),'미출고');
+}
+export function vehiclesByRelease(snapshot,comparison,status){
   const byRow=new Map(comparison.filter(item=>item.row).map(item=>[item.row,item]));
   const byVin=new Map();
   for(const row of snapshot.rows||[]){
@@ -128,7 +192,7 @@ export function unreleasedVehicles(orders,snapshot){
   const result=[];
   for(const records of byVin.values()){
     // A missing field or conflicting release date is not evidence of a pending release.
-    if(!records.every(r=>typeof r.release==='string'&&r.release.trim()===''))continue;
+    if(!records.every(r=>releaseStatus(r)===status))continue;
     const row=records[0];
     if(records.length===1&&byRow.has(row))result.push(byRow.get(row));
     else result.push({row,notes:['배차 연결 확인 필요 · 식별번호 중복 또는 충돌'],changes:[],category:'unknown'});

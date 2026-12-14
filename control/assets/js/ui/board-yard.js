@@ -1,34 +1,100 @@
-import {esc} from '../core/utils.js';
+import {esc,openModal} from '../core/utils.js';
+import {workspaceRpc} from '../core/supabase-session.js';
+import {sonaDay,sonaOrder} from '../core/mvms-report.js';
 import {yardIndex,yardMatch,teslaReleaseVin} from '../core/product-yard.js';
 import {readYard} from './product-yard.js';
 
 // Each board owns its results. Only visible shipments trigger a read.
-export function mountBoardYard(owner,allowed,read=readYard){
+const readReport=day=>workspaceRpc('mm_sona_sheet_view',{p_day:day},{timeoutMs:12000});
+const saveField=(day,row)=>workspaceRpc('mm_staff_yard',{p_day:day,p_source:'field',p_rows:[row]});
+
+function editPosition(row,info,save,onSaved){
+  let busy=false;
+  openModal({title:'상품차량 위치 수정',sub:row.date+' · '+info.vin,
+    body:'<p>'+esc([row.model,row.destination,info.commission].filter(Boolean).join(' · '))+'</p>'+
+      '<p>SONA 위치 '+esc(info.automatic||'미등록')+'</p>'+
+      '<label>현재 위치<input data-position maxlength="120" autocomplete="off" placeholder="지역 / 위치 / 번호"></label>'+
+      '<p class="small">이 운송일에 직접 저장한 위치는 SONA 갱신과 엑셀 업로드 후에도 우선 표시됩니다. 출고 여부는 변경되지 않습니다.</p><p role="alert"></p>',
+    foot:'<button type="button" class="btn" data-close>취소</button><button type="button" class="btn btn-primary" data-save-position>위치 저장</button>',
+    canDismiss:()=>!busy,onMount(el,close){
+      const input=el.querySelector('[data-position]'),button=el.querySelector('[data-save-position]'),msg=el.querySelector('[role="alert"]');
+      input.value=info.position;input.focus();input.select();
+      button.onclick=async()=>{
+        if(busy)return;
+        const position=input.value.trim();
+        if(!position||position.length>120){msg.textContent='현재 위치를 1~120자로 입력하세요.';return;}
+        busy=true;button.disabled=input.disabled=true;msg.textContent='위치 저장 중…';
+        try{
+          const {vin,commission,revision}=info;
+          await save(row.date,{vin,commission,revision,position});
+          busy=false;close();onSaved(row.date);
+        }catch(e){
+          busy=false;button.disabled=input.disabled=false;
+          msg.textContent=e.message||'위치 저장 실패 · 다시 조회하세요.';
+          onSaved(row.date);
+        }
+      };
+    }
+  });
+}
+export function mountBoardYard(owner,allowed,read=readYard,orders=()=>[],report=readReport,save=saveField){
   const records=new Map(),days=new Map(),hosts=new Set();
-  let running=0,timer;
+  let running=0,timer,lastOrders;
   function slot(row){
     records.set(String(row.id),row);
     return '<span class="board-yard" data-order-yard="'+esc(row.id)+'">'+(allowed?'위치 조회 중…':'위치 미등록')+'</span>';
   }
   function paint(){
     if(!owner.isConnected)return;
-    const visibleDays=new Set();
+    const visibleDays=new Set(),mbkDays=new Set(),models=new Map();
+    const all=allowed?orders():[];
+    if(lastOrders!==all){
+      for(const entry of days.values())entry.model=null;
+      lastOrders=all;
+    }
     for(const host of hosts){
       if(!host.isConnected){hosts.delete(host);continue;}
       for(const cell of host.querySelectorAll('[data-order-yard]')){
         const row=records.get(cell.dataset.orderYard);
         if(!row)continue;
         const key=String(row.vin||'').trim().toUpperCase();
-        const eligible=allowed&&/^\d{4}-\d{2}-\d{2}$/.test(row.date)&&(!!teslaReleaseVin(row)||/^[A-HJ-NPR-Z0-9]{17}$/.test(key)||(/^[A-Z][0-9]{6}$/.test(key)&&/테슬라|tesla/i.test([row.brand,row.customer].join(' ')))||(/^\d{9,10}$/.test(key)&&/벤츠|MBK|MERCEDES|BENZ/i.test([row.brand,row.customer].join(' '))));
+        const mbk=allowed&&sonaOrder(row);
+        const eligible=allowed&&/^\d{4}-\d{2}-\d{2}$/.test(row.date)&&(!!teslaReleaseVin(row)||/^[A-HJ-NPR-Z0-9]{17}$/.test(key)||(/^[A-Z][0-9]{6}$/.test(key)&&/테슬라|tesla/i.test([row.brand,row.customer].join(' ')))||mbk);
         if(eligible)visibleDays.add(row.date);
         if(eligible&&!days.has(row.date))days.set(row.date,{status:'queued'});
         const entry=eligible&&days.get(row.date);
+        if(entry&&mbk){
+          mbkDays.add(row.date);
+          if(entry.status==='ready'&&!entry.requested)entry.status='queued';
+          if(entry.index&&!models.has(row.date)){
+            if(!entry.model){
+              entry.model=sonaDay(row.date,all,entry.snap,entry.index).byId;
+            }
+            models.set(row.date,entry.model);
+          }
+        }
+        const info=mbk&&models.get(row.date)?.get(row.id);
         const found=entry?.index&&yardMatch(entry.index,row);
-        const location=found?.position;
-        const failed=entry?.status==='error',loading=entry&&['queued','loading'].includes(entry.status);
-        const label=location|| (loading?'위치 조회 중…':failed?'위치 확인 필요':'위치 미등록');
+        const location=info?.position||found?.position;
+        const failed=entry?.status==='error'||(mbk&&entry?.reportError),loading=entry&&['queued','loading'].includes(entry.status);
+        const label=location|| (loading?'위치 조회 중…':failed||info?.conflict?'위치 확인 필요':'위치 미등록');
         cell.textContent=label;
         cell.classList.toggle('has-location',Boolean(location));
+        if(info){
+          const detail=cell.ownerDocument.createElement('small');
+          const status=failed?'출고 미확인':entry.readingReport&&!entry.snap?'출고 조회 중':info.status;
+          detail.className='yard-release'+(status==='미출고'?' pending':status==='출고'?' released':'');
+          detail.textContent=[status,info.conflict?'번호 충돌':info.origin,failed&&location?'이전 자료':''].filter(Boolean).join(' · ');
+          detail.title=[status==='출고'&&'반출일 '+info.release,entry.snap?.at&&'조회 기준 '+new Date(entry.snap.at).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})].filter(Boolean).join(' · ');
+          cell.append(detail);
+          if(info.editable&&entry.status==='ready'){
+            const edit=cell.ownerDocument.createElement('button');
+            edit.type='button';edit.className='yard-edit';edit.textContent='위치 수정';
+            edit.setAttribute('aria-label',info.vin+' 위치 수정');
+            edit.onclick=e=>{e.stopPropagation();editPosition(row,info,save,invalidate);};
+            cell.append(edit);
+          }
+        }
         if(failed){
           const button=cell.ownerDocument.createElement('button');
           button.type='button';button.className='btn btn-sm btn-ghost';button.textContent='위치 다시 조회';
@@ -40,8 +106,22 @@ export function mountBoardYard(owner,allowed,read=readYard){
       if(running>=2)break;
       if(!visibleDays.has(day)||entry.status!=='queued')continue;
       entry.status='loading';running++;
-      Promise.resolve().then(()=>read(day)).then(rows=>{entry.index=yardIndex(rows);entry.status='ready';})
-        .catch(()=>{entry.status='error';}).finally(()=>{running--;paint();});
+      const need=mbkDays.has(day)&&(!entry.requested||entry.reportError||Date.now()-entry.at>300000);
+      // A slow report must not hold up existing field locations or other brands.
+      entry.readingReport=need;
+      const yard=Promise.resolve().then(()=>read(day)).then(rows=>{
+        entry.index=yardIndex(rows);entry.model=null;
+        if(entry.readingReport)paint();
+        return true;
+      }).catch(()=>false);
+      const sona=need&&Promise.resolve().then(()=>report(day)).then(({at,rows,source,sync})=>{
+        entry.snap={at,rows,source,sync};entry.at=Date.now();entry.reportError=false;
+      }).catch(()=>{entry.reportError=true;}).finally(()=>{
+        entry.model=null;entry.requested=true;entry.readingReport=false;
+      });
+      Promise.all([yard,sona]).then(([ok])=>{
+        entry.status=ok?'ready':'error';running--;paint();
+      });
     }
   }
   function refresh(){
@@ -50,6 +130,12 @@ export function mountBoardYard(owner,allowed,read=readYard){
     for(const entry of days.values())if(entry.status!=='loading')entry.status='queued';
     paint();
   }
-  function invalidate(day){days.delete(day);paint();}
-  return {slot,invalidate,connect(host){if(host){hosts.add(host);paint();if(allowed&&!timer)timer=setInterval(refresh,60000);}}};
+  function invalidate(day){days.set(day,{status:'queued'});paint();}
+  function sync(day,snap,locations){
+    if(!allowed||!owner.isConnected)return;
+    const {at,rows,source,sync:health}=snap;
+    days.set(day,{status:'ready',requested:true,at:Date.now(),index:yardIndex(locations),snap:{at,rows,source,sync:health}});
+    paint();
+  }
+  return {slot,invalidate,sync,connect(host){if(host){hosts.add(host);paint();if(allowed&&!timer)timer=setInterval(refresh,60000);}}};
 }

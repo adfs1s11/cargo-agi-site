@@ -1,20 +1,16 @@
 import {esc,openModal,loadWorkbookLibrary} from '../core/utils.js';
 import {workspaceRpc} from '../core/supabase-session.js';
-import {parseReport,compareReport,unreleasedVehicles,locationOf} from '../core/mvms-report.js';
+import {parseReport,sonaDay,vehiclesByRelease,locationOf,releaseStatus} from '../core/mvms-report.js';
 import {commissionKey} from '../core/mvms-sheet-rows.js';
 import {mountPh} from './tesla-ph.js';
 import {readYard} from './product-yard.js';
-import {yardIndex,yardMatch} from '../core/product-yard.js';
-
-import {transportBrand} from '../core/transport-brands.js';
-
-const sonaOrder=r=>transportBrand(r)==='MBK'||/벤츠|MBK|MERCEDES|BENZ/i.test(r.brand||'')||/SONA|소나/i.test(r.origin||'');
+import {yardIndex} from '../core/product-yard.js';
 const reportUrl='https://mvms.sonavpckorea.co.kr/report/report_out_req_list.asp';
 const formatTime=value=>new Date(value).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',hour12:false});
 const kstInput=value=>new Date(new Date(value).getTime()+9*3600000).toISOString().slice(0,16);
 const cell=value=>esc(value||'—');
 function lines(values){return values.filter(Boolean).map(esc).join('<br>')||'—';}
-function tableRow(item){
+function tableRow(item,stale,yardFailed){
   const {order:o,changes,notes}=item,source=item.row||item.old;
   const slot=o?.formationSlot,turn=slot?.turn||o?.turn;
   const sameNumber=source?.commission&&commissionKey(source.commission)===commissionKey(o?.vin);
@@ -22,15 +18,15 @@ function tableRow(item){
   return '<tr><td><strong>'+cell(crew)+'</strong><br>'+lines([Number(turn)>0&&turn+'회전',o?.vehicleNo,source?.tp&&'SONA T/P '+source.tp,source?.truck,source?.driver,item.truckCheck,item.driverCheck])+'</td>'+
     '<td><strong>'+cell(o?.vin||source?.vin)+'</strong><br>'+lines([source?.vin!==o?.vin&&o&&source?.vin,source?.commission!==String(o?.vin)&&source?.commission&&(sameNumber?'SONA '+source.commission+' · 앞자리 0 보정 일치':source.commission),o?.model||source?.model])+'</td>'+
     '<td>'+lines([o&&'배차 '+o.date+' · '+(o.destination||'도착지 미입력'),source&&'SONA '+source.day+' · '+(source.destination||'도착지 미입력')])+'</td>'+
-    '<td>'+lines([source?.approval&&'승인 '+source.approval,source?.release&&'반출 '+source.release,source?.status])+'</td>'+
-    '<td>'+lines([source&&'SONA '+(locationOf(source)||'미입력'),o&&'현장 '+(o.position||'미입력')])+'</td>'+
+    '<td>'+lines([stale?'현재 출고 미확인':releaseStatus(item.row),source?.approval&&'승인 '+source.approval,source?.release&&'반출 '+source.release,source?.status])+'</td>'+
+    '<td>'+lines([source&&'SONA '+(locationOf(source)||'미등록'),o&&(yardFailed?'배차판 위치 확인 필요':'배차판 '+(item.yard?.position||'미등록')+(item.yard?.origin?' ('+item.yard.origin+')':''))])+'</td>'+
     '<td>'+lines([...notes.filter(note=>note!=='미출고'),...changes,source?.dealerGroup,source?.note])+'</td></tr>';
 }
-export function openMvms(day,orders){
+export function openMvms(day,orders,onUpdate=()=>{}){
   const refreshMs=30*60*1000;
   let stopRefresh=()=>{};
   const body='<div class="toolbar"><button type="button" class="btn btn-primary" data-sync>구글시트 최신 불러오기</button><button class="btn" data-reload>저장 자료 다시 조회</button><a class="btn btn-ghost" target="_blank" rel="noreferrer noopener" href="'+reportUrl+'">SONA 출고 리포트 열기</a></div>'+
-    '<p data-summary aria-live="polite"></p><p data-health role="status"></p><p class="small">매일 06:05 · 07:05 · 08:05 · 09:05 · 10:05 · 11:05 · 13:05 · 15:05 · 17:05에 자동 조회합니다(한국시간, 하루 9회). 날짜는 딜러도착일 기준이며, 원본에 반출일이 없는 차량만 미출고 목록에 표시합니다.</p><div class="toolbar" data-filters></div><div data-table class="scroll-x"></div>'+
+    '<p data-summary aria-live="polite"></p><p data-health role="status"></p><p class="small">딜러도착일 기준으로 반출일이 비어 있으면 미출고입니다. 배차판은 직접 입력한 위치를 우선하고, SONA 위치는 지역 / 위치 / 번호 순서로 표시합니다.<br>매일 06:05 · 07:05 · 08:05 · 09:05 · 10:05 · 11:05 · 13:05 · 15:05 · 17:05 자동 조회 (한국시간)</p><div class="toolbar" data-filters></div><div data-table class="scroll-x"></div>'+
     '<details data-audit><summary>전체 배차 대조 및 변경 내역</summary><div data-audit-body></div></details>'+
     '<details><summary>최신 출고 리포트 등록</summary><p>SONA에서 딜러도착일 시작·종료를 '+esc(day)+'로 맞추고 출고유무와 그 외 조건을 전체로 조회한 뒤 엑셀을 내려받으세요. 반출일이 비어 있으면 미출고로 표시합니다.</p>'+
     '<label>SONA 엑셀 <input data-file type="file" accept=".xls,.xlsx"></label> <label>원본 조회 시각 (한국시간) <input data-time type="datetime-local"></label>'+
@@ -55,43 +51,52 @@ export function openMvms(day,orders){
       q('[data-reload]').disabled=busy;q('[data-sync]').disabled=busy;q('[data-file]').disabled=busy;
     }
     function paint(){
-      const index=yardIndex(locations);
-      const linked=orders.filter(sonaOrder).map(order=>{
-        const y=yardMatch(index,order);
-        return {...order,yardVin:y?.vin,position:y?.position};
-      });
-      const list=unreleasedVehicles(linked,snap);
+      const {comparison,report,stale}=sonaDay(day,orders,snap,yardIndex(locations));
+      const list=vehiclesByRelease(report,comparison,'미출고');
+      const released=vehiclesByRelease(report,comparison,'출고');
+      const renderRow=item=>tableRow(item,stale,yardFailed);
       const sync=snap.sync||{};
-      const stale=sync.error&&snap.source==='sheet';
-      const categories={all:[stale?'이전 반출일 공란':'전체 미출고',list],linked:['배차 연결',list.filter(x=>x.order)],unlinked:['배차 미연결',list.filter(x=>!x.order)]};
-      q('[data-summary]').textContent=(snap.at?'미출고 '+list.length+'대 · 선택일 '+snap.rows.length+'건 · '+(snap.source==='sheet'?'구글시트':'저장 보고서')+' 기준 '+formatTime(snap.at):'이 날짜에 등록한 SONA 보고서가 없습니다.')+
+      const categories={
+        all:[stale?'이전 반출일 공란':'전체 미출고',list],
+        linked:[stale?'이전 · 배차 연결':'미출고 · 배차 연결',list.filter(x=>x.order)],
+        unlinked:[stale?'이전 · 미연결':'미출고 · 미연결',list.filter(x=>!x.order)],
+        released:[stale?'이전 반출 기록':'출고 완료',released],
+        unknown:['배차 원본 미확인',comparison.filter(x=>x.category==='unknown')]
+      };
+      q('[data-summary]').textContent=(snap.at?'미출고 '+list.length+'대 · 출고 '+released.length+'대 · 선택일 '+report.rows.length+'건 · '+(snap.source==='sheet'?'구글시트':'저장 보고서')+' 기준 '+formatTime(snap.at):'이 날짜에 등록한 SONA 보고서가 없습니다.')+
         (sync.at?' · 시트 전체 '+sync.total.toLocaleString('ko-KR')+'건 · 마지막 동기화 '+formatTime(sync.at):' · 구글시트 동기화 전')+(yardFailed?' · 현장 위치 조회 지연':'');
       if(stale)q('[data-summary]').textContent='이전 자료 · '+formatTime(snap.at)+' 기준 반출일 공란 '+list.length+'대 · 현재 출고 여부 미확인';
       q('[data-health]').textContent=sync.error?'최근 동기화 실패 · '+sync.error+(stale?' · 현재 출고 여부는 미확인입니다. 최신 불러오기를 다시 시도하세요.':''):sync.running?'서버에서 구글시트를 확인하고 있습니다.':'';
       q('[data-health]').classList.toggle('text-red',!!sync.error);
       const filters=q('[data-filters]');
-      filters.innerHTML=snap.at?Object.entries(categories).map(([key,[name,rows]])=>'<button type="button" data-filter="'+key+'" aria-pressed="'+(key===filter)+'" class="btn '+(key===filter?'btn-primary':'btn-ghost')+'">'+name+' '+rows.length+'</button>').join(''):'';
+      filters.innerHTML=Object.entries(categories).filter(([key])=>snap.at||key==='unknown').map(([key,[name,rows]])=>'<button type="button" data-filter="'+key+'" aria-pressed="'+(key===filter)+'" class="btn '+(key===filter?'btn-primary':'btn-ghost')+'">'+name+' '+rows.length+'</button>').join('');
       filters.querySelectorAll('button').forEach(b=>b.onclick=()=>{filter=b.dataset.filter;paint();});
       const rows=categories[filter][1];
-      q('[data-table]').innerHTML=rows.length?'<table class="data"><thead><tr>'+['편성 기사 · 회전 · 운송차량','VIN / Commission','일자 · 도착지','출고승인일','상품차량 위치','확인 사항'].map(t=>'<th scope="col">'+t+'</th>').join('')+'</tr></thead><tbody>'+rows.map(tableRow).join('')+'</tbody></table>':(snap.at?'<p>해당하는 미출고 차량이 없습니다.</p>':'');
+      q('[data-table]').innerHTML=rows.length?'<table class="data"><thead><tr>'+['편성 기사 · 회전 · 운송차량','VIN / Commission','일자 · 도착지','출고 여부 · 반출일','상품차량 위치','확인 사항'].map(t=>'<th scope="col">'+t+'</th>').join('')+'</tr></thead><tbody>'+rows.map(renderRow).join('')+'</tbody></table>':(snap.at?'<p>해당 조건의 차량이 없습니다.</p>':'');
       const audit=q('[data-audit]');
       audit.hidden=!snap.at;
       function showAudit(){
         if(!audit.open)return;
-        const items=compareReport(linked,snap,snap.nearby);
+        const items=comparison;
         const groups={attention:['확인 필요',items.filter(x=>x.category==='attention')],matched:['일치',items.filter(x=>x.category==='matched')],unknown:['원본 미확인',items.filter(x=>x.category==='unknown')],source:['배차 미연결',items.filter(x=>x.category==='source')],changes:['변경',items.filter(x=>x.changes.length)]};
         const area=q('[data-audit-body]'),results=groups[auditFilter][1];
         area.innerHTML='<div class="toolbar">'+Object.entries(groups).map(([key,[label,entries]])=>'<button class="btn" type="button" data-group="'+key+'" aria-pressed="'+(auditFilter===key)+'">'+label+' '+entries.length+'</button>').join('')+'</div>'+
-          (results.length?'<div class="scroll-x"><table class="data"><thead><tr>'+['편성','VIN / Commission','일자 · 도착지','승인 · 반출','위치','확인 사항'].map(label=>'<th scope="col">'+label+'</th>').join('')+'</tr></thead><tbody>'+results.map(tableRow).join('')+'</tbody></table></div>':'<p>해당 내역이 없습니다.</p>');
+          (results.length?'<div class="scroll-x"><table class="data"><thead><tr>'+['편성','VIN / Commission','일자 · 도착지','승인 · 반출','위치','확인 사항'].map(label=>'<th scope="col">'+label+'</th>').join('')+'</tr></thead><tbody>'+results.map(renderRow).join('')+'</tbody></table></div>':'<p>해당 내역이 없습니다.</p>');
         area.querySelectorAll('[data-group]').forEach(b=>b.onclick=()=>{auditFilter=b.dataset.group;showAudit();});
       }
       audit.ontoggle=showAudit;showAudit();
     }
+    async function readLatest(){
+      const [s,y]=await Promise.all([workspaceRpc('mm_sona_sheet_view',{p_day:day}),readYard(day).then(rows=>({rows})).catch(()=>({failed:true,rows:[]}))]);
+      if(closed)return;
+      snap=s;locations=y.rows;yardFailed=!!y.failed;
+      if(!yardFailed)onUpdate(day,snap,locations);
+    }
     async function reload(){
       if(busy)return;busy=true;controls();say('출고 자료 조회 중…');
       try{
-        const [s,y]=await Promise.all([workspaceRpc('mm_sona_sheet_view',{p_day:day}),readYard(day).then(rows=>({rows})).catch(()=>({failed:true,rows:[]}))]);
-        snap=s;locations=y.rows;yardFailed=y.failed;plan=null;q('[data-all]').checked=false;q('[data-preview]').textContent='';q('[data-file]').value='';
+        await readLatest();if(closed)return;
+        plan=null;q('[data-all]').checked=false;q('[data-preview]').textContent='';q('[data-file]').value='';
         paint();say('');
       }catch(e){if(snap)paint();say('저장 자료 조회 실패 · '+(snap?.at?'마지막 확인 자료를 표시합니다. ':'')+'다시 조회하세요. '+e.message);}
       finally{busy=false;controls();}
@@ -108,8 +113,8 @@ export function openMvms(day,orders){
           if(closed)return;
           const status=await workspaceRpc('mm_sona_sheet_status',{},{timeoutMs:12000});
           if(status.running)continue;
-          if(status.error){if(snap){snap.sync=status;paint();}throw Error(status.error);}
-          snap=await workspaceRpc('mm_sona_sheet_view',{p_day:day});paint();say('구글시트 조회를 완료했습니다.');return;
+          if(status.error){if(snap){snap.sync=status;paint();if(!yardFailed)onUpdate(day,snap,locations);}throw Error(status.error);}
+          await readLatest();if(closed)return;paint();say('구글시트 조회를 완료했습니다.');return;
         }
         if(!closed)throw Error('서버 응답이 지연됩니다. 저장 자료 다시 조회로 결과를 확인하세요.');
       }catch(e){say('최신 조회 실패 · 기존 자료를 유지합니다. '+e.message);}
@@ -134,7 +139,7 @@ export function openMvms(day,orders){
         const at=new Date(q('[data-time]').value+':00+09:00').toISOString();
         if(snap.source==='sheet'&&Date.parse(at)<Date.parse(snap.at))throw Error('선택한 엑셀이 최신 시트 조회보다 이전 자료입니다.');
         await workspaceRpc('mm_mvms_report',{p_day:day,p_rows:plan,p_expected:snap.revision,p_at:at});
-        snap=await workspaceRpc('mm_sona_sheet_view',{p_day:day});
+        await readLatest();if(closed)return;
         plan=null;q('[data-preview]').textContent='';q('[data-file]').value='';q('[data-all]').checked=false;paint();say('출고 자료를 반영했습니다.');
       }catch(e){say(e.message);}finally{busy=false;controls();}
     };
