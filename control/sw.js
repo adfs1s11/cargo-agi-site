@@ -2,6 +2,8 @@
 const CACHE_PREFIX = 'mmtc-control-';
 const CACHE = CACHE_PREFIX + 'v324-partner-access';
 const ASSETS = [
+  "./assets/js/core/tesla-ph.js",
+  "./assets/js/ui/tesla-ph.js",
   "./assets/js/ui/staff-directory.js?v=b91202c05a4d",
   "./assets/js/ui/pages/staff-accounts.js?v=31b0f32419a0",
   "./assets/js/core/monthly-history-model.js?v=0f642c7ec9a7",
