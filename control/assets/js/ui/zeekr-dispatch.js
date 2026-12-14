@@ -28,7 +28,7 @@ export function initZeekrWeb(view,{scope,getRows,reload,feedback}){
  panel.innerHTML='<div class="bo-tools"><button class="btn btn-primary" data-batch>배정 완료 문자 일괄 발송</button><details><summary class="btn">경비실 QR 출력</summary><label>배차 출발지 <select class="select" data-origin></select></label><button class="btn" data-print>게시용 QR 보기</button><div data-placard></div><span role="status" data-gate-status></span></details></div>';
  const batch=panel.querySelector('[data-batch]'),origin=panel.querySelector('[data-origin]'),print=panel.querySelector('[data-print]'),status=panel.querySelector('[data-gate-status]');
  function change(){
-  const {brand,day}=scope(),t=++seq;panel.hidden=brand!=='ZEEKR';if(panel.hidden)return;
+  const {brand,day,practice}=scope(),t=++seq;batch.hidden=!practice;panel.hidden=brand!=='ZEEKR';if(panel.hidden)return;
   panel.querySelector('[data-placard]').replaceChildren();origin.replaceChildren();print.disabled=true;status.textContent='';
   workspaceRpc('mm_zeekr_gate_origins',{p_day:day}).then(values=>{
    if(t!==seq)return;for(const value of values)origin.add(new Option(value,value));print.disabled=!values.length;status.textContent=values.length?'':'이 날짜의 지커 출발지가 없습니다.';

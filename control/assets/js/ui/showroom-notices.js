@@ -15,7 +15,31 @@ export function renderShowrooms(view){
  <div class="bo-tools" role="group" aria-label="자주 쓰는 브랜드"><button type="button" class="btn" data-make="MBK">벤츠</button><button type="button" class="btn" data-make="ZEEKR">지커</button><button type="button" class="btn" data-make="TESLA">테슬라</button>
  <label>브랜드 선택<select class="select" data-brand>${[...brands].map(([key,label])=>`<option value="${esc(key)}">${esc(label)}</option>`).join('')}</select></label>
  <label>운송일<input class="input" type="date" data-day></label><label data-source-wrap hidden>배차판<select class="select" data-source><option value="dispatch">통합 배차판</option><option value="kgm">KGM 전용 배차판</option></select></label><button class="btn" data-refresh>새로고침</button></div>
- <p class="sms-policy" data-policy></p><div data-gate-panel hidden></div>
+ <p class="sms-policy" data-policy></p><section data-center hidden class="notice-center">
+ <div class="row-between"><h3>브랜드 배차 마감</h3><button type="button" class="btn" data-tomorrow>내일 운송분 보기</button></div>
+ <div class="notice-overview" data-summary></div>
+ <div class="row"><button type="button" class="btn btn-primary" data-seal>배차 마감 완료</button><button type="button" class="btn" data-clear>마감 해제</button><span data-seal-info></span></div>
+ <p class="small">선택한 운송일과 브랜드의 전체 배차 기준입니다. 거래처·검색 필터와 매출·매입 마감에는 영향을 주지 않습니다.</p>
+ <div class="notice-steps">
+  <div><strong>19:00</strong> 1순위 담당자</div><div><strong>19:30</strong> 2순위 담당자</div><div><strong>20:00</strong> 마감 완료 시 고객 발송 · 미완료 시 관리자 알림</div>
+ </div>
+ <p data-plan></p>
+ <details data-rules><summary class="btn">문자 템플릿 · 담당자 권한 · 예약 설정</summary>
+  <p>저장한 설정은 해당 배차판과 브랜드에 계속 적용됩니다. 지정한 배차 직원과 관리자는 마감·해제 및 일괄 발송이 가능합니다.</p>
+  <div class="bo-tools"><label>1순위 배차 직원<select data-one class="select"></select></label>
+   <label>2순위 배차 직원<select data-two class="select"></select></label>
+   <label><span><input type="checkbox" data-enabled> 내일 운송분 자동 알림 및 발송</span></label></div>
+  <div class="notice-edit"><label>고객용 · 배정 완료<textarea data-assigned class="input" rows="5" maxlength="460"></textarea></label>
+   <label>고객용 · 출발 안내<textarea data-departed class="input" rows="5" maxlength="460"></textarea></label>
+   <label>사내용 · 미완료 알림<textarea data-alert class="input" rows="5" maxlength="460"></textarea></label></div>
+  <p class="small">고객용 변수　{브랜드} {운송일} {차종} {도착지} {전시장} {차대끝}　·　출발 시 도착 예정일과 오전·오후는 자동 추가됩니다.</p>
+  <p class="small">사내용 변수　{브랜드} {운송일} {시각} {전체} {미배정} {사유}　·　{미배정}과 {사유}는 필수입니다.</p>
+  <button type="button" class="btn btn-primary" data-save-rule>설정 저장</button> <span>저장 시 기존 마감은 다시 확인해야 합니다.</span>
+ </details>
+ <details data-log><summary class="btn">마감 · 발송 이력 보기</summary><div data-trace></div></details>
+ <p role="status" data-center-info></p>
+</section>
+<div data-gate-panel hidden></div>
  <details data-client-intro hidden><summary class="btn">전시장에 보낼 서비스 안내문</summary><p>전시장 담당자에게 전달할 문구입니다.</p>
  <textarea class="input" rows="7" aria-label="지커 전시장 문자 서비스 안내문" readonly>[엠앤엠통운] 지커 차량 배송 문자 안내
 전시장 담당자님, 안녕하세요. 앞으로 담당 전시장으로 오는 지커 차량의 배송 상황을 등록된 휴대폰 번호로 두 차례 안내드립니다.
@@ -34,7 +58,7 @@ export function renderShowrooms(view){
  <label data-channel-wrap hidden>이 거래처의 안내 방식<select class="select" data-channel><option value="sms">전시장 담당자 문자</option><option value="external">거래처 자체 시스템</option><option value="internal">사내 처리</option></select></label><button class="btn" data-save-channel hidden>안내 방식 저장</button>
  <div class="row" data-phase-tabs role="group" aria-label="배송 단계"></div></div>
  <label>도착지·차종·차대번호 끝자리 검색 <input class="input" type="search" data-search></label>
- <p role="status" data-count></p><div class="table-wrap" data-orders></div></section>`;
+ <p role="status" data-count></p><div class="row" data-bulk hidden><button type="button" class="btn btn-primary" data-batch-open>선택 문자 미리보기</button><strong data-batch-info role="status"></strong></div><div class="table-wrap" data-orders></div></section>`;
  const el=k=>view.querySelector('[data-'+k+']'),form=view.querySelector('form'),f=form.elements;
  let contacts=[],rows=[],ticket=0,locked=false,loaded=false,editingRevision=0,phaseFilter='all';
  let contactRequest=null,contactsReady=false,matchDestination='';
@@ -66,6 +90,108 @@ export function renderShowrooms(view){
   el('directory').innerHTML=contacts.length?'<h4>등록 담당자</h4>'+contacts.map((c,i)=>`<button class="btn" type="button" data-edit="${i}">${esc(c.showroom)} · ${esc(c.destination)} · ${esc(c.manager)} · 끝 ${esc(c.phone.slice(-4))}${c.active?'':' · 중지'}</button>`).join(' '):'등록된 담당자가 없습니다.';
   el('directory').querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>edit(contacts[Number(b.dataset.edit)].destination));
  }
+ let desk=null;
+function customersAllowed(){
+  return desk&&loaded&&!practice&&scope().brand!=='TESLA';
+ }
+ function eligible(r){
+  return customersAllowed()&&desk.canSend&&!r.reason&&!r.external&&r.last4&&['ready','failed'].includes(r.status)&&['assigned','departed'].includes(r.phase);
+ }
+ function renderDesk(){
+  el('center').hidden=!customersAllowed();
+  if(!customersAllowed())return;
+  const {brand,day}=scope(),info=el('center-info');
+  const brandName=brands.get(brand)||brand;
+  const total=rows.length;
+  const tag=desk.sealed?'마감 완료':desk.changed?'재확인 필요':'미마감';
+  el('summary').innerHTML=[[brandName+' · '+day,tag,!desk.sealed],['전체 운송',total+'건'],['기사 미배정',desk.missing+'건',desk.missing],['수신처·배차 확인',desk.issues+'건',desk.issues],['배정 문자 미접수',desk.pending+'건',desk.pending]].map(([name,val,warn])=>'<div class="'+(warn?'needs-review':'')+'">'+esc(name)+'<strong>'+esc(val)+'</strong></div>').join('');
+  el('seal').disabled=!desk.canSend||!desk.closedOK||desk.sealed;
+  el('clear').disabled=!desk.canSend||!desk.sealed;
+  el('seal-info').textContent=!desk.canSend?'마감·일괄 발송은 관리자와 지정된 배차 담당자만 가능합니다.':desk.sealed?'확인자 '+desk.closedBy+' · '+kst(desk.closedAt):!total?'운송 없음':desk.missing||desk.issues?'기사와 수신처를 확인하세요.':desk.changed?'배차·문안 또는 담당자가 변경됐습니다. 다시 마감하세요.':'기사 배정과 수신처를 확인한 후 마감하세요.';
+  el('plan').textContent=desk.enabled?'예약 사용 중 · 운송 전날 한국시간 기준입니다. 20시까지 미완료이거나 마감 후 변경된 브랜드는 고객 발송을 보류합니다.':'예약 꺼짐 · 관리자 설정 후 자동 알림과 발송이 시작됩니다.';
+  const staff=id=>desk.staffNames?.[id]||(id?'재지정 필요':'미지정');
+  if(desk.version)el('plan').textContent+='　1순위 '+staff(desk.one)+' · 2순위 '+staff(desk.two)+' · 관리자 '+staff(desk.owner);
+  el('rules').hidden=!desk.admin;el('rules').open=false;
+  if(desk.admin){
+   for(const name of ['one','two']){
+    const select=el(name);select.replaceChildren(new Option('미지정',''));
+    for(const u of desk.users||[])select.add(new Option([u.name,u.org].filter(Boolean).join(' · '),u.id));
+    select.value=desk[name]||'';
+   }
+   el('enabled').checked=desk.enabled;
+   for(const key of ['assigned','departed','alert'])el(key).value=desk.templates[key];
+  }
+  const label={save:'설정 저장',seal:'마감',clear:'마감 해제',alert:'내부 알림',customer:'고객 문자',ready:'발송 준비',empty:'오더 없음',accepted:'발송사 접수',failed:'발송 거절',sending:'접수 확인 중',uncertain:'결과 미확인',held:'보류',queued:'실행 대기',running:'확인 중',more:'다음 묶음 대기',done:'처리 완료',error:'확인 필요'};
+  const time=v=>v?String(v).slice(0,2)+':'+String(v).slice(-2):'수동';
+  el('trace').innerHTML=desk.runs.map(r=>'<p>'+time(r.slot)+' · '+esc(label[r.state]||r.state)+' · '+esc(r.info||'')+'</p>').join('')+
+    (desk.events.length?'<div class="table-wrap"><table class="data"><thead><tr><th>최근 80건</th><th>담당자</th><th>구분</th><th>대상·상태</th><th>문안</th></tr></thead><tbody>'+desk.events.map(e=>'<tr><td>'+esc(kst(e.created))+'</td><td>'+esc(e.operator||'')+'</td><td>'+time(e.slot)+' · '+esc(label[e.event])+'</td><td>'+esc(e.caption)+' '+esc(label[e.outcome]||'')+'</td><td>'+(e.message?'<details><summary>내용</summary><pre>'+esc(e.message)+'</pre></details>':'—')+'</td></tr>').join('')+'</tbody></table></div>':'<p>기록된 마감·발송 내역이 없습니다.</p>');
+  info.textContent='';
+ }
+ function kst(date){return new Date(date).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'});}
+ el('tomorrow').onclick=()=>{if(locked)return;el('day').value=new Date(Date.now()+33*3600e3).toISOString().slice(0,10);load();};
+ async function changeDesk(mode){
+  if(!customersAllowed()||locked)return;
+  const ctx=scope(),request={...ctx,mode,stamp:desk.stamp,version:desk.version};
+  let text=(brands.get(ctx.brand)||ctx.brand)+' · '+ctx.day+' 전체 '+rows.length+'건을 '+(mode==='seal'?'배차 마감할까요?':'마감 해제할까요?');
+  if(mode==='save'){
+   request.enabled=el('enabled').checked;request.one=el('one').value;request.two=el('two').value;
+   request.templates=Object.fromEntries(['assigned','departed','alert'].map(k=>[k,el(k).value]));
+   if((request.enabled&&(!request.one||!request.two))||(request.one&&request.one===request.two)){
+    el('center-info').textContent='예약 사용 시 1순위와 2순위에 서로 다른 두 명을 지정하세요.';return;
+   }
+   text=(brands.get(ctx.brand)||ctx.brand)+' 설정을 저장할까요? 기존 마감은 재확인이 필요합니다.\n'+(request.enabled?'매일 내일 운송분을 19시부터 확인합니다. 20시 마감 완료 시 전시장 담당자에게 실제 유료 문자가 발송됩니다. 미완료 시 저장한 관리자에게 알립니다.':'자동 발송과 예약 알림을 끕니다.');
+  }
+  if(!confirm(text))return;
+  const t=ticket;locked=true;
+  try{
+   await workspaceAction('showroom.notice',request);
+   if(t===ticket){await load();el('center-info').textContent=mode==='save'?'설정을 저장했습니다.':mode==='seal'?'배차 마감을 기록했습니다.':'마감을 해제했습니다.';}
+  }catch(e){if(t===ticket)el('center-info').textContent=e.message;}
+  finally{locked=false;}
+ }
+ for(const name of ['seal','clear','save-rule'])el(name).onclick=()=>changeDesk(name==='save-rule'?'save':name);
+ function batchPreview(selected){
+  if(locked||!selected.length||!desk?.canSend)return;
+  const t=ticket,ctx=scope(),stamp=desk.stamp,stage=selected[0].phase;
+  if(selected.some(r=>r.phase!==stage)){el('batch-info').textContent='배정과 출발은 단계별로 나누어 선택하세요.';return;}
+  const dialog=document.createElement('dialog');dialog.className='kgm-dialog sms-compose';
+  dialog.innerHTML='<h3>'+esc(brands.get(ctx.brand)||ctx.brand)+' · '+(stage==='assigned'?'배정 완료':'배송 출발')+' '+selected.length+'건</h3><p>운송 1건당 문자 1건입니다. 같은 담당자에게 여러 건이 갈 수 있습니다.</p>'+
+   (!desk.sealed?'<p class="text-danger">미마감 상태입니다. 선택한 운송만 지금 발송합니다.</p>':'')+
+   (stage==='departed'?'<label>공통 도착 예정일 <input type="date" class="input" min="'+esc(ctx.day)+'"></label> <select class="select" aria-label="도착 시간대"><option value="">시간대 선택</option><option>오전</option><option>오후</option></select>':'')+
+   '<div class="sms-batch-list"></div><p role="status"></p><button type="button" class="btn" data-cancel>닫기</button> <button type="button" class="btn btn-primary" data-go>확인 후 '+selected.length+'건 발송</button>';
+  const go=dialog.querySelector('[data-go]'),back=dialog.querySelector('[data-cancel]'),list=dialog.querySelector('.sms-batch-list'),progress=dialog.querySelector('[role=status]');
+  const date=dialog.querySelector('input'),period=dialog.querySelector('select');
+  let eta=null,items=[],running=false;
+  function previewBatch(){
+   if(date)eta={day:date.value,period:period.value};
+   go.disabled=!!date&&(!eta.day||!eta.period||!date.validity.valid);
+   items=selected.map(r=>({id:r.id,draft:r.draft+(date&&!go.disabled?'\n도착 예정: '+eta.day+' '+eta.period:''),orderRevision:r.orderRevision,contactRevision:r.contactRevision}));
+   list.innerHTML=selected.map((r,i)=>'<article><strong>'+esc(r.manager)+' · 끝 '+esc(r.last4)+' · '+esc(r.destination)+'</strong><pre>'+esc(items[i].draft)+'</pre></article>').join('');
+  }
+  if(date){date.value=ctx.day;date.oninput=period.onchange=previewBatch;}
+  previewBatch();view.append(dialog);dialog.showModal();back.onclick=()=>dialog.close();dialog.onclose=()=>dialog.remove();dialog.oncancel=e=>{if(running)e.preventDefault();};
+  go.onclick=async()=>{
+   if(locked||running||t!==ticket||go.disabled)return;
+   running=locked=true;go.disabled=back.disabled=true;
+   if(date)date.disabled=period.disabled=true;
+   let ok=0,count=0,problem='';
+   try{
+    for(let i=0;i<items.length;i+=4){
+     if(!dialog.isConnected||t!==ticket)break;
+     progress.textContent='발송 중 '+(i+1)+' / '+items.length;
+     const r=await workspaceAction('showroom.notice',{...ctx,stage,mode:'batch',eta,stamp,items:items.slice(i,i+4)});
+     ok+=r.states.filter(s=>s==='accepted').length;count+=r.states.length;
+     if(count!==ok){problem='발송 상태를 확인한 뒤 남은 건을 선택하세요.';break;}
+    }
+   }catch(e){problem=e.message;}
+   finally{
+    running=locked=false;go.hidden=true;back.disabled=false;
+    progress.textContent='발송사 접수 '+ok+'건 · 확인 필요 또는 미처리 '+(items.length-ok)+'건 '+problem;
+    if(view.isConnected&&t===ticket){await load();el('feedback').textContent=progress.textContent;}
+   }
+  };
+ }
+
  function draw(){
   const term=matchKey(el('search').value),client=el('client').value;
   const matches=rows.filter(r=>(!client||r.customer===client)&&[r.destination,r.showroom,r.model,r.vinEnd].some(v=>matchKey(v).includes(term)));
@@ -78,12 +204,29 @@ export function renderShowrooms(view){
   el('phase-tabs').querySelectorAll('button').forEach(b=>b.onclick=()=>{phaseFilter=b.dataset.phase;draw();});
   const filtered=matches.filter(r=>phaseFilter==='all'||phaseFilter===r.phase);
   el('count').textContent=loaded?'조회 '+filtered.length+'건 · 문자 발송 가능 '+filtered.filter(r=>!r.reason&&r.status!=='queued').length+'건':'';
-  el('orders').innerHTML=filtered.length?'<table class="data"><thead><tr><th>배송 단계</th><th>거래처 · 전시장</th><th>차량</th><th>수신 담당자</th><th>문자 안내</th></tr></thead><tbody>'+filtered.map(r=>{
+  const bulk=customersAllowed()&&desk.canSend;
+  el('bulk').hidden=!bulk;
+  const head=bulk?'<th><label><input type="checkbox" data-all-eligible> 전체 선택</label></th>':'';
+  el('orders').innerHTML=filtered.length?'<table class="data"><thead><tr>'+head+'<th>배송 단계</th><th>거래처 · 전시장</th><th>차량</th><th>수신 담당자</th><th>문자 안내</th></tr></thead><tbody>'+filtered.map(r=>{
    const idx=r.screenIndex,attach=!r.external&&!r.last4&&r.phase!=='completed'&&r.phase!=='pending';
    const receiver=r.external?(r.channel==='internal'?'사내 처리':'자체 안내'):r.last4?esc(r.manager)+' · 끝 '+esc(r.last4):attach?'<button class="btn" data-match="'+idx+'">담당자 연결</button>':'—';
-   const action=r.status==='queued'?'출문 문자 접수 대기':r.reason?esc(r.reason):'<button class="btn btn-primary" data-preview="'+idx+'">'+(r.phase==='departed'?'출발 문자 작성':'배정 문자 작성')+'</button>';
-   return '<tr><td><strong class="sms-phase" data-state="'+esc(r.phase)+'">'+esc(phaseLabels[r.phase]||'확인 필요')+'</strong>'+(r.arrivalWindow?'<br>도착 예정 '+esc(r.arrivalWindow):'')+'</td><td>'+esc(r.customer)+'<br>'+esc([r.showroom,r.destination].filter(Boolean).join(' · '))+'</td><td>'+esc(r.model)+' · '+esc(r.vinEnd)+'</td><td>'+receiver+'</td><td>'+action+'</td></tr>';
+   const action=desk?.version&&!desk.canSend&&!r.reason?'지정 담당자만 발송':r.status==='queued'?'출문 문자 접수 대기':r.reason?esc(r.reason):'<button class="btn btn-primary" data-preview="'+idx+'">'+(r.phase==='departed'?'출발 문자 작성':'배정 문자 작성')+'</button>';
+   const pick=bulk?'<td>'+(eligible(r)?'<input type="checkbox" data-pick="'+idx+'" aria-label="'+esc(r.destination+' '+r.vinEnd)+' 문자 선택">':'—')+'</td>':'';
+   return '<tr>'+pick+'<td><strong class="sms-phase" data-state="'+esc(r.phase)+'">'+esc(phaseLabels[r.phase]||'확인 필요')+'</strong>'+(r.arrivalWindow?'<br>도착 예정 '+esc(r.arrivalWindow):'')+'</td><td>'+esc(r.customer)+'<br>'+esc([r.showroom,r.destination].filter(Boolean).join(' · '))+'</td><td>'+esc(r.model)+' · '+esc(r.vinEnd)+'</td><td>'+receiver+'</td><td>'+action+'</td></tr>';
   }).join('')+'</tbody></table>':loaded?'선택한 조건의 운송이 없습니다.':'';
+  if(bulk){
+   const checks=[...el('orders').querySelectorAll('[data-pick]')],all=el('all-eligible');
+   const selected=()=>checks.filter(c=>c.checked).map(c=>rows[+c.dataset.pick]);
+   const refresh=()=>{
+    const n=selected().length;
+    el('batch-info').textContent='현재 목록 발송 가능 '+checks.length+'건 중 '+n+'건 선택';
+    el('batch-open').disabled=!n;
+    if(all){all.disabled=!checks.length;all.checked=n>0&&n===checks.length;all.indeterminate=n>0&&n<checks.length;}
+   };
+   for(const c of checks)c.onchange=refresh;
+   if(all)all.onchange=()=>{checks.forEach(c=>c.checked=all.checked);refresh();};
+   el('batch-open').onclick=()=>batchPreview(selected());refresh();
+  }
   el('orders').querySelectorAll('[data-match]').forEach(b=>b.onclick=()=>{matchDestination=rows[+b.dataset.match].destination;el('editor').open=true;if(contactsReady){edit(matchDestination);f.showroom.focus();}else loadContacts();});
   el('orders').querySelectorAll('[data-preview]').forEach(b=>b.onclick=()=>preview(rows[+b.dataset.preview]));
  }
@@ -107,16 +250,16 @@ export function renderShowrooms(view){
  }
  el('editor').ontoggle=loadContacts;
  async function load(){
-  const t=++ticket,query=scope();gateChange();loaded=false;rows=[];contacts=[];contactsReady=false;contactRequest=null;matchDestination='';edit();draw();enableEditor(false);el('directory').replaceChildren();destinations();loadContacts();el('feedback').textContent='선택한 운송일의 배차를 조회하고 있습니다…';
+  const t=++ticket,query=scope();desk=null;el('center').hidden=true;gateChange();loaded=false;rows=[];contacts=[];contactsReady=false;contactRequest=null;matchDestination='';edit();draw();enableEditor(false);el('directory').replaceChildren();destinations();loadContacts();el('feedback').textContent='선택한 운송일의 배차를 조회하고 있습니다…';
   try{
    const orders=await workspaceAction('showroom.notice',{...query,mode:'list'});
    if(t!==ticket||!view.isConnected)return;
-   rows=orders.records.filter(r=>String(r.id).startsWith('zt-')===practice).map((row,screenIndex)=>({...row,screenIndex}));loaded=true;
+   desk=orders.center;rows=orders.records.filter(r=>String(r.id).startsWith('zt-')===practice).map((row,screenIndex)=>({...row,screenIndex}));loaded=true;
   }catch(error){if(t===ticket&&view.isConnected)el('feedback').textContent='배차 조회 · '+error.message+' · 새로고침을 눌러 다시 조회하세요.';return;}
   const oldClient=el('client').value,clients=[...new Set(rows.map(r=>r.customer).filter(Boolean))].sort();
   el('client').innerHTML='<option value="">전체 거래처</option>'+clients.map(c=>'<option value="'+esc(c)+'">'+esc(c)+'</option>').join('');
   if(clients.includes(oldClient))el('client').value=oldClient;
-  destinations();el('feedback').textContent='';draw();
+  destinations();el('feedback').textContent='';renderDesk();draw();
  }
  function preview(row){
   if(locked)return;
