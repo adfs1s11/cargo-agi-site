@@ -489,6 +489,12 @@ table.product-compare-table td {text-align:right;font-variant-numeric:tabular-nu
  #board-work #tbl :is(th,td):not(.sel){padding-inline:6px}
  #board-work #tbl td[data-col-key=formation]{font-size:12px}
 }
+.board-sheet-check{margin:8px 0 12px;background:#f3f8ff;border:1px solid #c1d7ee;border-radius:10px;color:#163c60;font-size:13px;overflow-wrap:anywhere}
+.board-sheet-check summary{padding:11px 14px;font-weight:700;color:#10558c;cursor:pointer}
+.board-sheet-check[open] summary{border-bottom:1px solid #c1d7ee}
+.board-sheet-check [data-summary]{max-height:260px;overflow:auto}
+.board-sheet-check [data-actions]:not(:empty){margin-top:12px;border-top:1px solid #cadbed;padding-top:12px}
+.board-sheet-check p{margin:7px 0;line-height:1.6}
 @media(max-width:680px){
  #board-mobile-toggle{display:inline-flex!important}
  #board-work:not(.mobile-table) #tbl [data-col-key=driver] .mono{display:block}

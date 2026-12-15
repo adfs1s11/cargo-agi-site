@@ -42,6 +42,7 @@ const ASSETS = [
   "./assets/css/workspace-navigation.css?v=20261208-month-recovery",
   "./assets/icon-192.png",
   "./assets/icon-512.png",
+  "./assets/js/ui/board-sheet-watch.js?v=sheet-watch",
   "./assets/js/app.js?v=55d5e33b88de",
   "./assets/js/core/assign.js?v=20261204-dispatch-routing",
   "./assets/js/core/auth.js?v=20261208-month-recovery",

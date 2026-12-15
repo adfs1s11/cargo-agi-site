@@ -12,7 +12,7 @@ export function planDriverName(value){
 export const PRODUCT_PLAN_CELLS=['PRODUCT_ID','PRODUCT_BRAND','PRODUCT_MODEL','PRODUCT_TRIM','PRODUCT_SOURCE','PRODUCT_UPDATED_AT','PRODUCT_SPEC_BASIS','PRODUCT_SPEC_PROFILE'];
 export const PRODUCT_PLAN_LABELS={PRODUCT_ID:'상품차량 연결번호',PRODUCT_BRAND:'상품차량 브랜드',PRODUCT_MODEL:'등록 상품차량 모델',PRODUCT_TRIM:'등록 상품차량 트림',PRODUCT_SOURCE:'상품차량 자료 출처',PRODUCT_UPDATED_AT:'상품차량 자료 갱신일',PRODUCT_SPEC_BASIS:'상품차량 제원 적용 기준',PRODUCT_SPEC_PROFILE:'상품차량 제원 적용 모델·연식'};
 const key=v=>String(v??'').normalize('NFKC').toUpperCase().replace(/[\s._-]/g,'');
-export function planBrand(v){const k=key(v),aliases={TESLA:'TESLA',테슬라:'TESLA',MBK:'MBK',MERCEDESBENZ:'MBK',메르세데스벤츠:'MBK',벤츠:'MBK',VOLVO:'VOLVO',볼보:'VOLVO',POLSTAR:'POLSTAR',POLESTAR:'POLSTAR',폴스타:'POLSTAR',BYD:'BYD',비와이디:'BYD',KGM:'KGM',KG모빌리티:'KGM',KG모빌리티:'KGM',CHEVROLET:'CHEVROLET',쉐보레:'CHEVROLET',GMC:'GMC',CADILLAC:'CADILLAC',캐딜락:'CADILLAC',HONDA:'HONDA',혼다:'HONDA',ZEEKR:'ZEEKR',지커:'ZEEKR'};return aliases[k]||String(v??'').trim().toUpperCase();}
+export function planBrand(v){const k=key(v),aliases={TESLA:'TESLA',테슬라:'TESLA',MBK:'MBK',MERCEDESBENZ:'MBK',메르세데스벤츠:'MBK',벤츠:'MBK',VOLVO:'VOLVO',볼보:'VOLVO',POLSTAR:'POLSTAR',POLESTAR:'POLSTAR',폴스타:'POLSTAR',BYD:'BYD',비와이디:'BYD',KGM:'KGM',KG모빌리티:'KGM',CHEVROLET:'CHEVROLET',쉐보레:'CHEVROLET',GMC:'GMC',CADILLAC:'CADILLAC',캐딜락:'CADILLAC',HONDA:'HONDA',혼다:'HONDA',ZEEKR:'ZEEKR',지커:'ZEEKR'};return aliases[k]||String(v??'').trim().toUpperCase();}
 export const planBrandLabel=v=>v==='TESLA'?'테슬라 (TESLA)':v;
 const modelKey=v=>key(String(v).replace(/^\d{4}\s*\/\s*/,''));
 const family=(brand,model)=>brand==='TESLA'&&/^(MODELY(?!L)|모델Y)/.test(modelKey(model))?'Model Y':brand==='MBK'&&/^E200(?!\d)/.test(modelKey(model))?'E200':'';

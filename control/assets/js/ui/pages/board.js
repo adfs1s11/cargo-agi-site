@@ -1,3 +1,4 @@
+import {reviewVersion,setupSheetWatch} from '../board-sheet-watch.js';
 import {directoryDrivers} from '../../core/driver-directory.js';
 import {readOrderNames} from '../../core/billing-names.js';
 import {driverDisplayName} from '../../core/driver-master.js';
@@ -114,16 +115,19 @@ export default async function renderBoard(view, ctx = {}) {
   const admin=!supabaseMode()||workspaceProfile()?.role==='admin';
   const safeSort=value=>Object.hasOwn(COLS,value)&&value!=='yard'?value:'date';
   const watchRange=!!relative||(rangeStart<=addDays(today,1)&&base>=today);
-  let lastSheetChange='',tomorrowMissing=false;
+  let lastSheetChange='',tomorrowMissing=false,latestStatus,failedStatus=false,paintWatch=()=>{},lastFlags=null;
+  const statusWindow=status=>({from:rangeStart,to:base,changedAt:sheetWindowVersion(status.days||[],rangeStart,base),flags:reviewVersion(status.days||[],rangeStart,base)});
   const showMissing=()=>{
     const stamp=view.querySelector('#board-read-time');
     if(stamp&&!stamp.querySelector('button')&&stamp.dataset.time)stamp.textContent=stamp.dataset.time+(tomorrowMissing?' · 내일 구글시트 탭 없음 · 자동 확인 중':'');
   };
   async function defaultWindow(){
     if(['admin','dispatch'].includes(workspaceProfile()?.role)){
-      const status=await readSheetStatus();
+      let status;
+      try{status=await readSheetStatus();latestStatus=status;failedStatus=false;paintWatch(status,false);}
+      catch(e){failedStatus=true;paintWatch(latestStatus,true);throw e;}
       tomorrowMissing=['tomorrow','next-day'].includes(relative?.mode)&&status.days?.some(d=>d.day===base&&d.status==='no_tab');
-      return {from:rangeStart,to:base,changedAt:sheetWindowVersion(status.days||[],rangeStart,base)};
+      return statusWindow(status);
     }
     return workspaceRpc('mm_board_default_window',{});
   }
@@ -186,6 +190,7 @@ export default async function renderBoard(view, ctx = {}) {
       const initial=defaultWindow().catch(()=>null);
       const result=await Promise.race([initial,new Promise(resolve=>setTimeout(resolve,800))]);
       if(!loading.isConnected)return;
+      lastFlags=result?.flags??ctx.knownFlags??null;
       lastSheetChange=result?(result.changedAt||''):(ctx.knownSheetVersion||'');
     }
     try{state=await rangeData(rangeStart,base,p=>{message=p.retry?(p.message||'배차 연결 재시도 중'):'배차 조회 중 · '+nf(p.loaded)+'행 수신';tick();});}
@@ -203,7 +208,7 @@ export default async function renderBoard(view, ctx = {}) {
     q: qParam,
     status: '',
     change:CHANGE_FILTERS.some(([k])=>k===params.get('change'))?params.get('change'):'',
-    assign:['effective','attention','deskReview','pendingAll','unassigned','followup','carrier','assigned','planned','exception','review','duplicate','closed'].includes(params.get('assign'))?params.get('assign'):'',
+    assign:['effective','attention','deskReview','pendingAll','unassigned','followup','sourceMissing','carrier','assigned','planned','exception','review','duplicate','closed'].includes(params.get('assign'))?params.get('assign'):'',
     mobileTable:prefs.mobileTable, closing:['sale','purchase','both','open','closed'].includes(params.get('closing'))?params.get('closing'):'', evidence:['yes','no'].includes(params.get('evidence'))?params.get('evidence'):'', origin:params.get('origin')||'', region: params.get('region')||'',brand:params.get('brand')||'',
     sort: safeSort(params.get('sort')),
     dir: params.get('dir')==='desc'?'desc':'asc',
@@ -235,6 +240,7 @@ export default async function renderBoard(view, ctx = {}) {
     <div id="page-banner"></div><small id="board-safety-basis" role="status"></small><details class="op-board-details"><summary>집계 기준 · 회전별 묶음 · 변경 내역 보기</summary>${regionLoadError?`<p class="badge amber">${esc(regionLoadError)} · 권역은 최신 전환표 확인이 필요합니다.</p>`:''}<a class="btn btn-ghost" href="#/destination-regions">도착지·권역 전환표</a><p class="small muted layout-margin-10px-0-c45e28">원장 행 수·유효 운송 대수·회전별 배차 건수는 구분합니다. 유효 대수 = 배정 + 기사 섭외 필요 + 별도 확인이며, 취소·미출고·지원, 동일 내용 중복, 자료 확인 대상은 제외합니다. 대시보드와 같은 날짜로 대조하세요. 표의 원본 행은 보존합니다.</p><details id="board-trip-details" class="card card-pad layout-margin-bottom-12px-b56987"><summary><b>회전별 배차 묶음 보기 · VIN별 상세 연결</b></summary><div id="board-trip-groups"></div></details>
     <div class="card card-pad layout-margin-bottom-12px-b56987"><div id="board-change-tabs" class="row layout-gap-8px-19678f" aria-label="배차 변경 구분"></div><p class="tiny muted layout-margin-top-8px-43a97f">선택한 운송일 범위의 원장 건수 · 날짜 변경은 수정에도 포함됩니다. 아래 배정 상태 필터와 함께 사용할 수 있습니다. 운송 취소와 재배차를 위한 배정 해제는 구분합니다.</p></div>
     </details>${operatingLegend()}<div class="op-closing-note" id="board-closing-status" role="status"></div><div class="board-metrics" id="summary"></div>
+    <div id="board-sheet-watch" hidden></div>
     <div class="board-toolbar card">
       <div class="board-toolbar-line">
         ${searchInput('f-q', '거래처·도착지·차대번호·기사·차량번호 검색', ui.q)}
@@ -250,7 +256,7 @@ export default async function renderBoard(view, ctx = {}) {
         <select class="select select-sm" id="f-assign" aria-label="배정 상태">
           <option value="">전체 배차</option>
           <option value="effective">유효 운송</option><option value="deskReview">업체 의뢰 및 별도 확인</option><option value="attention">변경·취소·중복 검토</option>
-          <option value="pendingAll">배정 미확정 전체</option><option value="unassigned">기사 섭외 필요 · 사유 없음</option><option value="followup">별도 확인</option><option value="carrier">업체 의뢰 · 실기사 입력 대기</option>
+          <option value="pendingAll">배정 미확정 전체</option><option value="unassigned">기사 섭외 필요 · 사유 없음</option><option value="followup">별도 확인</option><option value="sourceMissing">원본에서 빠진 배차</option><option value="carrier">업체 의뢰 · 실기사 입력 대기</option>
           <option value="assigned">배차 완료</option><option value="closed">매출·매입 마감 포함</option>
           <option value="planned">가배차 확정</option>
           <option value="exception">취소·미출고·지원</option><option value="review">자료 확인</option><option value="duplicate">동일 중복</option>
@@ -374,42 +380,59 @@ export default async function renderBoard(view, ctx = {}) {
   if(scoped&&watchRange){
     const stamp=view.querySelector('#board-read-time');
     let lastInteraction=0,lastCheck=Date.now(),changed=false;
+    const watchHost=view.querySelector('#board-sheet-watch'),tomorrow=addDays(today,1);
+    if(canEdit&&watchHost){
+      watchHost.hidden=false;
+      paintWatch=setupSheetWatch(watchHost,{tomorrow,admin,inRange:rangeStart<=tomorrow&&base>=tomorrow,
+        onComplete:async job=>{
+          lastCheck=0;
+          try{await defaultWindow();}catch{/* Displayed in the status panel. */}
+          if(!stamp.isConnected||job.day<rangeStart||job.day>base)return;
+          changed=true;
+          notify();
+        }});
+      paintWatch(latestStatus,failedStatus);
+    }
     stamp.dataset.time=stamp.textContent;showMissing();
-    const active=()=>stamp.isConnected&&scoped&&!document.hidden;
+    const active=()=>stamp.isConnected&&!document.hidden;
     function noteInteraction(){lastInteraction=Date.now();}
     const panel=stamp.closest('.board-toolbar').parentElement;
     panel.addEventListener('pointerdown',noteInteraction);
     panel.addEventListener('keydown',noteInteraction);
     const blocked=()=>hasPendingSupabase()||document.querySelector('[aria-modal="true"],dialog[open]');
-    const busy=()=>blocked()||Date.now()-lastInteraction<60000||ui.selected.size||ui.selectedId||vinBatch||ui.page||ui.q||ui.assign||ui.change||ui.closing||ui.evidence||ui.origin||ui.region||ui.brand||ui.status
+    const busy=()=>working||preparation||changes.size||watchHost?.querySelector('details[open]')||blocked()||Date.now()-lastInteraction<60000||ui.selected.size||ui.selectedId||vinBatch||ui.page||ui.q||ui.assign||ui.change||ui.closing||ui.evidence||ui.origin||ui.region||ui.brand||ui.status
       ||view.querySelector('#f-from').value!==rangeStart||view.querySelector('#f-to').value!==base
       ||view.contains(document.activeElement)&&document.activeElement.matches('input,select,textarea');
+    const rollover=()=>relative&&seoulWorkday()!==today;
     watchDispatchClock(stamp,async()=>{
       if(!active())return;
-      const rollover=()=>relative&&seoulWorkday()!==today;
-      if(!rollover()&&!changed){
-        if(Date.now()-lastCheck<15000)return;
+      if(!rollover()&&Date.now()-lastCheck>=15000){
         lastCheck=Date.now();
         try{
           const next=await defaultWindow();
           if(!active())return;
-          changed=validDate(next?.from)&&validDate(next?.to)&&(next.changedAt||'')!==lastSheetChange;
+          const flagsChanged=next?.flags!=null&&next.flags!==(lastFlags??'');
+          if(next?.flags!=null)lastFlags=next.flags;
+          changed=changed||validDate(next?.from)&&validDate(next?.to)&&(flagsChanged||(next.changedAt||'')!==lastSheetChange);
           if(!changed)showMissing();
           else lastSheetChange=next.changedAt||'';
         }catch{ /* Midnight still advances when the status endpoint is down. */ }
       }
       if(!rollover()&&!changed)return;
-      if(!busy()){await renderBoard(view,{...ctx,knownSheetVersion:rollover()?'':lastSheetChange});return;}
+      if(!busy()){await renderBoard(view,{...ctx,knownSheetVersion:rollover()?'':lastSheetChange,knownFlags:rollover()?null:lastFlags});return;}
+      notify();
+    });
+    function notify(){
       const shortcut=document.createElement('button');
       shortcut.type='button';shortcut.className='btn btn-primary btn-sm';
-      shortcut.textContent=rollover()?'날짜 변경 · '+({today:'오늘',tomorrow:'내일','next-day':'오늘·내일'}[relative.mode])+' 다시 조회':'새 배차 반영됨 · 다시 조회';
+      shortcut.textContent=rollover()?'날짜 변경 · '+({today:'오늘',tomorrow:'내일','next-day':'오늘·내일'}[relative.mode])+' 다시 조회':'시트 대조 결과 · 다시 조회';
       shortcut.onclick=()=>{
-        if(blocked())return toast('작업을 저장하고 열린 창을 닫은 후 다시 조회하세요.','warn');
+        if(working||preparation||blocked())return toast('작업을 저장하고 열린 창을 닫은 후 다시 조회하세요.','warn');
         if((ui.selected.size||vinBatch)&&!confirm('현재 선택을 해제하고 다시 조회할까요?'))return;
         view.querySelector('#board-read').click();
       };
       stamp.replaceChildren(shortcut);
-    });
+    }
   }
   function validateDates(){
     const start=$('#f-from'),end=$('#f-to'),invalid=!validDate(start.value)||!validDate(end.value)||start.value>end.value;
@@ -500,6 +523,7 @@ export default async function renderBoard(view, ctx = {}) {
     if (ui.assign === 'carrier') rows=rows.filter(r=>ledger.byId.get(r.id)?.kind==='assigned'&&!ledger.byId.get(r.id)?.duplicate&&carrierAssigned(effectiveRow(r)));
     if(ui.assign==='pendingAll')rows=rows.filter(r=>ledger.byId.get(r.id)?.kind==='pending'&&!ledger.byId.get(r.id)?.duplicate);
     if (ui.assign === 'unassigned') rows = rows.filter(eligible);
+    if(ui.assign==='sourceMissing')rows=rows.filter(r=>reviewBasis?.[r.date]?.orders?.[r.id]==='sourceMissing');
     if(ui.assign==='followup')rows=rows.filter(r=>ledger.byId.get(r.id)?.kind==='pending'&&!ledger.byId.get(r.id)?.duplicate&&queueReason(r));
     if (ui.assign === 'assigned') rows = rows.filter((r) => ledger.byId.get(r.id)?.kind==='assigned');
     if (ui.assign === 'planned') rows = rows.filter((r) => !!effectiveRow(r).confirmedPlanId&&ledger.byId.get(r.id)?.kind==='assigned');
@@ -752,7 +776,8 @@ export default async function renderBoard(view, ctx = {}) {
     } else {
       ui.selectedId = null;
       const waiting=(ui.closing||ui.evidence||ui.assign==='closed')&&!closingReady;
-      $('#tbody').innerHTML=`<tr><td colspan="${ui.cols.size+1}"><div class="empty"><h4>${waiting?'마감 상태를 아직 확인하지 못했습니다':'조건에 맞는 배차가 없습니다. 기간과 검색어를 확인하세요.'}</h4><button class="btn btn-primary" id="board-reset">필터 초기화</button> ${ui.q||vinBatch?'<button class="btn" id="board-relax-search">검색어 지우기</button>':''}</div></td></tr>`;
+      const waitingReview=ui.assign==='sourceMissing'&&!reviewBasis;
+      $('#tbody').innerHTML=`<tr><td colspan="${ui.cols.size+1}"><div class="empty"><h4>${waitingReview?(reviewUnavailable?'구글시트 원본 대조 실패 · 배차 조회를 다시 눌러 주세요.':'구글시트 원본 대조 중…'):waiting?'마감 상태를 아직 확인하지 못했습니다':'조건에 맞는 배차가 없습니다. 기간과 검색어를 확인하세요.'}</h4><button class="btn btn-primary" id="board-reset">필터 초기화</button> ${ui.q||vinBatch?'<button class="btn" id="board-relax-search">검색어 지우기</button>':''}</div></td></tr>`;
       $('#board-reset').onclick=()=>{
         ui.selected.clear();clearBatch();
         for(const key of ['q','change','assign','region','brand','origin','status','closing','evidence'])ui[key]='';
@@ -1400,6 +1425,24 @@ export default async function renderBoard(view, ctx = {}) {
       const n=await deleteDispatchByDates(from,to);
       await saved();ui.selected.clear();changes.clear();period=null;resetView();toast(nf(n)+'건을 삭제했습니다.','success');
     }catch(e){toast(e.message,'error');}finally{working=false;}
+  };
+  const importSheet=$('#btn-google-import');
+  if(!admin){importSheet.hidden=true;importSheet.disabled=true;}
+  importSheet.onclick=()=>{
+    if(!admin||working||preparation||!validateDates())return;
+    if(supabaseMode()&&hasPendingSupabase())return toast('저장을 마친 후 시트를 갱신하세요.','warn');
+    const from=$('#f-from').value,to=$('#f-to').value;
+    if(ui.selected.size||vinBatch){
+      if(!confirm('갱신 후 새로 조회하면 현재 선택이 해제됩니다. 계속할까요?'))return;
+    }
+    openSheetImport({refreshOnReview:true,from:from||base,to:to||base,onImported:job=>{
+      if(!boardRoot.isConnected||working||preparation||supabaseMode()&&hasPendingSupabase())return;
+      if(job?.day&&(job.day<from||job.day>to)){
+        toast(job.day+' 대조 완료 · 해당 날짜를 선택해 배차를 확인하세요.','success');
+        defaultWindow().catch(()=>{});return;
+      }
+      $('#board-read').click();
+    }});
   };
   $('#btn-template').onclick = () => exportXlsx({ '배차판 템플릿': buildTemplateRows() }, 'M&M_배차판_템플릿.xlsx');
   $('#btn-historical-upload').onclick=async()=>!readOnly&&await wholeWorkspace()&&openHistoricalUpload({onSaved:date=>{location.hash='#/board?date='+date;renderBoard(view,{...ctx,params:new URLSearchParams({date})});}});

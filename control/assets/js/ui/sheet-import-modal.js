@@ -30,13 +30,13 @@ export function openSheetIssues(issues){
   }});
 }
 
-export function openSheetImport({from=state.workdate||todayStr(),to=from,onImported=()=>{},periodReview=false}={}){
+export function openSheetImport({from=state.workdate||todayStr(),to=from,onImported=()=>{},periodReview=false,refreshOnReview=false}={}){
   const account=workspaceProfile()?.id;
   const allowed=()=>!supabaseMode()||(account&&workspaceProfile()?.id===account&&workspaceProfile()?.role==='admin');
   if(!allowed()){toast('원본 시트 연결은 관리자만 사용할 수 있습니다.','warn');return;}
   if(supabaseMode()&&!periodReview){
     openModal({title:'구글시트에서 배차 불러오기',body:'<section data-refresh></section>',foot:'<button class="btn btn-ghost" data-close>닫기</button><button class="btn btn-ghost" data-preview>선택 기간 미리보기 · 수동 반영</button>',onMount(el,close){
-      mountSheetRefresh(el.querySelector('[data-refresh]'),job=>{if(job.inserted||job.updated)onImported();});
+      mountSheetRefresh(el.querySelector('[data-refresh]'),job=>{if(job.inserted||job.updated||refreshOnReview)onImported(job);});
       el.querySelector('[data-preview]').onclick=()=>{close();openSheetImport({from,to,onImported,periodReview:true});};
     }});
     return;
