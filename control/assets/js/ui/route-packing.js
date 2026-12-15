@@ -106,23 +106,30 @@ export async function renderRoutePacking(view,date,params) {
   const root=view.firstElementChild,msg=root.querySelector('[data-message]');
   if(key&&!selection){msg.textContent='선택한 배차 정보가 만료됐습니다. 배차판에서 다시 선택하세요.';return;}
   if(!supabaseMode()){msg.textContent='통합 가용 차량을 조회하려면 직원 계정으로 접속하세요.';return;}
+  const started=performance.now();
+  const clock=setInterval(()=>{if(!msg.isConnected)clearInterval(clock);else msg.textContent='배차·가용 차량·순번표 확인 중 · '+Math.floor((performance.now()-started)/1000)+'초 경과';},1000);
   try{
-    const orders=await dayOrders(date);
-    const [fleet,reference]=await Promise.all([availableVehicles(date,new Map(),new Set(),{rows:orders}),referenceFor(date).catch(e=>({members:new Map(),message:'참고자료 조회 실패 · '+e.message,failed:true}))]);
+    const ordersPromise=dayOrders(date);
+    const [fleet,reference,pool]=await Promise.all([
+      ordersPromise.then(rows=>availableVehicles(date,new Map(),new Set(),{rows})),
+      referenceFor(date),
+      ordersPromise.then(rows=>pendingPool(date,selection,rows))
+    ]);
     if(!root.isConnected)return;
     if(reference.failed)throw Error(reference.message);
     const vehicles=fleet.map(v=>{const ref=reference.members.get(v.driver.id);return {...v,ref,block:v.block||ref?.block};});
-    const pool=await pendingPool(date,selection,orders);
+
     root.innerHTML=`<h2>동선으로 편성</h2><p><b>선택 가능 ${nf(vehicles.filter(v=>!v.block).length)}세트</b> · 확인 필요 ${nf(vehicles.filter(v=>v.block).length)}세트</p><p><b>${esc(date)} · 편성 가능 ${nf(pool.length)}건 / ${nf(pool.reduce((n,r)=>n+Number(r.count),0))}대</b>${selection?' · 배차판 선택 '+selection.size+'건 기준':''}</p><p>동일 상·하차지를 먼저 묶고, 같은 상차지의 인접 하차지, 인접 상·하차지 순으로 조합합니다.</p>
     <p><a href="#/fleet?date=${date}" target="_blank" rel="noopener">통합 가용 차량</a> · <a href="#/dispatch-reference" target="_blank" rel="noopener">배차 참고자료</a> · ${esc(reference.message)}</p>
     <details class="card card-pad" data-team-panel><summary><strong>용차A 조별 운영</strong> · 월별 조 편성 및 가용 장비 선택</summary><div data-teams></div></details>
+    <p>회전은 당일 운송 순서, 등록 한도는 한 회전의 최대 적재 대수입니다.</p><p class="insight" data-target-note role="status">이번 목표는 입력 후 미리보기를 거쳐 ‘초안 저장 후 검토’를 누르면 해당 편성에 저장됩니다.</p>
     <label>기사·차량 검색 <input class="input" type="search" data-search></label>
-    <div data-ui-layout="layout-overflow-auto-f03bfb"><table class="data"><thead><tr><th>사용</th><th>배송 세트 · 기사 / 장비</th><th>장비</th><th>회전</th><th>등록 한도</th><th>이번 목표(대)</th><th>순번표 · 상태</th></tr></thead><tbody>${vehicles.map((v,i)=>`<tr data-vehicle="${i}"><td><input type="checkbox" aria-label="${esc(v.driver.name)} 장비 선택" ${v.block?'disabled':''}></td><td>${esc(v.driver.name)} · ${esc(v.equipment.plateNo)}</td><td>${esc([v.equipment.structure||v.equipment.type,v.equipment.model].filter(Boolean).join(' '))}</td><td>${v.turn||'–'}</td><td>${v.capacity||'미등록'}</td><td><input type="number" aria-label="${esc(v.driver.name)} 목표 대수" min="1" max="${v.capacity||50}" value="${v.target||''}" data-ui-layout="layout-width-5em-0d8553" ${v.block?'disabled':''}></td><td>${esc(v.block||[v.ref?.label,v.ref?.capacity?'순번표 '+v.ref.capacity+'대':'',v.capacity?'가용':'초안만 가능'].filter(Boolean).join(' · '))}</td></tr>`).join('')}</tbody></table></div>
+    <div data-ui-layout="layout-overflow-auto-f03bfb"><table class="data"><thead><tr><th>사용</th><th>배송 세트 · 기사 / 장비</th><th>장비</th><th title="같은 기사와 차량의 당일 운송 순서">회전 ⓘ</th><th title="장비에 등록된 한 회전의 최대 적재 대수">등록 한도 ⓘ</th><th>이번 목표(대)</th><th>순번표 · 상태</th></tr></thead><tbody>${vehicles.map((v,i)=>`<tr data-vehicle="${i}"><td><input type="checkbox" aria-label="${esc(v.driver.name)} 장비 선택" ${v.block?'disabled':''}></td><td>${esc(v.driver.name)} · ${esc(v.equipment.plateNo)}</td><td>${esc([v.equipment.structure||v.equipment.type,v.equipment.model].filter(Boolean).join(' '))}</td><td>${v.turn||'–'}</td><td>${v.capacity||'미등록'}</td><td><input type="number" aria-label="${esc(v.driver.name)} 목표 대수" min="1" max="${v.capacity||50}" value="${v.target||''}" data-ui-layout="layout-width-5em-0d8553" ${v.block?'disabled':''}></td><td>${esc(v.block||[v.ref?.label,v.ref?.capacity?'순번표 '+v.ref.capacity+'대':'',v.capacity?'가용':'초안만 가능'].filter(Boolean).join(' · '))}</td></tr>`).join('')}</tbody></table></div>
     <details><summary>인접 지점 지정</summary><p>같은 시·구가 명시된 주소를 인접 후보로 봅니다. 출고장·전시장 별칭은 한 줄에 한 묶음으로 입력하세요. 예: 분당서현 | 분당서현보관소</p><textarea class="input" data-near aria-label="인접 지점 묶음" rows="3"></textarea></details>
     <p class="muted">장비당 비어 있는 회전 하나를 제안합니다. 복수 상차는 출고지별 출입·상차 시간을 검토하세요.</p><button class="btn btn-primary" data-propose>선택 장비로 편성 미리보기</button><div data-preview></div><p data-status role="status"></p>`;
     const vehicleRows=[...root.querySelectorAll('[data-vehicle]')],preview=root.querySelector('[data-preview]'),status=root.querySelector('[data-status]');
     root.querySelector('[data-search]').oninput=e=>{for(const tr of vehicleRows)tr.hidden=!norm(tr.cells[1].textContent).includes(norm(e.target.value));};
-    root.addEventListener('input',e=>{if(!e.target.closest('[data-search],[data-teams]')){preview.replaceChildren();status.textContent='';}});
+    root.addEventListener('input',e=>{if(!e.target.closest('[data-search],[data-teams]')){preview.replaceChildren();status.textContent='';if(e.target.matches('[data-vehicle] [type=number]'))root.querySelector('[data-target-note]').textContent='목표 변경 · 저장 전입니다. 해당 장비를 선택하고 미리보기 후 초안을 저장하세요.';}});
     const teamsPanel=root.querySelector('[data-team-panel]'),teamContent=teamsPanel.querySelector('[data-teams]');
     let teamLoaded=false,teamOrder=new Map();
     teamsPanel.ontoggle=async()=>{
@@ -168,5 +175,5 @@ export async function renderRoutePacking(view,date,params) {
         };
       }catch(e){preview.replaceChildren();status.textContent=e.message;}
     };
-  }catch(e){msg.textContent='가용 차량을 조회하지 못했습니다. '+e.message;}
+  }catch(e){msg.textContent='가용 차량을 조회하지 못했습니다. '+e.message;const retry=document.createElement('button');retry.className='btn';retry.textContent='다시 조회';retry.onclick=()=>renderRoutePacking(view,date,params);msg.after(retry);}finally{clearInterval(clock);}
 }

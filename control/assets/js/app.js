@@ -207,10 +207,18 @@ function route({ path, segments, params }) {
   view.innerHTML = '';
   if(storePage==='board')mountBoardTabs(view,params);
 
-  if(supabaseMode()&&workspaceProfile()?.role!=='forwarding'&&storePage!=='executive'&&!workspaceStoresReady(neededStores)){
+  if(!editor&&supabaseMode()&&workspaceProfile()?.role!=='forwarding'&&storePage!=='executive'&&!workspaceStoresReady(neededStores)){
     renderSidebar(flow?'formation':storePage);
     setPageMeta(PAGES[segments[0]]?.title||'업무 자료', '선택한 메뉴에 필요한 자료를 준비합니다.');
     view.innerHTML='<section class="card card-pad"><h3>메뉴 자료 불러오기</h3><p>처음 여는 메뉴는 자료를 한 번 준비합니다. 다른 메뉴로 이동해도 원본은 유지됩니다.</p><p data-load-progress role="status">서버 확인 중…</p><button class="btn" data-load-cancel>취소</button> <button class="btn btn-primary" data-load-minimal>이 메뉴에 필요한 자료만 불러오기</button></section>';
+    if(storePage==='formation'){
+      const head=view.querySelector('h3');
+      head.textContent='배차 편성 준비 중';
+      head.nextElementSibling.textContent='필요한 자료를 확인한 후 자동으로 목록을 표시합니다.';
+      const skeleton=document.createElement('div');skeleton.className='board-skeleton';skeleton.setAttribute('aria-hidden','true');
+      skeleton.textContent='기사 / 차량　 장비　 회전　 등록 한도　 이번 목표';
+      view.firstElementChild.append(skeleton);
+    }
     const progress=view.querySelector('[data-load-progress]');
     const tracker=showQueryProgress(progress,'원장 버전과 메뉴 자료 확인 중…');
     const controller=new AbortController();menuRead=controller;
