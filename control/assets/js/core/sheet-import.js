@@ -102,7 +102,7 @@ export async function reviewSheetRows(batches,{from,to,spreadsheetId:sourceId,ex
         continue;
       }
       if(!row.customer||!row.origin||!row.destination||!row.vin){fail('거래처·출발지·도착지·차대번호 확인 필요');continue;}
-      const originalCount=text(row.count),singleVin=/^[A-Z0-9]{4,30}$/.test(text(row.vin).replace(/\s/g,'').toUpperCase()) && !!identity({...row,date});
+      const originalCount=text(row.count),singleVin=/^(?:[A-Z0-9]{4,30}|[A-HJ-NPR-Z0-9]{17}-(?:[2-9]|[1-9]\d+))$/.test(text(row.vin).replace(/\s/g,'').toUpperCase()) && !!identity({...row,date});
       const countInferred=!originalCount&&singleVin;
       const amount=countInferred?'1':originalCount.replaceAll(',','');
       if(!/^\d+$/.test(amount)||Number(amount)<=0){fail('댓수는 1 이상의 정수로 입력되어야 합니다');continue;}
@@ -121,6 +121,16 @@ export async function reviewSheetRows(batches,{from,to,spreadsheetId:sourceId,ex
       if(dateInferred)warnings.push({sheet:batch.title,row:item.rowNumber,reason:'일자 탭 날짜 적용 · 출발시간 원문 보존',type:'dateTab'});
       if(countInferred)warnings.push({sheet:batch.title,row:item.rowNumber,reason:'차대번호 1개인 행의 빈 댓수를 1대로 적용 · 원문 보존',type:'singleVin'});
       const snapshot=canonical(row), fingerprint=await digest(snapshot);
+      if(!excelFile && row.status==='normal'){
+        const label=text(row.driver).replace(/\s/g,''), contact=text(row.driverPhone).replace(/\s/g,'');
+        const marker=contact==='셀프배차' && ((label==='셀프' && (!row.vehicleNo || row.vehicleNo==='가배12차3456')) || (label==='한카' && (!row.vehicleNo || row.vehicleNo==='남서12울3456')))
+          ? (label==='한카'?'한국카캐리어':'셀프')
+          : contact==='배차진행중' && /^\d{1,2}$/.test(label) && (!row.vehicleNo || row.vehicleNo==='케이'+label.padStart(2,label)+'쥐3456') ? '배차진행중 '+label : '';
+        if(marker){
+          row.sourceAssignmentMarker=marker;
+          row.driver=row.driverPhone=row.vehicleNo=row.turn='';
+        }
+      }
       // Keep the raw fingerprint stable, but never populate vehicle locations from dispatch tabs.
       delete row.position;
       const candidate={...row,restoreProtectedEmpty:allowProtectedEmpty===true,sourceRecordType:'googleSheet',sourceSpreadsheetId:sourceId,sourceSheetId:batch.sheetId,sourceSheetTitle:batch.title,sourceRowNumber:item.rowNumber,sourceFingerprint:fingerprint,sourceSnapshot:snapshot,sourceAmounts:{claim:row.sourceClaim,habul:row.sourceHabul,taxBasis:'exclusive',confirmed:false},taxBasis:'exclusive',sourceFile:`Google Sheets ${sourceId} / ${batch.title}`,tab:batch.title,rowNumber:item.rowNumber,dedupeKey:`gs:${sourceId}:${fingerprint}`};
