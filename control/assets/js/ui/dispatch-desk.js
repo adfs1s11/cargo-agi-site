@@ -280,7 +280,11 @@ export function tripPanel(head,day,alive,read=()=>workspaceRpc('mm_trip_monitor'
  panel.innerHTML='<div class="trip-top"><h3>기사 앱 운행 현황</h3><strong data-count>조회 중</strong><button class="btn" type="button" data-refresh-trips>새로고침</button></div><details><summary>도착 예정 · 출발 및 도착 위치 보기</summary><div class="trip-filter"><button data-only="all" aria-pressed="true">전체</button><button data-only="moving" aria-pressed="false">운행 중</button><button data-only="done" aria-pressed="false">도착 완료</button><input type="search" aria-label="운행 기사·도착지·차대번호 복수 검색" placeholder="기사 · 도착지 · 차대번호"></div><div class="trip-table"></div><p>기사 앱에서 출발한 수입차·KGM 기준입니다. 도착 예정은 기사 입력값이며 위치는 동의한 시점의 약 100m 단위 좌표입니다. 위치와 예정 정보는 기록 후 24시간 동안만 표시합니다.</p></details>';
  head.after(panel);
  const get=s=>panel.querySelector(s),count=get('[data-count]'),refresh=get('[data-refresh-trips]'),box=get('.trip-table'),filter=get('input');
- const time=v=>v?new Date(v).toLocaleTimeString('ko-KR',{hour12:false,timeZone:'Asia/Seoul',hour:'2-digit',minute:'2-digit'}):'—';
+ const time=v=>{
+  if(!v)return '—';
+  const d=new Date(v),ymd=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul'}).format(d);
+  return (ymd===day?'':ymd.slice(5)+' ')+d.toLocaleTimeString('ko-KR',{hour12:false,timeZone:'Asia/Seoul',hour:'2-digit',minute:'2-digit'});
+ };
  let rows=[],mode='all',busy=false,offset=0,poll,expiry;
  const live=()=>alive()&&panel.isConnected;
  const point=v=>v&&Date.parse(v[2])>Date.now()+offset?Number(v[0]).toFixed(3)+', '+Number(v[1]).toFixed(3):'—';

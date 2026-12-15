@@ -46,6 +46,9 @@ export function eventChoice(title,departure,day){
  '<p>운송 확인을 위해 지금 한 번만 휴대폰 위치를 확인합니다. 약 100m 단위로 반올림한 위치를 M&amp;M통운(주) 관리자와 배차 담당자가 확인하며 24시간 후 삭제합니다. 동의하지 않아도 처리할 수 있습니다.</p>'+
  '<label class="share-once"><input type="checkbox"> 이번 위치 공유에 동의합니다</label><p role="status"></p><button data-ok></button><button class="trip-dismiss" data-back>취소</button>';
  box.querySelector('h2').textContent=title;
+ if(!navigator.geolocation||document.featurePolicy?.allowsFeature?.('geolocation')===false){
+  box.querySelector('.share-once').textContent='위치를 사용할 수 없어 위치 없이 처리합니다.';
+ }
  if(departure){const date=box.querySelector('[data-date]');date.min=today;date.value=day>today?day:today;}
  const ok=box.querySelector('[data-ok]'),label=departure?'출발 처리':'도착 완료 처리';
  ok.textContent=label;
@@ -56,7 +59,7 @@ export function eventChoice(title,departure,day){
   box.oncancel=e=>{e.preventDefault();stop(null);};
   box.querySelector('[data-back]').onclick=()=>stop(null);
   ok.onclick=async()=>{
-   const time=box.querySelector('[data-time]')?.value,date=box.querySelector('[data-date]')?.value,share=box.querySelector('[type=checkbox]').checked;
+   const time=box.querySelector('[data-time]')?.value,date=box.querySelector('[data-date]')?.value,share=!!box.querySelector('[type=checkbox]')?.checked;
    const when=Date.parse(date+'T'+time+':00+09:00');
    if(time&&(!date||!Number.isFinite(when)||when<Date.now()-60000||when>Date.now()+7*86400000))return box.querySelector('[role=status]').textContent='지금부터 7일 이내의 예정 시각을 입력하거나 시각을 비워 주세요.';
    ok.disabled=true;ok.textContent=share?'현재 위치 확인 중…':label;

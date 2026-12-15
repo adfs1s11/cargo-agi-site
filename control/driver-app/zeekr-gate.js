@@ -25,6 +25,10 @@ export function bindGate(panel,orders,day,submit,refresh){
  panel.hidden=false;const bundles=[...groups.values()];
  panel.innerHTML='<h2>지커 경비실 출문</h2><label>출문할 배차 <select data-bundle></select></label><div data-load></div><p>도착 시간을 선택한 뒤 QR을 촬영하면 이 회전의 출발을 기록하고 전시장 담당자에게 문자를 보냅니다.</p><label class="gate-share"><input type="checkbox" data-gate-share> 이번 출발 위치 공유에 동의합니다 (선택)</label><p>운송 확인용으로 한 번만 측정하며 약 100m 단위 위치를 M&amp;M통운(주) 관리자·배차 담당자에게 표시하고 24시간 후 삭제합니다. 동의 없이도 출발 가능합니다.</p><button data-camera>경비실 QR 촬영 · 출발 문자 발송</button><input hidden data-file type="file" accept="image/*" capture="environment"><p role="status"></p>';
  const get=k=>panel.querySelector('[data-'+k+']'),select=get('bundle'),load=get('load'),camera=get('camera'),file=get('file'),status=panel.querySelector('[role=status]');
+ if(!navigator.geolocation||document.featurePolicy?.allowsFeature?.('geolocation')===false){
+  get('gate-share').disabled=true;
+  get('gate-share').parentNode.lastChild.textContent=' 위치 없이 출문 처리합니다.';
+ }
  bundles.forEach((g,i)=>select.add(new Option(g[0].origin+' · '+(turnOf(g[0]).startsWith('@')?'단건':turnOf(g[0])+'회전')+' · '+g.length+'대',i)));
  let choices=new Map(),savedToken=gateToken(location.href),busy=false;
  const suggest=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul'}).format(new Date());
