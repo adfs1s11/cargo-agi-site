@@ -1,7 +1,7 @@
-import {directoryDrivers} from './driver-directory.js';
+import {directoryDrivers,primaryDriverId} from './driver-directory.js';
 import {validDriverName} from './driver-master.js';
 import {summarizePerformance} from './transport-performance.js';
-import {evaluationWeights,metricDefaults,usageInPeriod,incidentEstimate} from './system-use.js';
+import {evaluationWeights,metricDefaults,usageInPeriod,incidentEstimate,confirmedPenalty} from './system-use.js';
 /* 운전자 평가 엔진 — M&M 6개 지표(100점) + 등급 */
 import { state } from './data.js';
 import { norm, num, str, clamp, round, gradeOf, unique, addDays, todayStr, parseYmd, diffDays } from './utils.js';
@@ -81,7 +81,7 @@ export function evaluate({ from, to, includeHistory=false, data=state, performan
   const incidents = data.incidents.filter((i) => i.date >= fromDate && i.date <= toDate);
   const incidentByDriver = new Map();
   for (const i of incidents) {
-    const owner=resolve({driverId:i.driverId,driver:i.driverName}),name=owner.key;
+    const name=i.driverId?primaryDriverId(i.driverId):resolve({driver:i.driverName,vehicleNo:i.vehicleNo,date:i.date}).key;
     if (!name) continue;
     if (!incidentByDriver.has(name)) incidentByDriver.set(name, []);
     incidentByDriver.get(name).push(i);
@@ -110,7 +110,8 @@ export function evaluate({ from, to, includeHistory=false, data=state, performan
     const preview=incidentEstimate(inc,cfg.penalties.incident);
     const cancelRate = d.rows.length ? d.cancelled / d.rows.length : 0;
     const cancelPenalty = cancelRate * (cfg.penalties.cancelRate ?? 10);
-    const penalty = cancelPenalty;
+    const incidentPenalty=confirmedPenalty(inc,cfg.penalties.incident);
+    const penalty = cancelPenalty+incidentPenalty;
     const available=Object.keys(subscores).reduce((sum,k)=>sum+(subscores[k]===null?0:weights[k]),0);
     const earned=Object.values(subscores).reduce((sum,v)=>sum+(v??0),0);
     const total = clamp((available?earned*100/available:0) - penalty, 0, 100);
@@ -134,7 +135,7 @@ export function evaluate({ from, to, includeHistory=false, data=state, performan
       support: d.support,
       incidents: inc.length,
       incidentCost: inc.reduce((s, i) => s + num(i.cost), 0),
-      usage,incidentPenalty:0,incidentEstimate:round(preview,1),
+      usage,incidentPenalty:round(incidentPenalty,1),incidentEstimate:round(preview,1),
       cancelPenalty: round(cancelPenalty, 1),
       penalty: round(penalty, 1),
       subscores: Object.fromEntries(Object.entries(subscores).map(([k, v]) => [k, v===null?null:round(v, 1)])),

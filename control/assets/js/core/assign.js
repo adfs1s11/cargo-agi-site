@@ -1,4 +1,6 @@
 import {assignedDriver,carrierAssigned} from './dispatch-metrics.js';
+import {primaryDriverId} from './driver-directory.js';
+import {performanceResolver} from './transport-performance.js';
 import { fleetClass } from './fleet.js';
 import { referenceHistory } from './transport-history.js';
 /* 가배차 엔진 — 이력·등급·선호권역·부하·사고이력 기반 추천 */
@@ -55,8 +57,11 @@ export function buildContext(date, { historyDays = null, includeAssigned = false
   const lockedIds=new Set(confirmed.flatMap(p=>p.orderIds || []));
   const incidents = state.incidents.filter((i) => i.date >= addDays(date, -90) && i.date <= date);
   const incidentCount = new Map();
+  const owner=performanceResolver(state.drivers,{matchEvidence:true});
   for (const i of incidents) {
-    const name = norm(resolveName(i.driverName));
+    // Reported accidents are reflected once in the reviewed evaluation score.
+    if(i.type==='사고')continue;
+    const name=i.driverId?primaryDriverId(i.driverId):owner({driver:i.driverName,vehicleNo:i.vehicleNo,date:i.date}).key;
     if (name) incidentCount.set(name, (incidentCount.get(name) || 0) + (i.severity === '상' ? 3 : i.severity === '중' ? 2 : 1));
   }
 
@@ -77,7 +82,7 @@ export function buildContext(date, { historyDays = null, includeAssigned = false
       history: stats.get(norm(d.name)) || null,
       load: loads.get(norm(d.name)) || 0,
       baseLoad: loads.get(norm(d.name)) || 0,
-      incidents: incidentCount.get(norm(d.name)) || 0,
+      incidents: incidentCount.get(d.id) || 0,
     };
   });
   for (const driver of drivers) driver.peers = drivers.filter((peer) => peer.id !== driver.id && peer.history?.rows).map((peer) => ({ name: peer.name, history: peer.history, similarity: driverSimilarity(driver, peer) })).filter((p) => p.similarity >= 0.65).sort((a, b) => b.similarity - a.similarity).slice(0, 3);

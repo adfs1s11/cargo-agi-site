@@ -246,6 +246,7 @@ const ASSETS = [
   "./assets/js/ui/pages/historical-upload.js?v=20261208-secure-layout",
   "./assets/js/ui/pages/historical-workbook-worker.js",
   "./assets/js/ui/pages/incidents.js?v=20261209-operations",
+  "./assets/js/core/incident-report.js?v=20261215-report",
   "./assets/js/ui/pages/kgm.js?v=20261208-secure-layout",
   "./assets/js/ui/pages/load-efficiency.js?v=20261208-documents",
   "./assets/js/ui/pages/port-transport.js?v=20261208-ops-review",

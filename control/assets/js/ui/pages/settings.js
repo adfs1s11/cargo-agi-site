@@ -160,10 +160,10 @@ export default function renderSettings(view, ctx = {}) {
             ${field('80일 이상 가점', `<input class="input" type="number" step="0.5" id="bonus-80" value="${e.bonus.d80}">`)}
             ${field('60일 이상 가점', `<input class="input" type="number" step="0.5" id="bonus-60" value="${e.bonus.d60}">`)}
             ${field('취소율 감점 계수', `<input class="input" type="number" step="0.1" id="pen-cancel" value="${e.penalties.cancelRate}">`, { help: '취소율 × 계수' })}
-            ${field('사고·클레임 예상 감점 (상)', `<input class="input" type="number" step="0.5" id="pen-high" value="${e.penalties.incident.상}">`)}
-            ${field('사고·클레임 예상 감점 (중)', `<input class="input" type="number" step="0.5" id="pen-mid" value="${e.penalties.incident.중}">`)}
-            ${field('사고·클레임 예상 감점 (하)', `<input class="input" type="number" step="0.5" id="pen-low" value="${e.penalties.incident.하}">`)}
-            <p class="small muted">예상 감점은 선택 기간 최대 10점입니다. 비용은 참고용이며, 자료 검토 전까지 실제 총점 차감은 0점입니다.</p>
+            ${field('사고 심각도 기준점수 (상)', `<input class="input" type="number" step="0.5" min="0" id="pen-high" value="${e.penalties.incident.상}">`)}
+            ${field('사고 심각도 기준점수 (중)', `<input class="input" type="number" step="0.5" min="0" id="pen-mid" value="${e.penalties.incident.중}">`)}
+            ${field('사고 심각도 기준점수 (하)', `<input class="input" type="number" step="0.5" min="0" id="pen-low" value="${e.penalties.incident.하}">`)}
+            <p class="small muted">관리자가 귀책과 증빙을 확인해 확정한 사고만 기준점수의 2배를 차감합니다. 평가 기간 합계 최대 20점입니다. 기준 변경 시 이전 기간의 점수도 다시 계산됩니다.</p>
           </div>
           <label class="switch layout-margin-top-12px-0ee7f6"><input type="checkbox" id="prorate" ${e.prorate ? 'checked' : ''}><span class="track"></span>선택 기간에 맞춰 기준값 비례 환산 (6개월 고정 기준 사용 시 끄기)</label>
           <div class="row layout-margin-top-14px-c53ea1"><button class="btn btn-primary" id="save-eval">${icon('check')} 평가 기준 저장</button></div>
@@ -215,7 +215,7 @@ export default function renderSettings(view, ctx = {}) {
           <div class="section-head"><h3>가배차 기본값</h3></div>
           <div class="form-grid">
             ${field('기사 1인 일일 한도 (대)', `<input class="input" type="number" id="a-cap" min="1" max="40" value="${a.maxPerDriver}">`)}
-            ${field('사고 이력 감점 계수', `<input class="input" type="number" step="0.01" id="a-inc" value="${a.incidentPenalty}">`)}
+            ${field('클레임 등 기타 이력 감점 계수', `<input class="input" type="number" step="0.01" id="a-inc" value="${a.incidentPenalty}">`)}
             ${field('이력 분석 기간 (일)', `<select class="select" id="a-history">
               ${[[180, '최근 6개월'], [365, '최근 1년'], [730, '최근 2년'], [1095, '최근 3년']].map(([v, l]) => `<option value="${v}" ${Number(a.historyDays) === v ? 'selected' : ''}>${l}</option>`).join('')}
             </select>`, { help: '가배차 추천 시 참고할 과거 배차 이력입니다. 데이터가 많을수록 계산이 느려질 수 있습니다.' })}

@@ -97,7 +97,7 @@ export default function renderDrivers(view,ctx={}) {
       </div>
     </div>
     <div class="section">
-      <div class="insight">${icon('info')}<div><b>평가 등급</b>은 이번 달 배차 실적(운송량·근무일수·효율·도착지/거래처 다양성·시스템 활용)에서 사고·클레임 감점을 반영해 자동 계산됩니다. 확정 편성의 기사 배정을 실적에 반영하고, 회전은 VIN 행 수가 아닌 동일 회전 묶음으로 계산합니다. 참고 이력 포함 지표는 검토용이며 기본 등급과 구분합니다.</div></div>
+      <div class="insight">${icon('info')}<div><b>평가 등급</b>은 이번 달 배차 실적과 취소율을 반영합니다. ${supabaseMode()&&!['admin','safety'].includes(workspaceProfile()?.role)?'사고 조회 권한이 없어 사고 감점을 제외한 참고 등급입니다.':'관리자가 확정한 사고에 한해 기간 합계 최대 20점을 차감합니다.'} 확정 편성의 기사 배정을 실적에 반영하고 동일 회전은 한 번만 계산합니다.</div></div>
     </div>
   `;
 
@@ -184,7 +184,7 @@ export default function renderDrivers(view,ctx={}) {
         </div>
         ${s ? `<div class="card card-pad layout-margin-top-14px-c53ea1">
           <div class="row-between layout-margin-bottom-10px-b922c8"><strong data-ui-layout="layout-font-size-12-5px-7e6609">지표별 점수</strong><span class="tiny muted">이번 달 · 감점 ${s.penalty}</span></div>
-          <div class="stack layout-gap-9px-55e58d">${metricBars(s.subscores, ev.weights, METRIC_LABELS)}</div><p class="small muted">${usageSummary(s)} · 사고·클레임 예상 감점 ${s.incidentEstimate}점 (총점 미반영)</p>
+          <div class="stack layout-gap-9px-55e58d">${metricBars(s.subscores, ev.weights, METRIC_LABELS)}</div><p class="small muted">${usageSummary(s)} · 확정 사고 감점 ${s.incidentPenalty}점 · 미확정 예상 ${s.incidentEstimate}점 (총점 제외)</p>
         </div>` : ''}
         ${performancePanel(s?.performance,'운영 배차 · 확정 편성 반영')}${performancePanel(s?.historyPerformance,'참고 이력 포함 · 검토용(중복 제거)')}
         <div class="section">
@@ -194,7 +194,7 @@ export default function renderDrivers(view,ctx={}) {
           </div>
         </div>
         ${eq.length ? `<div class="section"><div class="section-head"><h3>운송차량</h3></div>${eq.map((e) => `<div class="file-card layout-margin-bottom-6px-f85c70"><div class="fi">${icon('truck')}</div><div class="meta"><strong>${esc(e.plateNo)} · ${esc(e.model)}</strong><small>${esc(e.type)} · 적재 ${e.capacity}대 · 보험 ${esc(e.insuranceExpiry || '-')} / 검사 ${esc(e.inspectionExpiry || '-')}</small></div></div>`).join('')}</div>` : ''}
-        ${inc.length ? `<div class="section"><div class="section-head"><h3>최근 사고·클레임</h3><span class="hint">${s?.incidents || 0}건</span></div>${inc.map((i) => `<div class="file-card layout-margin-bottom-6px-f85c70"><span class="badge ${i.type === '사고' ? 'red' : 'purple'}">${esc(i.type)}</span><div class="meta"><strong>${esc(i.description)}</strong><small>${shortDate(i.date)} · ${esc(i.severity)} · ${nf(i.cost)}원 · ${i.status === 'closed' ? '완료' : '진행'}</small></div></div>`).join('')}</div>` : ''}
+        ${inc.length ? `<div class="section"><div class="section-head"><h3>최근 사고·클레임</h3><span class="hint">${s?.incidents || 0}건</span></div>${inc.map((i) => `<div class="file-card layout-margin-bottom-6px-f85c70"><span class="badge ${i.type === '사고' ? 'red' : 'purple'}">${esc(i.type)}</span><div class="meta"><strong>${esc(i.description)}</strong><small>${shortDate(i.date)} · ${esc(i.severity)} · ${nf(i.cost)}원 · ${i.status === 'closed' ? '완료' : '진행'}${i.report?' · 보고서 등록':''}${i.incidentReview?.confirmed?' · 감점 확정':''}</small></div></div>`).join('')}</div>` : ''}
         ${trips.length ? `<div class="section"><div class="section-head"><h3>최근 배차</h3></div>${trips.map((t) => `<div class="row layout-justify-content-space-betwee-0eebd9"><div data-ui-layout="layout-flex-1-286372"><div class="small strong layout-white-space-nowrap-eb7edf">${esc(t.destination || '-')}</div><div class="tiny muted">${shortDate(t.date)} · ${esc(t.customer || '')}</div></div><span class="tag">${nf(num(t.count) || 1)}대</span></div>`).join('')}</div>` : ''}
       `,
       foot: `${canCheckUsage()?'<button class="btn btn-ghost" id="driver-use">시스템 활용 확인</button>':''}<button class="btn btn-ghost" id="d-close">닫기</button><button class="btn btn-primary" id="d-period-review">실적·정기 평가</button><button class="btn btn-primary" id="d-edit">${icon('edit')} 수정</button>`,
@@ -378,10 +378,10 @@ export default function renderDrivers(view,ctx={}) {
   if(ctx.params?.get('create')==='port'&&!view.querySelector('#btn-add').hidden)openEditor();
   $('#btn-auto').onclick = ()=>withDispatch(openAutoRegister);
   $('#btn-export').onclick = () => {
-    const rows = [['평가시작일','평가종료일','주력운영부서','운영팀','지원부서','회사 용차 구분', '이름', '연락처', '차량번호', '유형', '상태', '선호권역', '기피권역', '등급', '점수', '선택월운송', '근무일', '사고','기록상배차건수','회전당운송','편성미확인건수','회전확인률','한도기록적재율','시스템 활용 점수','확인 사용일','확인 미사용일','사고·클레임 예상 감점','참고포함운송(검토용)','참고포함배차(검토용)']];
+    const rows = [['평가시작일','평가종료일','주력운영부서','운영팀','지원부서','회사 용차 구분', '이름', '연락처', '차량번호', '유형', '상태', '선호권역', '기피권역', '등급', '점수', '선택월운송', '근무일', '사고','기록상배차건수','회전당운송','편성미확인건수','회전확인률','한도기록적재율','시스템 활용 점수','확인 사용일','확인 미사용일','확정 사고 감점','미확정 예상 감점','참고포함운송(검토용)','참고포함배차(검토용)']];
     for (const d of state.drivers) {
       const s = scoreMap.get(d.id);
-      rows.push([range.from,range.to,OPERATIONS[d.operationProfile?.primary]||'',d.operationProfile?.team||'',(d.operationProfile?.preferred||[]).map(k=>OPERATIONS[k]||k).join('/'),fleetClass(d,state.equipment,state.settings.fleet).label,d.name, d.phone, d.vehicleNo, d.type, d.status, (d.preferred || []).join('/'), (d.avoid || []).join('/'), s?.grade || '', s?.total || 0, s?.count || 0, s?.days || 0, s?.incidents || 0,s?.turns||0,s?.performance?.avgPerTrip??'',s?.performance?.unclassifiedRecords||0,s?.performance?.coverage||0,s?.performance?.utilization??'',s?.subscores.systemUse??'미확인',s?.usage.used||0,s?.usage.unused||0,s?.incidentEstimate||0,s?.historyPerformance?.units||0,s?.historyPerformance?.tripCount||0]);
+      rows.push([range.from,range.to,OPERATIONS[d.operationProfile?.primary]||'',d.operationProfile?.team||'',(d.operationProfile?.preferred||[]).map(k=>OPERATIONS[k]||k).join('/'),fleetClass(d,state.equipment,state.settings.fleet).label,d.name, d.phone, d.vehicleNo, d.type, d.status, (d.preferred || []).join('/'), (d.avoid || []).join('/'), s?.grade || '', s?.total || 0, s?.count || 0, s?.days || 0, s?.incidents || 0,s?.turns||0,s?.performance?.avgPerTrip??'',s?.performance?.unclassifiedRecords||0,s?.performance?.coverage||0,s?.performance?.utilization??'',s?.subscores.systemUse??'미확인',s?.usage.used||0,s?.usage.unused||0,s?.incidentPenalty||0,s?.incidentEstimate||0,s?.historyPerformance?.units||0,s?.historyPerformance?.tripCount||0]);
     }
     exportXlsx({ 기사: rows }, 'M&M_기사목록.xlsx');
   };
@@ -409,7 +409,7 @@ export default function renderDrivers(view,ctx={}) {
       const grid=view.querySelector('.grid-4');
       while(grid.children.length>1)grid.lastElementChild.remove();
       grid.insertAdjacentHTML('beforeend',evalCards());
-      statusBox.textContent='';
+      statusBox.textContent=['admin','safety'].includes(workspaceProfile()?.role)?'':'사고 이력 비공개 · 사고 감점이 제외된 참고 등급입니다.';
       exportButton.disabled=false;
       renderRows();
     }catch(error){

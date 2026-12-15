@@ -544,7 +544,11 @@ export const staleProducts = (days = 31) => {
 /* ---------------- Incidents ---------------- */
 export async function saveIncident(item) {
   if(item.structureEquipmentId&&!state.equipment.some(e=>e.id===item.structureEquipmentId))throw Error('구조 점검 대상 장비를 다시 선택하세요.');
+  const previous=state.incidents.find(r=>r.id===item.id);
+  const report=item.report||previous?.report;
   const row = {
+    ...(previous?.incidentReview===null?{incidentReview:null}:{}),
+    ...(report?{report}:{}),
     id: item.id || uid('inc'),
     date: item.date || todayStr(),
     type: item.type || '클레임',
@@ -566,11 +570,21 @@ export async function saveIncident(item) {
     updatedAt: new Date().toISOString(),
   };
   if (!row.driverName && !row.vehicleNo) throw new Error('기사 또는 차량을 지정하세요.');
+  if(previous?.incidentReview?.confirmed)throw Error('관리자가 감점 확정을 해제한 뒤 수정하세요.');
   await db.put('incidents', row);
-  await reloadAll();
+  await reloadStores(['incidents']);
   return row;
 }
+export async function setIncidentReview(item,review){
+  if(workspaceProfile()?.role!=='admin')throw Error('관리자만 평가를 확정할 수 있습니다.');
+  const row=state.incidents.find(i=>i.id===item.id);
+  if(!row||row.updatedAt!==item.updatedAt)throw Error('사고 기록을 다시 확인하세요.');
+  if(review&&(row.type!=='사고'||!row.driverId||!row.description||!review.reason?.trim()||!review.fault||!review.evidence))throw Error('기사와 사고 근거 자료를 확인하세요.');
+  await db.put('incidents',{...row,incidentReview:review?{...review,actor:workspaceProfile().id,at:new Date().toISOString(),confirmed:true}:null,updatedAt:new Date().toISOString()});
+  await reloadStores(['incidents']);
+}
 export async function deleteIncident(id) {
+  if(state.incidents.find(i=>i.id===id)?.incidentReview?.confirmed)throw Error('관리자가 감점 확정을 해제한 뒤 삭제하세요.');
   const photos = (await db.getAll('photos')).filter((p) => p.incidentId === id);
   await db.bulkDel('photos', photos.map((p) => p.id));
   await db.del('incidents', id);
@@ -580,7 +594,7 @@ export async function setIncidentStatus(id, status) {
   const row = state.incidents.find((x) => x.id === id);
   if (!row) return;
   await db.put('incidents', { ...row, status, updatedAt: new Date().toISOString() });
-  await reloadAll();
+  await reloadStores(['incidents']);
 }
 export function incidentsForDriver(name, from, to) {
   const n = norm(name);
