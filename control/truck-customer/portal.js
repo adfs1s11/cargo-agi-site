@@ -37,7 +37,7 @@ async function query(){
   const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'truck.read',payload:{id:key.get('id'),token:key.get('token')}}),signal:controller.signal,cache:'no-store',referrerPolicy:'no-referrer'});
   if(!response.ok)throw Error('서버 연결 실패');const result=await response.json();if(!result.ok)throw Error(result.error||'조회할 수 없습니다.');
   if(epoch!==generation)return;if(!Array.isArray(result.data?.rows))throw Error('차량 목록 응답을 확인할 수 없습니다.');
-  rows=result.data.rows;label=scope?'볼보 트럭 운송 현황':'상용트럭 운송 현황';expiresAt=result.data.expiresAt;loadedAt=new Date().toLocaleString('ko-KR');loaded=true;lastRead=Date.now();expire();if(!loaded)return;
+  rows=result.data.rows;label=scope&&rows[0]?.brand==='Volvo'?'볼보 트럭 운송 현황':scope&&rows[0]?.brand==='Mercedes-Benz'?'벤츠 트럭 운송 현황':'상용트럭 운송 현황';expiresAt=result.data.expiresAt;loadedAt=new Date().toLocaleString('ko-KR');loaded=true;lastRead=Date.now();expire();if(!loaded)return;
   $('title').textContent=label;$('status').textContent=`링크 만료 ${new Date(expiresAt).toLocaleString('ko-KR')} · 허용된 차량의 최신 단계만 표시합니다.`;
  }catch(error){$('status').textContent=error.name==='AbortError'?'응답이 지연됩니다. 다시 조회하세요.':error.message;}
  finally{clearTimeout(timer);busy=false;$('refresh').disabled=$('open').disabled=false;draw();}

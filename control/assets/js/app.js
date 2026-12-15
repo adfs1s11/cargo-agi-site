@@ -100,6 +100,7 @@ const PAGES = {
   'purchase-closing': {render:view=>renderSettlement(view,{closingSide:'purchase'}),title:'매입 마감',sub:'기사·소속회사별 운송 오더 선택 마감'},
   'sale-rates': {render:view=>renderSettlement(view,{rateSide:'sale'}),title:'매출 단가표',sub:'거래처·브랜드·구간별 매출 공급가'},
   'purchase-rates': {render:view=>renderSettlement(view,{rateSide:'purchase'}),title:'매입 단가표',sub:'기사·브랜드·구간별 매입 공급가'},
+  'truck-accounts':{render:loadPage(()=>import('./ui/pages/truck-accounts.js')),title:'상용트럭 담당자 계정 관리',sub:'조회 차량과 담당자 계정을 관리합니다.'},
   'commercial-volvo':{render:view=>renderTrucks(view,{params:new URLSearchParams('brand=Volvo')}),title:'Volvo 트럭 운송',sub:'상용트럭 단계별 관리'},
   'commercial-trucks':{render:renderTrucks,title:'상용트럭 운송',sub:'Mercedes-Benz·Volvo 입항부터 도착까지'},
   'customer-share':{render:renderCustomerShare,title:'거래처 배차 안내',sub:'고객사별 조회 링크·기간·해제 관리'},
