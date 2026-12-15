@@ -71,6 +71,19 @@ function reportKey(value){
   const number=commissionKey(value);
   return number?'COM:'+number:clean(value).toUpperCase();
 }
+// Preflight the complete active day before any SONA request or table filtering.
+export function duplicateSonaOrders(day,orders){
+  const first=new Map(),flagged=new Set();
+  for(const order of orders){
+    if(order.date!==day||!sonaOrder(order))continue;
+    for(const key of new Set([order.vin,order.commission].map(reportKey))){
+      if(!key.startsWith('COM:')&&!vinPattern.test(key))continue;
+      if(first.has(key)){flagged.add(first.get(key));flagged.add(order);}
+      else first.set(key,order);
+    }
+  }
+  return flagged.size;
+}
 function indexRows(rows){
   const index=new Map();
   for(const row of rows)for(const key of [row.vin,row.commission].filter(Boolean).map(reportKey)){
@@ -80,6 +93,24 @@ function indexRows(rows){
   return index;
 }
 const compact=value=>clean(value).replace(/[\s/-]/g,'').toUpperCase();
+// A note can contradict an order. It cannot authorize a release or supply a position.
+function declaredVin(order){
+  const match=/^\s*(?:차대번호|VIN)\s*[-:：]?\s*([A-HJ-NPR-Z0-9]{17})\s*$/im.exec(order.note||'');
+  return match?.[1].toUpperCase()||'';
+}
+function unmatchedRoute(order){
+  const origin=compact(order.origin);
+  if(compact(order.customer)==='MBK이동'&&origin&&!/SONA|소나/.test(origin))
+    return 'MBK 이동 · SONA 외 출발지';
+  if(/^[（(](?:SONA|소나)[)）]$/.test(origin)&&/SONA|소나/.test(order.destination||'')&&transportBrand(order)!=='MBK')
+    return '경유 가능 · 실제 출발지 확인';
+  return '';
+}
+function referenceInfo(row,order){
+  const tp=clean(row.tp),plate=compact(order.vehicleNo);
+  const compare=tp&&/^\d{4}$/.test(tp)&&/\d{4}$/.test(plate)?(plate.endsWith(tp)?'일치':'다름'):'';
+  return ['SONA 원본 참고',row.vin,row.destination&&'도착 '+row.destination,tp&&'T/P '+tp+(compare?' '+compare:''),row.release&&'반출일 '+row.release].filter(Boolean).join(' · ');
+}
 const labels={...fields,...optional,model:'차종',status:'작업상태',dealerGroup:'딜러그룹',note:'출고요청비고'};
 function differences(old,row){
   if(!old)return [];
@@ -89,21 +120,58 @@ function differences(old,row){
 export function compareReport(orders,snapshot,nearby=[]){
   const current=snapshot?.rows||[], previous=snapshot?.previous||[];
   const index=indexRows(current),prior=indexRows(previous),other=indexRows(nearby);
-  const used=new Set(), output=[],counts=new Map();
+  const used=new Set(), output=[],counts=new Map(),owners=new Map();
   const candidates=orders.map(order=>{
     const key=clean(order.vin).toUpperCase();
     const keys=[key,order.yardVin,order.commission].map(v=>clean(v).toUpperCase()).filter(x=>vinPattern.test(x)||commissionKey(x));
-    const hits=Array.from(new Set(keys.flatMap(k=>index.get(reportKey(k))||[])));
+    const unique=[...new Set(keys.map(reportKey))];
+    for(const k of unique){
+      if(!owners.has(k))owners.set(k,[]);
+      owners.get(k).push(order);
+    }
+    const hits=Array.from(new Set(unique.flatMap(k=>index.get(k)||[])));
     for(const row of hits)counts.set(row,(counts.get(row)||0)+1);
-    return {order,keys,hits};
+    return {order,keys,hits,unique};
   });
-  for(const {order,keys,hits} of candidates){
+  for(const {order,keys,hits,unique} of candidates){
     hits.forEach(row=>used.add(row));
     const row=hits[0],notes=[];
-    if(!row || hits.length!==1 || counts.get(row)!==1 || keys.some(k=>vinPattern.test(k)?k!==row.vin:row.commission&&commissionKey(k)!==commissionKey(row.commission))){
-      const alternatives=Array.from(new Set(keys.flatMap(k=>other.get(reportKey(k))||[]).map(x=>x.day)));
-      notes.push(row?'식별번호 중복·충돌':alternatives.length?'다른 딜러도착일 후보 '+alternatives.join(', '):'출고 원본 미확인');
-      output.push({order,notes,conflict:!!row,category:'unknown',changes:[]});continue;
+    const peerKey=unique.find(k=>owners.get(k).length>1);
+    const memo=declaredVin(order);
+    const mismatch=row&&((memo&&memo!==row.vin)||keys.some(k=>vinPattern.test(k)?k!==row.vin:row.commission&&commissionKey(k)!==commissionKey(row.commission)));
+    if(!row || hits.length!==1 || counts.get(row)!==1 || mismatch || peerKey){
+      const related=[...new Set([...unique,...(memo?[memo]:[])])];
+      const alternatives=[...new Set(related.flatMap(k=>other.get(k)||[]).map(x=>x.day))];
+      const route=unmatchedRoute(order);
+      const conflict=!!row||!!peerKey||!!(memo&&index.has(memo));
+      let category='unknown',reason;
+      if(conflict){
+        reason=peerKey?'배차 번호 중복':hits.length>1?'원본 여러 건':row&&counts.get(row)>1?'배차 중복 연결':'식별번호 충돌';
+        if(peerKey){
+          const peers=owners.get(peerKey);
+          notes.push('동일 '+(peerKey.startsWith('COM:')?'Commission':'VIN')+' '+peers.length+'건 · '+peers.slice(0,4).map(p=>[p.destination,compact(p.vehicleNo).slice(-4)].filter(Boolean).join(' / ')).join(' ↔ '));
+        }
+        if(hits.length===1)notes.push(referenceInfo(row,order));
+        if(memo&&(!row||memo!==row.vin))notes.push('비고 VIN '+memo+' · 번호 대조 필요');
+        notes.push('배차 원본의 VIN·도착지·운송차량을 확인하세요.');
+      }else if(route){
+        category='route';reason=route.startsWith('MBK')?'거점 이동':'경유 확인';
+        notes.push(route,'SONA 출고 오더인지 확인하세요.');
+      }else if(!unique.length){
+        reason='번호 형식 확인';notes.push('VIN 17자리 또는 Commission 9~10자리를 확인하세요.');
+      }else if(alternatives.length){
+        reason='도착일 차이';notes.push('다른 딜러도착일 후보 '+alternatives.join(', '),'해당 일자 보고서를 확인하세요.');
+      }else if(related.some(k=>prior.has(k))){
+        reason='원본에서 빠짐';notes.push('이전 보고서에만 존재 · 변경 또는 취소 여부 확인');
+      }else if(!current.length){
+        reason='선택일 자료 없음';notes.push('딜러도착일과 최신 조회 상태를 확인하세요.');
+      }else{
+        reason='SONA 번호 없음';
+        if(memo)notes.push('비고 VIN '+memo+'도 미조회');
+        notes.push('최신 불러오기 후 SONA에서 번호와 딜러도착일을 확인하세요.');
+      }
+      if(alternatives.length&&reason!=='도착일 차이')notes.push('다른 도착일 후보 '+alternatives.join(', '));
+      output.push({order,reason,notes,conflict,category,changes:[]});continue;
     }
     const plate=compact(order.vehicleNo);
     const tp=clean(row.tp);
@@ -168,11 +236,12 @@ export function sonaDay(day,orders,snapshot,index){
     const origin=useManual?'직접 입력':automatic?(stale?'SONA 이전':'SONA'):existing?.position?'위치 엑셀':'';
     const vin=source?.vin||existing?.vin||clean(order.vin).toUpperCase();
     const commission=existing?.commission||source?.commission||commissionKey(order.vin)||null;
-    const status=stale||conflict?'출고 미확인':releaseStatus(source);
+    const status=item.category==='route'&&!conflict?item.reason:stale||conflict?'출고 미확인':releaseStatus(source);
     item.yard={vin,commission,position,origin,status,revision:existing?.revision||0,
-      editable:!conflict&&vinPattern.test(vin),conflict,release:source?.release,automatic};
+      editable:!conflict&&vinPattern.test(vin),conflict,release:source?.release,automatic,
+      reason:conflict?'번호 충돌':item.category==='unknown'?item.reason:''};
     if(conflict&&!item.conflict){
-      item.category='unknown';
+      item.category='unknown';item.conflict=true;item.reason='위치·식별번호 충돌';
       item.notes.push('식별번호 중복·충돌');
     }
     byId.set(order.id,item.yard);

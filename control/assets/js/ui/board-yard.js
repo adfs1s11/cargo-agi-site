@@ -84,7 +84,7 @@ export function mountBoardYard(owner,allowed,read=readYard,orders=()=>[],report=
           const detail=cell.ownerDocument.createElement('small');
           const status=failed?'출고 미확인':entry.readingReport&&!entry.snap?'출고 조회 중':info.status;
           detail.className='yard-release'+(status==='미출고'?' pending':status==='출고'?' released':'');
-          detail.textContent=[status,info.conflict?'번호 충돌':info.origin,failed&&location?'이전 자료':''].filter(Boolean).join(' · ');
+          detail.textContent=[status,!failed&&!entry.readingReport&&info.reason,info.origin,failed&&location?'이전 자료':''].filter(Boolean).join(' · ');
           detail.title=[status==='출고'&&'반출일 '+info.release,entry.snap?.at&&'조회 기준 '+new Date(entry.snap.at).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})].filter(Boolean).join(' · ');
           cell.append(detail);
           if(info.editable&&entry.status==='ready'){

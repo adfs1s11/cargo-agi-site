@@ -86,6 +86,7 @@ import {reportMasters} from '../board-period-report.js';
 import {retryWorkspaceRead} from '../../core/workspace-read-recovery.js';
 import {formationGroups} from '../../core/formation-policy.js';
 import {openMvms} from '../mvms-report.js';
+import {duplicateSonaOrders} from '../../core/mvms-report.js';
 import {mountBoardYard} from '../board-yard.js';
 import {openProductYard} from '../product-yard.js';
 import {selectBoardOrders} from '../route-packing.js';
@@ -173,7 +174,7 @@ export default async function renderBoard(view, ctx = {}) {
   view.innerHTML = `
     ${pageHead('배차 편집 · 업로드', '', `
       ${!supabaseMode()||canOpenPacking(workspaceProfile()?.role,'formation')?`<button class="btn btn-primary" id="board-pack">배차 편성</button>`:''}
-      ${yardAccess?'<button class="btn btn-primary" id="board-mvms">미출고 차량 조회</button> <button class="btn btn-ghost" id="board-yard-upload">상품차량 위치 · 엑셀 업로드</button>':''}
+      ${yardAccess?'<button class="btn btn-primary" id="board-mvms">미출고 차량 조회</button> <button class="btn btn-danger" id="board-sona-conflict" hidden></button> <button class="btn btn-ghost" id="board-yard-upload">상품차량 위치 · 엑셀 업로드</button>':''}
       ${yardAccess?'<a class="btn btn-ghost" id="board-zeekr" href="#/customer-share?tab=showrooms&brand=ZEEKR&day='+base+'">지커 배정 문자</a>':''}
       <button class="btn btn-ghost" id="btn-duplicates">중복 점검</button>
       <button class="btn btn-danger" id="btn-unassign-all">전체 배정 해제</button>
@@ -276,16 +277,19 @@ export default async function renderBoard(view, ctx = {}) {
   }).catch(()=>{if(line.isConnected)line.textContent='안전점검 건수 조회 지연';});}
   const yard=mountBoardYard(boardRoot,yardAccess,undefined,()=>ledger?.summary.counted||[]);
   const boardDay=()=>state.dispatch.find(r=>r.id===ui.selectedId)?.date||ui.to||base;
-  if(yardAccess)$('#board-mvms').onclick=()=>{
-    const day=boardDay();
+  const showMvms=(day,review=false)=>{
     if(!ledger || day<ui.from || day>ui.to)return toast('배차 조회를 먼저 완료하세요.','warn');
     const slots=new Map();
     for(const group of formationGroups(day,state).groups){
       for(const row of group.orders)slots.set(row.id,{rank:slots.size,driver:group.driverName,turn:group.turn});
     }
     const orders=ledger.summary.counted.filter(r=>r.date===day).map(r=>({...effectiveRow(r),formationSlot:slots.get(r.id)}));
-    openMvms(day,orders,yard.sync);
+    openMvms(day,orders,yard.sync,review);
   };
+  if(yardAccess){
+    $('#board-mvms').onclick=()=>showMvms(boardDay());
+    $('#board-sona-conflict').onclick=()=>showMvms(ui.from,true);
+  }
   if(yardAccess)$('#board-yard-upload').onclick=()=>openProductYard(boardDay(),day=>yard.invalidate(day));
   let preparation=null;
   async function wholeWorkspace(){
@@ -384,6 +388,12 @@ export default async function renderBoard(view, ctx = {}) {
     const inputs=[state.dispatch,state.assignments,state.drivers,state.equipment,ui.from,ui.to];
     if(period&&inputs.every((value,i)=>value===sources[i]))return;
     sources=inputs;period=periodView(state,ui.from,ui.to);ledger=period.ledger;fleetLinks=createFleetLinks(state.drivers,state.equipment);
+    if(yardAccess){
+      const warning=$('#board-sona-conflict');
+      const n=ui.from===ui.to?duplicateSonaOrders(ui.from,ledger.summary.counted):0;
+      warning.hidden=!n;warning.classList.toggle('hidden',!n);
+      warning.textContent=n?'벤츠 번호 중복 '+n+'건 확인':'';
+    }
     overlay=new Map();for(const a of period.assignments)if(a.status==='confirmed')for(const oid of a.orderIds||[])overlay.set(oid,{date:a.date,driverName:a.driverName,vehicleNo:a.vehicleNo,driverId:a.driverId,planId:a.id,formation:a.formation,turn:a.orderTurns?.[oid],totalCount:a.totalCount});
     tripPerformance=summarizePerformance({...state,dispatch:ledger.summary.counted,assignments:period.assignments,transportHistory:[]});
     reviewUnavailable=false;reviewBasis=null;closingFlags=new Map();closingReady=false;closingState='확인 중';

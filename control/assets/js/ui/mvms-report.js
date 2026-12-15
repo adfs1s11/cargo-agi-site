@@ -15,14 +15,16 @@ function tableRow(item,stale,yardFailed){
   const slot=o?.formationSlot,turn=slot?.turn||o?.turn;
   const sameNumber=source?.commission&&commissionKey(source.commission)===commissionKey(o?.vin);
   const crew=slot?.driver||o?.driver||(o?'기사 미지정':'배차 미연결');
+  const status=item.category==='route'?'출고 대상 확인':item.conflict?'연결 보류':stale?'현재 출고 미확인':releaseStatus(item.row);
+  const badge=item.reason?'<span class="badge '+(item.conflict?'red':item.category==='route'?'gray':'amber')+'">'+esc(item.reason)+'</span><br>':'';
   return '<tr><td><strong>'+cell(crew)+'</strong><br>'+lines([Number(turn)>0&&turn+'회전',o?.vehicleNo,source?.tp&&'SONA T/P '+source.tp,source?.truck,source?.driver,item.truckCheck,item.driverCheck])+'</td>'+
     '<td><strong>'+cell(o?.vin||source?.vin)+'</strong><br>'+lines([source?.vin!==o?.vin&&o&&source?.vin,source?.commission!==String(o?.vin)&&source?.commission&&(sameNumber?'SONA '+source.commission+' · 앞자리 0 보정 일치':source.commission),o?.model||source?.model])+'</td>'+
-    '<td>'+lines([o&&'배차 '+o.date+' · '+(o.destination||'도착지 미입력'),source&&'SONA '+source.day+' · '+(source.destination||'도착지 미입력')])+'</td>'+
-    '<td>'+lines([stale?'현재 출고 미확인':releaseStatus(item.row),source?.approval&&'승인 '+source.approval,source?.release&&'반출 '+source.release,source?.status])+'</td>'+
+    '<td>'+lines([o&&'배차 '+o.date+' · '+(o.origin?o.origin+' → ':'')+(o.destination||'도착지 미입력'),source&&'SONA '+source.day+' · '+(source.destination||'도착지 미입력')])+'</td>'+
+    '<td>'+lines([status,source?.approval&&'승인 '+source.approval,source?.release&&'반출 '+source.release,source?.status])+'</td>'+
     '<td>'+lines([source&&'SONA '+(locationOf(source)||'미등록'),o&&(yardFailed?'배차판 위치 확인 필요':'배차판 '+(item.yard?.position||'미등록')+(item.yard?.origin?' ('+item.yard.origin+')':''))])+'</td>'+
-    '<td>'+lines([...notes.filter(note=>note!=='미출고'),...changes,source?.dealerGroup,source?.note])+'</td></tr>';
+    '<td>'+badge+lines([...notes.filter(note=>note!=='미출고'),...changes,source?.dealerGroup,source?.note])+'</td></tr>';
 }
-export function openMvms(day,orders,onUpdate=()=>{}){
+export function openMvms(day,orders,onUpdate=()=>{},review=false){
   const refreshMs=30*60*1000;
   let stopRefresh=()=>{};
   const body='<div class="toolbar"><button type="button" class="btn btn-primary" data-sync>구글시트 최신 불러오기</button><button class="btn" data-reload>저장 자료 다시 조회</button><a class="btn btn-ghost" target="_blank" rel="noreferrer noopener" href="'+reportUrl+'">SONA 출고 리포트 열기</a></div>'+
@@ -45,7 +47,7 @@ export function openMvms(day,orders,onUpdate=()=>{}){
       else if(!snap)reload();
       else scheduledRead();
     });
-    let snap=null,locations=[],plan=null,filter='all',auditFilter='attention',busy=false,seq=0,yardFailed=false,closed=false;
+    let snap=null,locations=[],plan=null,filter=review?'unknown':'all',auditFilter='attention',busy=false,seq=0,yardFailed=false,closed=false;
     function controls(){
       q('[data-apply]').disabled=busy||!snap||!plan||!q('[data-all]').checked||!q('[data-time]').value;
       q('[data-reload]').disabled=busy;q('[data-sync]').disabled=busy;q('[data-file]').disabled=busy;
@@ -56,12 +58,16 @@ export function openMvms(day,orders,onUpdate=()=>{}){
       const released=vehiclesByRelease(report,comparison,'출고');
       const renderRow=item=>tableRow(item,stale,yardFailed);
       const sync=snap.sync||{};
+      const unresolved=comparison.filter(x=>x.category==='unknown');
+      const routes=comparison.filter(x=>x.category==='route');
+      const collisions=unresolved.filter(x=>x.conflict);
       const categories={
         all:[stale?'이전 반출일 공란':'전체 미출고',list],
         linked:[stale?'이전 · 배차 연결':'미출고 · 배차 연결',list.filter(x=>x.order)],
         unlinked:[stale?'이전 · 미연결':'미출고 · 미연결',list.filter(x=>!x.order)],
         released:[stale?'이전 반출 기록':'출고 완료',released],
-        unknown:['배차 원본 미확인',comparison.filter(x=>x.category==='unknown')]
+        unknown:['배차 대조 필요',unresolved],
+        route:['이동·경유 확인',routes]
       };
       q('[data-summary]').textContent=(snap.at?'미출고 '+list.length+'대 · 출고 '+released.length+'대 · 선택일 '+report.rows.length+'건 · '+(snap.source==='sheet'?'구글시트':'저장 보고서')+' 기준 '+formatTime(snap.at):'이 날짜에 등록한 SONA 보고서가 없습니다.')+
         (sync.at?' · 시트 전체 '+sync.total.toLocaleString('ko-KR')+'건 · 마지막 동기화 '+formatTime(sync.at):' · 구글시트 동기화 전')+(yardFailed?' · 현장 위치 조회 지연':'');
@@ -69,16 +75,20 @@ export function openMvms(day,orders,onUpdate=()=>{}){
       q('[data-health]').textContent=sync.error?'최근 동기화 실패 · '+sync.error+(stale?' · 현재 출고 여부는 미확인입니다. 최신 불러오기를 다시 시도하세요.':''):sync.running?'서버에서 구글시트를 확인하고 있습니다.':'';
       q('[data-health]').classList.toggle('text-red',!!sync.error);
       const filters=q('[data-filters]');
-      filters.innerHTML=Object.entries(categories).filter(([key])=>snap.at||key==='unknown').map(([key,[name,rows]])=>'<button type="button" data-filter="'+key+'" aria-pressed="'+(key===filter)+'" class="btn '+(key===filter?'btn-primary':'btn-ghost')+'">'+name+' '+rows.length+'</button>').join('');
+      if(!snap.at&&!['unknown','route'].includes(filter))filter='unknown';
+      filters.innerHTML=Object.entries(categories).filter(([key])=>snap.at||key==='unknown'||key==='route').map(([key,[name,rows]])=>'<button type="button" data-filter="'+key+'" aria-pressed="'+(key===filter)+'" class="btn '+(key===filter?'btn-primary':'btn-ghost')+'">'+name+' '+rows.length+'</button>').join('');
+      if(unresolved.length||routes.length){
+        filters.insertAdjacentHTML('beforeend','<p class="small"><strong>배차 기준</strong> · <span class="badge red">번호 중복·충돌 '+collisions.length+'건</span> · 원본 확인 '+(unresolved.length-collisions.length)+'건 · 이동·경유 '+routes.length+'건<br>미출고 대수는 SONA 반출일이 빈 차량만 집계합니다. 중복·충돌 건은 자동 연결을 보류합니다.</p>');
+      }
       filters.querySelectorAll('button').forEach(b=>b.onclick=()=>{filter=b.dataset.filter;paint();});
       const rows=categories[filter][1];
-      q('[data-table]').innerHTML=rows.length?'<table class="data"><thead><tr>'+['편성 기사 · 회전 · 운송차량','VIN / Commission','일자 · 도착지','출고 여부 · 반출일','상품차량 위치','확인 사항'].map(t=>'<th scope="col">'+t+'</th>').join('')+'</tr></thead><tbody>'+rows.map(renderRow).join('')+'</tbody></table>':(snap.at?'<p>해당 조건의 차량이 없습니다.</p>':'');
+      q('[data-table]').innerHTML=rows.length?'<table class="data"><thead><tr>'+['편성 기사 · 회전 · 운송차량','VIN / Commission','일자 · 출발지 → 도착지','출고 여부 · 반출일','상품차량 위치','확인 사항'].map(t=>'<th scope="col">'+t+'</th>').join('')+'</tr></thead><tbody>'+rows.map(renderRow).join('')+'</tbody></table>':(snap.at?'<p>해당 조건의 차량이 없습니다.</p>':'');
       const audit=q('[data-audit]');
       audit.hidden=!snap.at;
       function showAudit(){
         if(!audit.open)return;
         const items=comparison;
-        const groups={attention:['확인 필요',items.filter(x=>x.category==='attention')],matched:['일치',items.filter(x=>x.category==='matched')],unknown:['원본 미확인',items.filter(x=>x.category==='unknown')],source:['배차 미연결',items.filter(x=>x.category==='source')],changes:['변경',items.filter(x=>x.changes.length)]};
+        const groups={attention:['확인 필요',items.filter(x=>x.category==='attention')],matched:['일치',items.filter(x=>x.category==='matched')],unknown:['배차 대조 필요',unresolved],route:['이동·경유 확인',routes],source:['배차 미연결',items.filter(x=>x.category==='source')],changes:['변경',items.filter(x=>x.changes.length)]};
         const area=q('[data-audit-body]'),results=groups[auditFilter][1];
         area.innerHTML='<div class="toolbar">'+Object.entries(groups).map(([key,[label,entries]])=>'<button class="btn" type="button" data-group="'+key+'" aria-pressed="'+(auditFilter===key)+'">'+label+' '+entries.length+'</button>').join('')+'</div>'+
           (results.length?'<div class="scroll-x"><table class="data"><thead><tr>'+['편성','VIN / Commission','일자 · 도착지','승인 · 반출','위치','확인 사항'].map(label=>'<th scope="col">'+label+'</th>').join('')+'</tr></thead><tbody>'+results.map(renderRow).join('')+'</tbody></table></div>':'<p>해당 내역이 없습니다.</p>');
