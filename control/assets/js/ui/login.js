@@ -33,7 +33,8 @@ export default function renderLogin(view) {
       </div><div id="staff-first" hidden><p>문자 인증 완료 · 임시 비밀번호와 다른 개인 비밀번호를 설정해 주세요.</p>
       <label for="staff-new">새 비밀번호 · 12자 이상, 최대 72바이트</label><input id="staff-new" type="password" autocomplete="new-password" maxlength="72">
       <label for="staff-repeat">새 비밀번호 확인</label><input id="staff-repeat" type="password" autocomplete="new-password" maxlength="72"></div>
-      <button id="staff-back" class="btn" type="button">다시 로그인 · 문자 재요청</button></div>`);
+      </div>`);
+    view.querySelector('#login-submit').insertAdjacentHTML('afterend','<button id="staff-back" type="button" hidden>다시 로그인 · 문자 재요청</button>');
     view.querySelector('#staff-back').onclick=()=>{if(!view.querySelector('#login-submit').disabled)renderLogin(view)};
 
   }
@@ -68,6 +69,7 @@ export default function renderLogin(view) {
           view.querySelector('label[for="login-password"]').hidden=true;
 
           view.querySelector('#staff-sms').hidden=false;code.required=true;
+          view.querySelector('#staff-back').hidden=false;
           if(!challenge.first)view.querySelector('#staff-code-step p').textContent='본인 휴대폰으로 보낸 인증번호를 5분 안에 입력하세요.';
           code.focus();return;
         }

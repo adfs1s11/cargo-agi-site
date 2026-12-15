@@ -305,7 +305,7 @@ export async function workspaceAction(action,payload={}){
 export async function workspaceWrite(command){const result=await fetchJson('/functions/v1/workspace-write',command);if(!result.ok)throw Error(result.error||'운영 원장 저장 실패');return result.data;}
 export async function issueDriverAccount(input){const result=await fetchJson('/functions/v1/staff-driver-account',input);if(!result.ok)throw Error(result.error||'기사 계정 발급 실패');return result;}
 export function staffAccountAction(action,body){
- if(!['staff-invite','staff-issue-account','staff-test-account','staff-day'].includes(action))throw Error('지원하지 않는 계정 작업입니다.');
+ if(!['staff-invite','staff-issue-account','staff-test-account','staff-day','own-portals'].includes(action))throw Error('지원하지 않는 계정 작업입니다.');
  return fetchJson('/functions/v1/'+action,body);
 }
 export const issuePartnerAccount=input=>fetchJson('/functions/v1/partner-account-issue',input);

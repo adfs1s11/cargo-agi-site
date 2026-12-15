@@ -9,9 +9,60 @@ export default async function render(view){
       throw Error('관리자 로그인 상태를 다시 확인하세요.');
     }
   }
+  if(location.hash==='#/staff-accounts?setup=personal')return personalSetup(view,checkSession);
   await mountStaffDirectory(view,{
     rpc(name,body){checkSession();return workspaceRpc(name,body);},
     call(path,body){checkSession();return staffAccountAction(path.split('/').at(-1),body);},
     recover(email){checkSession();return resetWorkspacePassword(email);}
   });
+}
+
+async function personalSetup(view,checkSession){
+  view.innerHTML=`<section class="card"><div class="card-body">
+    <h2>내 포털 비밀번호 설정</h2>
+    <p role="status" aria-live="polite">본인 계정과 문자 인증 시각을 확인하고 있습니다.</p>
+    <form hidden autocomplete="off">
+      <p>직원 관리자 · 기사 앱 · 고객사 3곳 · 볼보트럭 담당자 계정에 같은 비밀번호를 설정합니다. 현장검차는 직원 계정으로 이용하세요.</p>
+      <p>12자 이상, 최대 72바이트로 입력하세요. 휴대폰 번호는 포함할 수 없습니다.</p>
+      <div class="form-grid">
+        <label class="field">새 비밀번호<input type="password" autocomplete="new-password" required minlength="12" maxlength="72"></label>
+        <label class="field">새 비밀번호 확인<input type="password" autocomplete="new-password" required minlength="12" maxlength="72"></label>
+      </div>
+      <p><label><input type="checkbox" required> 기존 5개 계정의 비밀번호 변경과 볼보 담당자 계정 추가를 확인했습니다.</label></p>
+      <button class="btn btn-primary" type="submit">6개 계정에 한 번만 적용</button>
+    </form>
+    <p><a class="btn btn-ghost" href="#/staff-accounts">직원 계정 관리로 돌아가기</a></p>
+  </div></section>`;
+  const status=view.querySelector('[role=status]'),form=view.querySelector('form'),button=form.querySelector('button');
+  const [one,two]=form.querySelectorAll('input[type=password]');
+  const show=state=>{
+    const messages={
+      ready:'설정 후에도 각 포털에서 휴대폰 문자 인증이 필요합니다.',
+      reauth:'본인 확인 시간이 지났습니다. 저장 중인 업무를 마치고 로그아웃한 뒤 이 주소에서 다시 문자 인증해 주세요.',
+      invalid:'비밀번호 조건과 휴대폰 번호 포함 여부를 확인하세요.',
+      busy:'처리 중입니다. 90초 후 이 화면을 다시 여세요.',
+      closed:'설정 가능 기간 또는 횟수가 지났습니다. 관리자에게 확인하세요.',
+      changed:'계정 연결이 바뀌어 설정을 중지했습니다.',
+      done:'6개 계정 설정 완료 · 다음 로그인부터 새 비밀번호로 문자 인증해 주세요.',
+      customers:'고객사 4곳에 적용됐습니다. 기사 계정 변경을 확인하지 못했습니다. 90초 뒤 같은 새 비밀번호로 다시 설정하세요.',
+      driver:'고객사와 기사에 적용됐습니다. 직원 계정 변경은 확인되지 않았습니다. 90초 뒤 같은 새 비밀번호로 다시 설정하세요.',
+      finalizing:'6개에 적용됐으나 완료 기록을 확인하지 못했습니다. 새 비밀번호로 로그인 후 관리자에게 확인하세요.',
+      uncertain:'변경 결과가 확인되지 않았습니다. 90초 후 이 주소를 다시 열어 확인하세요.'
+    };
+    status.textContent=messages[state]||'본인 계정과 인증 상태를 확인할 수 없습니다. 다시 로그인해 주세요.';
+    form.hidden=!['ready','invalid'].includes(state);
+    if(!form.hidden)one.focus();
+  };
+  form.onsubmit=async event=>{
+    event.preventDefault();
+    if(button.disabled||form.hidden||!form.reportValidity())return;
+    if(one.value!==two.value){status.textContent='비밀번호가 서로 다릅니다.';two.focus();return;}
+    if(Array.from(one.value).length<12||!one.value.trim()||new TextEncoder().encode(one.value).length>72||/010[0-9]{8}/.test(one.value)){show('invalid');return;}
+    checkSession();
+    button.disabled=true;status.textContent='적용 중입니다. 창을 닫지 마세요.';
+    const pending=staffAccountAction('own-portals',{action:'apply',password:one.value,confirm:true});
+    form.reset();form.hidden=true;
+    try{show((await pending).state);}catch{show('uncertain');}finally{button.disabled=false;}
+  };
+  try{checkSession();show((await staffAccountAction('own-portals',{action:'check'})).state);}catch{show('denied');}
 }
