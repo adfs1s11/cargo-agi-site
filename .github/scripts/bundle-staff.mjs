@@ -1,7 +1,7 @@
 import {readFileSync as read,writeFileSync as write,mkdirSync} from 'node:fs';
 import path from 'node:path';
 import {createHash} from 'node:crypto';
-import {build,version} from 'esbuild';
+import {build,transform,version} from 'esbuild';
 
 const js='control/assets/js/',dir=path.resolve(js);
 const slash=s=>s.replaceAll('\\','/');
@@ -53,6 +53,19 @@ export async function bundleStaff(root,files){
  const publish=(f,v)=>{const dest=path.join(root,f);mkdirSync(path.dirname(dest),{recursive:true});write(dest,v)};
  for(const f of keep)publish(f,read(f));
  const output=[...keep];
+ // Tabs opened before bundling still lazy-load page modules by their old URL.
+ // Keep the same ESM boundaries and singleton imports for these tabs only.
+ // Do not put these compatibility files in the new import map or precache.
+ const compat=staff.filter(f=>!keep.has(f)&&f!==js+'app.js');
+ for(let i=0;i<compat.length;i+=12){
+   await Promise.all(compat.slice(i,i+12).map(async f=>{
+     const {code}=await transform(source(f),{
+       format:'esm',target:'es2020',charset:'utf8',minify:true,
+       legalComments:'inline',sourcemap:false,sourcefile:f
+     });
+     publish(f,code);
+   }));
+ }
  for(const f of outputFiles){
    const name=path.basename(f.path);
    if(!/^(app|part-[A-Z0-9]+)\.js$/.test(name)||keep.has(js+name))throw Error('Unexpected build output '+name);
@@ -70,5 +83,5 @@ export async function bundleStaff(root,files){
  // stamp-control generates the final import map, CSP hash and cache from this list.
  const current=JSON.stringify(info);
  publish('control/index.html',index.replace(old,()=>current).replace(hash(old),hash(current)));
- console.log('Staff JS files:',staff.length,'->',output.length,'including',keep.size,'unchanged shared modules and workers');
+ console.log('Active staff JS files:',output.length,'including',keep.size,'shared modules and workers;',compat.length,'on-demand compatibility files');
 }

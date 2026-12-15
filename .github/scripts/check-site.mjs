@@ -17,6 +17,10 @@ async function inspect(dir = '') {
   }
 }
 await inspect();
+// Existing staff tabs may open these modules for the first time after deployment.
+for(const module of ['ui/pages/shared-fleet','ui/pages/board','ui/sheet-import-modal','ui/sheet-refresh-day','ui/board-sheet-watch']){
+  requireFile('control/assets/js/'+module+'.js','Staff session compatibility');
+}
 const accountPages=['config.json','pilot.css','staff-named-account-ui.js','staff-test-account-ui.js','reset.html','reset.js','accept.html','accept.js'];
 for(const file of files)if(file.startsWith('control/supabase-pilot/')&&!accountPages.includes(path.basename(file)))throw Error('Unexpected account asset '+file);
 for(const file of accountPages)requireFile('control/supabase-pilot/'+file,'Account assets');
