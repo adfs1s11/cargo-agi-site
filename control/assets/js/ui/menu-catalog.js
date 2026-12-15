@@ -32,7 +32,7 @@ export const catalog = [
   group('kgm','KGM 운영',
     task('KGM 수출운송',item('port-export','KGM 수출운송','calendar','수출차의 운송 일정·항차·완료 대수를 관리합니다.')),
     task('KGM 배차 관리',item('kgm','KGM 전용 배차판','board','운송일별 배차와 배송 진행 상태를 확인합니다.'),
-      item('kgm-import','엑셀 업로드','upload','저녁·주간 배차표를 비교해 신규 운송과 변경 배정을 반영합니다.'),
+      item('kgm-import','배차표 불러오기','upload','구글시트 붙여넣기 또는 엑셀 업로드로 저녁·주간 배차를 비교합니다.'),
       item('kgm-resources','가용 기사·차량','truck','KGM 배차에 쓸 기사와 차량을 확인합니다.'),
       item('kgm-notify','고객 안내','link','배차 확정과 출발 안내의 수신처 및 발송 상태를 확인합니다.'))),
   group('forwarding','포워딩 운영',
