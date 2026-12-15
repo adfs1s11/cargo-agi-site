@@ -1,6 +1,6 @@
 import {esc,toast} from '../core/utils.js';
 import {readServerPeriod} from '../core/supabase-cloud.js';
-import {supabaseMode} from '../core/supabase-session.js';
+import {supabaseMode,workspaceProfile} from '../core/supabase-session.js';
 
 const norm=v=>String(v??'').normalize('NFKC').replace(/[\s.()·-]/g,'').toUpperCase();
 const join=(...parts)=>parts.filter(Boolean).join(' · ');
@@ -12,6 +12,8 @@ export const picker=k=>`<section class="incident-lookup"><label>${labels[k][0]}<
 
 export function bindIncidentLinks(el,d,drivers,state){
   const q=s=>el.querySelector(s),field=k=>q('#i-'+k),box=k=>q('[data-find="'+k+'"]');
+  const history=d.status==='history',fixedVin=norm(d.vin);
+  if(history)box('order').value=d.vin||'';
   const links=Object.fromEntries(['equipmentId','productId','productLabel','dispatchId'].map(k=>[k,d.report?.[k]||'']));
   const products=(state.products||[]).filter(p=>p.id&&!p.archivedAt);
   const trucks=state.equipment.filter(t=>t.id&&t.plateNo);
@@ -45,7 +47,7 @@ export function bindIncidentLinks(el,d,drivers,state){
   if(links.productId)choose('product',links.productLabel,()=>linkProduct(null));
   if(links.dispatchId)choose('order',join('배차 연결',d.vin,d.destination),unbindOrder);
   const selectDriver=x=>{field('driver').value=x.id;field('driver').dispatchEvent(new Event('change'));};
-  box('driver').oninput=()=>search('driver',drivers,x=>join(x.name,x.vehicleNo,x.affiliation||x.company,String(x.phone||'').slice(-4)),selectDriver,x=>x.phone);
+  box('driver').oninput=()=>search('driver',drivers,x=>join(x.name,x.vehicleNo,x.affiliation||x.company,String(x.phone||'').slice(-4)),selectDriver,x=>[x.phone,...(x.aliases||[])].join(' '));
   field('driver').addEventListener('change',()=>{matchTruck();unbindOrder();compact('driver');});
   box('truck').oninput=()=>search('truck',trucks,t=>join(t.plateNo,t.model,t.company,...drivers.filter(x=>norm(x.vehicleNo)===norm(t.plateNo)).map(x=>x.name)),t=>{
     field('vehicle').value=t.plateNo;field('vehicle').dataset.auto='';linkTruck(t);unbindOrder();
@@ -55,18 +57,21 @@ export function bindIncidentLinks(el,d,drivers,state){
   let day='',orders=[],serial=0;
   function showOrders(){
     if(!day||day!==field('date').value)return;
-    search('order',orders,o=>join(o.vin,o.model,o.driver,o.vehicleNo,o.destination),o=>{
+    search('order',orders,o=>join(o._past?'과거 운송':'배차',o.vin,o.model,o.driver,o.vehicleNo,o.destination,o.turn&&o.turn+'회전'),o=>{
+      if(history&&fixedVin&&norm(o.vin)!==fixedVin&&norm(o.commission)!==fixedVin)return;
+      if(history&&!window.confirm('이 운송을 연결할까요?\n'+join(o.vin,o.driver,o.vehicleNo,o.destination)+'\n배차 원본과 정산은 변경하지 않습니다.'))return;
       const exact=drivers.filter(x=>o.driverId?x.id===o.driverId:norm(x.name)===norm(o.driver)&&o.vehicleNo&&norm(x.vehicleNo)===norm(o.vehicleNo));
       if(exact.length===1)selectDriver(exact[0]);
-      else {field('driver').value='';toast('기사 연결을 직접 확인하세요.','warn');}
-      field('vin').value=o.vin||'';field('customer').value=o.customer||'';field('dest').value=o.destination||'';
-      field('vehicle').value=o.vehicleNo||exact[0]?.vehicleNo||'';field('vehicle').dataset.auto='';matchTruck();
+      else {if(!history)field('driver').value='';toast('기사 연결을 직접 확인하세요.','warn');}
+      if(!history)field('vin').value=o.vin||'';
+      field('customer').value=o.customer||(history?field('customer').value:'');field('dest').value=o.destination||(history?field('dest').value:'');
+      field('vehicle').value=o.vehicleNo||(history?field('vehicle').value:exact[0]?.vehicleNo||'');field('vehicle').dataset.auto='';matchTruck();
       links.dispatchId=o.id;choose('order',join('배차 연결',o.vin,o.destination),unbindOrder);
-      linkProduct(null);
+      if(!history)linkProduct(null);
       const matched=products.filter(p=>norm(o.model)&&norm(p.model)===norm(o.model)&&norm(p.brand)&&norm(p.brand)===norm(o.brand));
       if(matched.length===1)linkProduct(matched[0]);
-      else {box('product').value=o.model||'';box('product').oninput();}
-    },o=>o.customer,true);
+      else if(!history||!links.productLabel){box('product').value=o.model||'';box('product').oninput();}
+    },o=>join(o.customer,o.commission),true);
   }
   box('order').oninput=showOrders;
   for(const name of ['vin','customer','dest'])field(name).addEventListener('input',unbindOrder);
@@ -75,9 +80,13 @@ export function bindIncidentLinks(el,d,drivers,state){
     const date=field('date').value,turn=++serial,out=q('[data-match="order"]');
     day='';out.textContent='발생일 배차를 조회합니다…';
     try{
-      const result=supabaseMode()?(await readServerPeriod(date,date,()=>{},['dispatch'])).records.dispatch:state.dispatch.filter(o=>o.date===date);
+      const stores=history&&workspaceProfile()?.role==='admin'?['dispatch','transportHistory']:['dispatch'];
+      const records=supabaseMode()?(await readServerPeriod(date,date,()=>{},stores)).records:state;
+      const result=[...records.dispatch,...(stores.length>1?(records.transportHistory||[]).map(o=>({...o,_past:true})):[])].filter(o=>o.date===date);
       if(turn!==serial)return;
-      day=date;orders=result.filter(o=>!o.archivedAt&&!o.duplicateOf&&!['cancelled','canceled','취소'].includes(o.status));
+      day=date;orders=result.filter(o=>o.id&&!o.archivedAt&&!o.duplicateOf&&!['cancelled','canceled','취소','return'].includes(o.status)
+        &&(!history||!fixedVin||norm(o.vin)===fixedVin||norm(o.commission)===fixedVin));
+      if(history&&!orders.length){out.textContent='발생일과 VIN이 일치하는 조회 가능 배차가 없습니다. 직접 입력한 내용은 유지됩니다.';return;}
       showOrders();
     } catch(e){if(turn===serial)out.textContent='배차 조회 실패 · '+e.message+' · 아래에서 개별 등록할 수 있습니다.';}
   };

@@ -545,40 +545,25 @@ export const staleProducts = (days = 31) => {
 export const INCIDENT_TYPES=['사고','클레임','원인 불명 데미지','지연','미출고','기타'];
 export const incidentTypeLabel=t=>t==='클레임'?'단순 클레임':t;
 export const canRegisterDamage=(type,vin)=>type==='원인 불명 데미지'&&/^(?:[A-HJ-NPR-Z0-9]{17}|[0-9]{9,10})$/i.test(String(vin||'').trim());
-// Historical imports keep the original report and its source evidence unchanged.
-// Only the fields projected to the existing staff write API are updated.
 export const mayCorrectHistory=()=>['admin','safety'].includes(workspaceProfile()?.role);
-export async function correctIncidentHistory(item,fields){
-  if(!mayCorrectHistory())throw Error('관리자와 안전 담당자만 과거 이력을 수정할 수 있습니다.');
-  const row=state.incidents.find(x=>x.id===item.id);
-  if(!row||row.status!=='history'||row.incidentReview?.confirmed||row.updatedAt!==item.updatedAt)
-    throw Error('사고 기록이 변경되었습니다. 최신 내역을 다시 확인하세요.');
-  const patch={};
-  for(const [key,max] of Object.entries({vehicleNo:40,destination:250,description:30000,request:30000})){
-    const value=fields[key];
-    if(typeof value!=='string'||value.trim().length>max)throw Error('입력 내용과 길이를 확인하세요.');
-    patch[key]=value.trim();
-  }
-  if(!INCIDENT_TYPES.includes(fields.type))throw Error('유형을 선택하세요.');
-  patch.type=fields.type;
-  if(!patch.description)throw Error('사고 내용을 입력하세요.');
-  if(typeof fields.driverId!=='string')throw Error('기사 연결을 확인하세요.');
-  if(fields.driverId!==(row.driverId||'')){
-    const driver=directoryDrivers(state.drivers).find(d=>d.id===fields.driverId);
-    if(fields.driverId&&!driver)throw Error('명부에서 기사를 다시 선택하세요.');
-    patch.driverId=driver?.id||'';
-    patch.driverName=driver?.name||'';
-  }
-  if(!Object.keys(patch).some(k=>patch[k]!==String(row[k]??'')))throw Error('변경된 내용이 없습니다.');
-  await db.put('incidents',{...row,...patch,updatedAt:new Date().toISOString()});
-  await reloadStores(['incidents']);
-}
 export async function saveIncident(item) {
   if(item.structureEquipmentId&&!state.equipment.some(e=>e.id===item.structureEquipmentId))throw Error('구조 점검 대상 장비를 다시 선택하세요.');
   const previous=state.incidents.find(r=>r.id===item.id);
-  if(previous?.status==='history'||item.status==='history')throw Error('과거 이력 수정 메뉴를 사용하세요.');
+  const historical=previous?.status==='history';
+  if(historical||item.status==='history'){
+    if(!historical||!mayCorrectHistory()||item.status!=='history'||item.updatedAt!==previous.updatedAt||
+       item.vin!==previous.vin||item.date!==previous.date||item.cost!==previous.cost||item.severity!==previous.severity)
+      throw Error('과거 이력의 원본 또는 저장 상태가 달라졌습니다. 다시 확인하세요.');
+    if(!INCIDENT_TYPES.includes(item.type)||!item.description?.trim())throw Error('유형과 사고 내용을 확인하세요.');
+    if(item.driverId&&item.driverId!==previous.driverId&&!directoryDrivers(state.drivers).some(x=>x.id===item.driverId&&x.name===item.driverName))
+      throw Error('명부에서 기사를 다시 선택하세요.');
+  }
   const report=item.report||previous?.report;
   const row = {
+    ...(historical?previous:{}),
+    accidentGrade:item.accidentGrade??previous?.accidentGrade??0,
+    gradePending:item.gradePending??previous?.gradePending??true,
+    gradeBasis:item.gradeBasis??previous?.gradeBasis??'',
     ...(previous?.incidentReview===null?{incidentReview:null}:{}),
     ...(report?{report}:{}),
     id: item.id || uid('inc'),
@@ -601,7 +586,7 @@ export async function saveIncident(item) {
     createdAt: item.createdAt || new Date().toISOString(),
     updatedAt: new Date().toISOString(),
   };
-  if (!row.driverName && !row.vehicleNo && !canRegisterDamage(row.type,row.vin)) throw new Error('기사 또는 차량을 지정하세요.');
+  if (!historical && !row.driverName && !row.vehicleNo && !canRegisterDamage(row.type,row.vin)) throw new Error('기사 또는 차량을 지정하세요.');
   if(previous?.incidentReview?.confirmed)throw Error('관리자가 감점 확정을 해제한 뒤 수정하세요.');
   await db.put('incidents', row);
   await reloadStores(['incidents']);

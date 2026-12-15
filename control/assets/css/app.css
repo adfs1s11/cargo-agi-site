@@ -922,3 +922,13 @@ body.auth-mode .main{min-height:100vh}
 .agent-yard .yard-days button{white-space:normal;min-height:58px;padding:.6rem .35rem;font-weight:700}
 .agent-yard [data-again]{width:100%;color:#084f92;border:1px solid #a8c8e5}
 .agent-yard [data-progress]:empty{display:none}
+.incident-grade{border:1px solid #bcd4eb;background:#f4f9ff;padding:12px;border-radius:10px;min-width:0}
+.incident-grade .row{justify-content:space-between}
+.incident-options{display:grid;gap:6px;grid-template-columns:repeat(5,minmax(0,1fr));margin:10px 0}
+.incident-options button{font:inherit;cursor:pointer;display:grid;gap:4px;text-align:left;padding:10px 8px;border-radius:8px;background:white;color:#12467c;border:1px solid #b9cee4;word-break:keep-all}
+.incident-options button small{font-size:12px}
+.incident-options button:disabled{cursor:default;opacity:.55}
+.incident-options button[aria-pressed=true]{background:#094f92;color:white;border-color:#094f92;box-shadow:inset 0 -4px #ffc928}
+.incident-options button:focus-visible,.incident-options button:not(:disabled):hover{outline:2px solid #367dcc;outline-offset:1px}
+.incident-grade [data-grade-help]{font-size:13px;color:#204769}
+@media(max-width:760px){.incident-options{grid-template-columns:repeat(2,minmax(0,1fr))}.incident-options button:last-child{grid-column:1/-1}}
