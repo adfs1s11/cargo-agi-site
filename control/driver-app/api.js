@@ -28,6 +28,21 @@ export async function finishLogin(proof,code){
  const {phone,ticket,challenge,started}=proof;
  if(started!==generation||!/^\d{6}$/.test(code))throw Error('문자 인증번호 6자리를 확인하세요.');
  const next=await request('/functions/v1/mobile-login',{scope:'driver',action:'verify',phone,ticket,challenge,code});
+ return acceptLogin(next,started);
+}
+export async function connectPhone(phone,password){
+ if(!config.enabled)throw Error('기사 서비스 연결 준비 중입니다.');
+ return request('/functions/v1/mobile-login',{scope:'driver',action:'pair-start',phone,password});
+}
+export async function confirmPhone(pair,phone,code,persist){
+ if(!config.enabled)throw Error('기사 서비스 연결 준비 중입니다.');
+ const started=++generation;
+ const next=await request('/functions/v1/mobile-login',{scope:'driver',action:'pair-verify',pair,phone,code});
+ if(started!==generation||!next.access_token||!next.refresh_token)throw Error('로그인이 취소됐습니다.');
+ clear();remember=persist;
+ return acceptLogin(next,started);
+}
+async function acceptLogin(next,started){
  if(!next.access_token||!next.refresh_token||started!==generation)throw Error('로그인이 취소됐습니다.');
  // Verify the server-side driver binding before persisting a login.
  try{const home=await request('/rest/v1/rpc/tms_driver_home',{},next.access_token);if(started!==generation)throw Error('로그인이 취소됐습니다.');save(next);return home;}catch(error){try{await request('/auth/v1/logout?scope=local',{},next.access_token);}catch{}throw error;}

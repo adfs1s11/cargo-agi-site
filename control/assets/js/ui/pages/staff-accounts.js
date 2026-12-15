@@ -29,7 +29,7 @@ async function personalSetup(view,checkSession){
         <label class="field">새 비밀번호<input type="password" autocomplete="new-password" required minlength="12" maxlength="72"></label>
         <label class="field">새 비밀번호 확인<input type="password" autocomplete="new-password" required minlength="12" maxlength="72"></label>
       </div>
-      <p><label><input type="checkbox" required> 기존 5개 계정의 비밀번호 변경과 볼보 담당자 계정 추가를 확인했습니다.</label></p>
+      <p><label><input type="checkbox" required> 본인 계정 6개의 비밀번호를 변경하며, 각 화면에서 다시 로그인해야 할 수 있음을 확인했습니다.</label></p>
       <button class="btn btn-primary" type="submit">6개 계정에 한 번만 적용</button>
     </form>
     <p><a class="btn btn-ghost" href="#/staff-accounts">직원 계정 관리로 돌아가기</a></p>

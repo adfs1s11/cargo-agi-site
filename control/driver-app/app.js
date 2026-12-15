@@ -1,5 +1,8 @@
 import {installSearchInputs} from '../assets/js/core/multi-search.js';
 import {bindLoginInput} from './login-input.js';
+import {connectionMode,renderConnection} from './phone-connect.js';
+const connection=connectionMode();
+const connectLink='<a class="pair-back" href="?connect=phone">PC에서 휴대폰 로그인 연결</a>';
 installSearchInputs();
 import {renderCredentials,deadlineText,koreaDay} from './credential-center.js?v=20261208-expiry';
 import {vinNotice,vehicleCard,bindVinConfirmation} from './yard.js?v=20261205-unified-yard';
@@ -36,6 +39,7 @@ const run=fn=>async e=>{const button=e?.currentTarget;button&&(button.disabled=t
 function cleanPhoto(){if(photoUrl)URL.revokeObjectURL(photoUrl);photoUrl='';photoFile=null;}
 function login(){deliveryAdvice?.stop();registrationController?.abort();epoch++;data=null;orders=[];dirty=false;cleanPhoto();root.innerHTML=`<section class="login-card"><h1>기사 로그인</h1><p>휴대폰 번호와 비밀번호를 입력한 후 문자로 인증합니다.</p>${!config.enabled?`<p class="notice">${esc(config.reason)}</p>`:''}<form id="driver-login"><label>휴대폰 번호<input id="username" type="tel" inputmode="tel" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="010-0000-0000" required></label><label>비밀번호<input id="password" type="password" autocomplete="current-password" required></label><label class="check"><input id="show-password" type="checkbox">비밀번호 보기</label><label class="check"><input id="remember" type="checkbox" checked>본인 휴대폰에서 14일 동안 로그인 유지</label><div id="driver-sms" hidden><label>문자 인증번호 · 5분 이내<input id="driver-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}"></label></div><button id="verify" type="submit" ${config.enabled?'':'disabled'}>인증번호 받기</button><button type="button" class="secondary" id="driver-back" hidden>다시 로그인 · 문자 재요청</button></form><p id="message" role="alert"></p><p class="muted">휴대폰 번호·비밀번호를 잊었거나 차량이 보이지 않으면 관리자에게 문의하세요. 공용 기기에서는 로그인 상태 유지를 선택하지 마세요.</p><p><a href="notices.html">로그인 없이 공지 보기</a></p><button id="preview" class="secondary">샘플 화면 둘러보기</button><button id="camera-only" class="secondary">사진 워터마크만 사용</button></section>`;
  const inputTools=bindLoginInput(document.querySelector('#driver-login'));
+ document.querySelector('#driver-login').insertAdjacentHTML('afterend',connectLink);
  let proof;
  const find=id=>document.getElementById(id),button=find('verify'),back=find('driver-back');
  back.onclick=()=>{if(!button.disabled)login();};
@@ -60,7 +64,7 @@ function login(){deliveryAdvice?.stop();registrationController?.abort();epoch++;
   }catch(error){
    if(!proof&&/비밀번호와 등록 상태/.test(error.message)){
     inputTools.rejected();
-    message.textContent='로그인 정보를 확인하지 못해 인증 문자가 발송되지 않았습니다. 휴대폰 번호를 확인하고 화면 키패드로 비밀번호를 직접 입력해 주세요.';
+    message.textContent='로그인 정보를 확인하지 못해 인증 문자를 보내지 않았습니다. 같은 오류가 반복되면 재시도를 멈추고 관리자에게 아래 확인 시각을 알려 주세요.\n확인 시각 '+new Date().toLocaleString('ko-KR',{timeZone:'Asia/Seoul',hour12:false})+' (한국시간)';
    }else message.textContent=error.message;
    message.scrollIntoView({block:'nearest'});
   }
@@ -76,6 +80,7 @@ function shell(){deliveryAdvice?.stop();if(page==='orders'&&data?.features?.orde
  if(data&&!demo)deliveryAdvice=bindDeliveryAdvice(document.querySelector('#delivery-attention'),{rpc:api.rpc,getDay:()=>page==='orders'?date:today(),showRouteWarnings:page==='orders'});
  updateNoticeIndicator();if(data&&!demo){const generation=epoch;api.rpc('tms_driver_tasks').then(result=>{if(generation===epoch)updateTaskIndicator(result);}).catch(()=>{const nav=document.querySelector('#task-nav');if(nav&&generation===epoch)nav.querySelector('.menu-label').textContent='내 할 일·결과 확인';});}
  document.querySelector('#exit').onclick=run(async()=>{if(dirty&&!confirm('입력 내용을 닫고 로그아웃할까요?'))return;await api.logout();demo=false;login();});
+ if(data&&!demo)document.querySelector('#exit').insertAdjacentHTML('beforebegin',connectLink);
  if(page!=='photos'&&!data){document.querySelector('#content').innerHTML='<section><h2>기사 인증이 필요합니다</h2><p>본인 점검·입력 요청·처리 결과는 휴대폰 번호로 로그인한 후 이용할 수 있습니다.</p></section>';return;}
  if(data&&!demo){
    const gm=root.querySelector('[data-page="gwangmyeong"]');
@@ -131,4 +136,6 @@ function renderPhotos(){document.querySelector('#content').innerHTML=`<section><
  document.querySelector('#photo-share').onclick=run(async()=>{try{const action=await sharePhoto(photoFile);document.querySelector('#photo-result').textContent=action==='share'?'휴대폰 공유창으로 전달했습니다. 대상 앱에서 등록 결과를 확인하세요.':'사진 저장을 요청했습니다. 다운로드한 사진을 대상 앱에서 선택하세요.';}catch(e){if(e.name!=='AbortError')throw e;}});
 }
 let lastAttentionRefresh=0;document.addEventListener('visibilitychange',()=>{if(document.hidden||!data||demo||Date.now()-lastAttentionRefresh<60000)return;lastAttentionRefresh=Date.now();const generation=epoch;api.rpc('tms_driver_tasks').then(result=>{if(generation===epoch)updateTaskIndicator(result);}).catch(()=>{});});
-try{config=await api.init();if(config.enabled&&api.hasSession()){try{await load();}catch(e){login();alert(e.message);}}else login();}catch(e){root.textContent='연결 설정을 확인하지 못했습니다. '+e.message;}
+try{config=await api.init();if(config.enabled&&connection){
+ renderConnection(root,connection,home=>{data=home;demo=false;page=entryPage();shell()});
+}else if(config.enabled&&api.hasSession()){try{await load();}catch(e){login();alert(e.message);}}else login();}catch(e){root.textContent='연결 설정을 확인하지 못했습니다. '+e.message;}
