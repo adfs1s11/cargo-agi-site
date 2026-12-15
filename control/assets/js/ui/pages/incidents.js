@@ -1,3 +1,4 @@
+import {picker,bindIncidentLinks} from '../incident-links.js';
 import {ensureWorkspaceStores,confirmSupabaseSaved} from '../../core/supabase-cloud.js';
 import {supabaseMode,workspaceProfile} from '../../core/supabase-session.js';
 import {setIncidentReview} from '../../core/data.js';
@@ -193,7 +194,7 @@ export default function renderIncidents(view) {
           ${i.request ? `<div class="small muted layout-margin-top-8px-891708">요청/조치: ${esc(i.request)}</div>` : ''}
         </div>
         <div class="grid grid-2 layout-gap-0-18px-44aeae">
-          ${[['기사', i.driverName || '-'], ['연락처', driver?.phone || '-'], ['차량번호', i.vehicleNo || '-'], ['차대번호', i.vin || '-'], ['거래처', i.customer || '-'], ['도착지', i.destination || '-'], ['비용', i.cost ? `${nf(i.cost)}원` : '-'], ['등록', timeAgo(i.createdAt)]].map(([k, v]) => `<div data-ui-layout="layout-display-flex-48a412"><span class="small muted">${k}</span><span class="small strong layout-text-align-right-5f3265">${esc(v)}</span></div>`).join('')}
+          ${[['기사', i.driverName || '-'], ['연락처', driver?.phone || '-'], ['차량번호', i.vehicleNo || '-'], ['등록 상품차량', i.report?.productLabel || '-'], ['VIN / Commission', i.vin || '-'], ['거래처', i.customer || '-'], ['도착지', i.destination || '-'], ['비용', i.cost ? `${nf(i.cost)}원` : '-'], ['등록', timeAgo(i.createdAt)]].map(([k, v]) => `<div data-ui-layout="layout-display-flex-48a412"><span class="small muted">${k}</span><span class="small strong layout-text-align-right-5f3265">${esc(v)}</span></div>`).join('')}
         </div>
         ${reviewPanel(i,driver)}
         ${i.report?`<h3>사고보고서</h3>${reportFields.map(([key,label])=>`<div class="kv"><span>${label}</span><b>${esc(i.report[key]||'미기재').replaceAll('\n','<br>')}</b></div>`).join('')}`:''}
@@ -220,7 +221,7 @@ export default function renderIncidents(view) {
   }
 
   async function openEditor(item = null,reportMode=false) {
-    if(supabaseMode()){try{await ensureWorkspaceStores(['drivers','equipment',...(item?.photos?.some(id=>!id.startsWith('ev1:'))?['photos']:[])]);}catch(e){toast(e.message,'error');return;}}
+    if(supabaseMode()){try{await ensureWorkspaceStores(['drivers','equipment','products',...(item?.photos?.some(id=>!id.startsWith('ev1:'))?['photos']:[])]);}catch(e){toast(e.message,'error');return;}}
     const d = item || { id: uid('inc'), date: state.workdate || todayStr(), type: '클레임', severity: '중', driverName: '', vehicleNo: '', vin: '', customer: '', destination: '', description: '', cost: 0, status: 'open', photos: [], request: '' };
     if(!item&&reportMode)d.type='사고';
     const drivers=directoryDrivers(state.drivers),owner=incidentDriver(d,drivers);
@@ -239,10 +240,14 @@ export default function renderIncidents(view) {
       body: `<div class="form-grid">
         ${field('발생일', `<input class="input" type="date" id="i-date" value="${esc(d.date)}">`, { req: true })}
         ${field('유형', `<select class="select" id="i-type">${TYPES.map((t) => `<option ${t === d.type ? 'selected' : ''}>${t}</option>`).join('')}</select>`)}
-        ${field('기사', `<select class="select" id="i-driver">${optionList(options,owner?.id||(d.driverName?'legacy':''),'기사 선택')}</select>`,{help:'기사와 차량번호를 함께 확인하세요. 기사 미지정 시 개인 평가에 연결되지 않습니다.'})}
+        ${picker('order')}
+        ${picker('product')}
+        ${picker('driver')}
+        ${picker('truck')}
+        ${field('선택 기사', `<select class="select" id="i-driver">${optionList(options,owner?.id||(d.driverName?'legacy':''),'기사 선택')}</select>`,{help:'기사와 차량번호를 함께 확인하세요. 기사 미지정 시 개인 평가에 연결되지 않습니다.'})}
         ${field('구조 중점 점검 대상 장비',`<select class="select" id="i-structure">${optionList(state.equipment.map(v=>({value:v.id,label:[v.plateNo,v.model].filter(Boolean).join(' · ')})),d.structureEquipmentId,'해당 없음')}</select>`)}
-        ${field('차량번호', `<input class="input" id="i-vehicle" value="${esc(d.vehicleNo)}" placeholder="경기12가3456">`)}
-        ${field('차대번호', `<input class="input" id="i-vin" value="${esc(d.vin)}" placeholder="17자리 (선택)">`)}
+        ${field('운송차량 번호', `<input class="input" id="i-vehicle" value="${esc(d.vehicleNo)}" placeholder="경기12가3456">`)}
+        ${field('상품차 VIN / Commission', `<input class="input" id="i-vin" value="${esc(d.vin)}" placeholder="17자리 (선택)">`)}
         ${field('거래처', `<input class="input" id="i-customer" value="${esc(d.customer)}" placeholder="예: 삼성SDS">`)}
         ${field('심각도', `<select class="select" id="i-sev">${['상', '중', '하'].map((s) => `<option ${s === d.severity ? 'selected' : ''}>${s}</option>`).join('')}</select>`)}
         ${field('상태', `<select class="select" id="i-status">${Object.entries(STATUS).map(([k, v]) => `<option value="${k}" ${k === d.status ? 'selected' : ''}>${v[0]}</option>`).join('')}</select>`)}
@@ -305,8 +310,12 @@ export default function renderIncidents(view) {
         };
         _el.querySelector('#i-structure').onchange = (ev) => {
           const equipment = state.equipment.find(row => row.id === ev.target.value);
-          if (equipment) _el.querySelector('#i-vehicle').value = equipment.plateNo;
+          if (equipment && !_el.querySelector('#i-vehicle').value) {
+            _el.querySelector('#i-vehicle').value=equipment.plateNo;
+            _el.querySelector('#i-vehicle').dispatchEvent(new Event('input'));
+          }
         };
+        const linked=bindIncidentLinks(_el,d,drivers,state);
         const commit=async generate=>{
           if(saving)return;
           const desc = _el.querySelector('#i-desc').value.trim();
@@ -314,7 +323,8 @@ export default function renderIncidents(view) {
           const driver=drivers.find(x=>x.id===selected);
           const driverName=selected==='legacy'?d.driverName:driver?.name||'';
           const details=Object.fromEntries([..._el.querySelectorAll('[data-report-key]')].map(el=>[el.dataset.reportKey,el.value.trim()]));
-          const report=d.report||generate||reportMode||Object.values(details).some(Boolean)?{...d.report,...details}:undefined;
+          const links=linked();
+          const report=d.report||generate||reportMode||Object.values(links).some(Boolean)||Object.values(details).some(Boolean)?{...d.report,...details,...links}:undefined;
           if(!_el.querySelector('#i-date').value)return toast('발생일을 입력하세요.','warn');
           if (!desc) return toast('내용을 입력하세요.', 'warn');
           if (!driverName && !_el.querySelector('#i-vehicle').value.trim()) return toast('기사 또는 차량번호를 지정하세요.', 'warn');

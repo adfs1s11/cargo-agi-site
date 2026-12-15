@@ -79,7 +79,7 @@ function fields(row){
   const when=join([d,r.time||'시각 확인 중'],' ');
   const person=join([row.driverName,row.vehicleNo],' · ');
   const driver=join([person,r.otherVehicle&&'상대 차량 '+r.otherVehicle]);
-  const damaged=join([r.damaged,row.vin&&!r.damaged?.includes(row.vin)&&('관련 차대번호 '+row.vin)||''],'\n');
+  const damaged=join([r.damaged,r.productLabel&&('상품차량 '+r.productLabel),row.vin&&!r.damaged?.includes(row.vin)&&('관련 차대번호 '+row.vin)||''],'\n');
   const notes=join([r.notes,row.customer&&'거래처 '+row.customer,row.destination&&'도착지 '+row.destination,
     Number(row.cost)>0?'등록 비용 '+Number(row.cost).toLocaleString('ko-KR')+'원':''],'\n');
   return [

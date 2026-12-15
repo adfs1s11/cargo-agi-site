@@ -14,6 +14,7 @@ import {bindConfirmedExport} from './confirmed-export.js';
 const modes={sale:'매출 · 거래처별',driver:'매입 · 기사별',company:'매입 · 소속회사별'};
 const options=items=>items.map(([key,name])=>'<option value="'+esc(key)+'">'+esc(name)+'</option>').join('');
 const sideOf=mode=>mode==='sale'?'sale':'purchase';
+import {openActualReview,actualForClosing,finalBasis} from './actual-review.js';
 import {renderClosingQueue} from './closing-queue.js';
 export async function renderPartyClosing(body,{month,side='sale',day=''}){
  const panel=document.createElement('section');panel.className='card card-pad';body.replaceChildren(panel);
@@ -25,7 +26,7 @@ export async function renderPartyClosing(body,{month,side='sale',day=''}){
  <label data-picker hidden>기사명 · 차량번호 검색<input class="input" type="search" list="closing-driver-options" data-search-driver autocomplete="off"><datalist id="closing-driver-options"></datalist></label><label data-target-label>마감 대상<select class="select" data-target></select></label>
  <label>운송 시작일<input class="input" type="date" data-from value="${esc(day||month+'-01')}"></label>
  <label>운송 종료일<input class="input" type="date" data-to value="${esc(day||month+'-'+last)}"></label></div>
- <p><button type="button" class="btn btn-primary" data-preview>기간 운송 조회</button> <button type="button" class="btn" data-history>기간 마감 이력</button> <button type="button" class="btn" data-register-open>${partyLabel} 등록·관리</button></p>
+ <p><button type="button" class="btn btn-primary" data-preview>기간 운송 조회</button> <button type="button" class="btn btn-primary" data-actual>실운송 검증</button> <button type="button" class="btn" data-history>기간 마감 이력</button> <button type="button" class="btn" data-register-open>${partyLabel} 등록·관리</button></p>
  ${admin&&!purchase?'<details><summary>매출 마감 확정 취소</summary><p>선택한 매출처와 기간의 확정 건만 취소합니다.</p><label>취소 사유 <input class="input" maxlength="250" data-reopen-reason></label> <button class="btn btn-danger" data-reopen>취소 대상 확인</button><p role="status" data-reopen-status></p></details>':''}
  <div class="${purchase?'closing-workspace':''}"><aside class="closing-overview" data-overview></aside><section class="closing-detail"><p role="status" data-msg></p><div data-result></div></section></div>
  <details data-recipient-box><summary>선택한 마감 거래처의 수신처 설정</summary>
@@ -231,7 +232,7 @@ export async function renderPartyClosing(body,{month,side='sale',day=''}){
          orders.push(...details);
        }
      }
-     const [data,reviews]=await Promise.all([loadSettlementData(),loadDispatchReview(args.p_from,args.p_to)]);
+     const [data,reviews,actual]=await Promise.all([loadSettlementData(),loadDispatchReview(args.p_from,args.p_to),actualForClosing(rows)]);
      if(version!==ticket||!panel.isConnected)return;
      if(supabaseReviewBasis().revision!==args.p_revision)throw Error('단가 또는 배차가 변경됐습니다. 다시 조회하세요.');
      const ids=new Set(rows.filter(r=>!r.closed).map(r=>r.id));
@@ -244,6 +245,8 @@ export async function renderPartyClosing(body,{month,side='sale',day=''}){
        for(const e of c.entries||[])if(listed.has(e.orderId)&&e[side])legacy.set(e.orderId,e[side]);
      }
      const reviewFor=(r,evidence)=>{
+       const record=actual.get(r.id);
+       if(!record?.done)return record?.blocked?'실운송 검증 · 배차 보완':record?.peers>1?'실운송 검증 · 중복 대조':'실운송 검증 필요';
        const order={...dispatchById.get(r.id),id:r.id,date:r.day,driver:r.driver};
        return needsReviewBeforeAssignment(order,evidence)?reviewLabels[pendingReview(order,evidence)]:'';
      };
@@ -256,13 +259,14 @@ export async function renderPartyClosing(body,{month,side='sale',day=''}){
      const name=target.selectedOptions[0].text;
      msg.textContent=name+' · '+args.p_from+' ~ '+args.p_to+' · '+nf(rows.length)+'건';
      renderClosingQueue(result,{rows:details,calculated,dispatchById,side,admin,subject:name,from:args.p_from,to:args.p_to,async save(lines,amount,vat){
-       if(!await confirmBox(name+' · '+(side==='sale'?'매출':'매입')+' '+nf(lines.length)+'건 · 공급가 '+nf(amount)+'원, 부가세 '+nf(vat)+'원을 확정할까요?',{title:modes[mode]+' 마감',ok:'선택 건 마감 확정'}))return;
+       const settlementBasis=await finalBasis(name,side,lines,actual,amount,vat);
+       if(!settlementBasis)return;
        if(version!==ticket||!panel.isConnected)return;
        if(supabaseReviewBasis().revision!==args.p_revision)throw Error('원장이 변경됐습니다. 기간 오더를 다시 조회하세요.');
        const evidence=await loadDispatchReview(args.p_from,args.p_to);
        const picked=new Set(lines.map(line=>line.id));
        if(rows.some(r=>picked.has(r.id)&&reviewFor(r,evidence)))throw Error('배차 대조 결과가 변경됐습니다. 별도 확인 대상 운송을 확인하세요.');
-       const saved=await workspaceRpc('tms_billing_period',{...args,p_lines:lines});
+       const saved=await workspaceRpc('tms_billing_period',{...args,p_lines:lines.map(line=>({...line,actualRef:actual.get(line.id).ref,checkedSide:side,settlementBasis}))});
        if(saved.count!==lines.length)throw Error('저장 건수를 확인하려면 다시 조회하세요.');
        if(panel.isConnected)overview.refresh();
        if(version===ticket){await preview();if(panel.isConnected)msg.textContent='선택한 '+nf(saved.count)+'건 마감 완료 · '+msg.textContent;}
@@ -270,6 +274,7 @@ export async function renderPartyClosing(body,{month,side='sale',day=''}){
    }catch(e){if(ticket===version)msg.textContent=e.message;}
  }
  bindFreight(panel,drivers,{side,period,refresh:async()=>{invalidate();await registry();}});
+ el('actual').onclick=()=>openActualReview(el('from').value,el('to').value,removed=>{if(removed){location.reload();return;}invalidate();msg.textContent='검증 내역이 변경됐습니다. 기간 운송을 다시 조회하세요.';});
  el('preview').onclick=()=>{overview.refresh();return preview();};
  targets();resetRecipient();overview.refresh();
  try{await registry();}catch(e){msg.textContent='거래처 조회 실패 · '+e.message;}

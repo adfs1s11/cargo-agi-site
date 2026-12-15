@@ -85,6 +85,7 @@ import {routeStores} from '../../core/workspace-lazy.js';
 import {reportMasters} from '../board-period-report.js';
 import {retryWorkspaceRead} from '../../core/workspace-read-recovery.js';
 import {formationGroups} from '../../core/formation-policy.js';
+import {openActualReview} from '../actual-review.js';
 import {openMvms} from '../mvms-report.js';
 import {duplicateSonaOrders} from '../../core/mvms-report.js';
 import {mountBoardYard} from '../board-yard.js';
@@ -174,7 +175,7 @@ export default async function renderBoard(view, ctx = {}) {
   view.innerHTML = `
     ${pageHead('배차 편집 · 업로드', '', `
       ${!supabaseMode()||canOpenPacking(workspaceProfile()?.role,'formation')?`<button class="btn btn-primary" id="board-pack">배차 편성</button>`:''}
-      ${yardAccess?'<button class="btn btn-primary" id="board-mvms">미출고 차량 조회</button> <button class="btn btn-danger" id="board-sona-conflict" hidden></button> <button class="btn btn-ghost" id="board-yard-upload">상품차량 위치 · 엑셀 업로드</button>':''}
+      ${yardAccess?'<button class="btn btn-primary" id="board-mvms">미출고 차량 조회</button> <button class="btn btn-primary" id="board-actual">실운송 검증</button> <button class="btn btn-danger" id="board-sona-conflict" hidden></button> <button class="btn btn-ghost" id="board-yard-upload">상품차량 위치 · 엑셀 업로드</button>':''}
       ${yardAccess?'<a class="btn btn-ghost" id="board-zeekr" href="#/customer-share?tab=showrooms&brand=ZEEKR&day='+base+'">지커 배정 문자</a>':''}
       <button class="btn btn-ghost" id="btn-duplicates">중복 점검</button>
       <button class="btn btn-danger" id="btn-unassign-all">전체 배정 해제</button>
@@ -287,6 +288,7 @@ export default async function renderBoard(view, ctx = {}) {
     openMvms(day,orders,yard.sync,review);
   };
   if(yardAccess){
+    $('#board-actual').onclick=()=>openActualReview(ui.from||boardDay(),ui.to||boardDay(),removed=>{if(removed)location.reload();});
     $('#board-mvms').onclick=()=>showMvms(boardDay());
     $('#board-sona-conflict').onclick=()=>showMvms(ui.from,true);
   }
