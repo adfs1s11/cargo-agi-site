@@ -1,10 +1,17 @@
-export const metricDefaults = {volume:25,continuity:20,efficiency:20,destVariety:20,customerVariety:10,systemUse:5};
+export const metricDefaults = Object.freeze({
+  volume:20, continuity:20, destVariety:20, customerVariety:20, systemUse:20,
+});
 
-export function evaluationWeights(saved={}) {
-  return Object.fromEntries(Object.entries(metricDefaults).map(([key,fallback])=>{
-    const value=saved[key]??(key==='systemUse'?saved.brand:undefined);
-    return [key,Number.isFinite(value)&&value>=0&&value<=100?value:fallback];
-  }));
+export function validEvaluationWeights(weights) {
+  const values = Object.keys(metricDefaults).map(key => weights?.[key]);
+  return values.every(n => Number.isInteger(n) && n >= 0 && n <= 100)
+    && values.reduce((a,b) => a+b,0) === 100 && weights.systemUse < 100;
+}
+
+export function evaluationWeights(saved) {
+  // Six-metric settings must not leak obsolete metrics into period scores.
+  if (!validEvaluationWeights(saved)) return {...metricDefaults};
+  return Object.fromEntries(Object.keys(metricDefaults).map(key => [key,saved[key]]));
 }
 
 export const accidentGrades = [

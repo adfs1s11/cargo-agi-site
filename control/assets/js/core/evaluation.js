@@ -1,28 +1,20 @@
 import {directoryDrivers,primaryDriverId} from './driver-directory.js';
 import {validDriverName} from './driver-master.js';
 import {summarizePerformance} from './transport-performance.js';
-import {evaluationWeights,metricDefaults,usageInPeriod,incidentEstimate,confirmedPenalty} from './system-use.js';
-/* 운전자 평가 엔진 — M&M 6개 지표(100점) + 등급 */
+import {evaluationWeights,usageInPeriod,incidentEstimate,confirmedPenalty} from './system-use.js';
+/* 운전자 평가 엔진 — M&M 5개 부문 100점 − 확정 사고 감점 */
 import { state } from './data.js';
 import { norm, num, str, clamp, round, gradeOf, unique, addDays, todayStr, parseYmd, diffDays } from './utils.js';
 
 export const METRIC_LABELS = {
   volume: '운송량',
   continuity: '근무 지속성',
-  efficiency: '효율성',
   destVariety: '도착지 다양성',
   customerVariety: '거래처 다양성',
   systemUse: '시스템 활용',
 };
 
-export const GRADE_RANGES = [
-  ['S', 80, '최우수'],
-  ['A', 72, '우수'],
-  ['B', 65, '양호'],
-  ['C', 60, '보통'],
-  ['D', 50, '미흡'],
-  ['F', 0, '개선 필요'],
-];
+export {GRADE_RANGES} from './utils.js';
 
 export function periodRange(preset = '6m', custom = null) {
   const dates = state.dispatch.map((r) => r.date).filter(Boolean).sort();
@@ -57,7 +49,6 @@ export function evaluate({ from, to, includeHistory=false, data=state, performan
   const std = {
     volume: (cfg.standards.volume || 498) * factor,
     days: (cfg.standards.days || 84) * factor,
-    perDay: cfg.standards.perDay || 7.7,
     destRatio: cfg.standards.destRatio || 0.344,
     customers: cfg.standards.customers || 3,
   };
@@ -92,31 +83,30 @@ export function evaluate({ from, to, includeHistory=false, data=state, performan
     const days = d.workdays.size;
     const avgPerDay = days ? d.count / days : 0;
     const destRatio = d.count ? d.destinations.size / d.count : 0;
-    const volScore = clamp((d.count / Math.max(1, std.volume)) * 25, 0, 25);
-    let bonus = 0;
-    if (days >= 100) bonus = cfg.bonus.d100 ?? 8;
-    else if (days >= 80) bonus = cfg.bonus.d80 ?? 6;
-    else if (days >= 60) bonus = cfg.bonus.d60 ?? 4;
-    const contBase = clamp((days / Math.max(1, std.days)) * 12, 0, 12);
-    const contScore = clamp(contBase + bonus, 0, 20);
-    const effScore = clamp((avgPerDay / Math.max(0.1, std.perDay)) * 20, 0, 20);
-    const destScore = clamp(Math.sqrt(Math.min(1, destRatio / Math.max(0.01, std.destRatio))) * 20, 0, 20);
-    const custScore = clamp((d.customers.size / Math.max(1, std.customers)) * 10, 0, 10);
-    const usage=usageInPeriod(d.master?.systemUseDays,fromDate,toDate);
-    const subscores={volume:volScore,continuity:contScore,efficiency:effScore,destVariety:destScore,customerVariety:custScore};
-    for(const key of Object.keys(subscores)) subscores[key]*=weights[key]/metricDefaults[key];
-    subscores.systemUse=usage.checked?weights.systemUse*usage.used/usage.checked:null;
+    // Continuity is 60% attendance plus the highest applicable service bonus.
+    // Scale both the attendance target and the bonus thresholds for short periods.
+    const tier = [100,80,60].find(n => days >= Math.ceil(n * factor));
+    const bonus = tier ? (cfg.bonus?.['d'+tier] ?? ({60:4,80:6,100:8})[tier]) : 0;
+    const attendance = clamp(days / Math.max(1, std.days), 0, 1);
+    const usage = usageInPeriod(d.master?.systemUseDays, fromDate, toDate);
+    const points = (key, ratio) => round(weights[key] * clamp(ratio, 0, 1), 1);
+    const subscores = {
+      volume: points('volume', d.count / Math.max(1, std.volume)),
+      continuity: points('continuity', (12 * attendance + bonus) / 20),
+      destVariety: points('destVariety', Math.sqrt(destRatio / Math.max(0.01, std.destRatio))),
+      customerVariety: points('customerVariety', d.customers.size / Math.max(1, std.customers)),
+      systemUse: usage.checked ? points('systemUse', usage.used / usage.checked) : null,
+    };
 
     const inc = incidentByDriver.get(d.driverKey) || [];
     const preview=incidentEstimate(inc,cfg.penalties.incident);
-    const cancelRate = d.rows.length ? d.cancelled / d.rows.length : 0;
-    const cancelPenalty = cancelRate * (cfg.penalties.cancelRate ?? 10);
     const incidentPenalty=confirmedPenalty(inc,cfg.penalties.incident);
-    const penalty = cancelPenalty+incidentPenalty;
+    const penalty = incidentPenalty;
     const available=Object.keys(subscores).reduce((sum,k)=>sum+(subscores[k]===null?0:weights[k]),0);
     const earned=Object.values(subscores).reduce((sum,v)=>sum+(v??0),0);
-    const total = clamp((available?earned*100/available:0) - penalty, 0, 100);
-    const grade = gradeOf(total,toDate);
+    const baseScore = round(earned * 100 / available, 1);
+    const total = round(clamp(baseScore - penalty, 0, 100), 1);
+    const grade = gradeOf(total);
     return {
       name: d.name,driverKey:d.driverKey,performance:performance.byDriver.get(d.driverKey)||null,historyPerformance:historyPerformance.byDriver.get(d.driverKey)||null,
       driverId: d.master?.id || '',
@@ -137,10 +127,9 @@ export function evaluate({ from, to, includeHistory=false, data=state, performan
       incidents: inc.length,
       incidentCost: inc.reduce((s, i) => s + num(i.cost), 0),
       usage,incidentPenalty:round(incidentPenalty,1),incidentEstimate:round(preview,1),
-      cancelPenalty: round(cancelPenalty, 1),
+      baseScore, available,
       penalty: round(penalty, 1),
-      subscores: Object.fromEntries(Object.entries(subscores).map(([k, v]) => [k, v===null?null:round(v, 1)])),
-      total: round(total, 1),
+      subscores, total,
       grade,
       firstDate: d.firstDate,
       lastDate: d.lastDate,

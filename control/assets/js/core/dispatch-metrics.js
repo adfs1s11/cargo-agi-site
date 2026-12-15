@@ -9,13 +9,15 @@ export function dispatchStatus(r){
  return ({취소:'cancelled',미출고:'notshipped'})[name]||r.status||'normal';
 }
 export const countedDispatch=r=>!['cancelled','notshipped','support'].includes(dispatchStatus(r))&&dispatchUnits(r)>0;
+const driverToken=value=>norm(String(value??'').normalize('NFKC')).replace(/[\u200B-\u200D\uFEFF·._\-()\[\]]/g,'');
+const assignmentMarkers=new Set(['셀프','셀프배차','셀프진행','셀프출고','작업중','개별배차','개별진행','데미지확인','미확인','배차대기']);
 export function dispatchMemo(value){
- const token=norm(value).normalize('NFKC').replace(/[-_·]/g,'');
+ const token=driverToken(value);
  if(['연기','연기요청','배차연기','출고연기','익일연기','익일이월'].includes(token))return '배차 연기';
  if(['위치안나옴','위치미확인','위탁재고미배차','미배차','기사미정'].includes(token))return '미배차';
  return '';
 }
-export const nonPersonDriver=value=>!!dispatchMemo(value)||/^\d+$/.test(norm(value).normalize('NFKC'))||['셀프','작업중','개별배차','개별진행'].includes(norm(value));
+export const nonPersonDriver=value=>!!dispatchMemo(value)||/^\d+$/.test(norm(value).normalize('NFKC'))||assignmentMarkers.has(driverToken(value));
 export const providerOnly=r=>['h1','gcc','대진','대구캐리어','바르고'].includes(norm(r.driver))&&!r.driverId;
 // A carrier in the assignment column represents an entrusted job, not a person.
 export function carrierAssigned(row){

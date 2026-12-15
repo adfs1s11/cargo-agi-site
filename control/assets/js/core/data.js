@@ -1,3 +1,4 @@
+import {metricDefaults,evaluationWeights} from './system-use.js';
 import {directoryKey,directoryDrivers} from './driver-directory.js';
 import {directoryPhotoFields} from './directory-photo.js';
 import {cleanDriverQualifications} from './driver-qualification.js';
@@ -28,10 +29,10 @@ export const DEFAULT_SETTINGS = {
   logo: '',
   demo: false,
   eval: {
-    weights: { volume: 25, continuity: 20, efficiency: 20, destVariety: 20, customerVariety: 10, brand: 5 },
-    standards: { volume: 498, days: 84, perDay: 7.7, destRatio: 0.344, customers: 3, brandRatio: 0.545 },
+    weights: { ...metricDefaults },
+    standards: { volume: 498, days: 84, destRatio: 0.344, customers: 3 },
     bonus: { d100: 8, d80: 6, d60: 4 },
-    penalties: { cancelRate: 10, incident: { 상: 8, 중: 4, 하: 1 }, costPer10k: 0.1 },
+    penalties: { incident: { 상: 8, 중: 4, 하: 1 }, costPer10k: 0.1 },
     prorate: true,
     periodDays: 182,
   },
@@ -125,6 +126,7 @@ export function invalidateDispatch() { dispatchCache = null; }
 
 export async function saveSettings(patch) {
   state.settings = deepMerge(state.settings, patch);
+  if (patch.eval?.weights) state.settings.eval.weights = evaluationWeights(patch.eval.weights);
   await db.setSetting('settings', state.settings);
   emit('settings', state.settings);
   return state.settings;
@@ -185,7 +187,7 @@ export async function saveDriver(driver,fleetChange=null,photo=null,change=null)
   recordChanges(previous,row,[['기사명',previous?.name,row.name],['소속회사',affiliation(previous),row.company],['활동 상태',previous?.status,row.status],...phoneChangeFields(previous,row),['차량번호',previous?.vehicleNo,row.vehicleNo]],{actor:workspaceProfile()?.name,effectiveDate:change?.effectiveDate||todayStr(),reason:change?.reason});
   if(previous&&normalizePlate(previous.vehicleNo)!==row.vehicleNo)throw Error('승무 변경은 장비 관리 → 차량 수정 → 배정 기사에서 변경일·사유와 함께 저장하세요.');
   if (!validDriverName(row.name)) throw new Error('기호·숫자·소속 표기 대신 실제 기사 이름을 입력하세요.');
-  if(row.aliases.some(a=>!validDriverName(a)))throw Error('기사 별칭에 기호·숫자·소속 표기만 입력할 수 없습니다.');
+  if(row.aliases.some(a=>!validDriverName(a)))throw Error('기사 별칭에 상태·업체명·기호·숫자만 입력할 수 없습니다.');
   if(fleetChange){
     if(supabaseMode()&&workspaceProfile()?.role!=='admin')throw Error('용차 구분 수정은 관리자 권한이 필요합니다.');
     const database=await db.openDb();let updatedSettings;
@@ -318,7 +320,7 @@ export function driversFromDispatch() {
   const map = new Map();
   for (const r of state.dispatch) {
     const name = str(r.driver);
-    if (!validDriverName(name)) continue;
+    if (!validDriverName(name)||providerOnly(r)) continue;
     if (known.has(norm(name))) continue;
     if (!map.has(name)) map.set(name, { name, count: 0, plates: new Set(), lastDate: '' });
     const item = map.get(name);

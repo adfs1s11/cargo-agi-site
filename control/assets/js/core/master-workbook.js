@@ -32,6 +32,8 @@ function put(obj,path,value){const [a,b]=path.split('.');if(b)obj[a]={...obj[a],
 export function visibleRow(store,r,fleet={},legacy={}){
  const plate=normalizePlate(r.vehicleNo||r.plateNo||'');
  const source=store==='drivers'?{...r,qualifications:qualificationValues(r)}:{...r,...registrationValues(r),maxLoadKg:r.maxLoadKg??registrationValues(r).maxLoadKg,structure:equipmentStructure(r),equipmentSafety:equipmentSafetyValues(r,legacy)};
+ if(store==='equipment'&&!validDriverName(source.driverName))source.driverName='';
+ if(store==='drivers'&&Array.isArray(source.aliases))source.aliases=source.aliases.filter(validDriverName);
  Object.assign(source,{version:r.updatedAt||r.createdAt||'기존',affiliationLabel:r.sourceRoster?.affiliation||r.company||classForPlate(plate,fleet).source?.affiliation||'',fleetLabel:classForPlate(plate,fleet).label,photoLabel:r.directoryCard?.photoPath?'등록':'',id:r.id});
  const cells=Object.fromEntries(columns[store].map(c=>{
    const v=get(source,c.key),show=x=>c.options?.[x]??x;
@@ -55,7 +57,7 @@ function validate(store,r,old,changed,equipment){
  const has=prefix=>changed.some(k=>k===prefix||k.startsWith(prefix+'.'));
  if(has('operationProfile'))r.operationProfile=operationProfile(r.operationProfile);
  if(store==='drivers'){
-   if(!validDriverName(r.name)||(has('aliases')&&r.aliases.some(a=>!validDriverName(a))))throw Error('실제 기사명·별칭을 확인하세요.');
+   if(!validDriverName(r.name)||(has('aliases')&&r.aliases.some(a=>!validDriverName(a))))throw Error('연기·셀프 등 배차 상태나 업체명은 기사명·별칭으로 등록할 수 없습니다.');
    if(has('phone')&&!/^0\d{8,10}$/.test(digits(r.phone)))throw Error('연락처의 맨 앞 0과 전체 번호를 확인하세요.');
    if(has('skillLevel')&&(!Number.isInteger(r.skillLevel)||r.skillLevel<1||r.skillLevel>5))throw Error('숙련도는 1~5입니다.');
    if(has('qualifications'))r.qualifications=cleanDriverQualifications(r.qualifications,{today:todayStr()});

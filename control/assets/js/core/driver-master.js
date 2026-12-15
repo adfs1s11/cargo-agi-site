@@ -1,11 +1,17 @@
 import {normalizePlate} from './utils.js';
-import {nonPersonDriver} from './dispatch-metrics.js';
+import {nonPersonDriver,providerOnly} from './dispatch-metrics.js';
 
-const nonDrivers=new Set(['h1','gcc','기타','개별','텍산','텍싼','협력','직영','용차','기타용차','지원','취소','미출고','회송','변경','사고','미배차','미배정','미지정','미정','미입력','미상','기사미정','기사없음','대기','없음','unknown','n/a','데미지확인','연기','연기요청','한카','홍카','바르고','세인t','수원특수','부산캐리어','대구캐리어','스카이네트웍스']);
+const nonDrivers=new Set(['h1','gcc','기타','대진','개별','텍산','텍싼','협력','직영','용차','기타용차','지원','취소','미출고','회송','변경','사고','미배차','미배정','미지정','미정','미입력','미상','기사미정','기사없음','대기','없음','unknown','n/a','데미지확인','연기','연기요청','한카','홍카','바르고','세인t','수원특수','부산캐리어','대구캐리어','스카이네트웍스']);
 
 export function validDriverName(value){
   const name=String(value??'').normalize('NFKC').trim();
   return /\p{L}/u.test(name)&&!/[?\uFFFD]/u.test(name)&&!nonPersonDriver(name)&&!nonDrivers.has(name.replace(/\s/g,'').toLowerCase());
+}
+
+// Keep raw assignment markers and carriers available for reconciliation, never as personal names.
+export function driverExportFields(row){
+  const raw=String(row.driver??'').trim();
+  return validDriverName(raw)&&!providerOnly(row) ? {person:raw,marker:''} : {person:'',marker:raw};
 }
 
 const companyLabels = new Map([['텍산','텍산'],['텍싼','텍산'],['h1','H1'],['gcc','GCC'],['sw','SW'],['개별','개별']]);

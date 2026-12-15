@@ -125,7 +125,7 @@ const PAGES = {
   safety: { render: renderSafety, title: '안전점검', sub: '등록 운송차량의 점검 현황·점검 이력·안전작업계획서.' },
   products: { render: renderProducts, title: '상품차량', sub: '브랜드·모델 시세와 월간 최신화.' },
   incidents: { render: renderIncidents, title: '사고·클레임', sub: '현장 이슈 기록과 평가 반영.' },
-  evaluation: { render: renderEvaluation, title: '기사 평가', sub: '6개 지표 100점 · S~F 등급.' },
+  evaluation: { render: renderEvaluation, title: '기사 평가', sub: '5개 부문 100점 · 확정 사고 감점 · S~F 등급.' },
   settings: { render: renderSettings, title: '설정·연동', sub: '브랜드·기준·Google Sheets·저장공간.' },
   mobile: { render: renderMobileHub, title: '현장 모바일', sub: '기사·주재원·고객 화면.' },
 };
@@ -243,6 +243,20 @@ function route({ path, segments, params }) {
     view.dataset.regionDirty='false';
     const routeHash=location.hash;
     const renderPage=()=>Promise.resolve().then(async()=>{
+      // Scoped staff cannot read company settings. Fetch only the numeric scoring policy.
+      if(supabaseMode() && ['drivers','evaluation','monthly-history','assign','formation','schedule'].includes(id)
+        && ['dispatch','settlement','safety'].includes(workspaceProfile()?.role)){
+        try {
+          const policy = await workspaceRpc('mm_driver_evaluation_policy', {}, {timeoutMs:5000});
+          if(!view.isConnected)return;
+          if(!policy?.weights) throw Error('평가 기준 없음');
+          state.settings.eval = policy;
+        } catch {
+          if(!view.isConnected)return;
+          if(id==='evaluation') throw Error('평가 기준을 불러오지 못했습니다. 다시 조회하세요.');
+          toast('최신 배점을 확인하지 못했습니다. 표시되는 등급은 참고용입니다.', 'warn');
+        }
+      }
       if(supabaseMode()&&['drivers','purchase-closing','evaluation','safety','vehicle-safety'].includes(id)&&['admin','dispatch','safety','settlement'].includes(workspaceProfile()?.role)){
         const links=await workspaceRpc('tms_directory_review',{p_action:'links'});
         if(!view.isConnected)return;

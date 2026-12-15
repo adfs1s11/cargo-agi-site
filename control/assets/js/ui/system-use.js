@@ -1,3 +1,4 @@
+import {directoryDrivers} from '../core/driver-directory.js';
 import * as db from '../core/db.js';
 import {state,reloadStores} from '../core/data.js';
 import {esc,openModal,todayStr} from '../core/utils.js';
@@ -43,7 +44,7 @@ export function openUsageEditor(onSaved,{driverId='',day=todayStr()}={}) {
       const field=el.querySelector('#use-day'),search=el.querySelector('#use-search'),body=el.querySelector('#use-rows'),status=el.querySelector('#use-status'),save=el.querySelector('#use-save');
       let date=field.value,applied=false;
       function draw(){
-        body.innerHTML=state.drivers.filter(d=>!driverId||d.id===driverId).sort((a,b)=>a.name.localeCompare(b.name,'ko')).map(d=>{
+        body.innerHTML=directoryDrivers(state.drivers).filter(d=>!driverId||d.id===driverId).sort((a,b)=>a.name.localeCompare(b.name,'ko')).map(d=>{
           const value=d.systemUseDays?.[date]||'';
           return `<tr><td>${esc(d.name)}</td><td>${esc(d.vehicleNo||'—')}</td><td><select aria-label="${esc(d.name)} 사용 여부" data-driver="${esc(d.id)}" data-before="${esc(value)}"><option value="">미확인</option><option value="used" ${value==='used'?'selected':''}>사용</option><option value="unused" ${value==='unused'?'selected':''}>미사용</option></select></td></tr>`;
         }).join('');

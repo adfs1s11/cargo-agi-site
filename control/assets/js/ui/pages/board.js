@@ -1,3 +1,4 @@
+import {directoryDrivers} from '../../core/driver-directory.js';
 import {readOrderNames} from '../../core/billing-names.js';
 import {driverDisplayName} from '../../core/driver-master.js';
 import {loadDispatchReview,pendingReview,reviewLabels} from '../../core/dispatch-review.js';
@@ -914,7 +915,7 @@ export default async function renderBoard(view, ctx = {}) {
     const candidates=rows.filter(eligible);
     if (!candidates.length) return toast('선택한 건 중 배정 가능한 미배차 건이 없습니다.', 'warn');
     const dates = [...new Set(candidates.map((r) => r.date))];
-    const activeDrivers = state.drivers.filter((d) => dates.every(date => availabilityOn(d,date,state.equipment).available)).sort((a, b) => a.name.localeCompare(b.name, 'ko'));
+    const activeDrivers = directoryDrivers(state.drivers).filter((d) => dates.every(date => availabilityOn(d,date,state.equipment).available)).sort((a, b) => a.name.localeCompare(b.name, 'ko'));
     if (!activeDrivers.length) return toast('선택한 날짜에 모두 운행 가능한 기사가 없습니다. 기사 스케줄을 확인하세요.', 'warn');
     openModal({
       title: '기사 일괄 배정',

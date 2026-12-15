@@ -1,3 +1,4 @@
+import {driverExportFields} from '../core/driver-master.js';
 import {orderCustomer,readOrderNames} from '../core/billing-names.js';
 import {loadDispatchReview,pendingReview,reviewLabels,reviewNotice} from '../core/dispatch-review.js';
 import {isZeekr} from '../core/brand-policy.js';
@@ -15,7 +16,7 @@ import {requireSameRevision, retryWorkspaceRead} from '../core/workspace-read-re
 import {readWorkspace} from '../core/workspace-transfer.js';
 
 const dimensions = {destination:'도착지',region:'권역',brand:'브랜드'};
-const detailHeaders = ['운송일','권역','도착지','브랜드','거래처','출발지','차종','차대번호','기사·업체','운송차량','회전','배차 상태','원장 대수','집계 대수','자료 출처'];
+const detailHeaders = ['운송일','권역','도착지','브랜드','거래처','출발지','차종','차대번호','기사명','운송차량','회전','배차 상태','원장 대수','집계 대수','자료 출처','배차 상태·업체 원문'];
 const summaryHeaders = ['원장 행','배정 대수','기사 섭외 필요','별도 확인 대수','유효 운송 대수'];
 const compare = new Intl.Collator('ko',{numeric:true}).compare;
 export async function reportMasters(period,signal){
@@ -82,7 +83,8 @@ export function summarizeReport(items,filter) {
 const summaryValues=t=>[t.rows,t.assigned,t.pending,t.followup,t.units];
 function detailValues(item){
   const r=item.row;
-  return [r.date,item.region,r.destination,item.brand,item.partyLabel||orderCustomer(r.customer),r.origin,r.model,r.vin,r.driver,r.vehicleNo,r.turn,item.label,r.count,item.units,item.source];
+  const {person,marker}=driverExportFields(r);
+  return [r.date,item.region,r.destination,item.brand,item.partyLabel||orderCustomer(r.customer),r.origin,r.model,r.vin,person,r.vehicleNo,r.turn,item.label,r.count,item.units,item.source,marker];
 }
 export function periodSheets(result,from,to,criteria){
   const sheets={'배차 전체 목록':[detailHeaders,...result.rows.map(detailValues)]};

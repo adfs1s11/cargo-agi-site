@@ -103,7 +103,7 @@ export async function openFleetTeams(panel,date,vehicles,references,selectVehicl
     document.removeEventListener('click',guard,true);window.removeEventListener('formation-date-change',guard);window.removeEventListener('beforeunload',guard);observer.disconnect();
   }});observer.observe(document.body,{childList:true,subtree:true});
   panel.innerHTML=`<h3>${esc(month)} 용차A 조별 운영</h3>
-    <p>전월 운송등급에 맞춰 월별 A·B조를 편성하세요. 배차 지표와 취소율로 계산하며 사고·비용 감점은 제외합니다. 실적은 ${esc(start)}부터 ${esc(date)}까지 기사 기준입니다.</p>
+    <p>전월 운송등급에 맞춰 월별 A·B조를 편성하세요. 5개 부문으로 계산한 편성 참고 등급이며 사고 감점은 제외합니다. 실적은 ${esc(start)}부터 ${esc(date)}까지 기사 기준입니다.</p>
     <div data-summary data-ui-layout="layout-display-flex-2af89a"></div>
     <label><input type="checkbox" data-trip-order> 조 장비 선택 시 월 누계 회전이 적은 순서로 편성 미리보기</label>
     <p data-issues></p><div class="fm-actions"><label>균형 제안 대상 <select data-scope><option value="all">용차A 전체</option><option value="metro" ${rows.some(r=>references.has(r.driver))?'':'disabled'}>이번 달 수도권 고정 순번표 등재 기사</option></select></label>

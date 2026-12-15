@@ -1,3 +1,5 @@
+import {primaryDriverId} from '../core/driver-directory.js';
+import {validDriverName} from '../core/driver-master.js';
 import {columns,sheetNames,visibleRow,planMasterImport} from '../core/master-workbook.js';
 import {state,reloadStores} from '../core/data.js';
 import {ensureWorkspaceStores,confirmSupabaseSaved} from '../core/supabase-cloud.js';
@@ -17,6 +19,7 @@ export function masterBook(values,first='drivers',fleet={}){
  const book=XLSX.utils.book_new(),guide=[
    ['구분','입력 방법'],
    ['기존 명부 수정','최신 명부를 내려받아 수정하세요. 등록키와 원장 버전은 유지합니다. 행을 빼거나 셀을 비워도 원장의 값은 유지됩니다.'],
+   ['배차 상태','연기·셀프·개별배차 등은 기사명이나 별칭으로 입력할 수 없습니다.'],
    ['신규 등록','빈 행에 기사는 실제 이름, 차량은 전체 차량번호와 장비 구조를 입력하세요. 신규 행의 등록키와 원장 버전은 비워 둡니다.'],
    ['기사·차량 연결','신규 기사의 차량번호 또는 차량의 배정 기사명 중 한 곳만 작성해도 됩니다. 양쪽을 입력하면 서로 일치해야 합니다. 기존 승무 교체는 차량 수정에서 처리하세요.'],
    ['형식','날짜는 YYYY-MM-DD, 시간은 HH:MM, 목록은 쉼표로 구분합니다. 연락처는 010-0000-0000 형식으로 입력하세요. 수식은 값으로 붙여넣으세요.'],
@@ -26,7 +29,9 @@ export function masterBook(values,first='drivers',fleet={}){
    ['매입 마감 이메일','정산 연락처는 기존 매입 마감 이메일 메뉴에서 관리합니다.']
  ];
  for(const store of [first,...stores.filter(s=>s!==first)]){
-   const spec=columns[store],rows=values[store].map(r=>visibleRow(store,r,fleet,store==='equipment'?(values.safety||[]).find(s=>s.recordType!=='vehicleSafety'&&normalizePlate(s.plateNo)===normalizePlate(r.plateNo)):undefined));
+   // Export original editable rows only. Merged aliases are virtual and must not be re-imported.
+   const records=store==='drivers'?values.drivers.filter(d=>validDriverName(d.name)&&primaryDriverId(d.id)===d.id):values[store];
+   const spec=columns[store],rows=records.map(r=>visibleRow(store,r,fleet,store==='equipment'?(values.safety||[]).find(s=>s.recordType!=='vehicleSafety'&&normalizePlate(s.plateNo)===normalizePlate(r.plateNo)):undefined));
    const ws=sheet(book,sheetNames[store],[spec.map(c=>c.label),...rows.map(r=>spec.map(c=>r[c.label]))],spec.map(c=>Math.min(42,Math.max(16,c.kind==='meta'?32:c.label.length*2+3))));
    ws['!autofilter']={ref:ws['!ref']};
    for(const c of spec)if(c.options)guide.push([sheetNames[store]+' · '+c.label,Object.values(c.options).filter(Boolean).join(' / ')]);

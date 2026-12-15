@@ -1,9 +1,11 @@
+import {driverExportFields} from './driver-master.js';
 import {strictHistoryDate} from './history-date.js';
 import {looksLikeKgm} from './kgm-model.js';
 /* 배차판(XLSX/CSV/ODS) 파서 — 실제 M&M 배차판 열 구조 기준 */
 import { ymd, pad2, parseYmd, num, str, norm, normalizePlate, normalizeVin, regionOf, brandOf, todayStr } from './utils.js';
 
 export const FIELD_DEFS = [
+  { key: 'driverMarker', label: '배차 상태·업체 원문', aliases: ['배차 상태·업체 원문'] },
   { key: 'distanceKm', label: '거리km', aliases: ['운송거리', '거리', 'km'] },
   { key: 'transportType', label: '운송방식', aliases: ['장비유형', '필요장비'] },
   { key: 'cargoClass', label: '상품분류', aliases: ['차량분류'] },
@@ -238,7 +240,7 @@ export function parseWorkbook(buffer, fileName, { monthFilter = null, mappingOve
         color: str(get('color')),
         position: str(get('position')),
         model: str(get('model')),
-        driver: str(get('driver')),
+        driver: str(get('driver')) || driverExportFields({driver:get('driverMarker')}).marker,
         code: str(get('code')),
         note: str(get('note')),
         unloadName: str(get('unloadName')),
@@ -359,6 +361,8 @@ export function parseWorkbook(buffer, fileName, { monthFilter = null, mappingOve
   const usedDates = [...new Set(usedRows.map((r) => r.date).filter(Boolean))].sort();
   const missingDate = usedRows.filter((r) => !r.date).length;
   const missingDriver = usedRows.filter((r) => !r.driver).length;
+  const markerRows = usedRows.filter(r=>r.driver&&driverExportFields(r).marker).length;
+  if (markerRows) warnings.push(`기사 칸의 상태·업체 표기 ${markerRows}건은 원문으로 유지하며 기사 등록에서 제외합니다.`);
   if (missingDate) warnings.push(`${missingDate}건은 배차일자를 확인할 수 없어 제외 대상입니다.`);
   if (missingDriver) warnings.push(`${missingDriver}건은 운전자가 비어 있습니다(미배차/가배차 대상).`);
 
@@ -383,20 +387,21 @@ export function parseWorkbook(buffer, fileName, { monthFilter = null, mappingOve
 }
 
 /* 내보내기용 표준 열 (기존 배차판에 붙여넣기 가능) */
-export const EXPORT_HEADERS = ['거래처', '출발시간', '출발지', '도착지', '차대번호', '색상', '위치', '차종', '운전자', '댓수', '회전', '코드', '비고', '청구', '하불', '하차담당자', '연락처', '고객', '연락처', '차량번호', '기사연락처'];
+export const EXPORT_HEADERS = ['거래처', '출발시간', '출발지', '도착지', '차대번호', '색상', '위치', '차종', '운전자', '댓수', '회전', '코드', '비고', '청구', '하불', '하차담당자', '연락처', '고객', '연락처', '차량번호', '기사연락처', '배차 상태·업체 원문'];
 
 export function toExportRow(r) {
+  const {person,marker}=driverExportFields(r);
   return [
     r.customer || '', r.date || '', r.origin || '', r.destination || '', r.vin || '', r.color || '',
-    '', r.model || '', r.driver || '', num(r.count) || 1, Number.isInteger(Number(r.turn))&&Number(r.turn)>0?Number(r.turn):'', r.code || '',
+    '', r.model || '', person, num(r.count) || 1, Number.isInteger(Number(r.turn))&&Number(r.turn)>0?Number(r.turn):'', r.code || '',
     r.note || '', num(r.billed) || '', num(r.unpaid) || '', r.unloadName || '', r.unloadPhone || '',
-    r.customerName || '', r.customerPhone || '', r.vehicleNo || '', r.driverPhone || '',
+    r.customerName || '', r.customerPhone || '', r.vehicleNo || '', person ? r.driverPhone || '' : '', marker,
   ];
 }
 
 export function buildTemplateRows() {
   return [
     EXPORT_HEADERS,
-    ["거래처 예시", todayStr(), "출발지 예시", "도착지 예시", "", "", "", "차종 예시", "", 1, 1, "", "", "", "", "", "", "", "", "", ""],
+    ["거래처 예시", todayStr(), "출발지 예시", "도착지 예시", "", "", "", "차종 예시", "", 1, 1, "", "", "", "", "", "", "", "", "", "", ""],
   ];
 }

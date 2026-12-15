@@ -98,7 +98,7 @@ export default function renderDrivers(view,ctx={}) {
       </div>
     </div>
     <div class="section">
-      <div class="insight">${icon('info')}<div><b>평가 등급</b>은 이번 달 배차 실적과 취소율을 반영합니다. ${supabaseMode()&&!['admin','safety'].includes(workspaceProfile()?.role)?'사고 조회 권한이 없어 사고 감점을 제외한 참고 등급입니다.':'관리자가 확정한 사고에 한해 기간 합계 최대 20점을 차감합니다.'} 확정 편성의 기사 배정을 실적에 반영하고 동일 회전은 한 번만 계산합니다.</div></div>
+      <div class="insight">${icon('info')}<div><b>평가 등급</b>은 이번 달 운송량·근무 지속성·도착지 다양성·거래처 다양성·시스템 활용으로 계산합니다. ${supabaseMode()&&!['admin','safety'].includes(workspaceProfile()?.role)?'사고 조회 권한이 없어 사고 감점을 제외한 참고 등급입니다.':'관리자가 확정한 사고에 한해 기간 합계 최대 20점을 차감합니다.'} 확정 편성의 기사 배정을 실적에 반영하고 동일 회전은 한 번만 계산합니다.</div></div>
     </div>
   `;
 
@@ -379,10 +379,10 @@ export default function renderDrivers(view,ctx={}) {
   if(ctx.params?.get('create')==='port'&&!view.querySelector('#btn-add').hidden)openEditor();
   $('#btn-auto').onclick = ()=>withDispatch(openAutoRegister);
   $('#btn-export').onclick = () => {
-    const rows = [['평가시작일','평가종료일','주력운영부서','운영팀','지원부서','회사 용차 구분', '이름', '연락처', '차량번호', '유형', '상태', '선호권역', '기피권역', '등급', '점수', '선택월운송', '근무일', '이슈 건수','기록상배차건수','회전당운송','편성미확인건수','회전확인률','한도기록적재율','시스템 활용 점수','확인 사용일','확인 미사용일','확정 사고 감점','미확정 예상 감점','참고포함운송(검토용)','참고포함배차(검토용)']];
-    for (const d of state.drivers) {
+    const rows = [['평가시작일','평가종료일','주력운영부서','운영팀','지원부서','회사 용차 구분', '이름', '연락처', '차량번호', '유형', '상태', '선호권역', '기피권역', '등급', '점수', '선택월운송', '근무일', '이슈 건수','기록상배차건수','회전당운송','편성미확인건수','회전확인률','한도기록적재율','운송량 점수','근무 지속성 점수','도착지 다양성 점수','거래처 다양성 점수','시스템 활용 점수','확인 사용일','확인 미사용일','확정 사고 감점','미확정 예상 감점','참고포함운송(검토용)','참고포함배차(검토용)']];
+    for (const d of directoryDrivers(state.drivers)) {
       const s = scoreMap.get(d.id);
-      rows.push([range.from,range.to,OPERATIONS[d.operationProfile?.primary]||'',d.operationProfile?.team||'',(d.operationProfile?.preferred||[]).map(k=>OPERATIONS[k]||k).join('/'),fleetClass(d,state.equipment,state.settings.fleet).label,d.name, d.phone, d.vehicleNo, d.type, d.status, (d.preferred || []).join('/'), (d.avoid || []).join('/'), s?.grade || '', s?.total || 0, s?.count || 0, s?.days || 0, s?.incidents || 0,s?.turns||0,s?.performance?.avgPerTrip??'',s?.performance?.unclassifiedRecords||0,s?.performance?.coverage||0,s?.performance?.utilization??'',s?.subscores.systemUse??'미확인',s?.usage.used||0,s?.usage.unused||0,s?.incidentPenalty||0,s?.incidentEstimate||0,s?.historyPerformance?.units||0,s?.historyPerformance?.tripCount||0]);
+      rows.push([range.from,range.to,OPERATIONS[d.operationProfile?.primary]||'',d.operationProfile?.team||'',(d.operationProfile?.preferred||[]).map(k=>OPERATIONS[k]||k).join('/'),fleetClass(d,state.equipment,state.settings.fleet).label,d.name, d.phone, d.vehicleNo, d.type, d.status, (d.preferred || []).join('/'), (d.avoid || []).join('/'), s?.grade || '', s?.total || 0, s?.count || 0, s?.days || 0, s?.incidents || 0,s?.turns||0,s?.performance?.avgPerTrip??'',s?.performance?.unclassifiedRecords||0,s?.performance?.coverage||0,s?.performance?.utilization??'',s?.subscores.volume??'',s?.subscores.continuity??'',s?.subscores.destVariety??'',s?.subscores.customerVariety??'',s?.subscores.systemUse??'미확인',s?.usage.used||0,s?.usage.unused||0,s?.incidentPenalty||0,s?.incidentEstimate||0,s?.historyPerformance?.units||0,s?.historyPerformance?.tripCount||0]);
     }
     exportXlsx({ 기사: rows }, 'M&M_기사목록.xlsx');
   };

@@ -1,5 +1,5 @@
 import {assignedDriver,carrierAssigned} from './dispatch-metrics.js';
-import {primaryDriverId} from './driver-directory.js';
+import {directoryDrivers,primaryDriverId} from './driver-directory.js';
 import {performanceResolver} from './transport-performance.js';
 import { fleetClass } from './fleet.js';
 import { referenceHistory } from './transport-history.js';
@@ -66,7 +66,7 @@ export function buildContext(date, { historyDays = null, includeAssigned = false
   }
 
   const reservedPlans=includeAssigned ? [] : state.assignments.filter(p=>p.date===date&&p.status==='draft');
-  const drivers = state.drivers.filter((d) => availabilityOn(d, date, state.equipment).available).map((d) => {
+  const drivers = directoryDrivers(state.drivers).filter((d) => availabilityOn(d, date, state.equipment).available).map((d) => {
     const eq = equipmentFor(d, state.equipment);
     const ev = gradeMap.get(d.id)||gradeMap.get(norm(d.name));
     return {

@@ -1,14 +1,14 @@
-import {workspaceRpc,workspaceSession} from '../../core/supabase-session.js';
+import {supabaseMode,workspaceRpc,workspaceSession} from '../../core/supabase-session.js';
 import {showRevisionTime} from '../../core/workspace-freshness.js';
-import {displayedWorkspaceBasis,ensureWorkspaceStores,ensureReferenceHistory} from '../../core/supabase-cloud.js';
+import {confirmSupabaseSaved,displayedWorkspaceBasis,ensureWorkspaceStores,ensureReferenceHistory} from '../../core/supabase-cloud.js';
 import {NORMAL_STORES} from '../../core/workspace-lazy.js';
 import {mountServerSheetStatus} from '../server-sheet-status.js';
 import {sharedOnlineMode} from '../../core/shared-auth.js';
 import {
   $, $$, esc, icon, nf, num, readFile, downloadJson, toast, openModal, confirmBox, timeAgo, todayStr, round,
 } from '../../core/utils.js';
-import {evaluationWeights} from '../../core/system-use.js';
-import {METRIC_LABELS} from '../../core/evaluation.js';
+import {evaluationWeights,metricDefaults,validEvaluationWeights} from '../../core/system-use.js';
+import {METRIC_LABELS,GRADE_RANGES} from '../../core/evaluation.js';
 import { state, saveSettings, clearDemoData, seedDemo, reloadAll, resetEverything } from '../../core/data.js';
 import * as db from '../../core/db.js';
 import { ping, pushAll, pullAll } from '../../core/google.js';
@@ -130,39 +130,37 @@ export default function renderSettings(view, ctx = {}) {
 
   /* ---------------- 평가 ---------------- */
   function drawEval() {
-    const e = s.eval;
+    const e = state.settings.eval;
     body.innerHTML = `
       <div class="split">
         <div class="card card-pad">
-          <div class="section-head"><h3>배점 (100점)</h3><span class="hint" id="weight-sum"></span></div>
+          <div class="section-head"><h3>5개 부문 배점</h3><button class="btn btn-sm btn-ghost" type="button" id="equal-weights">각 20점으로 초기화</button><span class="hint" aria-live="polite" id="weight-sum"></span></div>
           <div class="stack layout-gap-8px-491198">
             ${Object.entries(METRIC_LABELS).map(([k, label]) => `
               <div class="row layout-gap-10px-297096">
                 <span class="small layout-width-110px-5a5f7a">${label}</span>
-                <input class="input input-sm" type="number" min="0" max="100" step="1" data-w="${k}" value="${evaluationWeights(e.weights)[k]}" data-ui-layout="layout-width-80px-912699">
+                <input class="input input-sm" type="number" min="0" max="100" step="1" aria-label="${label} 배점" required data-w="${k}" value="${evaluationWeights(e.weights)[k]}" data-ui-layout="layout-width-80px-912699">
                 <span class="tiny muted">점</span>
               </div>`).join('')}
           </div>
           <div class="divider"></div>
-          <div class="section-head"><h3>기준값 (6개월)</h3><span class="hint">상위 25% 중앙값 기준</span></div>
+          <div class="section-head"><h3>기준값 (6개월)</h3><span class="hint">운송량·근무일은 기간 비례 선택 가능</span></div>
           <div class="form-grid">
-            ${field('운송량 기준 (대)', `<input class="input" type="number" id="std-volume" value="${e.standards.volume}">`)}
-            ${field('근무일 기준 (일)', `<input class="input" type="number" id="std-days" value="${e.standards.days}">`)}
-            ${field('일평균 기준 (대/일)', `<input class="input" type="number" step="0.1" id="std-perday" value="${e.standards.perDay}">`)}
-            ${field('도착지 다양성 기준', `<input class="input" type="number" step="0.001" id="std-dest" value="${e.standards.destRatio}">`)}
-            ${field('거래처 다양성 기준 (곳)', `<input class="input" type="number" id="std-cust" value="${e.standards.customers}">`)}
+            ${field('운송량 기준 (대)', `<input class="input" type="number" required min="1" id="std-volume" value="${e.standards.volume}">`)}
+            ${field('근무일 기준 (일)', `<input class="input" type="number" required min="1" id="std-days" value="${e.standards.days}">`)}
+            ${field('도착지 수 ÷ 운송 대수 (0~1)', `<input class="input" type="number" step="0.001" required min="0.001" max="1" id="std-dest" value="${e.standards.destRatio}">`)}
+            ${field('거래처 다양성 기준 (곳)', `<input class="input" type="number" required min="1" id="std-cust" value="${e.standards.customers}">`)}
             <p class="small muted">시스템 활용은 관리자가 사용 여부를 확인한 날 중 사용일의 비율로 계산합니다.</p>
           </div>
           <div class="divider"></div>
-          <div class="section-head"><h3>가점·감점</h3></div>
+          <div class="section-head"><h3>근무 지속성 가점 · 확정 사고 감점</h3></div><p class="small muted">근무 지속성은 근무일 달성 점수(최대 12점)에 해당 구간 가점 1개를 더한 뒤 설정 배점으로 환산합니다. 기간 비례 시 가점 기준일도 함께 조정됩니다.</p>
           <div class="form-grid">
-            ${field('100일 이상 가점', `<input class="input" type="number" step="0.5" id="bonus-100" value="${e.bonus.d100}">`)}
-            ${field('80일 이상 가점', `<input class="input" type="number" step="0.5" id="bonus-80" value="${e.bonus.d80}">`)}
-            ${field('60일 이상 가점', `<input class="input" type="number" step="0.5" id="bonus-60" value="${e.bonus.d60}">`)}
-            ${field('취소율 감점 계수', `<input class="input" type="number" step="0.1" id="pen-cancel" value="${e.penalties.cancelRate}">`, { help: '취소율 × 계수' })}
-            ${field('사고 심각도 기준점수 (상)', `<input class="input" type="number" step="0.5" min="0" id="pen-high" value="${e.penalties.incident.상}">`)}
-            ${field('사고 심각도 기준점수 (중)', `<input class="input" type="number" step="0.5" min="0" id="pen-mid" value="${e.penalties.incident.중}">`)}
-            ${field('사고 심각도 기준점수 (하)', `<input class="input" type="number" step="0.5" min="0" id="pen-low" value="${e.penalties.incident.하}">`)}
+            ${field('100일 이상 가점', `<input class="input" type="number" step="0.5" required min="0" max="8" id="bonus-100" value="${e.bonus.d100}">`)}
+            ${field('80일 이상 가점', `<input class="input" type="number" step="0.5" required min="0" max="8" id="bonus-80" value="${e.bonus.d80}">`)}
+            ${field('60일 이상 가점', `<input class="input" type="number" step="0.5" required min="0" max="8" id="bonus-60" value="${e.bonus.d60}">`)}
+            ${field('사고 심각도 기준점수 (상)', `<input class="input" type="number" step="0.5" min="0" required max="10" id="pen-high" value="${e.penalties.incident.상}">`)}
+            ${field('사고 심각도 기준점수 (중)', `<input class="input" type="number" step="0.5" min="0" required max="10" id="pen-mid" value="${e.penalties.incident.중}">`)}
+            ${field('사고 심각도 기준점수 (하)', `<input class="input" type="number" step="0.5" min="0" required max="10" id="pen-low" value="${e.penalties.incident.하}">`)}
             <p class="small muted">관리자가 귀책과 증빙을 확인해 확정한 사고만 기준점수의 2배를 차감합니다. 평가 기간 합계 최대 20점입니다. 기준 변경 시 이전 기간의 점수도 다시 계산됩니다.</p>
           </div>
           <label class="switch layout-margin-top-12px-0ee7f6"><input type="checkbox" id="prorate" ${e.prorate ? 'checked' : ''}><span class="track"></span>선택 기간에 맞춰 기준값 비례 환산 (6개월 고정 기준 사용 시 끄기)</label>
@@ -171,38 +169,57 @@ export default function renderSettings(view, ctx = {}) {
         <div class="stack">
           <div class="card card-pad">
             <h3 data-ui-layout="layout-font-size-13-5px-4ebbe1">등급 구간</h3>
-            ${[['S', '80점 이상', '최우수'], ['A', '72~79점', '우수'], ['B', '65~71점', '양호'], ['C', '60~64점', '보통'], ['D', '50~59점', '미흡'], ['F', '50점 미만', '개선 필요']].map(([g, r, l]) => `<div class="row layout-justify-content-space-betwee-0c4e4a"><span class="row layout-gap-7px-0b797e"><span class="grade ${g}">${g}</span><span class="small">${l}</span></span><span class="small muted">${r}</span></div>`).join('')}
+            ${GRADE_RANGES.map(([g, min, l]) => `<div class="row layout-justify-content-space-betwee-0c4e4a"><span class="row layout-gap-7px-0b797e"><span class="grade ${g}">${g}</span><span class="small">${l}</span></span><span class="small muted">${min ? min+'점 이상' : '50점 미만'}</span></div>`).join('')}
           </div>
-          <div class="insight warn">${icon('warning')}<div>지표 배점 합계는 100점을 권장합니다. 사용 확인이 없는 기간은 나머지 배점 합계로 100점 환산합니다. 변경 후 기사 평가 화면에서 즉시 재계산됩니다.</div></div>
+          <div class="insight warn">${icon('warning')}<div>합계 100점으로 저장하세요. 과거 기간에도 같은 배점이 적용됩니다. 사용 확인이 없는 기간은 나머지 배점 합계로 100점 환산합니다. 변경 후 기사 평가 화면에서 즉시 재계산됩니다.</div></div>
         </div>
       </div>`;
 
+    const inputs = Array.from(body.querySelectorAll('[data-w]'));
+    const readWeights = () => Object.fromEntries(inputs.map(i => [i.dataset.w, i.valueAsNumber]));
     const sum = () => {
-      const total = $$('[data-w]').reduce((a, b) => a + (num(b.value) || 0), 0);
-      $('#weight-sum').innerHTML = `<span class="${total === 100 ? 'text-green' : 'text-orange'}">합계 ${total}점</span>`;
+      const weights = readWeights();
+      const total = Object.values(weights).reduce((a,b) => a+(b||0),0);
+      const valid = validEvaluationWeights(weights);
+      const hint = valid ? '' : weights.systemUse===100 ? ' · 다른 부문에도 배점하세요' : ' · 정수 합계 100점 필요';
+      $('#weight-sum').innerHTML = `<span class="${valid?'text-green':'text-orange'}">합계 ${round(total,2)} / 100점${hint}</span>`;
+      $('#save-eval').disabled = !valid;
     };
-    $$('[data-w]').forEach((i) => i.addEventListener('input', sum));
+    inputs.forEach(i => i.addEventListener('input',sum));
+    $('#equal-weights').onclick = () => {
+      inputs.forEach(i => { i.value = metricDefaults[i.dataset.w]; });
+      sum();
+    };
     sum();
-    $('#save-eval').onclick = async () => {
-      const weights = {};
-      $$('[data-w]').forEach((i) => { weights[i.dataset.w] = Math.min(100, Math.max(0, num(i.value))); });
+    $('#save-eval').onclick = async event => {
+      const weights = readWeights();
+      if (!validEvaluationWeights(weights)) return sum();
+      for(const input of body.querySelectorAll('input[type="number"]')) if(!input.reportValidity()) return;
+      const save = event.currentTarget;
+      save.disabled = true;
+      try {
       await saveSettings({
         eval: {
           weights,
           standards: {
-            volume: num($('#std-volume').value), days: num($('#std-days').value), perDay: num($('#std-perday').value),
+            volume: num($('#std-volume').value), days: num($('#std-days').value),
             destRatio: num($('#std-dest').value), customers: num($('#std-cust').value),
           },
           bonus: { d100: num($('#bonus-100').value), d80: num($('#bonus-80').value), d60: num($('#bonus-60').value) },
           penalties: {
-            cancelRate: num($('#pen-cancel').value),
             incident: { 상: num($('#pen-high').value), 중: num($('#pen-mid').value), 하: num($('#pen-low').value) },
 
           },
           prorate: $('#prorate').checked,
         },
       });
-      toast('평가 기준을 저장했습니다.', 'success');
+      if(supabaseMode()) await confirmSupabaseSaved();
+      toast('평가 기준을 저장했습니다. 과거 기간도 새 기준으로 조회됩니다.', 'success');
+      } catch {
+        toast('평가 기준 저장을 확인하지 못했습니다. 연결 및 저장 상태를 확인하세요.', 'warn');
+      } finally {
+        if(save.isConnected) sum();
+      }
     };
   }
 

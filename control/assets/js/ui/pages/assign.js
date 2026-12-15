@@ -1,3 +1,4 @@
+import {directoryDrivers} from '../../core/driver-directory.js';
 import {loadDispatchReview,needsReviewBeforeAssignment} from '../../core/dispatch-review.js';
 import {ensureReferenceHistory,referenceHistoryReady} from '../../core/supabase-cloud.js';
 import {supabaseMode} from '../../core/supabase-session.js';
@@ -59,7 +60,7 @@ export default function renderAssign(view,{date=state.workdate || todayStr()}={}
         </div>
         <div class="row layout-gap-6px-3f0497">
           <span class="pill"><span class="dot" data-ui-layout="${(unassigned.length ? 'layout-background-var---amber--d8c44d' : 'layout-background-var---green--2eeb30')}"></span>초안 없는 미배차 ${nf(unassigned.reduce((n, r) => n + (num(r.count) || 1), 0))}대</span>
-          <span class="pill">기사 ${nf(state.drivers.filter((d) => d.status === 'active').length)}명</span>
+          <span class="pill">기사 ${nf(directoryDrivers(state.drivers).filter((d) => d.status === 'active').length)}명</span>
         </div>
       </div>
     </div>
