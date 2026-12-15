@@ -9,6 +9,7 @@ export default async function render(view){
       throw Error('관리자 로그인 상태를 다시 확인하세요.');
     }
   }
+  if(location.hash==='#/staff-accounts?setup=driver')return repairDriver(view,checkSession);
   if(location.hash==='#/staff-accounts?setup=personal')return personalSetup(view,checkSession);
   await mountStaffDirectory(view,{
     rpc(name,body){checkSession();return workspaceRpc(name,body);},
@@ -65,4 +66,40 @@ async function personalSetup(view,checkSession){
     try{show((await pending).state);}catch{show('uncertain');}finally{button.disabled=false;}
   };
   try{checkSession();show((await staffAccountAction('own-portals',{action:'check'})).state);}catch{show('denied');}
+}
+
+async function repairDriver(view,checkSession){
+ view.innerHTML=`<section class="card"><div class="card-body">
+ <h2>내 기사 앱 로그인 복구</h2>
+ <p>직원 계정과 기사 계정의 비밀번호가 다르면 본인의 기사 계정에만 현재 직원 비밀번호를 적용합니다. 직원·고객사 비밀번호와 배차 이력은 그대로 유지됩니다.</p>
+ <p role="status" aria-live="polite">문자 인증 시각과 계정 연결을 확인하고 있습니다.</p>
+ <form hidden>
+ <p><label>현재 직원 비밀번호 <input class="input" type="password" required autocomplete="current-password" maxlength="72"></label></p>
+ <p><label><input type="checkbox" required> 본인 기사 계정의 비밀번호 재설정에 동의합니다.</label></p>
+ <button type="submit" class="btn btn-primary">기사 계정 확인 및 복구</button>
+ </form>
+ <p><a class="btn btn-ghost" href="driver-app/" target="_blank" rel="noopener">기사 앱 열기</a></p>
+ </div></section>`;
+ const form=view.querySelector('form'),status=view.querySelector('[role=status]'),input=form.querySelector('input'),button=form.querySelector('button');
+ const show=state=>{
+  form.hidden=!['ready','staff-invalid','wait','invalid'].includes(state);
+  status.textContent=({
+   ready:'직원 로그인에 사용한 현재 비밀번호를 입력하세요.',
+   complete:'기사 계정 비밀번호 확인 완료 · 기사 앱에서 휴대폰 번호와 직원 비밀번호로 로그인하고 문자 인증을 진행하세요.',
+   reauth:'최근 20분 안에 문자 인증한 직원 로그인이 필요합니다. 업무를 저장하고 다시 로그인한 뒤 이 주소를 여세요.',
+   closed:'복구 가능 기간 또는 횟수가 지났습니다.',
+   wait:'마지막 시도로부터 1분 후 다시 시도하세요.',
+   invalid:'공통 설정한 12자 이상 비밀번호를 입력하세요.',
+   'staff-invalid':'현재 직원 비밀번호가 일치하지 않습니다. 기사 계정은 변경되지 않았습니다. 1분 뒤 다시 입력하세요.',
+   'driver-unavailable':'기사 비밀번호 확인을 마치지 못했습니다. 로그인 상태와 함께 담당자에게 확인해 주세요.'
+  })[state]||'계정 연결 또는 로그인 상태를 확인할 수 없습니다. 잠시 후 다시 열어 주세요.';
+ };
+ form.onsubmit=async event=>{
+  event.preventDefault();if(form.hidden||button.disabled||!form.reportValidity())return;
+  checkSession();button.disabled=true;
+  const result=staffAccountAction('own-portals',{action:'driver-repair',password:input.value,confirm:true});
+  form.reset();form.hidden=true;status.textContent='직원과 기사 계정 확인 중입니다. 창을 닫지 마세요.';
+  try{show((await result).state)}catch{show('unavailable')}finally{button.disabled=false}
+ };
+ try{checkSession();show((await staffAccountAction('own-portals',{action:'driver-check'})).state)}catch{show('unavailable')}
 }
