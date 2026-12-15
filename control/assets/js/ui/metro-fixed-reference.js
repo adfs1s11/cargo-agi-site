@@ -1,3 +1,4 @@
+import {matchMany} from '../core/multi-search.js';
 import {state} from '../core/data.js';
 import {referenceSheet} from '../core/dispatch-reference-store.js';
 import {referencePeriod} from '../core/supabase-cloud.js';
@@ -25,7 +26,7 @@ export function renderMetroFixed(host,{sheet,book,mode}){
       <label>기사 <input class="input" id="metro-op-name" type="search" placeholder="기사명"></label></div><div id="metro-op-result"></div>`;
     const date=host.querySelector('#metro-op-date'),status=host.querySelector('#metro-op-status'),name=host.querySelector('#metro-op-name'),result=host.querySelector('#metro-op-result');
     function draw(){
-      const found=rows.filter(r=>(!date.value||r.date===date.value)&&(status.value==='전체'||r.status.includes(status.value))&&r.person.name.includes(name.value.trim()));
+      const found=rows.filter(r=>(!date.value||r.date===date.value)&&(status.value==='전체'||r.status.includes(status.value))&&matchMany(r.person.name, name.value.trim()));
       result.innerHTML=table(['일자','기사','순번표 기록','명부 연결'],found.map(r=>[r.date,r.person.name,r.status,r.person.match]));
     }
     date.onchange=status.onchange=draw;name.oninput=draw;draw();
@@ -58,7 +59,7 @@ export function renderMetroFixed(host,{sheet,book,mode}){
         for(const k of ['metro','other','unknown','operating','reference'])p[k]+=member[k];
       }
       const input=result.querySelector('#metro-person-query');
-      const draw=()=>{result.querySelector('#metro-person-rows').innerHTML=table(['기사','수도권 도착(대)','타 권역(대)','도착지 확인 필요(대)','운영 배차(대)','참고 이력(대)','명부'],[...people.values()].filter(p=>p.name.includes(input.value.trim())).sort((a,b)=>b.metro-a.metro||a.name.localeCompare(b.name,'ko')).map(p=>[p.name,...['metro','other','unknown','operating','reference'].map(k=>nf(p[k])),p.match]));};
+      const draw=()=>{result.querySelector('#metro-person-rows').innerHTML=table(['기사','수도권 도착(대)','타 권역(대)','도착지 확인 필요(대)','운영 배차(대)','참고 이력(대)','명부'],[...people.values()].filter(p=>matchMany(p.name, input.value.trim())).sort((a,b)=>b.metro-a.metro||a.name.localeCompare(b.name,'ko')).map(p=>[p.name,...['metro','other','unknown','operating','reference'].map(k=>nf(p[k])),p.match]));};
       input.oninput=draw;draw();
     }catch(e){if(host.isConnected)progress.textContent='누계 조회 실패 · '+e.message;}
     finally{if(host.isConnected)button.disabled=scope.disabled=false;}

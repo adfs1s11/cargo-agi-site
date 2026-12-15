@@ -1,3 +1,4 @@
+import {matchMany} from '../core/multi-search.js';
 import {refreshFleetClasses,fleetClass} from '../core/fleet.js';
 import {rotationClasses,rotationBookings} from '../core/rotation-bookings.js';
 import {state} from '../core/data.js';
@@ -86,8 +87,8 @@ export async function fixedRotationBoard(host){
      };
      const setRank=()=>{const type=q('[data-type]').value;q('[data-rank]').value=old?.type===type?rank:entries.filter(r=>r.vehicle!==old?.vehicle&&classOf(r)===selected&&r.type===type).length+1;};
      if(isEdit){
-      const choices=()=>{const term=q('[data-search]').value.trim().replace(/\s/g,''),prior=q('[data-pair]').value||old?.driver;
-       const found=list.filter(p=>(p.driver.name+p.eq.plateNo).replace(/\s/g,'').includes(term));
+      const choices=()=>{const term=q('[data-search]').value.trim(),prior=q('[data-pair]').value||old?.driver;
+       const found=list.filter(p=>matchMany((p.driver.name+p.eq.plateNo).replace(/\s/g,''), term));
        q('[data-pair]').innerHTML='<option value="">기사·차량 선택</option>'+found.map(p=>`<option value="${esc(p.driver.id)}">${esc(p.driver.name)} · ${esc(p.eq.plateNo)}</option>`).join('');
        if(found.some(p=>p.driver.id===prior))q('[data-pair]').value=prior;
       };choices();q('[data-search]').oninput=choices;q('[data-pair]').onchange=choose;q('[data-type]').onchange=setRank;

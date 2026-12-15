@@ -1,3 +1,4 @@
+import {matchMany} from '../core/multi-search.js';
 import {mountAgentYard} from './agent-yard.js';
 import {workspaceProfile,supabaseMode} from '../core/supabase-session.js';
 import {canOpenPage} from '../core/workspace-access.js';
@@ -136,7 +137,7 @@ export function renderDriverMobile(view, params) {
     const q = e.target.value.trim().toLowerCase();
     const sel = $('#m-driver-select');
     if (!sel) return;
-    const list = state.drivers.filter((d) => d.status === 'active' && (!q || `${d.name} ${d.vehicleNo}`.toLowerCase().includes(q)));
+    const list = state.drivers.filter((d) => d.status === 'active' && (!q || matchMany(`${d.name} ${d.vehicleNo}`.toLowerCase(), q)));
     sel.innerHTML = `<option value="">— 이름 선택 (${list.length}명) —</option>` + list.map((d) => `<option value="${esc(d.name)}">${esc(d.name)} (${esc(d.vehicleNo || '-')})</option>`).join('');
   });
   $('#m-driver-go')?.addEventListener('click', () => {
@@ -227,7 +228,7 @@ export function renderAgentMobile(view,params=new URLSearchParams()) {
       </div>
       <div class="role-card">
         <div class="small strong layout-margin-bottom-6px-f85c70">차대번호 · 차량번호 검색</div>
-        <div class="search layout-max-width-none-396ab9">${icon('search')}<input id="ag-q" placeholder="VIN 뒤 6자리 또는 차량번호" autocomplete="off"></div>
+        <div class="search layout-max-width-none-396ab9">${icon('search')}<input id="ag-q" data-search placeholder="VIN 뒤 6자리 또는 차량번호" autocomplete="off"></div>
         <div id="ag-result" data-ui-layout="layout-margin-top-8px-43a97f"></div>
       </div>
       <div class="role-card">
@@ -260,7 +261,7 @@ export function renderAgentMobile(view,params=new URLSearchParams()) {
     const q = e.target.value.trim().toUpperCase();
     const box = $('#ag-result');
     if (!q) { box.innerHTML = ''; return; }
-    const found = state.dispatch.filter((r) => (r.vin || '').includes(q) || (r.vehicleNo || '').replace(/\s/g, '').toUpperCase().includes(q.replace(/\s/g, ''))).slice(0, 5);
+    const found = state.dispatch.filter((r) => matchMany([r.vin,r.vehicleNo].join(' '),q)).slice(0, /[,，;；|]/.test(q)?100:5);
     box.innerHTML = found.length ? found.map((r) => `<div class="file-card layout-margin-bottom-5px-8121e2"><div class="fi">${icon('truck')}</div><div class="meta"><strong>${esc(r.vin || '-')}</strong><small>${shortDate(r.date)} · ${esc(r.customer || '')} · ${esc(r.destination || '')}</small></div><span class="badge ${hasDriver(r) ? 'green' : 'amber'}">${hasDriver(r) ? '배차' : '미배차'}</span></div>`).join('') : '<div class="small muted">검색 결과가 없습니다.</div>';
   }, 200));
 }
@@ -289,7 +290,7 @@ export function renderCustomerMobile(view, params) {
     body: `
       <div class="role-card">
         <div class="small strong layout-margin-bottom-6px-f85c70">차대번호 조회</div>
-        <div class="search layout-max-width-none-396ab9">${icon('search')}<input id="cu-q" value="${esc(initial)}" placeholder="예: 750898" autocomplete="off"></div>
+        <div class="search layout-max-width-none-396ab9">${icon('search')}<input id="cu-q" data-search value="${esc(initial)}" placeholder="예: 750898" autocomplete="off"></div>
         <button class="btn btn-primary w-full" id="cu-go" data-ui-layout="layout-margin-top-10px-df9281">조회하기</button>
       </div>
       <div id="cu-result"></div>
@@ -297,22 +298,28 @@ export function renderCustomerMobile(view, params) {
     `,
   });
   const search = () => {
-    const q = normalizeVin($('#cu-q').value) || $('#cu-q').value.trim();
+    const terms=[...new Set($('#cu-q').value.split(/[,，;；|\t\r\n]+/).filter(x=>x.trim()).map(x=>normalizeVin(x)))];
     const box = $('#cu-result');
-    if (!q || q.length < 4) { box.innerHTML = '<div class="role-card"><div class="small muted">4자리 이상 입력하세요.</div></div>'; return; }
-    const found = [...state.dispatch].filter((r) => normalizeVin(r.vin).includes(q)).sort((a, b) => String(b.date).localeCompare(String(a.date)))[0];
-    if (!found) {
+    if(!terms.length||terms.some(q=>q.length<4)) { box.innerHTML = '<div class="role-card"><div class="small muted">4자리 이상 입력하세요.</div></div>'; return; }
+    const latest=new Map();
+    for(const row of state.dispatch){
+      const vin=normalizeVin(row.vin);
+      if(!terms.some(q=>vin.includes(q)))continue;
+      if(!latest.has(vin)||String(row.date)>String(latest.get(vin).date))latest.set(vin,row);
+    }
+    if(!latest.size) {
       box.innerHTML = `<div class="role-card"><div class="empty layout-padding-26px-8px-deb0e3"><div class="icon">${icon('search')}</div><h4>조회 결과가 없습니다</h4><p>차대번호를 다시 확인하거나 고객센터로 문의하세요.</p></div></div>`;
       return;
     }
     const done = getDone();
+    box.innerHTML=[...latest.values()].map(found=>{
     const isDone = !!done[`${found.date}|${found.id}`];
     const steps = [
       ['접수', true], ['배차', !!found.driver], ['상차·이동', !!found.driver], ['도착', isDone],
     ];
     const currentStep = steps.filter((s) => s[1]).length;
     const driver = state.drivers.find((d) => norm(d.name) === norm(found.driver));
-    box.innerHTML = `<div class="role-card">
+    return `<div class="role-card">
       <div class="row-between"><span class="badge blue">${esc(found.customer || '배송')}</span><span class="tiny muted">${shortDate(found.date)}</span></div>
       <div data-ui-layout="layout-margin-top-9px-bcf624">${esc(found.model || '차량')}</div>
       <div class="small muted layout-margin-top-2px-f45616">${esc(found.destination || '')}</div>
@@ -328,6 +335,7 @@ export function renderCustomerMobile(view, params) {
       <div class="row-between layout-padding-4px-0-9ba788"><span class="small muted">차량번호</span><b class="small">${esc(found.vehicleNo ? `${found.vehicleNo.slice(0, 4)}○○${found.vehicleNo.slice(-2)}` : '-')}</b></div>
       ${driver ? `<a class="btn btn-ghost w-full" href="tel:${esc(driver.phone)}" data-ui-layout="layout-margin-top-10px-df9281">${icon('phone')} 기사님께 연락</a>` : ''}
     </div>`;
+    }).join('');
   };
   $('#cu-go').onclick = search;
   $('#cu-q').addEventListener('keydown', (e) => { if (e.key === 'Enter') search(); });

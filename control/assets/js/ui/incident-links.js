@@ -1,3 +1,4 @@
+import {matchMany} from '../core/multi-search.js';
 import {esc,toast} from '../core/utils.js';
 import {readServerPeriod} from '../core/supabase-cloud.js';
 import {supabaseMode,workspaceProfile} from '../core/supabase-session.js';
@@ -26,7 +27,7 @@ export function bindIncidentLinks(el,d,drivers,state){
   function search(k,items,label,select,extra=()=>'',empty=false){
     const out=q('[data-match="'+k+'"]'),tokens=box(k).value.trim().split(/\s+/).map(norm).filter(Boolean);
     if(!tokens.length&&!empty){out.replaceChildren();return;}
-    const hits=items.filter(x=>{const source=norm(label(x)+' '+extra(x));return tokens.every(s=>source.includes(s));});
+    const hits=items.filter(x=>{const source=norm(label(x)+' '+extra(x));return matchMany(source,box(k).value);});
     out.innerHTML=(hits.length>8?'상위 8건 · 검색어를 추가하세요':'')+(hits.length?hits.slice(0,8).map((x,i)=>'<button type="button" class="btn btn-sm" data-hit="'+i+'">'+esc(label(x))+'</button>').join(''):'일치하는 항목이 없습니다.');
     out.querySelectorAll('[data-hit]').forEach(btn=>btn.onclick=()=>{select(hits[btn.dataset.hit]);compact(k);});
   }

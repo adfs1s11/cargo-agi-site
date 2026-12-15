@@ -5,7 +5,7 @@ const message = box.querySelector('[role="status"]');
 const logout = document.querySelector('#contact-logout');
 const endpoint = 'https://wlrtwatqcspdroraeuni.supabase.co/functions/v1/customer-access';
 const reasons = {
-  denied:'이 링크에 등록된 거래처 계정인지, 아이디와 비밀번호가 맞는지 확인해 주세요.',
+  denied:'이 링크에 등록된 거래처 계정인지, 휴대폰 번호와 비밀번호가 맞는지 확인해 주세요. 여러 거래처를 담당하면 해당 거래처 전용 링크로 접속하세요.',
   code:'인증번호가 일치하지 않거나 만료되었습니다. 다섯 번 틀리면 다시 발급받아야 합니다.',
   limit:'로그인 요청이 많습니다. 잠시 후 다시 시도하세요.',
   cooldown:'최근 문자를 요청했습니다. 90초 후 다시 요청할 수 있습니다.',
@@ -38,7 +38,8 @@ export function setupContactLogin(link, openResults, closeResults) {
   credentials.onsubmit=e=>{
     e.preventDefault();
     submit(credentials,async()=>{
-      login=credentials.elements.login.value.trim().toLowerCase();
+      login=credentials.elements.login.value.replace(/[ -]/g,'');
+      if(!/^010[0-9]{8}$/.test(login))throw Error('등록한 휴대폰 번호 11자리를 입력하세요.');
       const password=credentials.elements.password.value;
       credentials.elements.password.value='';
       const data=await call({action:'start',link,login,password});

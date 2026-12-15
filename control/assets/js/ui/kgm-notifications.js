@@ -1,3 +1,4 @@
+import {matchMany} from '../core/multi-search.js';
 import {workspaceAction} from '../core/supabase-session.js';
 import {esc} from '../core/utils.js';
 import {KGM_STATUS} from '../core/kgm-model.js';
@@ -17,7 +18,7 @@ export function renderNotices({data,day,shell,table,button}){
 }
 export function noticeTable(orders,q,table,button){
  const query=q.trim().toLowerCase();
- return table(['상태','매출처 / 고객 · 영업소','차종 / 차대번호','도착지','안내'],orders.filter(r=>[r.customer,r.customerName,r.salesOffice,r.chassis,r.destination].some(v=>String(v||'').toLowerCase().includes(query))).map(r=>'<tr><td>'+esc(KGM_STATUS[r.status])+'</td><td>'+esc(r.customer)+'<small>'+esc([r.customerName,r.salesOffice].filter(Boolean).join(' · '))+'</small></td><td>'+esc(r.model)+'<small>'+esc(r.chassis)+'</small></td><td>'+esc(r.destination)+'</td><td>'+button(r.status==='transit'?'출발 안내':'배차 확정 안내','notice',r.id)+'</td></tr>'));
+ return table(['상태','매출처 / 고객 · 영업소','차종 / 차대번호','도착지','안내'],orders.filter(r=>matchMany([r.customer,r.customerName,r.salesOffice,r.chassis,r.destination].map(v=>String(v||'').toLowerCase()).join(' '), query)).map(r=>'<tr><td>'+esc(KGM_STATUS[r.status])+'</td><td>'+esc(r.customer)+'<small>'+esc([r.customerName,r.salesOffice].filter(Boolean).join(' · '))+'</small></td><td>'+esc(r.model)+'<small>'+esc(r.chassis)+'</small></td><td>'+esc(r.destination)+'</td><td>'+button(r.status==='transit'?'출발 안내':'배차 확정 안내','notice',r.id)+'</td></tr>'));
 }
 export async function openNotice({view,row,day,api,formDialog}){
  const params={day,id:row.id,orderRevision:row.revision};

@@ -1,3 +1,4 @@
+import {matchMany} from '../../core/multi-search.js';
 import {gradeLabel} from '../../core/system-use.js';
 import {canCheckUsage,openUsageEditor,usageSummary} from '../system-use.js';
 import {evaluationMonthRange,shiftEvaluationMonth,validateEvaluationRange} from '../../core/evaluation-period.js';
@@ -150,7 +151,7 @@ export default async function renderEvaluation(view,options={}) {
   const rows = () => {
     let list = ev.results.filter((r) => r.count > 0 || r.usage.checked > 0 || r.incidents > 0);
     if (gradeFilter) list = list.filter((r) => r.grade === gradeFilter);
-    if (q) list = list.filter((r) => r.name.toLowerCase().includes(q.toLowerCase()));
+    if (q) list = list.filter((r) => matchMany(r.name.toLowerCase(), q.toLowerCase()));
     return list;
   };
 

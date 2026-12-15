@@ -1,3 +1,4 @@
+import {matchMany} from '../core/multi-search.js';
 import {workspaceRpc,workspaceAction,workspaceProfile} from '../core/supabase-session.js';
 import {BRANDS,esc,todayStr} from '../core/utils.js';
 import {canonicalProductBrand} from '../core/brand-policy.js';
@@ -93,7 +94,7 @@ export function renderShowrooms(view){
  function scope(){return {brand:el('brand').value,source:el('source').value,day:el('day').value,stage:'auto',...(practice?{practice:true}:{})};}
  const gateChange=initZeekrWeb(view,{scope,reload:load,feedback:el('feedback'),getRows:()=>{
   const client=el('client').value,term=matchKey(el('search').value);
-  return rows.filter(r=>(!client||r.customer===client)&&(phaseFilter==='all'||r.phase===phaseFilter)&&[r.destination,r.showroom,r.model,r.vinEnd,r.driverLabel,r.truckLabel].some(v=>matchKey(v).includes(term)));
+  return rows.filter(r=>(!client||r.customer===client)&&(phaseFilter==='all'||r.phase===phaseFilter)&&matchMany([r.destination,r.showroom,r.model,r.vinEnd,r.driverLabel,r.truckLabel].map(v=>matchKey(v)).join(' '), term));
  }});
  function edit(dest=''){
   const c=contacts.find(x=>matchKey(x.destination)===matchKey(dest));
@@ -361,7 +362,7 @@ function customersAllowed(){
  }
  function draw(){
   const term=matchKey(el('search').value),client=el('client').value;
-  const matches=rows.filter(r=>(!client||r.customer===client)&&[r.destination,r.showroom,r.model,r.vinEnd,r.driverLabel,r.truckLabel].some(v=>matchKey(v).includes(term)));
+  const matches=rows.filter(r=>(!client||r.customer===client)&&matchMany([r.destination,r.showroom,r.model,r.vinEnd,r.driverLabel,r.truckLabel].map(v=>matchKey(v)).join(' '), term));
   const clientRows=client?rows.filter(r=>r.customer===client):[];
   const canSet=!practice&&workspaceProfile()?.role==='admin'&&clientRows.length>0&&el('brand').value!=='TESLA'&&!clientRows.some(r=>r.ruleConflict)&&new Set(clientRows.map(r=>r.ruleBrand)).size===1;
   el('channel-wrap').hidden=!canSet;el('save-channel').hidden=!canSet;

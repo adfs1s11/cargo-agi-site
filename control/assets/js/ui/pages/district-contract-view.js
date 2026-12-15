@@ -1,3 +1,4 @@
+import {matchMany} from '../../core/multi-search.js';
 import {workspaceRpc,workspaceProfile} from '../../core/supabase-session.js';
 import {esc,openModal,todayStr,toast} from '../../core/utils.js';
 import {company,contractFields,issues,makeContractBook} from '../../core/district-contract.js';
@@ -40,9 +41,9 @@ export function openDistrictContracts(){
  openModal({title:'구청 점검 · 운수종사자 계약 현황',size:'wide',body,foot:'<button class="btn btn-primary" data-export disabled>회사 명의 전체 · 서식 4 엑셀</button>',onMount:(el)=>{
   const one=q=>el.querySelector(q),note=one('[role=status]'),download=one('[data-export]');let rows=[],busy=false;
   function paint(){
-   const n=counts(rows),filter=one('[name=filter]').value,search=one('[name=search]').value.replace(/\s/g,'');
+   const n=counts(rows),filter=one('[name=filter]').value,search=one('[name=search]').value.trim();
    note.textContent='회사 명의 '+n.yes+'대 · 명의 확인 필요 '+n.unknown+'대 · 대상 외 '+n.no+'대';
-   const items=rows.map((r,i)=>({r,i,f:contractFields(r)})).filter(({r,f})=>(filter==='all'||filter===f.scope||filter==='incomplete'&&f.scope==='yes'&&(issues(f).length||r.changedCrew))&&(r.plate+' '+f.driver+' '+r.driver).replace(/\s/g,'').includes(search));
+   const items=rows.map((r,i)=>({r,i,f:contractFields(r)})).filter(({r,f})=>(filter==='all'||filter===f.scope||filter==='incomplete'&&f.scope==='yes'&&(issues(f).length||r.changedCrew))&&matchMany((r.plate+' '+f.driver+' '+r.driver).replace(/\s/g,''), search));
    one('tbody').innerHTML=items.map(({r,i,f})=>'<tr><td>'+esc(r.plate||'번호 미등록')+'</td><td>'+esc(f.driver||'미입력')+'</td><td>'+scopes[f.scope]+'</td><td>'+esc([r.changedCrew?'승무 변경 확인':'',...issues(f)].filter(Boolean).join(' · ')||'입력 완료')+'</td><td><button class="btn btn-sm" data-edit="'+i+'">입력·수정</button></td></tr>').join('')||'<tr><td colspan="5">해당 차량이 없습니다.</td></tr>';
    download.disabled=!n.yes||busy;
   }

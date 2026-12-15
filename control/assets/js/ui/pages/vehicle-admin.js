@@ -1,3 +1,4 @@
+import {matchMany} from '../../core/multi-search.js';
 import {workspaceRpc,workspaceProfile} from '../../core/supabase-session.js';
 import {esc,openModal,toast} from '../../core/utils.js';
 import {caseTypes} from '../../core/vehicle-admin-catalog.js';
@@ -28,8 +29,8 @@ export function openVehicleAdmin(fleet,selected=''){
  '<div data-results></div></div>'});
  const $=s=>el.querySelector(s),out=$('[data-results]'),info=$('[data-info]');
  function paint(){
-  const stage=$('[data-stage]').value,q=norm($('[data-q]').value),vehicle=$('[data-vehicle]').value;
-  const scope=list.filter(r=>(!vehicle||r.equipment_id===vehicle)&&norm(label(r)+r.owner_name+type(r.kind).name).includes(q));
+  const stage=$('[data-stage]').value,q=$('[data-q]').value.trim(),vehicle=$('[data-vehicle]').value;
+  const scope=list.filter(r=>(!vehicle||r.equipment_id===vehicle)&&matchMany(norm(label(r)+r.owner_name+type(r.kind).name), q));
   const active=scope.filter(r=>!closed(r.stage));
   const rows=scope.filter(r=>!stage||(stage==='진행 중'?!closed(r.stage):stage==='기한 경과'?overdue(r):stage===r.stage))
    .sort((a,b)=>Number(closed(a.stage))-Number(closed(b.stage))||(closed(a.stage)?0:String(a.due_date).localeCompare(String(b.due_date))));

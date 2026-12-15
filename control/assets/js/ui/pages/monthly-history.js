@@ -1,3 +1,4 @@
+import {matchMany} from '../../core/multi-search.js';
 import {revisionLabel} from '../../core/workspace-freshness.js';
 import {retryWorkspaceRead} from '../../core/workspace-read-recovery.js';
 import {state} from '../../core/data.js';
@@ -38,7 +39,7 @@ export default function renderMonthlyHistory(view,{params=new URLSearchParams()}
    summaryPeriod=period;summaryData={data,p,ev,days};
   }
   const {data,p,ev,days}=summaryData;
-  const drivers=ev.results.filter(r=>(r.count||r.incidents)&&(!driverQuery||r.name.includes(driverQuery))),max=Math.max(1,...[...days.values()].map(d=>d.units));
+  const drivers=ev.results.filter(r=>(r.count||r.incidents)&&(!driverQuery||matchMany(r.name, driverQuery))),max=Math.max(1,...[...days.values()].map(d=>d.units));
   body.innerHTML=`<p class="small muted">${esc(month)} · 운영 배차 원장 ${nf(data.dispatch.length)}건 / 참고 이력 ${nf(data.transportHistory.length)}건 · 같은 운송은 운영 자료 우선</p><div class="grid grid-4">${kpi({label:'확인 운송량',value:nf(p.total.units),unit:'대'})}${kpi({label:'활동 기사',value:nf(ev.summary.activeDrivers),unit:'명'})}${kpi({label:'운영·참고 중복 제외',value:nf(p.quality.overlap),unit:'건'})}${kpi({label:'식별·상충 확인',value:nf(p.held.length),unit:'건'})}</div>
   <div class="insight monthly-tools">기사별 점수는 선택 월의 운영 배차와 참고 이력을 합친 검토용입니다. 기존 정기 평가·확정 평가·운영 배차·정산 금액은 변경하지 않습니다. 회전·당시 차량이 없는 기록은 운송 대수에만 반영하고 회전·적재율을 추정하지 않습니다.</div>
   <div class="grid grid-2 monthly-grid"><div class="card card-pad"><h3>일별 운송량</h3>${[...days.values()].sort((a,b)=>a.date.localeCompare(b.date)).map(d=>`<div class="monthly-day"><span>${esc(d.date.slice(5))}</span><progress class="monthly-volume" value="${d.units}" max="${max}" aria-label="일별 운송량"></progress><b class="monthly-number">${nf(d.units)}대</b></div>`).join('')||'<p>확인 가능한 운송 자료가 없습니다.</p>'}</div><div class="card card-pad"><h3>기사별 운송·평가 검토</h3><label>기사 검색 <input class="input" id="mh-driver-search" value="${esc(driverQuery)}" placeholder="기사명" aria-label="기사 검색"></label><p class="small muted">${nf(drivers.length)}명 · 상위 50명 표시 · 월별 기간 환산 기준</p>${rowTable(['기사','운송 대수','근무일','점수','등급'],drivers.slice(0,50).map(r=>[driverLabel(r.name),nf(r.count),r.days,r.total,r.grade]))}<button class="btn btn-ghost" id="mh-export-drivers">전체 기사 검토 내보내기</button></div></div>`;

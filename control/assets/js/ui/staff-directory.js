@@ -1,3 +1,4 @@
+import {matchMany} from '../core/multi-search.js';
 import {displayLoginIdentity,staffAccountId,TEST_ACCOUNT_DOMAIN} from '../core/test-account-identity.js';
 import {initNamedAccountForm} from '../../../supabase-pilot/staff-named-account-ui.js?v=327';
 import {initTestAccountForm} from '../../../supabase-pilot/staff-test-account-ui.js?v=327';
@@ -45,7 +46,7 @@ export async function mountStaffDirectory(root,{rpc,call,recover,initial}){
       <div class="row-between"><h3 data-title></h3><button type="button" class="btn btn-sm" data-close>닫기</button></div>
       <div data-panel="phones" hidden>
         <p>① 휴대폰 아이디 확인 → ② 직원 선택 → ③ 발급 후 개별 전달 → ④ 직원 본인이 문자 인증 후 비밀번호 설정</p>
-        <p>번호 저장만 하면 기존 로그인은 유지됩니다. 발급 시 직원의 기존 로그인이 중지됩니다. 관리자 본인은 최초 문자 인증을 완료하면 전환됩니다.</p>
+        <p>기존 휴대폰 로그인은 비밀번호를 재발급하면 중지됩니다. 새 번호는 저장 후 임시 비밀번호를 발급하세요.</p>
         <div class="row">
           <button type="button" class="btn btn-primary" data-group="all">전체 직원 선택</button>
           <button type="button" class="btn" data-group="team">통합관제팀 선택</button>
@@ -53,7 +54,7 @@ export async function mountStaffDirectory(root,{rpc,call,recover,initial}){
           <button type="button" class="btn" data-group="clear">선택 해제</button>
           <strong data-selection role="status"></strong>
         </div>
-        <p class="small">아래 목록 전체가 기준입니다. 휴대폰 미등록·중지·테스트·현장검차 전용 계정과 다른 관리자는 일괄 발급에서 제외됩니다.</p>
+        <p class="small">아래 목록 전체가 기준입니다. 휴대폰 미등록·중지 계정과 다른 관리자는 일괄 발급에서 제외됩니다.</p>
         <div class="scroll-x"><table class="data"><thead><tr><th>발급</th><th>직원</th><th>조직</th><th>휴대폰 아이디</th><th>진행 상태</th></tr></thead><tbody data-phone-list></tbody></table></div>
         <div class="row"><button class="btn" type="button" data-save-phone>입력한 번호 저장</button>
         <button class="btn btn-primary" type="button" data-issue-phone>선택 직원 임시 비밀번호 발급</button></div>
@@ -74,12 +75,12 @@ export async function mountStaffDirectory(root,{rpc,call,recover,initial}){
       </form>
       <div data-panel="batch" hidden></div>
       <div data-panel="test" id="test-accounts" hidden>
-        <p>테스트 계정도 운영 자료에 접근할 수 있습니다. 사용이 끝나면 목록에서 중지하세요.</p>
+        <p>테스트 계정도 휴대폰 등록과 문자 인증이 필요합니다. 사용이 끝나면 목록에서 중지하세요.</p>
         <form class="row" id="test-account-form">
-          <label>테스트 아이디<input class="input" name="username" required minlength="8" maxlength="32" pattern="test_[a-z0-9][a-z0-9_]{2,26}" placeholder="test_dispatch" autocomplete="off" autocapitalize="none"></label>
+          <label>테스트 관리 코드<input class="input" name="username" required minlength="8" maxlength="32" pattern="test_[a-z0-9][a-z0-9_]{2,26}" placeholder="test_dispatch" autocomplete="off" autocapitalize="none"></label>
           <label>업무 권한<select class="select" name="role" required></select></label><button class="btn btn-primary">테스트 계정 발급</button>
         </form>
-        <div id="test-account-result" hidden><p>아이디 <code data-username></code></p><p>비밀번호 <code data-password></code></p>
+        <div id="test-account-result" hidden><p>관리 코드 <code data-username></code></p><p>비밀번호 <code data-password></code></p>
           <p>비밀번호는 이 화면에서 한 번만 확인할 수 있습니다.</p><button class="btn" type="button" id="test-account-hide">발급 정보 숨기기</button></div>
       </div>
       <div data-panel="history" class="scroll-x" hidden>
@@ -157,7 +158,7 @@ export async function mountStaffDirectory(root,{rpc,call,recover,initial}){
     phoneList.replaceChildren();
     refreshSelection();
     if(!available){cell(phoneList.insertRow(),'인증 서버 응답을 확인한 뒤 새로고침하세요.').colSpan=5;return;}
-    for(const row of data.members.filter(m=>m.active&&accountType(m.email)!=='테스트'&&(regularRoles.includes(m.role)||m.id===data.self&&m.role==='admin'))){
+    for(const row of data.members.filter(m=>m.active&&(m.role==='field_inspector'||regularRoles.includes(m.role)||m.id===data.self&&m.role==='admin'))){
       const saved=phones.get(row.id),tr=phoneList.insertRow();
       const name=saved?.person||row.name;
       const pick=document.createElement('input');pick.type='checkbox';pick.disabled=!saved?.phone;
@@ -245,7 +246,7 @@ export async function mountStaffDirectory(root,{rpc,call,recover,initial}){
     const visible=data.members.filter(r=>
       (!roleFilter.value||r.role===roleFilter.value)&&
       (!stateFilter.value||String(r.active)===stateFilter.value)&&
-      ([r.name,displayLoginIdentity(r.email),phones.get(r.id)?.person,phones.get(r.id)?.org,phones.get(r.id)?.phone].join(' ')).toLowerCase().includes(term)
+      matchMany(([r.name,displayLoginIdentity(r.email),phones.get(r.id)?.person,phones.get(r.id)?.org,phones.get(r.id)?.phone].join(' ')).toLowerCase(), term)
     );
     const active=data.members.filter(r=>r.active).length;
     find('[data-count]').textContent='조회 '+visible.length+'명 / 전체 '+data.members.length+'명 · 사용 중 '+active+' · 중지 '+(data.members.length-active);

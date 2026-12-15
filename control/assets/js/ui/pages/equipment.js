@@ -1,3 +1,4 @@
+import {matchMany} from '../../core/multi-search.js';
 import {cleanRegistrationFields,registrationValues} from '../../core/vehicle-registration.js';
 import {directoryPhotoField,bindDirectoryPhoto} from '../directory-photo-field.js';
 import {openFleetIntegrity} from '../fleet-integrity-view.js';
@@ -131,7 +132,7 @@ export default function renderEquipment(view,ctx={}) {
     if(ui.capacity)rows=rows.filter(e=>capacityCategory(e.capacity)===ui.capacity);
     const structuralIncidents=new Set(state.incidents.filter(i=>i.structureEquipmentId&&i.status!=='closed').map(i=>i.structureEquipmentId));
     if(ui.attention)rows=rows.filter(e=>equipmentAlerts(e,todayStr()).some(a=>a.level===ui.attention)||(ui.attention==='structure'&&structuralIncidents.has(e.id)));
-    if (q) rows = rows.filter((e) => `${e.plateNo} ${e.model} ${e.driverName} ${fleetLinks.vehicle(e).name} ${equipmentStructure(e)}`.toLowerCase().includes(q));
+    if (q) rows = rows.filter((e) => matchMany(`${e.plateNo} ${e.model} ${e.driverName} ${fleetLinks.vehicle(e).name} ${equipmentStructure(e)}`.toLowerCase(), q));
     rows.sort((a, b) => a.plateNo.localeCompare(b.plateNo, 'ko'));
     filteredRows=rows;
     $('#cnt').textContent = `${rows.length}대`;
@@ -255,7 +256,7 @@ export default function renderEquipment(view,ctx={}) {
         const searchKey=value=>String(value||'').normalize('NFC').replace(/\s+/g,'').toLocaleLowerCase();
         let selectedDriverId=incoming?.id||d.driverId||'';
         const renderDrivers=()=>{
-          const q=searchKey(driverSearch.value),matches=drivers.filter(x=>!q||searchKey(x.name).includes(q)||searchKey(x.vehicleNo).includes(q));
+          const q=driverSearch.value.trim(),matches=drivers.filter(x=>!q||matchMany([x.name,x.vehicleNo].join(' '), q));
           const current=drivers.find(x=>x.id===selectedDriverId);
           const keep=selectedDriverId&&!matches.some(x=>x.id===selectedDriverId)?`<optgroup label="현재 선택 유지"><option value="${esc(selectedDriverId)}" selected>${esc(current?`${current.name} (${current.vehicleNo||'차량 미지정'})`:`${d.driverName||'기존 기사'} (명부 연결 확인 필요)`)}</option></optgroup>`:'';
           driverSelect.innerHTML=optionList(matches.map(x=>({value:x.id,label:[x.name,affiliation(x),x.vehicleNo||'차량 미지정',String(x.phone||'').slice(-4)].filter(Boolean).join(' · ')})),selectedDriverId,'미배정')+keep;

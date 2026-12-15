@@ -1,3 +1,4 @@
+import {matchMany} from '../core/multi-search.js';
 import {esc,icon} from '../core/utils.js';
 import {workspaceRpc} from '../core/supabase-session.js';
 
@@ -21,7 +22,7 @@ export function mountPortCrew(panel,{reload,onSaved}){
   const q=get('search').value.trim().toLocaleLowerCase();
   function choices(rows,kind,selected){
    const limited=rows.filter(r=>includeAll||r.primary||r.id===selected);
-   const list=limited.filter(r=>[r.name,r.company,r.plate,r.model].filter(Boolean).join(' ').toLocaleLowerCase().includes(q));
+   const list=limited.filter(r=>matchMany([r.name,r.company,r.plate,r.model].filter(Boolean).join(' ').toLocaleLowerCase(), q));
    return list.map(r=>{
     const person=kind==='person',description=person?[r.company,r.plate]:[r.model,byId(drivers,r.driver)?.name];
     return '<button type="button" class="port-choice" data-'+kind+'="'+esc(r.id)+'" aria-pressed="'+(selected===r.id)+'"><strong>'+esc(person?r.name:r.plate)+'</strong>'+

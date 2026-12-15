@@ -1,3 +1,4 @@
+import {matchMany} from '../core/multi-search.js';
 import {mountTripGroups} from './board-trip-groups.js';
 import {loadRegionMappings} from '../core/destination-regions-store.js';
 
@@ -62,8 +63,8 @@ function showCrews(host,date,vehicles,reference){
   <p class="muted">수입차·KGM·포워딩 배정 기준입니다. 실제 출발 전 상용트럭 일정과 앞 회전의 복귀 시간을 확인하세요.</p>
   <p role="status"></p><div class="bo-table"><table><thead><tr>${['기사 / 차량','장비 구분','적재 한도','비어 있는 회전','가용 상태'].map(t=>'<th>'+t+'</th>').join('')}</tr></thead><tbody></tbody></table></div>`;
   function draw(){
-    const q=norm(host.querySelector('[data-find]').value),scope=host.querySelector('[data-scope]').value,filter=host.querySelector('[data-status]').value;
-    const matches=all.filter(v=>(scope==='all'||v.fixed)&&(filter==='all'||(filter==='ready')===!v.reason)&&(!q||[v.driver.name,v.equipment.plateNo].some(s=>norm(s).includes(q))));
+    const q=host.querySelector('[data-find]').value.trim(),scope=host.querySelector('[data-scope]').value,filter=host.querySelector('[data-status]').value;
+    const matches=all.filter(v=>(scope==='all'||v.fixed)&&(filter==='all'||(filter==='ready')===!v.reason)&&(!q||matchMany([v.driver.name,v.equipment.plateNo].map(s=>norm(s)).join(' '), q)));
     host.querySelector('[role=status]').textContent='조회 '+nf(matches.length)+'세트';
     host.querySelector('tbody').innerHTML=matches.map(v=>`<tr><td><strong>${esc(v.driver.name)}</strong><br>${esc(v.equipment.plateNo)}</td><td>${esc(v.label)}</td><td>${v.capacity?nf(v.capacity)+'대':'미등록'}</td><td>${v.reason?'—':v.openTurns.join(' · ')+'회전'}</td><td><span class="badge ${v.reason?'amber':'green'}">${v.reason?'보류':'가용'}</span> ${esc(v.reason)}</td></tr>`).join('')||'<tr><td colspan="5">조건에 맞는 기사·장비가 없습니다. 장비 구분이나 가용 상태를 변경해 확인하세요.</td></tr>';
   }

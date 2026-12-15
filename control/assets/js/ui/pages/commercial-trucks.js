@@ -1,3 +1,4 @@
+import {matchMany} from '../../core/multi-search.js';
 import {groups,defaults,readDetail,detailHeaders,vesselKey} from '../volvo-detail.js';
 import {voyages,review} from '../volvo-panel.js';
 import {protectedTruck,manageContacts,createDashboard} from './truck-accounts.js';
@@ -34,7 +35,7 @@ export default async function renderTrucks(view,{params}={}){
  const host=$('volvo-groups');
  host.hidden=!volvo;
  if(volvo)group=voyages(host,rows.filter(r=>r.brand===brand),group,k=>{group=k;stageView='all';selected.clear();$('truck-search').value='';draw();},g=>review({rows:g.rows,skipped:[]},saveVolvo,true));
- const candidates=rows.filter(r=>r.brand===brand&&(!volvo||!group||vesselKey(r)===group)&&(!q||fields.some(([k])=>String(r[k]||'').toLowerCase().includes(q))));
+ const candidates=rows.filter(r=>r.brand===brand&&(!volvo||!group||vesselKey(r)===group)&&(!q||matchMany(fields.map(([k])=>r[k]).join(' '), q)));
  const counts=Object.fromEntries(stageViews.map(([key])=>[key,0]));
  const steps=new Map();filtered=[];
  for(const row of candidates){

@@ -1,3 +1,4 @@
+import {matchMany} from '../core/multi-search.js';
 import {esc,nf,norm,normalizePlate} from '../core/utils.js';
 import {destinationRegion} from '../core/destination-regions.js';
 import {EQUIPMENT_STRUCTURES,equipmentStructure} from '../core/equipment-policy.js';
@@ -101,9 +102,9 @@ export function mountTripGroups(host,{date,rows,drivers,equipment,fleet,trips,dr
   columns.onchange=()=>{apply.disabled=columns.value===applied;};
   apply.onclick=()=>{applied=columns.value;applyColumns();try{localStorage.setItem(layoutKey,applied);}catch{}};
   function draw(){
-    const query=norm(find.value),byDriver=new Map(),counts={grade:new Map(),structure:new Map()};
+    const query=find.value.trim(),byDriver=new Map(),counts={grade:new Map(),structure:new Map()};
     for(const g of all){
-      if((stage.value&&stage.value!==g.stage)||(query&&!g.search.includes(query)))continue;
+      if((stage.value&&stage.value!==g.stage)||(query&&!matchMany(g.search, query)))continue;
       for(const [dimension,other] of [['grade','structure'],['structure','grade']]){
         if(active[other]&&active[other]!==g[other])continue;
         for(const k of ['',g[dimension]])counts[dimension].set(k,(counts[dimension].get(k)||0)+1);

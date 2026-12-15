@@ -1,3 +1,4 @@
+import {matchMany} from '../../core/multi-search.js';
 import {showDayWork,mayReadDayWork} from '../day-work.js';
 import {ensureWorkspaceStores} from '../../core/supabase-cloud.js';
 import {renderPartyClosing} from '../party-closing.js';
@@ -79,7 +80,7 @@ export default function renderSettlement(view, {rateSide = '', closingSide = ''}
   }
   function drawLedger() {
     const t = totals(entries), closed = activeClosing();
-    const filtered = entries.filter((e) => !q || [e.customer, e.driver, e.vin, e.destination, ...e.issues].join(' ').toLowerCase().includes(q.toLowerCase()));
+    const filtered = entries.filter((e) => !q || matchMany([e.customer, e.driver, e.vin, e.destination, ...e.issues].join(' ').toLowerCase(), q.toLowerCase()));
     const pages = Math.max(1, Math.ceil(filtered.length / 100)); page = Math.min(page, pages - 1);
     body.innerHTML = `<div class="grid grid-4">${kpi({ label: '매출 공급가', value: nf(t.sale), unit: '원', foot: `부가세 ${nf(t.saleVat)}원` })}${kpi({ label: '매입 공급가', value: nf(t.purchase), unit: '원', foot: `부가세 ${nf(t.purchaseVat)}원` })}${kpi({ label: '매출 - 매입', value: nf(t.margin), unit: '원', foot: '공급가 기준 차액' })}${kpi({ label: '확인 필요', value: nf(t.unresolved), unit: '건', tone: t.unresolved ? 'warn' : 'good', foot: `${nf(entries.length)}건 · ${nf(t.count)}대` })}</div>
       <div class="insight layout-margin-16px-0-8e48ce">단가 조건은 빈칸이면 전체 적용, 입력 시 정확히 일치해야 적용됩니다. 기본요금은 우선순위·조건 구체성 순으로 1개를 선택하고, 일치하는 추가요금은 모두 합산합니다. ${closed ? '마감된 금액은 원장·단가를 바꿔도 변하지 않습니다.' : '미등록·충돌 건의 표시금액은 잠정값이며 마감할 수 없습니다.'}</div>

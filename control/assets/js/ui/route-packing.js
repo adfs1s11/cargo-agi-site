@@ -1,3 +1,4 @@
+import {matchMany} from '../core/multi-search.js';
 import {loadDispatchReview,pendingReview} from '../core/dispatch-review.js';
 import {state} from '../core/data.js';
 import {activeTransport,crewAudit} from '../core/crew-set.js';
@@ -128,7 +129,7 @@ export async function renderRoutePacking(view,date,params) {
     <details><summary>인접 지점 지정</summary><p>같은 시·구가 명시된 주소를 인접 후보로 봅니다. 출고장·전시장 별칭은 한 줄에 한 묶음으로 입력하세요. 예: 분당서현 | 분당서현보관소</p><textarea class="input" data-near aria-label="인접 지점 묶음" rows="3"></textarea></details>
     <p class="muted">장비당 비어 있는 회전 하나를 제안합니다. 복수 상차는 출고지별 출입·상차 시간을 검토하세요.</p><button class="btn btn-primary" data-propose>선택 장비로 편성 미리보기</button><div data-preview></div><p data-status role="status"></p>`;
     const vehicleRows=[...root.querySelectorAll('[data-vehicle]')],preview=root.querySelector('[data-preview]'),status=root.querySelector('[data-status]');
-    root.querySelector('[data-search]').oninput=e=>{for(const tr of vehicleRows)tr.hidden=!norm(tr.cells[1].textContent).includes(norm(e.target.value));};
+    root.querySelector('[data-search]').oninput=e=>{for(const tr of vehicleRows)tr.hidden=!matchMany(norm(tr.cells[1].textContent), e.target.value);};
     root.addEventListener('input',e=>{if(!e.target.closest('[data-search],[data-teams]')){preview.replaceChildren();status.textContent='';if(e.target.matches('[data-vehicle] [type=number]'))root.querySelector('[data-target-note]').textContent='목표 변경 · 저장 전입니다. 해당 장비를 선택하고 미리보기 후 초안을 저장하세요.';}});
     const teamsPanel=root.querySelector('[data-team-panel]'),teamContent=teamsPanel.querySelector('[data-teams]');
     let teamLoaded=false,teamOrder=new Map();

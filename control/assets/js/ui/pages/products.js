@@ -1,3 +1,4 @@
+import {matchMany} from '../../core/multi-search.js';
 import {openProductUpload} from '../product-upload.js';
 import {uploadHeaders,exportProduct} from '../../core/product-upload.js';
 import {productFamily,representativeRows,displayProduct} from '../../core/product-family.js';
@@ -132,7 +133,7 @@ export default function renderProducts(view) {
   const renderRows = () => {
     const q = ui.q.trim().toLowerCase();
     let rows = (ui.mode==='representatives'?representativeRows(products):products.filter(p=>p.recordType!=='representative'&&(ui.mode!=='held'||productFamily(p).held))).filter((p) => (!ui.brand || p.brand === ui.brand) && (!ui.staleOnly || !specComplete(p)));
-    if (q) rows = rows.filter((p) => `${p.brand} ${p.model} ${p.trim} ${p.dealer} ${p.note} ${(p.sourceMembers||[]).map(m=>m.model).join(" ")}`.toLowerCase().includes(q));
+    if (q) rows = rows.filter((p) => matchMany(`${p.brand} ${p.model} ${p.trim} ${p.dealer} ${p.note} ${(p.sourceMembers||[]).map(m=>m.model).join(" ")}`.toLowerCase(), q));
     rows.sort((a, b) => a.brand.localeCompare(b.brand, 'ko') || a.model.localeCompare(b.model, 'ko'));
     shownProducts=rows;$('#cnt').textContent = `${rows.length}개 · ${ui.mode==='representatives'?'대표 모델':ui.mode==='held'?'모델명 확인 대상':'세부 출고명 원본'}`;
     const tbody = $('#tbody');

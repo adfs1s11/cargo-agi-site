@@ -1,3 +1,4 @@
+import {matchMany} from '../core/multi-search.js';
 import {esc} from '../core/utils.js';
 import {combineEfficiency} from '../core/load-efficiency.js';
 import {reviewDemand} from '../core/two-car-demand.js';
@@ -27,7 +28,7 @@ export function renderEfficiencyReport(months,confirmedOnly=false,filter='',revi
   const {buckets,models:actual}=combineEfficiency(months,confirmedOnly);
   const actualModels=new Map([...actual].map(([key,v])=>[JSON.parse(key)[0],v]));
   const equipment=[...buckets].map(([key,v])=>[...JSON.parse(key),v]).sort((a,b)=>a[0]-b[0]||b[2].trips-a[2].trips);
-  const names=[...new Set([...models.keys(),...actualModels.keys()])].filter(name=>name.toLowerCase().includes(filter.trim().toLowerCase()))
+  const names=[...new Set([...models.keys(),...actualModels.keys()])].filter(name=>matchMany(name,filter))
     .sort((a,b)=>(models.get(b)?.same||0)+(models.get(b)?.near||0)-(models.get(a)?.same||0)-(models.get(a)?.near||0)||a.localeCompare(b,'ko'));
   const monthly=reviews.map(({totals:t},i)=>[months[i].month,n(t.units),n(t.same),n(t.near),n(t.solo),n(t.large),n(t.review+t.pending),n(t.open)]);
   if(section==='demand')return '<section class="card card-pad"><h2>2대 장비를 늘리면 어느 구간에 투입할 수 있나요?</h2><div class="grid grid-4">'+

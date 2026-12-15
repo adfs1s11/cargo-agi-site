@@ -1,4 +1,3 @@
-import {phoneE164} from './domain.js';
 const KEY='mmtc.driver.session.v1';let config,session,refreshing,generation=0,remember=true;
 export const LOGIN_DAYS=14;
 const KEEP_MS=LOGIN_DAYS*86400000;
@@ -18,15 +17,21 @@ function clear(){session=null;localStorage.removeItem(KEY);sessionStorage.remove
 function save(next){session={access_token:next.access_token,refresh_token:next.refresh_token,expires_at:Date.now()+next.expires_in*1000,remember_started:remember?(session?.remember_started||(session?.remember_until?session.remember_until-35*86400000:Date.now())):0,remember_until:remember?(session?rememberedUntil():Date.now()+KEEP_MS):0};(remember?localStorage:sessionStorage).setItem(KEY,JSON.stringify(session));}
 export async function loginPassword(username,password,persist=true){
  if(!config.enabled)throw Error('기사 서비스 연결 준비 중입니다.');
- let id=String(username||'').trim().toLowerCase();if(!id.startsWith('driver_'))id='driver_'+phoneE164(id).replace('+82','0');if(!/^driver_[a-z0-9][a-z0-9_]{2,26}$/.test(id)||!password)throw Error('휴대폰 번호와 관리자에게 받은 비밀번호를 입력하세요.');
+ const phone=String(username||'').replace(/[ -]/g,'');
+ if(!/^010[0-9]{8}$/.test(phone)||!password)throw Error('등록된 휴대폰 번호와 비밀번호를 입력하세요.');
  const started=++generation;clear();remember=persist;
- let next;try{next=await request('/auth/v1/token?grant_type=password',{email:id+'@mm-driver.invalid',password});}catch(error){if(error.status===400)throw Error('휴대폰 번호 또는 비밀번호가 일치하지 않습니다. 관리자에게 등록 번호를 확인하세요.');throw error;}
- if(started!==generation)throw Error('로그인이 취소됐습니다.');
+ const {challenge,ticket}=await request('/functions/v1/mobile-login',{scope:'driver',action:'start',phone,password});
+ if(started!==generation||!challenge||!ticket)throw Error('로그인을 다시 시작하세요.');
+ return {phone,challenge,ticket,started};
+}
+export async function finishLogin(proof,code){
+ const {phone,ticket,challenge,started}=proof;
+ if(started!==generation||!/^\d{6}$/.test(code))throw Error('문자 인증번호 6자리를 확인하세요.');
+ const next=await request('/functions/v1/mobile-login',{scope:'driver',action:'verify',phone,ticket,challenge,code});
+ if(!next.access_token||!next.refresh_token||started!==generation)throw Error('로그인이 취소됐습니다.');
  // Verify the server-side driver binding before persisting a login.
  try{const home=await request('/rest/v1/rpc/tms_driver_home',{},next.access_token);if(started!==generation)throw Error('로그인이 취소됐습니다.');save(next);return home;}catch(error){try{await request('/auth/v1/logout?scope=local',{},next.access_token);}catch{}throw error;}
 }
-export async function sendCode(phone){if(!config.enabled)throw Error('휴대폰 인증 연결 준비 중입니다.');await request('/auth/v1/otp',{phone:phoneE164(phone),create_user:true});}
-export async function verifyCode(phone,code){if(!config.enabled)throw Error('인증 연결 준비 중입니다.');if(!/^\d{6}$/.test(code))throw Error('문자 인증번호 6자리를 입력하세요.');const started=++generation;const next=await request('/auth/v1/verify',{phone:phoneE164(phone),token:code,type:'sms'});if(started===generation)save(next);else throw Error('로그인이 취소됐습니다.');}
 async function token(){
  if(!session)throw Error('기사 로그인이 필요합니다.');if(remember&&rememberedUntil()<=Date.now()){clear();throw Error('로그인 유지 기간이 끝났습니다. 다시 로그인하세요.');}if(session.expires_at>Date.now()+60000)return session.access_token;
  if(!refreshing){const started=generation;const renew=async()=>{if(started!==generation||!session)throw Error('로그아웃되었습니다.');if(remember){const current=JSON.parse(localStorage.getItem(KEY)||'null');if(!current){clear();throw Error('로그아웃되었습니다.');}session=current;if(session.expires_at>Date.now()+60000)return;}

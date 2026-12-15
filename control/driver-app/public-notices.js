@@ -1,3 +1,4 @@
+import {matchMany} from '../assets/js/core/multi-search.js';
 import {touchFields} from './touch-controls.js';
 import {NOTICE_CATEGORIES,noticeCategory} from './notice-model.js';
 const root=document.querySelector('#app');
@@ -22,7 +23,7 @@ function draw(){
 }
 function list(){
  const q=query.trim().toLocaleLowerCase();
- const rows=notices.filter(n=>(!category||noticeCategory(n)===category)&&(!brand||n.brand===brand)&&(!q||[n.title,n.summary,n.body,n.brand].join(' ').toLocaleLowerCase().includes(q)))
+ const rows=notices.filter(n=>(!category||noticeCategory(n)===category)&&(!brand||n.brand===brand)&&(!q||matchMany([n.title,n.summary,n.body,n.brand].join(' ').toLocaleLowerCase(), q)))
  .sort((a,b)=>Number(b.pinned)-Number(a.pinned)||Number(b.important)-Number(a.important)||String(b.updated_at).localeCompare(String(a.updated_at))||String(a.id).localeCompare(String(b.id)));
  root.querySelector('#list').innerHTML=rows.map(n=>`<article class="nc-card ${n.important?'nc-required':''}"><div class="nc-tags"><span>${esc(noticeCategory(n))}</span>${n.brand?`<span>${esc(n.brand)}</span>`:''}${n.pinned?'<span>상단 고정</span>':''}${n.important?'<span class="nc-important">필독</span>':''}</div><h3>${esc(n.title)}</h3><p>${esc(n.summary||n.body.slice(0,100))}</p><div class="nc-toolbar"><small>${date(n.updated_at)} · ${n.revision}차 개정</small><button data-open="${esc(n.id)}">내용 보기 →</button></div></article>`).join('')||`<p class="nc-empty">${busy?'공지를 불러오고 있습니다.':error?'연결을 확인하고 새로고침해 주세요.':loaded&&!notices.length?'아직 게시된 공지가 없습니다.<br>공지 등록 후 이곳에서 확인할 수 있습니다.':'조건에 맞는 공지가 없습니다.'}</p>`;
  root.querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>{location.hash=encodeURIComponent(b.dataset.open);});

@@ -1,3 +1,4 @@
+import {matchMany} from '../../core/multi-search.js';
 import {openModal,esc} from '../../core/utils.js';
 import {state,reloadStores} from '../../core/data.js';
 import {canManageEquipment} from '../../core/equipment-service-store.js';
@@ -52,7 +53,7 @@ export async function openFleetDirectory(){
    if(candidates.length===1){const id=candidates[0].id;links.set(id,[...(links.get(id)||[]),eq]);}else unlinked.push({eq});
   }
   rows=state.drivers.flatMap(d=>(links.get(d.id)||[null]).map(eq=>({d,eq}))).concat(unlinked)
-   .filter(({d,eq})=>[d?.name,eq?.plateNo,d?.vehicleNo,dept(d),team(d)].some(x=>norm(x).includes(norm(input.value))))
+   .filter(({d,eq})=>matchMany([d?.name,eq?.plateNo,d?.vehicleNo,dept(d),team(d)].map(x=>norm(x)).join(' '), input.value))
    .sort((a,b)=>(a.d?.name||'힣').localeCompare(b.d?.name||'힣','ko')||String(a.eq?.plateNo||'').localeCompare(b.eq?.plateNo||''));
   const groups=new Map();
   rows.forEach(({d,eq},i)=>{

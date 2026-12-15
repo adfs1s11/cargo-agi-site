@@ -1,3 +1,4 @@
+import {matchMany} from '../../core/multi-search.js';
 import {$,esc,openModal,confirmBox,toast,todayStr} from '../../core/utils.js';
 import {orderCustomer,partyKey} from '../../core/billing-names.js';
 import {state} from '../../core/data.js';
@@ -111,7 +112,7 @@ sharedCall('customer.grants.list'),sharedCall('customer.favorites.list'),['admin
   view.querySelectorAll('[data-revoke]').forEach(b=>b.onclick=async()=>{if(!await confirmBox('이 링크의 새 조회를 즉시 차단할까요?',{title:'고객 조회 해제',ok:'해제',danger:true}))return;try{b.disabled=true;await sharedCall('customer.grants.revoke',{id:b.dataset.revoke});await load();toast('고객 조회 링크를 해제했습니다.','success');}catch(e){b.disabled=false;toast(e.message,'warn');}});
  }
  function renderGrantTable(){
-  const q=$('#grant-search').value.trim().toLocaleLowerCase(),rows=grants.filter(g=>Boolean(g.archivedAt)===showArchived&&(!q||[g.label,...g.customers,...partyTitles(g.customers)].join(' ').toLocaleLowerCase().includes(q)));
+  const q=$('#grant-search').value.trim().toLocaleLowerCase(),rows=grants.filter(g=>Boolean(g.archivedAt)===showArchived&&(!q||matchMany([g.label,...g.customers,...partyTitles(g.customers)].join(' ').toLocaleLowerCase(), q)));
   selected.clear();$('#grant-delete').textContent=showArchived?'선택 내역 복원':'선택 삭제';
   $('#customer-grants').innerHTML=rows.length?'<div class="scroll-x"><table class="data"><thead><tr><th><input type="checkbox" id="grant-all" aria-label="표시된 내역 전체 선택"></th><th>직원용 링크 이름 / 거래처</th><th>허용 브랜드</th><th>허용 운송일</th><th>만료</th><th>링크 상태</th><th>사용 가능한 담당자 계정</th><th>관리</th></tr></thead><tbody>'+rows.map(g=>{
    const active=!g.revokedAt&&(g.expiryMode==='manual'||Date.parse(g.expiresAt)>Date.now()),soon=active&&g.expiryMode!=='manual'&&Date.parse(g.expiresAt)-Date.now()<3*86400000;

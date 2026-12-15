@@ -1,3 +1,5 @@
+import {installSearchInputs} from './core/multi-search.js';
+installSearchInputs();
 import {renderWorkMenu} from './ui/work-menu.js';
 import {dispatchWorkflow,mountDispatchNav} from './ui/dispatch-workflow.js';
 

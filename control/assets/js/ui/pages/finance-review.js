@@ -1,3 +1,4 @@
+import {matchMany} from '../../core/multi-search.js';
 import {getAll} from '../../core/db.js';
 import {state} from '../../core/data.js';
 import {workspaceProfile} from '../../core/supabase-session.js';
@@ -19,7 +20,7 @@ export default async function renderFinanceReview(view,{rateSide=''}={}){
   const rates=data.rates.filter(r=>!rateSide||r.side===rateSide);
   const headings=rateSide?['구분','단가명','거래처','기사','출발지','도착지','기준','공급가','부가세율','시작일','종료일']:['운송일','거래처','기사','VIN','대수','매출 공급가','매출 부가세','매입 공급가','매입 부가세','검토 상태'];
   rows=rateSide?rates.map(r=>[r.side==='sale'?'매출':'매입',r.name,r.customer,r.driver,r.origin,r.destination,({vehicle:'대당',trip:'건당',km:'km당'})[r.basis]||r.basis,r.price,r.vatPercent,r.from,r.to]):entries.map(e=>[e.date,e.customer,e.driver,e.vin,e.count,e.sale.amount,e.sale.vat,e.purchase.amount,e.purchase.vat,closed?'마감 확정':e.issues.length?'미확정: '+e.issues.join(' / '):'검토 중']);
-  const filtered=rows.filter(r=>!query||r.join(' ').toLowerCase().includes(query.toLowerCase()));exportRows=[headings,...filtered];
+  const filtered=rows.filter(r=>!query||matchMany(r.join(' ').toLowerCase(), query.toLowerCase()));exportRows=[headings,...filtered];
   const pages=Math.max(1,Math.ceil(filtered.length/100));page=Math.min(page,pages-1);
   view.innerHTML=pageHead('재무팀 · '+(rateSide==='sale'?'매출 단가 조회':rateSide==='purchase'?'매입 단가 조회':'정산 검토'),'조회·내보내기 전용 · 모든 금액은 부가세 별도 공급가입니다.')+
    `<div class="card card-pad"><label>정산 월 <input id="finance-month" type="month" class="input" value="${esc(month)}"></label><p>${rateSide?'등록 단가 '+nf(rates.length)+'건':`${closed?'마감 확정본':'미확정 · 청구·지급 전 확인 필요'} · ${nf(entries.length)}건 · 확인 필요 ${nf(t.unresolved)}건`}</p>${!rateSide?`<p>매출 공급가 ${nf(t.sale)}원 / 매입 공급가 ${nf(t.purchase)}원</p>`:''}<input class="input" id="finance-search" placeholder="거래처·기사·VIN 검색" value="${esc(query)}"><button class="btn btn-primary" id="finance-export">조회 결과 엑셀 내보내기</button></div>`+

@@ -1,3 +1,4 @@
+import {matchMany} from '../core/multi-search.js';
 import {state} from '../core/data.js';
 import {esc,addDays,normalizePlate} from '../core/utils.js';
 import {evaluate} from '../core/evaluation.js';
@@ -117,7 +118,7 @@ export async function openFleetTeams(panel,date,vehicles,references,selectVehicl
   const inScope=r=>get('[data-scope]').value==='all'||references.has(r.driver);
   function draw(){
     const filtered=rows.filter(r=>(get('[data-filter]').value==='all'||(draft.get(key(r))||'')===get('[data-filter]').value)&&
-      (r.name+r.plate).toLowerCase().replace(/\s/g,'').includes(get('[data-team-search]').value.toLowerCase().replace(/\s/g,'')))
+      matchMany([r.name,r.plate].join(' '),get('[data-team-search]').value))
       .sort((a,b)=>a.trips-b.trips||a.units-b.units||compare(a,b));
     get('[data-team-body]').innerHTML=filtered.map(r=>`<tr><td>${esc(r.name)} · ${esc(r.plate)}</td><td><select data-set="${rows.indexOf(r)}" aria-label="${esc(r.name)} 배차조">${['',...teams].map(t=>`<option value="${t}" ${(draft.get(key(r))||'')===t?'selected':''}>${t?t+'조':'미편성'}</option>`).join('')}</select></td><td>${esc(r.grade)}</td><td>${esc(r.block||'가용')}</td><td>${r.days}</td><td>${r.trips}</td><td>${r.units}</td><td>${r.multi}</td><td>${regions?r.regional:'확인 필요'}</td></tr>`).join('')||'<tr><td colspan="9">해당하는 기사가 없습니다.</td></tr>';
     get('[data-summary]').innerHTML=teams.map(t=>{

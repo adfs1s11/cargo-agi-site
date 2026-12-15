@@ -1,3 +1,4 @@
+import {matchMany} from '../core/multi-search.js';
 import {directoryDrivers} from '../core/driver-directory.js';
 import {partyKey,canRegisterParty as validParty,orderCustomer} from '../core/billing-names.js';
 import {loadDispatchReview,needsReviewBeforeAssignment,pendingReview,reviewLabels} from '../core/dispatch-review.js';
@@ -23,7 +24,7 @@ export async function renderPartyClosing(body,{month,side='sale',day=''}){
  const last=new Date(Number(month.slice(0,4)),Number(month.slice(5)),0).getDate();
  panel.innerHTML=`<div data-empty hidden><strong>매출처를 먼저 등록하세요</strong> <button class="btn btn-primary" data-first-register>매출처 등록·관리 열기</button></div><nav class="tabs"><a class="btn" href="#/sale-closing">매출 마감</a> <a class="btn" href="#/purchase-closing">매입 마감</a></nav><h3>${side==='sale'?'거래처별 마감 현황':'기사·소속회사별 매입 마감'}</h3><div class="form-grid">
  <label ${purchase?'':'hidden'}>마감 구분<select class="select" data-mode>${options(Object.entries(modes).filter(([mode])=>sideOf(mode)===side))}</select></label>
- <label data-picker hidden>기사명 · 차량번호 검색<input class="input" type="search" list="closing-driver-options" data-search-driver autocomplete="off"><datalist id="closing-driver-options"></datalist></label><label data-target-label>마감 대상<select class="select" data-target></select></label>
+ <label data-picker hidden>기사명 · 차량번호 검색<input class="input" type="search" list="closing-driver-options" data-search-driver autocomplete="off"><datalist id="closing-driver-options"></datalist><span data-driver-matches hidden></span></label><label data-target-label>마감 대상<select class="select" data-target></select></label>
  <label>운송 시작일<input class="input" type="date" data-from value="${esc(day||month+'-01')}"></label>
  <label>운송 종료일<input class="input" type="date" data-to value="${esc(day||month+'-'+last)}"></label></div>
  <p><button type="button" class="btn btn-primary" data-preview>기간 운송 조회</button> <button type="button" class="btn btn-primary" data-actual>실운송 검증</button> <button type="button" class="btn" data-history>기간 마감 이력</button> <button type="button" class="btn" data-register-open>${partyLabel} 등록·관리</button></p>
@@ -79,7 +80,12 @@ export async function renderPartyClosing(body,{month,side='sale',day=''}){
  const driverOptions=options([...byLabel].map(([label,id])=>[id,label]));
  panel.querySelector('datalist').innerHTML=[...byLabel.keys()].map(label=>'<option value="'+esc(label)+'"></option>').join('');
  el('search-driver').oninput=()=>{
-   const id=byLabel.get(el('search-driver').value)||'';
+   const field=el('search-driver'),id=byLabel.get(field.value)||'';
+   const matches=[...byLabel.keys()].filter(label=>matchMany(label,field.value));
+   panel.querySelector('datalist').innerHTML=matches.map(label=>'<option value="'+esc(label)+'"></option>').join('');
+   const choices=panel.querySelector('[data-driver-matches]');
+   choices.hidden=!!id||!field.value.trim();choices.innerHTML=matches.slice(0,50).map(label=>'<button class="btn btn-sm" type="button">'+esc(label)+'</button>').join('')||'일치하는 기사가 없습니다.';
+   choices.onclick=e=>{if(e.target.tagName==='BUTTON'){field.value=e.target.textContent;field.dispatchEvent(new Event('input'));}};
    if(el('target').value===id)return;
    el('target').value=id;
    if(id)el('target').dispatchEvent(new Event('change'));else {invalidate();overview.draw();}
@@ -93,7 +99,7 @@ export async function renderPartyClosing(body,{month,side='sale',day=''}){
    el('party-msg').textContent='명부의 소속명 일치 '+nf(ids.size)+'명 · 실제 마감 대상 기사를 확인한 뒤 등록하세요.';
  };
  function targets(){
-   const mode=el('mode').value;el('picker').hidden=mode!=='driver';el('target-label').hidden=mode==='driver';el('search-driver').value='';
+   const mode=el('mode').value;el('picker').hidden=mode!=='driver';el('target-label').hidden=mode==='driver';el('search-driver').value='';panel.querySelector('[data-driver-matches]').hidden=true;
    el('target').innerHTML='<option value="">대상 선택</option>'+(mode==='driver'?driverOptions:options(parties.filter(p=>p.kind===mode).map(p=>[p.id,p.name])));
  }
  async function registry(){

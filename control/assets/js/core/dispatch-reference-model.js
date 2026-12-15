@@ -1,3 +1,4 @@
+import {matchMany} from './multi-search.js';
 export const refText=v=>v==null?'':String(v).trim();
 export const nameKey=v=>refText(v).replace(/\s/g,'').toLocaleLowerCase();
 export function refFlags(text){const s=refText(text);return [/배차불가|배차금지/.test(s)?'배차 제한':'',/휴무|휴차/.test(s)?'휴무·휴차':'',/정비|장비변경/.test(s)?'장비 확인':'',/확인|조정|교육/.test(s)?'확인 필요':'',/우선|고정/.test(s)?'우선·고정':'',/테슬라|벤츠|KG|GM/.test(s)?'브랜드 조건':''].filter(Boolean);}
@@ -36,7 +37,7 @@ export function parseReferenceBook(wb){
  return {version:1,kind:sheets.some(s=>s.kind==='metro')?'metro':'regional',sheets};
 }
 export function matchReferenceDriver(name,drivers){const matches=drivers.filter(d=>nameKey(d.name)===nameKey(name));return matches.length===1?{state:'일치',driver:matches[0]}:{state:matches.length?'동명이인 확인':'명부 확인',driver:null};}
-export function filterReferenceRows(rows,{query='',flag='',direction='',date='',sort='source'}={}){const q=nameKey(query);let out=rows.filter(r=>(!q||nameKey([r.name,r.note,r.countNote,r.region,r.depot,r.vehicle,r.phone,r.group].join(' ')).includes(q))&&(!flag||(r.flags||[]).includes(flag))&&(!direction||r.direction===direction)&&(!date||r.date===date));if(sort==='name')out=out.slice().sort((a,b)=>a.name.localeCompare(b.name,'ko'));if(sort==='order'){
+export function filterReferenceRows(rows,{query='',flag='',direction='',date='',sort='source'}={}){const q=query.trim();let out=rows.filter(r=>(!q||matchMany(nameKey([r.name,r.note,r.countNote,r.region,r.depot,r.vehicle,r.phone,r.group].join(' ')), q))&&(!flag||(r.flags||[]).includes(flag))&&(!direction||r.direction===direction)&&(!date||r.date===date));if(sort==='name')out=out.slice().sort((a,b)=>a.name.localeCompare(b.name,'ko'));if(sort==='order'){
  const groups=new Map();
  for(const row of out){const key=row.date||row.direction||'';if(!groups.has(key))groups.set(key,[]);groups.get(key).push(row);}
  out=Array.from(groups.values()).flatMap(group=>group.sort((a,b)=>(a.order??Infinity)-(b.order??Infinity)));

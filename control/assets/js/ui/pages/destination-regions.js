@@ -1,3 +1,4 @@
+import {matchMany} from '../../core/multi-search.js';
 import {state} from '../../core/data.js';
 import {workspaceProfile,workspaceRpc} from '../../core/supabase-session.js';
 import {ensureReferenceHistory} from '../../core/supabase-cloud.js';
@@ -16,7 +17,7 @@ function mountRegionReview(view,{getRows,getRevision,commit,editing}) {
    const registered=new Set(getRows().map(mappingKey));
    const active=pending.filter(r=>!registered.has(mappingKey(r))&&!registered.has(mappingKey({...r,customer:''})));
    const q=search.value.trim().toLowerCase();
-   const shown=q?active.filter(r=>(r.customer+' '+r.destination).toLowerCase().includes(q)):active;
+   const shown=q?active.filter(r=>matchMany((r.customer+' '+r.destination).toLowerCase(), q)):active;
    const pages=Math.max(1,Math.ceil(shown.length/15));
    page=Math.min(page,pages-1);
    summary.textContent=loaded?`확인 필요 ${nf(active.length)}곳 · ${nf(active.reduce((n,r)=>n+r.records,0))}개 배차 기록${incomplete?' · 원본 입력 확인 '+nf(incomplete)+'행':''}`:'운영 배차 대조 중…';
@@ -68,7 +69,7 @@ export default async function renderDestinationRegions(view){
   if(!view.isConnected||view.regionRequest!==token)return;
   view.dataset.regionDirty=String(dirty||reviewEditing);
   review?.draw();
-  const found=rows.filter(r=>(!filter||r.status===filter)&&(!q||[r.customer,r.destination,r.note].join(' ').toLowerCase().includes(q)));
+  const found=rows.filter(r=>(!filter||r.status===filter)&&(!q||matchMany([r.customer,r.destination,r.note].join(' ').toLowerCase(), q)));
   page=Math.min(page,Math.max(0,Math.ceil(found.length/50)-1));
   $('#region-summary').textContent=`전체 ${nf(rows.length)}곳 · 자동 ${nf(rows.filter(r=>r.status==='자동').length)} · 확정 ${nf(rows.filter(r=>r.status==='확정').length)} · 확인필요 ${nf(rows.filter(r=>r.status==='확인필요').length)} · ${dirty?'미저장 변경 있음':`서버 ${revision}차`}`;
   $('#region-body').innerHTML=found.slice(page*50,page*50+50).map(r=>`<tr><td>${esc(r.customer||'공통')}</td><td>${esc(r.destination)}</td><td>${esc(r.region)}</td><td><span class="badge ${r.status==='확인필요'?'amber':'green'}">${esc(r.status)}</span></td><td>${esc(r.note)}</td><td>${editable?`<button class="btn btn-sm" data-region-edit="${rows.indexOf(r)}">수정</button>`:'조회 전용'}</td></tr>`).join('')||'<tr><td colspan="6">전환표가 없습니다. 기존 배차에서 만들거나 업로드하세요.</td></tr>';

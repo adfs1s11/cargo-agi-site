@@ -1,3 +1,4 @@
+import {matchMany} from '../../core/multi-search.js';
 import {primaryDriverId,directoryDrivers} from '../../core/driver-directory.js';
 import {renderDocumentDeadlines} from '../document-deadlines.js';
 import {countPanel} from '../equipment-safety-fields.js';
@@ -131,7 +132,7 @@ export default function renderSafety(view, ctx = {}, previousFilters = {}) {
         return true;
       });
     }
-    if (q) rows = rows.filter((r) => `${r.plateNo} ${r.driverName||''} ${r.company} ${r.upfitter} ${r.bodyType} ${r.ownership} ${r.memo}`.toLowerCase().includes(q));
+    if (q) rows = rows.filter((r) => matchMany(`${r.plateNo} ${r.driverName||''} ${r.company} ${r.upfitter} ${r.bodyType} ${r.ownership} ${r.memo}`.toLowerCase(), q));
     rows.sort((a, b) => (num(a.no) || 0) - (num(b.no) || 0) || String(a.plateNo).localeCompare(String(b.plateNo), 'ko'));
     return rows;
   };

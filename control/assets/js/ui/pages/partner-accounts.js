@@ -1,3 +1,4 @@
+import {matchMany} from '../../core/multi-search.js';
 import {workspaceProfile,workspaceRpc,issuePartnerAccount} from '../../core/supabase-session.js';
 
 import {driverIdentity,validDriverName} from '../../core/driver-master.js';
@@ -62,10 +63,10 @@ function detailTable(area,company,rows,mode){
   const body=table.createTBody(),empty=document.createElement('p');
   function draw(){
     body.replaceChildren();
-    const filter=plateKey(search.value);
+    const filter=search.value.trim();
     for(const r of rows){
       const name=isDriver?r.name:r.driver,plate=isDriver?r.vehicleNo:r.plateNo;
-      if(filter&&![name,plate].some(value=>plateKey(value).includes(filter)))continue;
+      if(filter&&!matchMany([name,plate].map(value=>plateKey(value)).join(' '), filter))continue;
       const tr=body.insertRow();
       const primary=cell(tr,'');
       const value=isDriver?name:plate;
@@ -104,7 +105,7 @@ export default async function render(view){
   view.innerHTML=`<section class="card card-pad partner-admin"><div class="row-between"><h2>협력사 계정 관리</h2>
     <a class="btn" href="./partner/" target="_blank" rel="noopener">협력사 로그인 화면 ↗</a></div>
     <div class="row"><button class="btn btn-primary" data-add-company disabled>협력사 추가</button>
-    <button class="btn" data-new disabled>이메일 아이디 등록</button>
+    <button class="btn" data-new disabled>담당자 등록</button>
     <button class="btn" data-refresh>새로고침</button><a class="btn" href="#/partner-orders">협력사 오더</a></div>
     <form data-company hidden><div class="row">
     <label>협력사명 <input class="input" name="partner" maxlength="60" list="affiliations" required autocomplete="off" placeholder="기존 소속 선택 또는 직접 입력"></label>
@@ -113,12 +114,12 @@ export default async function render(view){
     </div><p class="small muted">기사·차량에 등록한 소속명과 동일하게 입력하세요. 저장하면 오더 전달과 담당자 등록에서 선택할 수 있습니다.</p></form>
     <form data-create hidden><h3>새 담당자 등록</h3><div class="row">
     <label>협력사 <select class="select" name="company" required></select></label>
-    <label>이메일 아이디 <input class="input" type="email" name="email" maxlength="254" required autocomplete="off"></label>
-    <label>문자 인증 휴대폰 <input class="input" type="tel" name="phone" required></label>
+    <label>설정·복구 이메일 <input class="input" type="email" name="email" maxlength="254" required autocomplete="off"></label>
+    <label>로그인·문자 인증 휴대폰 <input class="input" type="tel" name="phone" required></label>
     <button class="btn btn-primary">등록 링크 발급</button><button type="button" class="btn" data-cancel>취소</button></div></form>
     <p role="status" data-status></p><div data-link></div>
-    <div class="scroll-x"><table class="data"><thead><tr><th>협력사</th><th>기사 · 차량 조회</th><th>이메일 아이디</th><th>문자 인증 휴대폰</th><th>상태</th><th>계정 관리</th></tr></thead><tbody></tbody></table></div>
-    <p>담당자는 처음 받은 등록 링크에서 비밀번호를 설정합니다. 로그인할 때마다 등록된 휴대폰으로 인증번호를 받습니다.</p>
+    <div class="scroll-x"><table class="data"><thead><tr><th>협력사</th><th>기사 · 차량 조회</th><th>설정·복구 이메일</th><th>로그인·문자 인증 휴대폰</th><th>상태</th><th>계정 관리</th></tr></thead><tbody></tbody></table></div>
+    <p>담당자는 처음 받은 등록 링크에서 비밀번호를 설정합니다. 등록된 휴대폰 번호와 비밀번호를 입력한 후 문자 인증을 진행합니다.</p>
     </section>`;
   const find=s=>view.querySelector(s),body=find('tbody'),create=find('[data-create]'),status=find('[data-status]'),linkBox=find('[data-link]'),add=find('[data-new]'),refresh=find('[data-refresh]');
   const companyForm=find('[data-company]'),newCompany=find('[data-add-company]');

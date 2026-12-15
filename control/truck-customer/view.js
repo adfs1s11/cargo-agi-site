@@ -1,3 +1,4 @@
+import {matchMany} from '../assets/js/core/multi-search.js';
 // Shared presentation only. Authorization and vehicle scope remain server-enforced.
 export const STAGES = ['입항·하역','검수','운송','도착'];
 export const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -20,7 +21,7 @@ export function filterRows(rows, {q='',brand='',customer='',stage='',from='',to=
   q=q.trim().toLowerCase();
   return rows.filter(r => (!brand || r.brand===brand) && (!customer || r.customer===customer) && (!stage || currentStage(r)===stage)
     && (!from || String(r.eta||'')>=from) && (!to || (!!r.eta && String(r.eta)<=to))
-    && (!q || ['vin','bl','contract','model','vessel','voyage','origin','destination','customer'].some(k => String(r[k]||'').toLowerCase().includes(q))));
+    && (!q || ['vin','bl','contract','model','vessel','voyage','origin','destination','customer'].map(k=>r[k]).some(v=>matchMany(v,q))));
 }
 export function stageCounts(rows){return STAGES.map(name=>{const counts={name,완료:0,생략:0,대기:0};rows.forEach(r=>counts[stageOf(r,name).status]++);return counts;});}
 export function vesselGroups(rows){const groups=new Map();for(const row of rows){const key=JSON.stringify([row.vessel||'',row.voyage||'',row.eta||'']);if(!groups.has(key))groups.set(key,{vessel:row.vessel||'선박 미입력',eta:row.eta,voyage:row.voyage||'항차 미정',rows:[]});groups.get(key).rows.push(row);}return [...groups.values()];}

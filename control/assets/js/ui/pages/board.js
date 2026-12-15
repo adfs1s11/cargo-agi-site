@@ -1,3 +1,4 @@
+import {matchMany} from '../../core/multi-search.js';
 import {reviewVersion,setupSheetWatch} from '../board-sheet-watch.js';
 import {directoryDrivers} from '../../core/driver-directory.js';
 import {readOrderNames} from '../../core/billing-names.js';
@@ -250,7 +251,7 @@ export default async function renderBoard(view, ctx = {}) {
     <div id="board-sheet-watch" hidden></div>
     <div class="board-toolbar card">
       <div class="board-toolbar-line">
-        ${searchInput('f-q', '거래처·도착지·차대번호·기사·차량번호 검색', ui.q)}
+        ${searchInput('f-q', '거래처·도착지·VIN·기사·차량 검색 (복수는 쉼표)', ui.q)}
         <div class="date-range">${icon('calendar')}<input class="input input-sm" type="date" id="f-from" aria-label="조회 시작일" value="${ui.from}"><span class="muted">~</span><input class="input input-sm" type="date" id="f-to" aria-label="조회 종료일" value="${ui.to}"></div><button type="button" class="btn btn-sm" id="board-read">배차 조회</button><small class="muted" id="board-read-time"></small><span id="board-dates-note" role="alert"></span>
         <div class="seg" id="range-seg">
           <button data-range="today" class="${relative?.mode==='today' ? 'active' : ''}">오늘</button>
@@ -544,7 +545,7 @@ export default async function renderBoard(view, ctx = {}) {
     if(tokens.length)rows=rows.filter(r=>{
       const effective=effectiveRow(r);
       const text=[r.customer,orderCustomer(r.customer),r.destination,r.vin,effective.driver,effective.vehicleNo,r.model,r.origin,r.brand,transportBrand(r),brandSearchText(r)].filter(Boolean).join(' ').toLowerCase();
-      return tokens.every(token=>text.includes(token));
+      return matchMany(text, ui.q);
     });
     const va = (r) => {
       if (ui.sort === 'date') return `${r.date} ${r.sheet || ''} ${String(r.rowNumber || 0).padStart(6, '0')}`;

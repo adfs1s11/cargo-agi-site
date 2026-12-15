@@ -1,3 +1,4 @@
+import {matchMany} from '../core/multi-search.js';
 import {esc,nf,openModal,confirmBox,todayStr,toast} from '../core/utils.js';
 import {workspaceRpc} from '../core/supabase-session.js';
 import {confirmSupabaseSaved} from '../core/supabase-cloud.js';
@@ -46,8 +47,8 @@ export function openActualReview(from,to=from,after=()=>{}){
       const normal=r=>!r.kept&&!r.done&&!r.blocked&&r.peers===1&&r.day<=todayStr();
       function reset(){picked.clear();page=0;draw();}
       function draw(){
-        const filter=get('filter').value,needle=key(get('search').value);
-        const list=(filter==='archive'?excluded:rows).filter(r=>({wait:!r.done,multi:r.peers>1,ready:normal(r),done:r.done,all:true,archive:true})[filter]&&key([short(r),r.customer,r.model,r.reason,r.keptDriver].join(' ')).includes(needle));
+        const filter=get('filter').value,needle=get('search').value.trim();
+        const list=(filter==='archive'?excluded:rows).filter(r=>({wait:!r.done,multi:r.peers>1,ready:normal(r),done:r.done,all:true,archive:true})[filter]&&matchMany(key([short(r),r.customer,r.model,r.reason,r.keptDriver].join(' ')), needle));
         const part=list.slice(page*limit,(page+1)*limit);
         get('controls').hidden=!edit()||filter==='archive';
         get('sum').textContent='확인 '+nf(rows.filter(r=>r.done).length)+' / '+nf(rows.length)+'건 · 중복 '+nf(rows.filter(r=>r.peers>1).length)+'행 · 제외 '+nf(excluded.length)+'건';

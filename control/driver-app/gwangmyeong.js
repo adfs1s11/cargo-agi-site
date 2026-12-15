@@ -1,3 +1,4 @@
+import {matchMany} from '../assets/js/core/multi-search.js';
 import {scanPortPhoto,scanYardFrame} from './port-work.js?v=20261211-gm-load';
 
 export function labelVins(raw){
@@ -72,7 +73,7 @@ export function renderGwangmyeong(host,{rpc,signal,onDirty}){
     }
     q('[data-turn]').textContent=group.nextTurn+'회전 상차 · 이번 선택 '+selected.size+'대';
     const buttons=document.createDocumentFragment(),query=q('[data-search]').value.trim().toUpperCase();
-    for(const car of group.cars.filter(c=>c.vin.includes(query))){
+    for(const car of group.cars.filter(c=>matchMany(c.vin, query))){
       const b=el('button','');b.type='button';b.className='secondary';b.disabled=car.claimed||car.locked||selected.has(car.vin);
       b.append(el('strong',car.vin.slice(-6)+' · '+(car.model||'차종 미입력')),el('small',car.vin+' · '+(car.claimed?'상차 완료':car.locked?'배차팀 확인':selected.has(car.vin)?'선택됨':'미상차')));
       b.onclick=()=>choose(car.vin,'list');buttons.append(b);

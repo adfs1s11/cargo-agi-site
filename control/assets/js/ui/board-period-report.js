@@ -1,3 +1,4 @@
+import {matchMany} from '../core/multi-search.js';
 import {driverExportFields} from '../core/driver-master.js';
 import {orderCustomer,readOrderNames} from '../core/billing-names.js';
 import {loadDispatchReview,pendingReview,reviewLabels,reviewNotice} from '../core/dispatch-review.js';
@@ -62,13 +63,13 @@ function count(t,item){
   if(item.kind==='pending')t[item.review?'followup':'pending']+=item.units;
 }
 export function summarizeReport(items,filter) {
-  const terms=filter.search.split(/[,，\n]/).map(norm).filter(Boolean);
+  const terms=filter.search.split(/[,，;；|\t\r\n]/).map(norm).filter(Boolean);
   const rows=[],total=totals(),groups={destination:new Map(),region:new Map(),brand:new Map()};
   for(const item of items){
     if(filter.region&&item.region!==filter.region)continue;
     if(filter.brands.size&&!filter.brands.has(item.brand))continue;
     const place=norm(item.destination);
-    if(terms.length&&!terms.some(term=>place.includes(term)))continue;
+    if(terms.length&&!matchMany(place,filter.search))continue;
     if(filter.exact&&place!==filter.exact)continue;
     rows.push(item);count(total,item);
     for(const dim of Object.keys(dimensions)){
@@ -153,7 +154,7 @@ export function renderPeriodReport(view,date){
     if(!period)return;
     updateBrandSelection();
     result=summarizeReport(items,{region:region.value,brands:selectedBrands,search:search.value,exact});
-    const terms=search.value.split(/[,，\n]/).map(s=>s.trim()).filter(Boolean);
+    const terms=search.value.split(/[,，;；|\t\r\n]/).map(s=>s.trim()).filter(Boolean);
     const names=terms.map(s=>s.replace(/\s*전시장$/,'').trim()||s);
     widen.hidden=!terms.some((t,i)=>t!==names[i]);
     placeNames.textContent='지역명으로 넓혀 보기 · '+names.join(', ');

@@ -1,6 +1,6 @@
 import { sharedOnlineMode } from '../core/shared-auth.js';
 import { login, sharedMode, needsLocalSetup, createLocalAccount } from '../core/auth.js';
-import {staffPhoneLogin,supabaseMode,resetWorkspacePassword,workspaceProfile} from '../core/supabase-session.js';
+import {staffPhoneLogin,supabaseMode,workspaceProfile} from '../core/supabase-session.js';
 import {firstPage} from '../core/workspace-access.js';
 
 export default function renderLogin(view) {
@@ -21,14 +21,12 @@ export default function renderLogin(view) {
     view.querySelector('h2').textContent='직원 개인 로그인';
     view.querySelector('h2 + p').textContent='휴대폰 번호와 비밀번호를 입력한 뒤 문자로 본인 확인을 합니다.';
     view.querySelector('label[for="login-id"]').textContent='휴대폰 번호';
-    const input=view.querySelector('#login-id');input.type='text';input.maxLength=254;input.placeholder='010-0000-0000';input.autocapitalize='none';input.spellcheck=false;
-    view.querySelector('.login-note').textContent='인증 후 최대 24시간 유지됩니다. 공용 PC에서는 꼭 로그아웃하세요. 전환 전 직원은 기존 아이디나 이메일을 사용할 수 있습니다.';
+    const input=view.querySelector('#login-id');input.type='tel';input.maxLength=13;input.placeholder='010-0000-0000';input.autocapitalize='none';input.spellcheck=false;
+    view.querySelector('.login-note').textContent='인증 후 최대 24시간 유지됩니다. 공용 PC에서는 꼭 로그아웃하세요. 비밀번호를 잊으셨다면 관리자에게 재발급을 요청하세요.';
     const notice=sessionStorage.getItem('mmtc.login.notice');sessionStorage.removeItem('mmtc.login.notice');
     resumeExpiredSession=notice==='expired';
     if(notice)view.querySelector('#login-error').textContent=notice==='denied'?'직원 접근 권한을 확인해 주세요. 관리자에게 문의하세요.':'로그인 유효기간이 끝났습니다. 다시 로그인하면 선택한 메뉴로 돌아갑니다.';
-    const recovery=document.createElement('button');recovery.type='button';recovery.id='login-recovery';recovery.className='btn btn-ghost';recovery.textContent='비밀번호 재설정 메일 받기';
-    view.querySelector('#login-submit').after(recovery);
-    recovery.textContent='기존 이메일 계정 비밀번호 재설정';
+    view.querySelector('#login-submit').textContent='인증번호 받기';
     view.querySelector('#login-error').insertAdjacentHTML('beforebegin',`<div id="staff-sms" hidden>
       <div id="staff-code-step"><p>문자 발송 후 5분 안에 인증과 첫 비밀번호 설정을 마쳐 주세요.</p>
       <label for="staff-code">문자 인증번호</label><input id="staff-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}">
@@ -37,12 +35,7 @@ export default function renderLogin(view) {
       <label for="staff-repeat">새 비밀번호 확인</label><input id="staff-repeat" type="password" autocomplete="new-password" maxlength="72"></div>
       <button id="staff-back" class="btn" type="button">다시 로그인 · 문자 재요청</button></div>`);
     view.querySelector('#staff-back').onclick=()=>{if(!view.querySelector('#login-submit').disabled)renderLogin(view)};
-    recovery.onclick=async()=>{
-      const message=view.querySelector('#login-error');recovery.disabled=true;message.textContent='';
-      try{if(!input.value.includes('@'))throw Error('아이디 계정은 이메일 재설정을 지원하지 않습니다. 발급한 관리자에게 문의하세요.');message.textContent=await resetWorkspacePassword(input.value);}
-      catch(e){message.textContent=e.name==='TimeoutError'?'발송 결과를 확인하지 못했습니다. 메일함을 먼저 확인해 주세요.':e.message;}
-      finally{recovery.disabled=false;}
-    };
+
   }
   const setup=needsLocalSetup();
   if(setup){
@@ -63,7 +56,8 @@ export default function renderLogin(view) {
       const id=view.querySelector('#login-id').value,password=view.querySelector('#login-password').value;
       let signedIn=false;
       const phone=id.trim().replace(/[ -]/g,'');
-      if(supabaseMode()&&(/^010[0-9]{8}$/.test(phone)||challenge)){
+      if(supabaseMode()){
+        if(!/^010[0-9]{8}$/.test(phone))throw Error('등록된 휴대폰 번호 11자리를 입력하세요.');
         const code=view.querySelector('#staff-code'),fresh=view.querySelector('#staff-new'),repeat=view.querySelector('#staff-repeat');
         if(!challenge){
           button.textContent='인증번호 요청 중…';
@@ -72,7 +66,7 @@ export default function renderLogin(view) {
           view.querySelector('#login-id').readOnly=true;
           const old=view.querySelector('#login-password');old.value='';old.disabled=true;old.hidden=true;
           view.querySelector('label[for="login-password"]').hidden=true;
-          view.querySelector('#login-recovery').hidden=true;
+
           view.querySelector('#staff-sms').hidden=false;code.required=true;
           if(!challenge.first)view.querySelector('#staff-code-step p').textContent='본인 휴대폰으로 보낸 인증번호를 5분 안에 입력하세요.';
           code.focus();return;
@@ -110,6 +104,6 @@ export default function renderLogin(view) {
       }
       location.reload();
     } catch (e) { error.textContent = e.message || '로그인에 실패했습니다. 연결 상태를 확인하세요.'; }
-    finally { button.disabled = false;button.textContent=challenge?(challenge.checked?'비밀번호 변경 후 로그인':challenge.first?'문자 인증 확인':'인증하고 로그인'):needsLocalSetup()?'계정 설정 후 로그인':'로그인'; }
+    finally { button.disabled = false;button.textContent=challenge?(challenge.checked?'비밀번호 변경 후 로그인':challenge.first?'문자 인증 확인':'인증하고 로그인'):needsLocalSetup()?'계정 설정 후 로그인':supabaseMode()?'인증번호 받기':'로그인'; }
   };
 }

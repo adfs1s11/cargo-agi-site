@@ -1,3 +1,4 @@
+import {matchMany} from '../core/multi-search.js';
 import {esc,icon} from '../core/utils.js';
 import {visibleMenuGroups,parseHash} from './shell.js';
 import {state} from '../core/data.js';
@@ -22,13 +23,13 @@ export function renderWorkMenu(view) {
     <details class="wm-shortcuts"><summary>자주 쓰는 조회 조건</summary><div></div></details></section>`;
   const input = view.querySelector('input'), quick = view.querySelector('.wm-shortcuts');
   function draw() {
-    const q = searchable(input.value.trim());
+    const q = input.value.trim();
     let count = 0;
     const sections = groups.map(group => {
       const blocks = group.tasks.map(task => {
         const oldNames={'drivers':'기사 관리·평가','evaluation':'기사 관리·평가','fleet':'가용 차량·스케줄','schedule':'가용 차량·스케줄','customer-share':'고객 안내·도착 권역','destination-regions':'고객 안내·도착 권역','vehicle-safety':'차량 점검·안전계획서','safety':'차량 점검·안전계획서'};
         const items = task.items.filter(item =>
-          searchable([group.group,task.label,item.label,item.description,oldNames[item.id]].join(' ')).includes(q));
+          matchMany(searchable([group.group,task.label,item.label,item.description,oldNames[item.id]].join(' ')), q));
         count += items.length;
         if (!items.length) return '';
         const title = task.items.length > 1 ? `<h4>${esc(task.label)}</h4>` : '';
@@ -40,7 +41,7 @@ export function renderWorkMenu(view) {
     });
     view.querySelector('[data-wm-groups]').innerHTML = sections.join('');
     const matches = shortcuts.filter(([id,label,,extra]) =>
-      allowed.has(id) && (!extra || allowed.has(extra)) && searchable(label).includes(q));
+      allowed.has(id) && (!extra || allowed.has(extra)) && matchMany(searchable(label), q));
     quick.hidden = !matches.length;
     if (q || !input.value) quick.open = Boolean(q && matches.length);
     quick.querySelector('div').innerHTML = matches.map(([id,label,query]) => {

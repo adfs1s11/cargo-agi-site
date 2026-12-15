@@ -1,3 +1,4 @@
+import {matchMany} from '../core/multi-search.js';
 import {directoryDrivers} from '../core/driver-directory.js';
 import * as db from '../core/db.js';
 import {state,reloadStores} from '../core/data.js';
@@ -50,7 +51,7 @@ export function openUsageEditor(onSaved,{driverId='',day=todayStr()}={}) {
         }).join('');
         filter();
       }
-      function filter(){const q=search.value.trim().toLowerCase();for(const row of body.rows)row.hidden=![row.cells[0],row.cells[1]].some(c=>c.textContent.toLowerCase().includes(q));}
+      function filter(){const q=search.value.trim().toLowerCase();for(const row of body.rows)row.hidden=!matchMany([row.cells[0],row.cells[1]].map(c=>c.textContent.toLowerCase()).join(' '), q);}
       function edits(){return [...body.querySelectorAll('select')].filter(s=>s.value!==s.dataset.before).map(s=>({id:s.dataset.driver,before:s.dataset.before,value:s.value}));}
       field.onchange=()=>{if(!validDate(field.value)||field.value>todayStr()||edits().length){field.value=date;status.textContent='현재 날짜의 입력을 저장한 후 오늘 또는 이전 날짜를 선택하세요.';return;}date=field.value;status.textContent='';draw();};
       search.oninput=filter;draw();

@@ -1,3 +1,5 @@
+import {installSearchInputs} from '../assets/js/core/multi-search.js';
+installSearchInputs();
 import {setupContactLogin} from '../customer/contact-login.js?v=20261210-share-login';
 import {customerEndpoint} from '../assets/js/core/customer-endpoint.js?v=20261203-portal';
 import {dashboard,table,filterRows,stageOptions,printReport} from './view.js?v=volvo1215';

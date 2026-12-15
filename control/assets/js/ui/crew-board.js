@@ -1,3 +1,4 @@
+import {matchMany} from '../core/multi-search.js';
 import {state} from '../core/data.js';
 import {mergePerformanceRows} from '../core/transport-performance.js';
 import {crewAudit,activeTransport,crewLabels} from '../core/crew-set.js';
@@ -38,7 +39,7 @@ export async function renderCrewBoard(view,date){
   let kind='all',page=0;
   const search=view.querySelector('[data-search]'),body=view.querySelector('tbody'),buttons=[...view.querySelectorAll('[data-kind]')];
   function draw(){
-    const q=norm(search.value),matches=items.filter(i=>(kind==='all'||i.kind===kind)&&(!q||[i.row.driver,i.row.vehicleNo,i.row.vin].some(v=>norm(v).includes(q))));
+    const q=search.value.trim(),matches=items.filter(i=>(kind==='all'||i.kind===kind)&&(!q||matchMany([i.row.driver,i.row.vehicleNo,i.row.vin].map(v=>norm(v)).join(' '), q)));
     const start=page*50,visible=matches.slice(start,start+50);
     body.innerHTML=visible.map(({kind:k,row:r,detail})=>`<tr><td><strong class="badge ${k==='ready'?'green':k==='conflict'?'red':'gray'}">${labels[k]}</strong></td>${[r.driver,r.vehicleNo,r.turn,r.vin,[r.origin,r.destination].filter(Boolean).join(' → '),k==='ready'?'':detail].map(v=>'<td>'+esc(v||'—')+'</td>').join('')}</tr>`).join('')||'<tr><td colspan="7">조건에 맞는 운송이 없습니다.</td></tr>';
     view.querySelector('[role=status]').textContent=matches.length?nf(matches.length)+'건 중 '+nf(start+1)+'–'+nf(start+visible.length)+'건':'0건';

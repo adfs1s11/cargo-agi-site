@@ -18,7 +18,7 @@ async function request(path,body,token=session,method='POST'){
   const data=await res.json().catch(()=>null);
   if(!res.ok){
     if(token&&token===session&&[401,403].includes(res.status))clearSession();
-    throw Error((path.endsWith('/partner-sms') && typeof data?.error==='string' && /[가-힣]/.test(data.error))?data.error:res.status===429?'요청이 많습니다. 잠시 후 다시 시도하세요.':
+    throw Error(((path.endsWith('/partner-sms')||path.endsWith('/mobile-login')) && typeof data?.error==='string' && /[가-힣]/.test(data.error))?data.error:res.status===429?'요청이 많습니다. 잠시 후 다시 시도하세요.':
       path.startsWith('/auth/')?'등록 이메일과 비밀번호를 확인하세요.':
       (data?.message&&/[가-힣]/.test(data.message)?data.message:'조회 권한 또는 서버 연결을 확인하세요.'));
   }
@@ -85,21 +85,21 @@ $('enroll').onsubmit=async e=>{
     await request('/auth/v1/user',{password:form.elements.password.value},setupToken,'PUT');
     try{await request('/auth/v1/logout?scope=local',{},setupToken);}catch{}
     setupToken='';form.reset();form.hidden=true;$('login').hidden=false;
-    $('message').textContent='비밀번호가 설정되었습니다. 담당자 이메일로 로그인하세요.';
+    $('message').textContent='비밀번호가 설정되었습니다. 휴대폰 번호로 로그인하세요.';
   }catch{ $('message').textContent='등록 링크의 유효기간과 비밀번호 조건을 확인하세요. 만료되었다면 이메일로 재설정하세요.';
     $('login').hidden=false;
   }finally{button.disabled=false;}
 };
 $('recover').onclick=async e=>{
-  const email=$('login').elements.email;if(!email.reportValidity())return;
+  const email=prompt('비밀번호 재설정 링크를 받을 등록 이메일을 입력하세요.')?.trim();if(!email)return;
   e.target.disabled=true;
-  try{$('message').textContent=await requestPasswordRecovery(email.value,config);}
+  try{$('message').textContent=await requestPasswordRecovery(email,config);}
   catch(err){showError(err);}finally{$('recover').disabled=false;}
 };
 $('login').onsubmit=async e=>{
   e.preventDefault();const f=e.currentTarget,button=f.querySelector('button');button.disabled=true;
-  const email=f.elements.email.value.trim().toLowerCase();
-  try{const data=await request('/auth/v1/token?grant_type=password',{email,password:f.elements.password.value},'');
+  const phone=f.elements.phone.value.replace(/[ -]/g,'');
+  try{const data=await request('/functions/v1/mobile-login',{scope:'partner',action:'start',phone,password:f.elements.password.value},'');
     f.elements.password.value='';session=data.access_token;expires=Date.now()+data.expires_in*1000;
     clearTimeout(timer);timer=setTimeout(()=>{clearSession();$('message').textContent='다시 로그인하세요.';},Math.max(0,expires-Date.now()));
     $('login').hidden=true;$('sms').hidden=false;await sendCode();

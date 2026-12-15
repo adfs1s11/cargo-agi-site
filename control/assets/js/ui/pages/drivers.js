@@ -1,3 +1,4 @@
+import {matchMany} from '../../core/multi-search.js';
 import {gradeLabel} from '../../core/system-use.js';
 import {openDirectoryReview} from '../driver-directory-review.js';
 import {directoryDrivers,directoryKey} from '../../core/driver-directory.js';
@@ -120,7 +121,7 @@ export default function renderDrivers(view,ctx={}) {
     let rows = roster.filter((d) => (!ui.status || d.status === ui.status) && (!ui.fleet || fleetClass(d,state.equipment,state.settings.fleet).code===ui.fleet));
     if(ui.metro)rows=rows.filter(d=>metroIds.has(d.id));
     if(ui.department)rows=rows.filter(d=>departmentMatch(d,ui.department)||fleetLinks.driver(d).vehicles.some(e=>departmentMatch(e,ui.department)));
-    if (q) rows = rows.filter((d) => `${d.name} ${affiliation(d)} ${d.phone} ${d.vehicleNo} ${d.type} ${(d.aliases || []).join(' ')}`.toLowerCase().includes(q));
+    if (q) rows = rows.filter((d) => matchMany(`${d.name} ${affiliation(d)} ${d.phone} ${d.vehicleNo} ${d.type} ${(d.aliases || []).join(' ')}`.toLowerCase(), q));
     rows.sort((a, b) => {
       const sa = scoreMap.get(a.id)?.total || 0;
       const sb = scoreMap.get(b.id)?.total || 0;

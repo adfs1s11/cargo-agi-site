@@ -1,3 +1,4 @@
+import {matchMany} from '../core/multi-search.js';
 import {esc,nf,exportXlsx,todayStr} from '../core/utils.js';
 import {workspaceRpc,workspaceProfile} from '../core/supabase-session.js';
 import {evaluationMonthRange} from '../core/evaluation-period.js';
@@ -24,7 +25,7 @@ export function renderRateTable(body,rates,{side='',edit,upload}={}){
  }
  let found=[];
  function draw(){const day=$('rt-date').value||todayStr(),selected=$('rt-side').value,q=$('rt-search').value.trim().toLowerCase(),status=$('rt-status').value;
-  found=rates.filter(r=>(!selected||r.side===selected)&&(!status||rateState(r,day)===status)&&(!q||[r.name,...RATE_FIELDS.map(k=>r[k])].join(' ').toLowerCase().includes(q)));
+  found=rates.filter(r=>(!selected||r.side===selected)&&(!status||rateState(r,day)===status)&&(!q||matchMany([r.name,...RATE_FIELDS.map(k=>r[k])].join(' ').toLowerCase(), q)));
   const n=s=>found.filter(r=>rateState(r,day)===s).length;
   $('rt-summary').textContent=`조회 ${found.length}건 · 적용 중 ${n('적용 중')} · 적용 예정 ${n('적용 예정')} · 기간 종료 ${n('기간 종료')} · 중지 ${n('중지')}`;
   const registered=rates.some(r=>!selected||r.side===selected);

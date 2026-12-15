@@ -1,3 +1,4 @@
+import {matchMany} from '../../core/multi-search.js';
 import {picker,bindIncidentLinks} from '../incident-links.js';
 import {ensureWorkspaceStores,confirmSupabaseSaved} from '../../core/supabase-cloud.js';
 import {supabaseMode,workspaceProfile} from '../../core/supabase-session.js';
@@ -224,7 +225,7 @@ export default function renderIncidents(view) {
     const q = ui.q.trim().toLowerCase();
     let rows = state.incidents.filter((i) => (allTypes || !ui.type || i.type === ui.type) && (!ui.status || i.status === ui.status || (ui.status==='unlinked' && i.status==='history' && !i.driverId)));
     if(ui.grade)rows=rows.filter(i=>ui.grade==='pending'?i.gradePending||(!i.accidentGrade&&i.type==='사고'):String(i.accidentGrade)===ui.grade);
-    if (q) rows = rows.filter((i) => [i.driverName,i.vehicleNo,i.description,i.customer,i.vin,i.request,i.report?.historySource?.reference,i.report?.historySource?.match,incidentTypeLabel(i.type),...reportFields.map(([k])=>historyReport(i)?.[k])].join(' ').toLowerCase().includes(q));
+    if (q) rows = rows.filter((i) => matchMany([i.driverName,i.vehicleNo,i.description,i.customer,i.vin,i.request,i.report?.historySource?.reference,i.report?.historySource?.match,incidentTypeLabel(i.type),...reportFields.map(([k])=>historyReport(i)?.[k])].join(' ').toLowerCase(), q));
     return rows.sort((a, b) => String(b.date).localeCompare(String(a.date)) || String(b.createdAt).localeCompare(String(a.createdAt)));
   };
 

@@ -1,3 +1,4 @@
+import {matchMany} from '../core/multi-search.js';
 import {buildTeslaPoolReport,poolRegistrationRows,completedPoolWorkbook} from '../core/tesla-pool-report.js';
 import {state} from '../core/data.js';
 import {ensureWorkspaceStores,supabaseReviewBasis} from '../core/supabase-cloud.js';
@@ -12,8 +13,8 @@ function displayRegistry(el,rows,asOf,basis){
   const tabsEl=el.querySelector('[data-tabs]');
   const counts=Object.fromEntries(tabs.map(t=>[t,t==='전체'?rows.length:rows.filter(r=>r.status===t).length]));
   const render=()=>{
-    const q=search.value.replace(/\s/g,'').toLowerCase();
-    visible=rows.filter(r=>(active==='전체'||active===r.status)&&(r.plate+' '+r.driver).replace(/\s/g,'').toLowerCase().includes(q));
+    const q=search.value.trim().toLowerCase();
+    visible=rows.filter(r=>(active==='전체'||active===r.status)&&matchMany((r.plate+' '+r.driver).replace(/\s/g,'').toLowerCase(), q));
     for(const tab of tabsEl.querySelectorAll('button')){
       const selected=tab.dataset.tab===active;
       tab.setAttribute('aria-pressed',String(selected));tab.className='btn '+(selected?'btn-primary':'btn-ghost');

@@ -1,8 +1,9 @@
+import {matchMany} from '../assets/js/core/multi-search.js';
 export const NOTICE_CATEGORIES=['사고 전파','브랜드별 출고 주의사항','기타 공지'];
 export const noticeCategory=n=>NOTICE_CATEGORIES.includes(n.category)?n.category:['사고 사례','사고'].includes(n.category)?NOTICE_CATEGORIES[0]:NOTICE_CATEGORIES[2];
 export function noticeList(rows,{category='',brand='',query='',unread=false}={}){
  const q=query.trim().toLocaleLowerCase();
- return rows.filter(n=>(!category||noticeCategory(n)===category)&&(!brand||n.brand===brand)&&(!unread||!n.read)&&(!q||[n.title,n.summary,n.body,n.brand].join(' ').toLocaleLowerCase().includes(q)))
+ return rows.filter(n=>(!category||noticeCategory(n)===category)&&(!brand||n.brand===brand)&&(!unread||!n.read)&&(!q||matchMany([n.title,n.summary,n.body,n.brand].join(' ').toLocaleLowerCase(), q)))
  .sort((a,b)=>Number(!!b.important&&!b.read)-Number(!!a.important&&!a.read)||Number(!!b.pinned)-Number(!!a.pinned)||Number(!!a.read)-Number(!!b.read)||String(b.updated_at||'').localeCompare(String(a.updated_at||''))||String(a.id).localeCompare(String(b.id)));
 }
 export function validateNotice(input){

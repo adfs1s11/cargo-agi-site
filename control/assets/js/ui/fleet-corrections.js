@@ -1,3 +1,4 @@
+import {matchMany} from '../core/multi-search.js';
 import {state,saveEquipment,correctDriverIdentities} from '../core/data.js';
 import {confirmSupabaseSaved} from '../core/supabase-cloud.js';
 import {supabaseMode} from '../core/supabase-session.js';
@@ -40,8 +41,8 @@ export function mountFleetCorrections(host){
  const get=name=>host.querySelector('[data-'+name+']'),note=host.querySelector('[role=status]');let shown=[],busy=false;
  get('date').value=todayStr();
  function draw(){
-  const kind=get('kind').value,q=norm(get('search').value);
-  shown=candidates(kind).filter(r=>norm([r.d?.name,r.d?.company,r.d?.type,r.plate,r.e?.company].join(' ')).includes(q));
+  const kind=get('kind').value,q=get('search').value.trim();
+  shown=candidates(kind).filter(r=>matchMany(norm([r.d?.name,r.d?.company,r.d?.type,r.plate,r.e?.company].join(' ')), q));
   get('list').innerHTML='<div class="table-scroll"><table class="data"><thead><tr><th><label><input type="checkbox" data-select-all aria-label="표시된 후보 전체 선택"> 선택</label></th><th>차량번호</th><th>기사</th><th>소속·구분</th><th>'+(kind==='identity'?'저장할 기사명 · 소속':'현재 적재량 · 상태')+'</th></tr></thead><tbody>'+shown.map((r,i)=>'<tr><td><input type="checkbox" value="'+i+'" aria-label="'+esc(r.plate)+' 선택"></td><td>'+esc(r.plate)+'</td><td>'+esc(r.d?.name||r.e?.driverName||'미연결')+'</td><td>'+esc([r.d?.company||r.e?.company,r.d?.type].filter(Boolean).join(' · '))+'</td><td>'+esc(r.next?[r.next.name,r.next.company].filter(Boolean).join(' · '):(r.e?.capacity?r.e.capacity+'대':'미설정')+' · '+({active:'가동',pending:'확인 필요',maintenance:'정비',idle:'휴차'}[r.e?.status]||'미등록'))+'</td></tr>').join('')+'</tbody></table></div>';
   const selectAll=get('list').querySelector('[data-select-all]');
   const boxes=[...get('list').querySelectorAll('tbody input')];
