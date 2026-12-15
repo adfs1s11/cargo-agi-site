@@ -86,7 +86,25 @@ export async function reviewSheetRows(batches,{from,to,spreadsheetId:sourceId,ex
       const dateMatch=originalDate.match(/^(20\d{2})\s*[-./]\s*(\d{1,2})\s*[-./]\s*(\d{1,2})\.?(?:\s|T|$)/);
       let date=dateMatch?`${dateMatch[1]}-${dateMatch[2].padStart(2,'0')}-${dateMatch[3].padStart(2,'0')}`:'';
       const dateInferred=!dateMatch;
-      if(dateInferred){
+      if(!excelFile){
+        // The tab is the scheduled delivery day. Departure dates remain evidence only.
+        if(!validDate(tabWorkdate)){fail('도착일 탭 확인 필요');continue;}
+        const note=text(row.note).normalize('NFKC');
+        const rebooked=/^[*※]?기존에취소되었으나,?차량재배정건$/.test(note.replace(/\s/g,''));
+        const flagged=/취소|연기|이월|보류|미출고|익일|다음\s*날|내일|(?:일자|날짜|일정|배송일|운송일|도착일|배차일|출고일|출발일)\s*(?:변경|수정|조정|이동)|변경\s*(?:일자|날짜|일정)/.test(note);
+        const dates=[...note.matchAll(/(?:^|[^\d])(?:(20\d\d)\s*[./년-]\s*)?(?:(\d{1,2})\s*[./월-]\s*)?(\d{1,2})(일|(?=[^\d]|$))/g)];
+        const other=dates.some(([,y,m,d,unit])=>(m||unit==='일')&&+d>0&&+d<=31&&(!m||(+m>=1&&+m<=12))&&
+          ((y&&+y!==+tabWorkdate.slice(0,4))||(m&&+m!==+tabWorkdate.slice(5,7))||+d!==+tabWorkdate.slice(-2)));
+        if(!rebooked&&(flagged||other||/연기|보류|이월/.test(row.driver)||/취소|연기|이월|일자\s*변경/.test(originalDate))){
+          fail(/취소/.test(note+originalDate)?'취소 표기 · 운송 여부 확인':'일자 변경·보류 표기 · 도착일 확인');continue;
+        }
+        if(dateMatch&&date!==tabWorkdate && !costSupport && row.driver!=='취소'){
+          warnings.push({sheet:batch.title,row:item.rowNumber,reason:'출발일 '+date+' · 도착일 탭 '+tabWorkdate+' 기준',type:'departureDiff'});
+        }else if(!dateMatch && /\d+[월일./-]|20\d{2}/.test(originalDate)){
+          warnings.push({sheet:batch.title,row:item.rowNumber,reason:'출발시간 형식 확인 · 도착일 탭 기준',type:'departureDiff'});
+        }
+        date=tabWorkdate;
+      } else if(dateInferred){
         // A dated tab supplies the workday when this column contains a time or a work memo.
         // Another explicit/partial day or an invalid numeric date must never be silently reassigned.
         if(/20\d{2}|\d{1,2}\s*월|\d{1,2}\s*일|\d{1,2}\s*[/.-]\s*\d{1,2}|^\d{4,}$/.test(originalDate)){fail('운송일 형식 또는 다른 일자 언급 확인 필요');continue;}
@@ -110,7 +128,8 @@ export async function reviewSheetRows(batches,{from,to,spreadsheetId:sourceId,ex
       if(turn && (!/^\d+$/.test(turn)||Number(turn)<=0)){row.sourceTurn=turn;warnings.push({sheet:batch.title,row:item.rowNumber,reason:'회전 원문 보존 · 숫자 회전 미적용'});turn='';}
       const arrivalRaw=text(row.arrivalDate);row.sourceArrivalDate=arrivalRaw;row.arrivalDate='';
       if(arrivalRaw){const m=arrivalRaw.match(/^(20\d{2})\s*[-./]\s*(\d{1,2})\s*[-./]\s*(\d{1,2})\.?(?:\s|T|$)/);const short=arrivalRaw.match(/^(\d{1,2})\s*[-./]\s*(\d{1,2})\.?$/);row.arrivalDate=m?m[1]+'-'+m[2].padStart(2,'0')+'-'+m[3].padStart(2,'0'):short?date.slice(0,4)+'-'+short[1].padStart(2,'0')+'-'+short[2].padStart(2,'0'):'';if(!validDate(row.arrivalDate)){fail('도착일자 형식 확인 필요: YYYY-MM-DD');continue;}}
-      row.sourceWorkdate={raw:originalDate,basis:dateInferred?'dateTab':'explicit',tabDate:tabWorkdate};row.sourceQuantity={raw:originalCount,basis:countInferred?'singleVin':'explicit'};row.date=date;row.departTime=originalDate.match(/(?:T|\s)([0-2]\d:[0-5]\d)/)?.[1] || '';
+      if(!excelFile&&row.arrivalDate&&row.arrivalDate!==tabWorkdate){fail('도착일과 탭 날짜가 다릅니다 · 일정 확인');continue;}
+      row.sourceWorkdate={raw:originalDate,basis:excelFile&&!dateInferred?'explicit':'dateTab',tabDate:tabWorkdate};row.sourceQuantity={raw:originalCount,basis:countInferred?'singleVin':'explicit'};row.date=date;row.departTime=originalDate.match(/(?:T|\s)([0-2]\d:[0-5]\d)/)?.[1] || '';
       row.count=Number(amount);row.turn=turn?Number(turn):'';row.vehicleNo=normalizePlate(row.vehicleNo);
       row.vin=text(row.vin).toUpperCase(); // Keep short/numeric identifiers exactly; never pad or guess a full VIN.
       if(/[Ee][+-]\d/.test(row.vin)){fail('지수 표기 차대번호는 원문 확인 필요');continue;}
@@ -169,6 +188,9 @@ export async function reviewSheetRows(batches,{from,to,spreadsheetId:sourceId,ex
     if(inSource.kind==='duplicate'){duplicates.push({...row,importDisposition:'sourceDuplicate',importReason:'원본 내 중복 · 불러오지 않음'});continue;}
     sourceIndex.add(row);sourceUnique.push(row);
     const decision=excelFile?classifyHistorical(row,lookup):classifyImport(row,lookup);
+    if(!excelFile && row.status==='cancelled' && decision.kind==='new'){
+      held.push({sheet:row.tab,row:row.rowNumber,vin:row.vin,reason:'취소 표시 · 신규 운송 제외'});continue;
+    }
     if(decision.kind==='conflict'){held.push({sheet:row.tab,row:row.rowNumber,reason:decision.reason});continue;}
     if(decision.kind==='update'){
       const previous=decision.matches[0];
@@ -253,29 +275,21 @@ export function assignmentRefresh(existing,incoming){
   if(Number(incoming.turn)>0&&Number(existing.turn)!==Number(incoming.turn)&&(!Number(existing.turn)||exactSource&&identified&&norm(old)===norm(driver)))changes.turn=Number(incoming.turn);
   return Object.keys(changes).length?changes:null;
 }
-export async function commitSheetRows(rows,{from,to,title,sourceIdentities=[],reviewed=null,held=[],outside=[],inferredDates=0,inferredCounts=0,sourceSnapshot=null,sourceSpreadsheetId='',allowProtectedEmpty=false,excelFile='',closedOrders=new Map(),onProgress}){
+function prepareSheet(rows,{from,to,title,sourceIdentities=[],reviewed=null,held=[],outside=[],inferredDates=0,inferredCounts=0,sourceSnapshot=null,sourceSpreadsheetId='',allowProtectedEmpty=false,excelFile='',closedOrders=new Map(),onProgress}){
   validatePeriod(from,to);
   const out={inserted:0,updated:0,duplicates:0,conflicts:0}, importId=uid('imp');
   const importRecord=()=>({id:importId,fileName:excelFile||`Google Sheets ${title} ${from}~${to}`,source:excelFile?'historicalExcel':'googleSheet',review:excelFile?{reviewed,held:held.length,outside:outside.length,inferredDates,inferredCounts}:{reviewed,held,outside,inferredDates,inferredCounts},sourceSnapshot,sourceSpreadsheetId:rows[0]?.sourceSpreadsheetId||sourceSpreadsheetId,checkedFrom:from,checkedTo:to,sourceFiles:[...new Set(rows.map(r=>r.sourceFile))],sheets:[...new Set(rows.map(r=>r.tab))],totalRows:rows.length,inserted:out.inserted,updated:out.updated,dates:[...new Set([...rows.map(r=>r.date),from,to])],importedAt:new Date().toISOString()});
-  if(!rows.length){
-    await db.put('imports',importRecord());
-    await reloadStores(['imports']);
-    return out;
-  }
-  await loadRegionMappings({force:true});const database=await db.openDb();
-  const result=await new Promise((resolve,reject)=>{
-    const tx=database.transaction(['dispatch','imports','closings','assignments','settlements','equipment','drivers'],'readwrite'), values={};let left=6,failure;
-    for(const name of ['dispatch','closings','assignments','settlements','drivers','equipment'])tx.objectStore(name).getAll().onsuccess=e=>{
-      values[name]=e.target.result;if(--left)return;
+  function plan(values){
+      const changeset=[];
       const lookup=sheetMatchIndex(values.dispatch);
       const identify=indexDispatchDrivers(values.drivers,values.equipment);
       const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul'}).format(new Date());
       for(const row of rows){
-        if(row.restoreProtectedEmpty&&!allowProtectedEmpty){failure=Error('빈 배정 복원 옵션을 다시 확인하세요.');tx.abort();return;}
-        if(!row.sourceFingerprint||row.date<from||row.date>to){failure=Error('미리보기와 저장 대상 날짜가 일치하지 않습니다. 다시 조회하세요.');tx.abort();return;}
-        if(values.closings.some(c=>c.status==='closed'&&c.month===row.date.slice(0,7))){failure=Error('마감된 월의 배차는 불러올 수 없습니다. 정산 담당자에게 확인하세요.');tx.abort();return;}
+        if(row.restoreProtectedEmpty&&!allowProtectedEmpty){throw Error('빈 배정 복원 옵션을 다시 확인하세요.');}
+        if(!row.sourceFingerprint||row.date<from||row.date>to){throw Error('미리보기와 저장 대상 날짜가 일치하지 않습니다. 다시 조회하세요.');}
+        if(values.closings.some(c=>c.status==='closed'&&c.month===row.date.slice(0,7))){throw Error('마감된 월의 배차는 불러올 수 없습니다. 정산 담당자에게 확인하세요.');}
         if(excelFile&&(row.sourceRecordType!=='historicalExcel'||row.sourceFile!==excelFile||row.importDisposition!=='new'||!/^dsp_xl_[a-f0-9]{64}$/.test(row.id))){
-          failure=Error('엑셀 신규 운송을 다시 대조하세요.');tx.abort();return;
+          throw Error('엑셀 신규 운송을 다시 대조하세요.');
         }
         const result=excelFile?classifyHistorical(row,lookup):classifyImport(row,lookup),decision=result.kind;
         if(row.importDisposition==='registeredUpdate'&&decision==='new'||row.importDisposition!=='registeredUpdate'&&decision==='update'){out.conflicts++;continue;}
@@ -286,12 +300,39 @@ export async function commitSheetRows(rows,{from,to,title,sourceIdentities=[],re
           const changes=assignmentRefresh(previous,row);if(!changes){out.conflicts++;continue;}
           if(row.date>=today&&!previous.driverId){const id=identify({...previous,...changes});if(id)changes.driverId=id;}
           const now=new Date().toISOString(),saved={...previous,...changes,updatedAt:now,sourceAssignmentRefreshedAt:now,...(row.restoreProtectedEmpty&&!String(previous.driver||'').trim()?{sourceAssignmentRestoreReviewedAt:now}:{}),sourceAssignmentReference:{spreadsheetId:row.sourceSpreadsheetId,sheetId:row.sourceSheetId,sheetTitle:row.tab,row:row.rowNumber,fingerprint:row.sourceFingerprint},sourceAssignmentHistory:[...(previous.sourceAssignmentHistory||[]),{at:now,before:Object.fromEntries(Object.keys(changes).map(k=>[k,previous[k]??'']))}]};
-          tx.objectStore('dispatch').put(saved);values.dispatch[values.dispatch.indexOf(previous)]=saved;lookup.add(saved);out.updated++;continue;
+          changeset.push({store:'dispatch',key:saved.id,before:previous,after:saved});lookup.add(saved);out.updated++;continue;
         }
         const cleanRow={...row};if(row.date>=today)cleanRow.driverId=identify(row)||'';delete cleanRow.restoreProtectedEmpty;const saved={...cleanRow,id:excelFile?row.id:uid('dsp'),sourceImportId:importId,createdAt:new Date().toISOString(),importedAt:new Date().toISOString()};
-        const write=tx.objectStore('dispatch').put(saved);values.dispatch.push(saved);lookup.add(saved);out.inserted++;
-        if(onProgress&&out.inserted%250===0){const n=out.inserted;write.onsuccess=()=>onProgress('이 PC에 신규 운송 기록 중',n,rows.length);}
+        changeset.push({store:'dispatch',key:saved.id,before:null,after:saved});lookup.add(saved);out.inserted++;
       }
+      return changeset;
+  }
+  return {plan,importRecord,out};
+}
+
+export function planPeriodImport(rows,options,values){
+  if(options.excelFile)throw Error('구글시트 전용 저장입니다.');
+  const {plan,importRecord,out}=prepareSheet(rows,options);
+  const changes=rows.length?plan(values):[];
+  const record=importRecord();
+  return {changes,record,out};
+}
+export async function commitSheetRows(rows,options){
+  const {onProgress}=options;
+  const {plan,importRecord,out}=prepareSheet(rows,options);
+  if(!rows.length){
+    await db.put('imports',importRecord());
+    await reloadStores(['imports']);
+    return out;
+  }
+  await loadRegionMappings({force:true});const database=await db.openDb();
+  const result=await new Promise((resolve,reject)=>{
+    const tx=database.transaction(['dispatch','imports','closings','assignments','settlements','equipment','drivers'],'readwrite'), values={};let left=6,failure;
+    for(const name of ['dispatch','closings','assignments','settlements','drivers','equipment'])tx.objectStore(name).getAll().onsuccess=e=>{
+      values[name]=e.target.result;if(--left)return;
+      try{
+        for(const {after} of plan(values))tx.objectStore('dispatch').put(after);
+      }catch(error){failure=error;tx.abort();return;}
       tx.objectStore('imports').put(importRecord());
     };
     tx.oncomplete=()=>resolve(out);tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(failure || tx.error || Error('불러오기를 취소했습니다.'));

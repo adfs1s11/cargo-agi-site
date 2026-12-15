@@ -23,6 +23,47 @@ export function reviewVersion(days,from,to){
 }
 export function setupSheetWatch(host,{tomorrow,admin,inRange,onComplete}){
  host.innerHTML='<details class="board-sheet-check"><summary></summary><div class="card-pad"><div data-last></div><div data-summary></div><div data-actions></div></div></details>';
+ const notice=document.createElement('details'),headline=document.createElement('summary'),body=document.createElement('div');
+ notice.className='insight warn';notice.hidden=true;headline.className='text-amber';
+ headline.setAttribute('aria-live','polite');notice.append(headline,body);host.append(notice);
+ let noticeKey='';
+ function showScheduleNotes(days){
+   const notes=[];
+   for(const day of days||[]){
+     if(day.status!=='verified')continue;
+     const groups=new Map();
+     for(const issue of day.issues||[]){
+       const reason=String(issue.reason||'');
+       const category=issue.reviewKind==='departureDiff'?'출발일 확인':/취소/.test(reason)?'취소':/일자 변경|도착일과 탭|일정 확인|운송일 형식|도착일자 형식/.test(reason)?'일정 확인':'';
+       if(!category)continue;
+       if(!groups.has(category))groups.set(category,new Map());
+       const byReason=groups.get(category);
+       if(!byReason.has(reason))byReason.set(reason,[]);
+       byReason.get(reason).push(issue.row);
+     }
+     if(groups.size)notes.push({day:day.day,groups:[...groups].map(([name,list])=>[name,[...list]])});
+   }
+   const key=JSON.stringify(notes);
+   if(noticeKey===key)return;
+   noticeKey=key;notice.hidden=!notes.length;body.replaceChildren();
+   if(!notes.length)return;
+   const labels=[];
+   for(const {day,groups} of notes){
+     const counts=[];
+     for(const [name,list] of groups){
+       counts.push(name+' '+list.reduce((n,[,rows])=>n+rows.length,0)+'건');
+       for(const [reason,rows] of list){
+         const p=document.createElement('p');
+         p.textContent=day.slice(5).replace('-','/')+' · '+reason+' · 원본 '+rows.join(', ')+'행';body.append(p);
+       }
+     }
+     labels.push(day.slice(5).replace('-','/')+' '+counts.join(' · '));
+   }
+   headline.textContent='⚠ 배차 특이사항  '+labels.join('  /  ')+'  ·  원본 행 확인';
+   const hint=document.createElement('p');
+   hint.textContent='운송일은 도착일 탭 기준입니다. 출발일 차이만 있는 건은 해당 탭으로 대조합니다. 취소·일정 변경은 원본 행과 현재 배차를 확인하세요.';
+   body.prepend(hint);
+ }
  const el=s=>host.querySelector(s),main=el('summary'),last=el('[data-last]'),report=el('[data-summary]');
  main.textContent='내일 구글시트 · 대조 기록 확인 중…';
  if(admin)mountSheetRefresh(el('[data-actions]'),onComplete);
@@ -33,11 +74,12 @@ export function setupSheetWatch(host,{tomorrow,admin,inRange,onComplete}){
    const prefix='내일 '+tomorrow.slice(5).replace('-','/')+' · 구글시트 ';
    if(failed){main.textContent=prefix+'상태 조회 지연 · 기존 결과 유지';return;}
    if(!status)return;
+   showScheduleNotes(status.days);
    if(!d){main.textContent=prefix+(status.enabled?'대조 기록 없음':'자동 갱신 중지');return;}
    const ok=d.status==='verified';
    const time=d.verified_at|| (ok?d.finished:null);
    const info=sheetBreakdown(d);
-   const extra=[...info.counts.values()].reduce((a,b)=>a+b,0)-info.waiting.size;
+   const extra=[...info.counts.values()].reduce((a,b)=>a+b,0)-info.waiting.size-(d.issues||[]).filter(i=>i.reviewKind==='departureDiff').length;
    const summary=ok?'대조 '+d.reviewed+'행 · 신규 '+d.inserted+'건 · 변경 '+d.updated+'건'+
      (info.missing.size?' · 원본에서 빠짐 '+info.missing.size+'건':'')+
      (info.waiting.size?' · 실기사 대기 '+info.waiting.size+'건':'')+(extra?' · 추가 확인 '+extra+'건':''):sheetRunLabel(d);

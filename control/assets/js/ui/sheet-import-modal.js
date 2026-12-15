@@ -3,11 +3,11 @@ import {readDispatchSheet as sourceCall} from '../core/supabase-session.js';
 import {loadClosingStatus} from '../core/closing-status.js';
 import {loadSheetConnection,rememberSheetConnection,validSheetConnection} from '../core/sheet-connection.js';
 import {flushShared} from '../core/cloud.js';
-import {referencePeriod,ensureWorkspaceStores,confirmSupabaseSaved} from '../core/supabase-cloud.js';
+import {referencePeriod,ensureWorkspaceStores,saveSheetPeriod} from '../core/supabase-cloud.js';
 import {supabaseMode,workspaceProfile} from '../core/supabase-session.js';
 import { state,saveSettings,setWorkdate } from '../core/data.js';
 import { esc,nf,todayStr,openModal,toast,exportXlsx } from '../core/utils.js';
-import { spreadsheetId,validatePeriod,tabDate,reviewSheetRows,commitSheetRows,sheetImportStores } from '../core/sheet-import.js';
+import { spreadsheetId,validatePeriod,tabDate,reviewSheetRows,commitSheetRows,planPeriodImport } from '../core/sheet-import.js';
 
 export function sheetIssueRows(result,batches,sourceId){
   const source=new Map();for(const b of batches)for(const r of b.rows||[])source.set(b.title+'|'+r.rowNumber,{b,r});
@@ -47,9 +47,9 @@ export function openSheetImport({from=state.workdate||todayStr(),to=from,onImpor
     }});
     return;
   }
-  let preview=null,busy=false,requestVersion=0,recorded=null;
+  let preview=null,busy=false,saving=false,requestVersion=0,recorded=null;
   let saved=loadSheetConnection(),editingConnection=false;
-  openModal({title:'구글시트에서 배차 불러오기',sub:'선택한 일자의 신규 운송과 기존 건의 배정 변경을 확인합니다. 원본 시트는 변경하지 않습니다.',size:'wide',
+  openModal({canDismiss:()=>!saving,title:'구글시트에서 배차 불러오기',sub:'운송일은 도착일 탭 기준입니다. 출발일 차이와 취소·일정 변경을 별도로 표시합니다.',size:'wide',
     body:`<div class="form-grid"><label class="field full">① SOURCE_SPREADSHEET_ID · 원본 배차판 ID 또는 주소<input class="input" id="gi-source" type="text" autocomplete="off" data-lpignore="true" data-1p-ignore placeholder="SOURCE_SPREADSHEET_ID의 값 또는 원본 배차판 URL" value="${esc(saved.sourceUrl||'')}"><span class="small muted">복사 위치: 프로젝트 설정(⚙) → 스크립트 속성 → SOURCE_SPREADSHEET_ID 행 오른쪽 ‘값’</span></label><label class="field">시작일<input class="input" type="date" id="gi-from" value="${esc(from)}"></label><label class="field">종료일<input class="input" type="date" id="gi-to" value="${esc(to)}"></label></div><p class="small muted">같은 연도에서 최대 31일 · 날짜 탭 기준 · 명시된 다른 날짜는 제외 · 차대번호 1개인 행의 빈 댓수는 1대 적용</p><label class="check"><input type="checkbox" id="gi-updates-only">기존 운송의 배정 변경만 반영</label><p class="small muted">고객 안내 전, 원본 배차가 확정되거나 변경된 날짜를 선택해 대조하세요. 모든 브랜드에서 기사·차량·연락처·회전·취소 변경을 확인합니다.</p><label class="check layout-margin-12px-0-0e001e"><input type="checkbox" id="gi-restore">수정 보호된 빈 배정도 원본으로 복원 검토</label><p class="small muted">선택 시 사용자가 해제했거나 수정 이력으로 보호된 빈 배정을 복원 후보로 표시합니다. 원본의 기사·차량·일자·대수를 확인한 뒤 확정하세요. 같은 운송의 기사 교체와 취소·미출고·지원은 아래 미리보기에서 변경 전후를 확인하고 반영하세요. 수동 수정·확정 편성·정산·마감은 보호합니다.</p><section class="insight layout-display-block-66a84c"><b id="gi-connection-status">${validSheetConnection(saved)?'저장된 연결을 사용합니다. 로그인 정보는 입력하지 마세요.':'이 브라우저·계정에 저장된 연결이 없습니다.'}</b><p class="small">${validSheetConnection(saved)?'날짜를 선택하고 일자 확인·미리보기를 누르세요.':'아래 연결 설정을 눌러 웹앱 주소와 READ_TOKEN을 한 번 등록하세요.'}</p><button type="button" class="btn btn-sm btn-ghost" id="gi-edit-connection">${validSheetConnection(saved)?'연결 설정 변경':'연결 설정'}</button><div id="gi-connection-editor" data-ui-layout="layout-margin-top-16px-92c18f" hidden><h3>관리자 최초 연결 · Google 메뉴와 같은 이름으로 입력</h3><p class="small">Apps Script에서 <b>M&M 메인배차판 읽기 전용 연결</b> 프로젝트를 여세요. 기존에 설정한 ‘값’을 복사하면 됩니다.</p><a class="btn btn-sm btn-ghost" href="https://script.google.com/home" target="_blank" rel="noopener noreferrer">Google Apps Script 열기 ↗</a><ol class="small layout-padding-left-20px-d8c39d"><li><b>SOURCE_SPREADSHEET_ID</b>의 값 → 위 ① 입력칸</li><li><b>배포 → 배포 관리 → 웹 앱 → URL</b> → 아래 ② 입력칸</li><li><b>READ_TOKEN</b>의 값 → 아래 ③ 입력칸</li></ol><div class="form-grid layout-margin-top-12px-0ee7f6"><label class="field full">② 웹 앱 → URL · 배포된 연결 주소<textarea class="input" id="gi-url" rows="2" autocomplete="off" autocapitalize="none" spellcheck="false" data-lpignore="true" data-1p-ignore disabled placeholder="https://script.google.com/macros/s/…/exec"></textarea><span class="small muted">복사 위치: 오른쪽 위 배포 → 배포 관리 → 활성 배포 선택 → 웹 앱 → URL의 복사 버튼. 끝이 /exec인 주소입니다. 배포 ID·라이브러리 URL은 사용하지 않습니다.</span></label><label class="field full">③ READ_TOKEN · 스크립트 속성의 연결키<input class="input" type="password" id="gi-token" autocomplete="off" autocapitalize="none" spellcheck="false" data-lpignore="true" data-1p-ignore disabled placeholder="READ_TOKEN 행 오른쪽 값 · 32자 이상"><span class="small muted">복사 위치: 프로젝트 설정(⚙) → 스크립트 속성 → READ_TOKEN 행 오른쪽 ‘값’. READ_TOKEN이라는 글자나 회사 로그인 비밀번호가 아닙니다.</span></label></div><p class="small">관리자용 원본 불러오기 설정입니다. 직원은 관제 로그인 후 공용 배차판을 조회하면 되며 이 연결키를 입력할 필요가 없습니다. ${supabaseMode()?'수동 조회용 연결키는 현재 관리자 탭에서만 사용합니다. 로그아웃 후 수동 조회할 때는 다시 입력하세요. 서버 자동 갱신은 계속됩니다.':'연결키는 현재 브라우저에 저장됩니다.'}</p><p id="gi-connection-feedback" role="status" class="small" aria-live="polite"></p><button type="button" class="btn btn-primary" id="gi-test-connection">연결 확인·저장</button><button type="button" class="btn btn-sm btn-ghost" id="gi-cancel-connection">설정 변경 취소</button><button type="button" class="btn btn-sm btn-ghost" id="gi-guide">기존 배차판 연결 안내</button></div></section><div class="row layout-gap-8px-9780cc"><button class="btn btn-primary" id="gi-preview">일자 확인·미리보기</button><span id="gi-progress" role="status" class="small muted"></span></div><div id="gi-results" aria-live="polite"></div>`,
     foot:'<button class="btn btn-ghost" data-close>닫기</button><button class="btn btn-primary" id="gi-import" disabled>확인한 신규·배정 갱신 반영</button>',
     onMount(el,close){
@@ -80,7 +80,7 @@ export function openSheetImport({from=state.workdate||todayStr(),to=from,onImpor
           status.nextElementSibling.textContent='일자 확인·미리보기를 누르면 다시 확인합니다.';
         });
       }
-      const progress=(stage,done,total)=>{get('progress').textContent=total==null?stage:`${stage} · ${nf(done)} / ${nf(total)}건`;};
+      const progress=(stage,done,total)=>{const message=total==null?stage:stage+' · '+nf(done)+' / '+nf(total)+'건';get('progress').textContent=message;if(get('import').disabled&&get('confirm')?.checked)get('import').textContent=message;};
       for(const id of ['source','from','to','url','token'])get(id).oninput=invalidate;get('restore').onchange=invalidate;get('updates-only').onchange=invalidate;
       const editor=active=>{editingConnection=active;get('source').readOnly=supabaseMode()&&!active;if(!active)get('source').value=(!useLocal&&centralSource?centralSource:saved).sourceUrl||'';get('connection-feedback').textContent='';get('connection-editor').hidden=!active;for(const id of ['url','token']){get(id).value='';get(id).disabled=!active;}invalidate();};
       get('edit-connection').onclick=()=>{editor(true);get('url').focus();};
@@ -164,15 +164,16 @@ export function openSheetImport({from=state.workdate||todayStr(),to=from,onImpor
           if(selected.some(s=>{const now=after.sheets.find(x=>x.sheetId===s.sheetId);return !now||now.title!==s.title||now.lastRow!==s.lastRow||now.columns!==s.columns;}))throw Error('구글시트 편집 중 변경이 확인됐습니다. 원본 탭 또는 행·열이 바뀌었습니다. 잠시 후 다시 미리보기 하세요.');
           if(direct && selected.length>3)await readDays(true);
           progress('선택 기간의 운영 배차 조회 중…');
-          const existing=supabaseMode()
-            ? (await referencePeriod(from,to,({loaded})=>progress(`운영 배차 ${nf(loaded)}건 조회 중…`),['dispatch'])).records.dispatch
-            : state.dispatch.filter(row=>row.date>=from&&row.date<=to);
+          const period=supabaseMode()
+            ? await referencePeriod(from,to,({loaded})=>progress(`운영 배차 ${nf(loaded)}건 조회 중…`),['dispatch']):null;
+          const existing=period?period.records.dispatch:state.dispatch.filter(row=>row.date>=from&&row.date<=to);
           if(!el.isConnected)return;
           if(supabaseMode())await ensureWorkspaceStores(['assignments','drivers']);
           const result=await reviewSheetRows(batches,{from,to,spreadsheetId:sourceId,existing,assignments:state.assignments,drivers:state.drivers,allowProtectedEmpty,onProgress:progress});
           if(version!==requestVersion)return;
-          preview={...result,sourceSnapshot:{...result.sourceSnapshot,checkedAt:new Date().toISOString()},from,to,title:meta.title,sourceSpreadsheetId:sourceId,allowProtectedEmpty};
+          preview={...result,period,sourceSnapshot:{...result.sourceSnapshot,checkedAt:new Date().toISOString()},from,to,title:meta.title,sourceSpreadsheetId:sourceId,allowProtectedEmpty};
           const issues=sheetIssueRows(result,batches,sourceId);
+          const timeNotes=result.warnings.filter(w=>w.type==='departureDiff');
           const actionable=get('updates-only').checked?result.updates:[...result.rows,...result.updates];preview.actionable=actionable;
           const affected=new Set(actionable.map(r=>String(r.sourceSheetId)));
           preview.checkSource=async()=>{
@@ -200,6 +201,15 @@ export function openSheetImport({from=state.workdate||todayStr(),to=from,onImpor
           get('import').textContent=actionable.length?(get('updates-only').checked?'확인한 배정 변경만 반영':'확인한 신규·배정 갱신 반영'):'대조 결과 저장';
           get('progress').textContent=`${meta.title} · 조회한 일자 탭 ${selected.length}개`;
           get('results').innerHTML=`${issues.length?`<div class="insight warn" role="alert" data-ui-layout="layout-margin-bottom-14px-42a6ce"><b>확인 필요 ${nf(issues.length)}행 · 이 자료는 아직 반영되지 않았습니다.</b><p>보류 ${nf(result.held.length)}행 / 날짜 불일치 ${nf(result.outside.length)}행. 신규 0건이어도 원본 전체가 반영된 것은 아닙니다.</p><button class="btn btn-primary" id="gi-issues">문제 행 바로 확인 · 원본 열기</button></div>`:''}<div class="insight">동일 기준 대조: 원본 유효 ${nf(result.sourceSnapshot.source.units)}대 (배정 ${nf(result.sourceSnapshot.source.assigned)} · 미배차 ${nf(result.sourceSnapshot.source.pending)}) / 공용 유효 ${nf(result.sourceSnapshot.stored.units)}대 (배정 ${nf(result.sourceSnapshot.stored.assigned)} · 미배차 ${nf(result.sourceSnapshot.stored.pending)})<br>공용 미배차 중 사용자 해제 ${nf(result.sourceSnapshot.stored.manualPending)}대 · 수정 이력 보호 ${nf(result.sourceSnapshot.stored.modifiedPending)}대. 원본과의 차이가 모두 오류를 뜻하지는 않습니다. 수동 해제·수정, 상태 변경과 보류 사유를 확인하세요.<br>원본 대상 ${nf(result.reviewed)}행 → 신규 ${nf(result.rows.length)}건 · 배정 변경 ${nf(result.updates.length)}건 · 등록된 건·원본 중복 제외 ${nf(result.duplicates.length)}건 · 보류 ${nf(result.held.length)}건 · 기간 밖 ${nf(result.outside.length)}건<br>선택 기간 ${esc(from)} ~ ${esc(to)} · 현재 서버 원장과 다시 대조한 결과입니다. 자동 반영된 건은 중복에서 확인하세요.<br>일자 탭 날짜 적용 ${nf(result.inferredDates)}건 · 단일 차대번호 기준 1대 적용 ${nf(result.inferredCounts)}건 (원본 값 보존)<br>청구·하불은 원본 값으로 보관하며 정산 확정금액으로 자동 적용하지 않습니다.</div><p class="small">${dates.map(date=>`${esc(date)}: ${nf(actionable.filter(r=>r.date===date).length)}건`).join(' · ')||'반영할 신규·배정 갱신이 없습니다.'}</p><div class="scroll-x"><table class="data"><thead><tr><th>판정 / 운송일 / 원본</th><th>거래처 / 구간</th><th>차대번호 / 기사</th><th>대수</th></tr></thead><tbody>${actionable.slice(0,50).map(r=>`<tr><td><b>${esc(r.importReason||'신규')}</b><br>${esc(r.date)}${r.arrivalDate?`<br>도착 ${esc(r.arrivalDate)}`:''}${(r.coreChanges||[]).map(c=>`<div class="small">${esc(c.label)}: ${esc(c.before)} → ${esc(c.after)}</div>`).join('')}<div class="tiny muted">${esc(r.tab)} ${r.rowNumber}행</div></td><td>${esc(r.customer)}<div class="small muted">${esc(r.origin)} → ${esc(r.destination)}</div></td><td>${esc(r.vin)}<div class="small muted">${esc(r.driver||(r.sourceAssignmentMarker?r.sourceAssignmentMarker+' · 실기사 대기':'미배차'))}${/-[0-9]+$/.test(r.vin)?' · 재출고':r.vin.length!==17?' · 축약 번호 원문':''}</div></td><td>${nf(r.count)}</td></tr>`).join('')}</tbody></table></div><p class="small muted">신규·배정 갱신 상위 50건 표시 · VIN을 먼저 확인하고 거래처·차종·출발·도착지·운송일·도착일자를 비교합니다. 동일 핵심 내용은 등록된 건으로 제외하며 연락처·메모·금액 차이만으로 보류하지 않습니다. 핵심 변경 신규는 기존 건을 삭제하지 않습니다. 대체 운송이면 기존 건의 취소 여부를 확인하세요. 동일 운송의 기사 교체와 예외 상태도 원본과 대조하며 수동 해제·확정 정산은 보호합니다.</p><button class="btn btn-sm btn-ghost" id="gi-candidates">신규·갱신·복원 전체 후보 내려받기</button>${result.held.length?`<details><summary>보류 사유 ${nf(result.held.length)}건</summary>${result.held.slice(0,100).map(r=>`<p class="small">${esc(r.sheet)} ${r.row}행: ${esc(r.reason)}</p>`).join('')}${result.held.length>100?'<p>상위 100건 표시</p>':''}</details>`:''}${result.held.length||result.outside.length?'<button class="btn btn-sm btn-ghost" id="gi-exclusions">보류·기간 밖 전체 내역 내려받기</button>':''}<details><summary>등록된 건·원본 중복 제외 ${nf(result.duplicates.length)}건 확인</summary><p class="small">아래 자료는 다시 등록하지 않습니다. 원본 행 이동·부가정보 차이는 신규 기준이 아닙니다.</p><div class="scroll-x"><table class="data"><thead><tr><th>판정 / 원본</th><th>운송일 / VIN</th><th>거래처 / 차종</th><th>구간 / 도착일자</th></tr></thead><tbody>${result.duplicates.slice(0,100).map(r=>`<tr><td>${esc(r.importReason||'등록된 건 · 중복 제외')}<br>${esc(r.tab)} · ${nf(r.rowNumber)}행</td><td>${esc(r.date)}<br>${esc(r.vin)}</td><td>${esc(r.customer)}<br>${esc(r.model||'미입력')}</td><td>${esc(r.origin)} → ${esc(r.destination)}<br>도착일자: ${esc(r.arrivalDate||'미입력')}</td></tr>`).join('')||'<tr><td colspan="4">중복 제외 없음</td></tr>'}</tbody></table></div><p class="small">상위 100건 표시</p><button class="btn btn-sm btn-ghost" id="gi-duplicates">등록·중복 제외 전체 내역 내려받기</button></details><label class="check layout-margin-14px-0-526d1d"><input type="checkbox" id="gi-confirm">일자·신규·배정 갱신 및 복원 후보·보류 사유를 확인했습니다.</label>`;
+          if(timeNotes.length){
+            const info=document.createElement('details'),title=document.createElement('summary');
+            title.textContent='출발일 차이 등 '+nf(timeNotes.length)+'행 · 도착일 탭 기준으로 대조했습니다';
+            info.className='insight warn';info.append(title);
+            for(const item of timeNotes){
+              const line=document.createElement('div');line.textContent=item.sheet+' 탭 '+item.row+'행 · '+item.reason;info.append(line);
+            }
+            get('results').prepend(info);
+          }
           const support=result.sourceSnapshot.source;
           const supportNotice=document.createElement('p');
           supportNotice.className='insight';
@@ -209,29 +219,40 @@ export function openSheetImport({from=state.workdate||todayStr(),to=from,onImpor
           get('candidates').onclick=()=>exportXlsx({'반영 후보':[['운송일','원본 탭','행','VIN','출발지','도착지','기사','차량번호','대수','복원검토옵션'],...actionable.map(r=>[r.date,r.tab,r.rowNumber,r.vin,r.origin,r.destination,r.driver,r.vehicleNo,r.count,preview.allowProtectedEmpty?'선택':'미선택'])]},`배차반영후보_${from}_${to}.xlsx`);
           if(get('exclusions'))get('exclusions').onclick=()=>exportXlsx({'보류·기간밖':[['구분','원본 탭','원본 행','확인 운송일','사유'],...result.held.map(r=>['보류',r.sheet,r.row,r.date||'',r.reason]),...result.outside.map(r=>['기간 밖',r.sheet,r.row,r.date,r.reason||'선택 기간 밖'])]},`배차불러오기_제외내역_${from}_${to}.xlsx`);
           get('duplicates').onclick=()=>exportXlsx({'등록·중복 제외':[['판정','탭','행','운송일','거래처','차종','VIN','출발지','도착지','도착일자'],...result.duplicates.map(r=>[r.importReason,r.tab,r.rowNumber,r.date,r.customer,r.model,r.vin,r.origin,r.destination,r.arrivalDate||''])]},`배차_등록중복제외_${from}_${to}.xlsx`);
-          get('confirm').onchange=()=>{get('import').disabled=!get('confirm').checked;};
+          get('confirm').onchange=()=>{get('import').disabled=!preview||!get('confirm').checked;};
         }catch(e){get('progress').textContent='배차 조회 중단: '+e.message;get('results').innerHTML=`<p class="insight warn" role="alert">${esc(e.message)}</p>`;}finally{lock(false);}
       };
       get('import').onclick=async()=>{
-        if(busy||!preview||!get('confirm')?.checked)return;lock(true);get('import').disabled=true;
+        if(busy||!preview||!get('confirm')?.checked)return;saving=true;lock(true);get('import').disabled=true;
         try{
           if(!recorded){
-            progress('배차 저장과 마감 보호 자료를 준비하고 있습니다…');
-            if(supabaseMode())await ensureWorkspaceStores(preview.actionable.length?sheetImportStores:['imports'],({store,loaded,total})=>progress(`저장 준비 · ${store}`,loaded,total));
-            if(!el.isConnected)return;
-            progress('확인한 배차 반영 중…');
-            const closedOrders=preview.actionable.some(r=>r.importDisposition==='registeredUpdate')?await loadClosingStatus(preview.from,preview.to):new Map();
-            await preview.checkSource();
-            if(!el.isConnected||!allowed())return;
-            recorded=await commitSheetRows(preview.actionable,{...preview,closedOrders,onProgress:progress});
-            if(recorded.inserted||recorded.updated)await setWorkdate(preview.to);
+            const checked=preview;
+            const active=()=>el.isConnected&&allowed()&&checked===preview;
+            const verify=async()=>{
+              const [flags]=await Promise.all([
+                checked.actionable.some(r=>r.importDisposition==='registeredUpdate')?loadClosingStatus(checked.from,checked.to):new Map(),
+                checked.checkSource()
+              ]);
+              return flags;
+            };
+            if(checked.period){
+              recorded=await saveSheetPeriod({
+                from:checked.from,to:checked.to,period:checked.period,verify,active,progress,
+                needsOrders:checked.actionable.length>0,
+                plan:(values,closedOrders)=>planPeriodImport(checked.actionable,{...checked,closedOrders},values)
+              });
+            }else{
+              if(supabaseMode())throw Error('운영 원장을 다시 조회하세요.');
+              const closedOrders=await verify();
+              if(!active())return;
+              recorded=await commitSheetRows(checked.actionable,{...checked,closedOrders,onProgress:progress});
+            }
+            if(recorded.inserted||recorded.updated)await setWorkdate(checked.to);
           }
           const result=recorded;
-          progress('서버 저장 확인 중…');
-          await flushShared();
-          if(supabaseMode())await confirmSupabaseSaved();
+          if(!preview?.period){progress('서버 저장 확인 중…');await flushShared();}
           close();toast(`구글시트 신규 ${nf(result.inserted)}건 불러옴 · 배정 ${nf(result.updated)}건 갱신 · 중복 ${nf(result.duplicates)}건 · 변경 충돌 ${nf(result.conflicts)}건 제외`,'success',6000);onImported();
-        }catch(e){progress(e.message);if(recorded)get('import').textContent='서버 저장 다시 확인';toast(e.message,'warn',6000);get('import').disabled=!preview;}finally{lock(false);}
+        }catch(e){progress(e.message);get('import').textContent=recorded?'서버 저장 다시 확인':'다시 반영';if(!recorded&&supabaseMode()){preview=null;get('import').textContent='미리보기 필요';if(get('confirm'))get('confirm').checked=false;}toast(e.message,'warn',6000);get('import').disabled=!preview;}finally{saving=false;lock(false);}
       };
     }
   });

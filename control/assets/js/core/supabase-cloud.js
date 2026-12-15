@@ -114,8 +114,8 @@ export async function bootSupabase(view){
  status(dirty?'미전송 작업을 보존했습니다. 서버 저장 결과를 확인합니다.':`연결 확인 · ${snapshot.manifest.revision}차 · ${profile.name}`);return true;
 }
 async function readLocal(stores=snapshot?.loadedStores){if(!snapshot)throw Error('서버 연결을 먼저 확인하세요.');return startupLocal(stores);}
-function commandChanges(changes){return changes.map(c=>{
- const version=snapshot.versions[c.store]?.[c.key]??0;
+function commandChanges(changes,versions=snapshot.versions){return changes.map(c=>{
+ const version=versions[c.store]?.[c.key]??0;
  if(c.after===null)return {store:c.store,key:c.key,revision:version,delete:true};
  const key=['meta','settings'].includes(c.store)?'key':'id',patch={};
  for(const field of new Set([...Object.keys(c.before||{}),...Object.keys(c.after)]))if(field!==key&&canonical(c.before?.[field])!==canonical(c.after[field]))patch[field]=c.after[field]??null;
@@ -311,6 +311,76 @@ export async function readServerPeriod(from,to,progress=()=>{},stores,pageSize,s
 export async function referencePeriod(from,to,progress,stores){
  await confirmSupabaseSaved();
  return readServerPeriod(from,to,progress,stores);
+}
+
+// Only selected days enter the planner. Never install a period as the full editable store.
+export async function saveSheetPeriod({period,from,to,verify,plan,progress,active,needsOrders}){
+ await confirmSupabaseSaved();
+ const nonce=workspaceSession()?.nonce,profile=period?.profile;
+ const same=m=>m?.baseImportId===period.baseImportId&&['id','role','accessRevision'].every(k=>m.profile?.[k]===profile[k]);
+ const ready=()=>active()&&nonce&&workspaceSession()?.nonce===nonce&&profile?.role==='admin'&&workspaceProfile()?.id===profile.id&&!dirty&&!db.workspaceWriting();
+ if(!ready()||!period||from!==period.from||to!==period.to||busy)throw Error('저장 상태와 조회 기간을 확인하고 다시 미리보기 하세요.');
+ busy=true;saving=true;
+ let done=0,sending=false;
+ try{
+  progress('선택 기간 · 원장 변경 및 마감 확인 중');
+  const head=await api.head();
+  if(!same(head)||!head.writeEnabled)throw Error('저장 권한 또는 원장이 변경되었습니다. 다시 조회하세요.');
+  const stores=['assignments','drivers','equipment','closings','settlements'];
+  const cached=snapshot?.manifest.revision===head.revision&&same(snapshot.manifest)&&stores.every(k=>snapshot.loadedStores.includes(k)&&Array.isArray(snapshot.records[k]));
+  const readMasters=async()=>{
+   if(!needsOrders)return {};
+   if(cached)return snapshot.records;
+   const data=await readWorkspace(api,{stores,concurrency:2,pageSize:1000});
+   if(!same(data.manifest)||data.manifest.revision!==head.revision||stores.some(s=>!Array.isArray(data.records[s])))throw Error('보호 자료가 변경됐습니다. 다시 미리보기 하세요.');
+   return data.records;
+  };
+  const checks=await Promise.allSettled([
+   !needsOrders||head.revision===period.revision?period:readServerPeriod(from,to,({loaded})=>progress('선택 기간 다시 대조 · '+loaded+'건'),['dispatch']),
+   readMasters(),verify()
+  ]);
+  const failure=checks.find(x=>x.status==='rejected');
+  if(failure)throw failure.reason;
+  const [fresh,masters,closedOrders]=checks.map(x=>x.value);
+  if(!ready()||!same(fresh)||(needsOrders&&fresh.revision!==head.revision))throw Error('저장 전에 자료가 변경됐습니다. 다시 미리보기 하세요.');
+  const {changes,record,out}=plan({...masters,dispatch:fresh.records.dispatch},closedOrders);
+  for(const c of changes){
+   if(c.store!=='dispatch'||c.after.date<from||c.after.date>to||c.before&&!Number.isSafeInteger(fresh.versions.dispatch[c.key]))throw Error('저장 대상의 날짜와 변경 이력을 다시 확인하세요.');
+  }
+  const prepared=commandChanges(changes,fresh.versions);
+  const history=commandChanges([{store:'imports',key:record.id,before:null,after:record}],{})[0];
+  const size=new TextEncoder().encode(JSON.stringify(history)).length;
+  if(size>640000)throw Error('대조 내역이 너무 큽니다. 조회 기간을 나눠주세요.');
+  const chunks=partitionChanges(prepared,{maxRows:249,maxBytes:740000-size});
+  if(!chunks.length)chunks.push([]);
+  let revision=head.revision,inserted=0,updated=0;
+  for(const [index,chunk] of chunks.entries()){
+   if(!ready())throw Error('저장 상태가 바뀌어 다음 묶음을 중단했습니다.');
+   const count=chunk.length;
+   for(const change of changes.slice(done,done+count))change.before?updated++:inserted++;
+   const log={...history,revision:index?revision:0,patch:{...history.patch,inserted,updated}};
+   const cmd={mutationId:crypto.randomUUID(),revision,accessRevision:profile.accessRevision,changes:[...chunk,log]};
+   progress('서버 저장 · '+(index+1)+'/'+chunks.length+'묶음',done,changes.length);
+   sending=true;
+   let receipt;
+   try{receipt=await workspaceWrite(cmd);}
+   catch(error){
+    if(error.status&&error.status<500||!ready())throw error;
+    progress('같은 저장 요청의 접수 결과 확인 중');
+    receipt=await workspaceWrite(cmd);
+   }
+   if(!Number.isSafeInteger(receipt.revision)||receipt.revision!==revision+1||receipt.records!==cmd.changes.length)throw Error('저장 결과 확인이 필요합니다.');
+   revision=receipt.revision;done+=count;sending=false;
+  }
+  return out;
+ }catch(error){
+  if(sending||done)throw Error('저장 확인 '+done+'건 · '+error.message+' 최신 원장과 다시 대조하세요.');
+  throw error;
+ }finally{
+  busy=false;saving=false;
+  // Regular change polling advances the cache from its original revision, including other users' changes.
+  if(done||sending){nextPollAt=0;setTimeout(()=>poll(),600);}
+ }
 }
 export function committedReportMasters(period){
  const m=snapshot?.manifest;
