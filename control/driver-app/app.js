@@ -1,4 +1,5 @@
 import {installSearchInputs} from '../assets/js/core/multi-search.js';
+import {bindLoginInput} from './login-input.js';
 installSearchInputs();
 import {renderCredentials,deadlineText,koreaDay} from './credential-center.js?v=20261208-expiry';
 import {vinNotice,vehicleCard,bindVinConfirmation} from './yard.js?v=20261205-unified-yard';
@@ -34,7 +35,7 @@ const alert=message=>{const el=document.querySelector('#message');if(el){el.text
 const run=fn=>async e=>{const button=e?.currentTarget;button&&(button.disabled=true);try{await fn(e);}catch(error){alert(error.message||'처리하지 못했습니다.');}finally{button?.isConnected&&(button.disabled=false);}};
 function cleanPhoto(){if(photoUrl)URL.revokeObjectURL(photoUrl);photoUrl='';photoFile=null;}
 function login(){deliveryAdvice?.stop();registrationController?.abort();epoch++;data=null;orders=[];dirty=false;cleanPhoto();root.innerHTML=`<section class="login-card"><h1>기사 로그인</h1><p>휴대폰 번호와 비밀번호를 입력한 후 문자로 인증합니다.</p>${!config.enabled?`<p class="notice">${esc(config.reason)}</p>`:''}<form id="driver-login"><label>휴대폰 번호<input id="username" type="tel" inputmode="tel" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="010-0000-0000" required></label><label>비밀번호<input id="password" type="password" autocomplete="current-password" required></label><label class="check"><input id="show-password" type="checkbox">비밀번호 보기</label><label class="check"><input id="remember" type="checkbox" checked>본인 휴대폰에서 14일 동안 로그인 유지</label><div id="driver-sms" hidden><label>문자 인증번호 · 5분 이내<input id="driver-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}"></label></div><button id="verify" type="submit" ${config.enabled?'':'disabled'}>인증번호 받기</button><button type="button" class="secondary" id="driver-back" hidden>다시 로그인 · 문자 재요청</button></form><p id="message" role="alert"></p><p class="muted">휴대폰 번호·비밀번호를 잊었거나 차량이 보이지 않으면 관리자에게 문의하세요. 공용 기기에서는 로그인 상태 유지를 선택하지 마세요.</p><p><a href="notices.html">로그인 없이 공지 보기</a></p><button id="preview" class="secondary">샘플 화면 둘러보기</button><button id="camera-only" class="secondary">사진 워터마크만 사용</button></section>`;
- document.querySelector('#show-password').onchange=e=>document.querySelector('#password').type=e.target.checked?'text':'password';
+ const inputTools=bindLoginInput(document.querySelector('#driver-login'));
  let proof;
  const find=id=>document.getElementById(id),button=find('verify'),back=find('driver-back');
  back.onclick=()=>{if(!button.disabled)login();};
@@ -44,8 +45,10 @@ function login(){deliveryAdvice?.stop();registrationController?.abort();epoch++;
   const message=find('message');message.textContent=proof?'인증 확인 중…':'문자 요청 중…';
   try{
    if(!proof){
+    if(!inputTools.ready())throw Error('비밀번호를 입력해 주세요.');
     proof=await api.loginPassword(find('username').value,find('password').value,find('remember').checked);
     if(!button.isConnected)return;
+    inputTools.finish();
     find('username').readOnly=true;find('password').value='';
     for(const id of ['password','show-password','remember']){find(id).disabled=true;find(id).closest('label').hidden=true;}
     find('driver-sms').hidden=false;back.hidden=false;button.textContent='인증하고 로그인';
@@ -54,7 +57,13 @@ function login(){deliveryAdvice?.stop();registrationController?.abort();epoch++;
    data=await api.finishLogin(proof,find('driver-code').value.trim());
    if(!button.isConnected)return;
    proof=null;demo=false;page=entryPage();shell();
-  }catch(error){message.textContent=error.message;}
+  }catch(error){
+   if(!proof&&/비밀번호와 등록 상태/.test(error.message)){
+    inputTools.rejected();
+    message.textContent='로그인 정보를 확인하지 못해 인증 문자가 발송되지 않았습니다. 휴대폰 번호를 확인하고 화면 키패드로 비밀번호를 직접 입력해 주세요.';
+   }else message.textContent=error.message;
+   message.scrollIntoView({block:'nearest'});
+  }
   finally{if(button.isConnected){button.disabled=false;back.disabled=false;}}
  };
  document.querySelector('#preview').onclick=()=>{demo=true;data={name:'체험 기사',vehicles:[{id:'demo-equipment',plateNo:'체험 장비'}],notices:demoNotices(),template:BASE_TEMPLATE,features:{orders:true,plans:true}};demoTrips.clear();page='orders';shell();};
