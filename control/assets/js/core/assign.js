@@ -60,7 +60,7 @@ export function buildContext(date, { historyDays = null, includeAssigned = false
   const owner=performanceResolver(state.drivers,{matchEvidence:true});
   for (const i of incidents) {
     // Reported accidents are reflected once in the reviewed evaluation score.
-    if(i.type==='사고')continue;
+    if(i.status==='history'||i.type==='사고'||i.type==='원인 불명 데미지')continue;
     const name=i.driverId?primaryDriverId(i.driverId):owner({driver:i.driverName,vehicleNo:i.vehicleNo,date:i.date}).key;
     if (name) incidentCount.set(name, (incidentCount.get(name) || 0) + (i.severity === '상' ? 3 : i.severity === '중' ? 2 : 1));
   }

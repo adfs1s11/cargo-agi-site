@@ -1,7 +1,7 @@
 import {picker,bindIncidentLinks} from '../incident-links.js';
 import {ensureWorkspaceStores,confirmSupabaseSaved} from '../../core/supabase-cloud.js';
 import {supabaseMode,workspaceProfile} from '../../core/supabase-session.js';
-import {setIncidentReview} from '../../core/data.js';
+import {INCIDENT_TYPES,incidentTypeLabel,canRegisterDamage,correctIncidentHistory,mayCorrectHistory,setIncidentReview} from '../../core/data.js';
 import {accidentPoints,confirmedAccident} from '../../core/system-use.js';
 import {
   $, esc, icon, nf, num, str, todayStr, shortDate, uid, openModal, openDrawer, confirmBox, toast,
@@ -13,7 +13,20 @@ import { savePhoto, photosFor, deletePhoto } from '../../core/photos.js';
 import { pageHead, searchInput, kpi, banner, field, sectionHead } from '../components.js';
 import { optionList } from '../../core/utils.js';
 
-const TYPES = ['사고', '클레임', '지연', '미출고', '기타'];
+const TYPES = INCIDENT_TYPES;
+const typeTone=t=>({사고:'red','클레임':'blue','원인 불명 데미지':'amber','지연':'amber','미출고':'red'})[t]||'purple';
+const typeHelp={
+  '사고':'사고 경위가 확인된 경우입니다. 관리자 귀책 확정 전에는 감점되지 않습니다.',
+  '클레임':'배송 지연이나 응대 불만 등 단순 민원입니다. 사고 귀책 확정 대상에서 제외합니다.',
+  '원인 불명 데미지':'손상은 확인됐지만 원인이나 발생 시점이 불명확합니다. 기사 연결은 운송 확인용이며 감점이나 배차 추천에 반영하지 않습니다.'
+};
+function typeField(value,attributes){
+  return `<label class="field"><span>유형</span><select class="select" data-kind ${attributes}>${TYPES.map(t=>`<option value="${t}" ${value===t?'selected':''}>${incidentTypeLabel(t)}</option>`).join('')}</select><span class="small muted" data-kind-help aria-live="polite">${typeHelp[value]||''}</span></label>`;
+}
+function bindTypeHint(el){
+  const select=el.querySelector('[data-kind]');
+  select.addEventListener('change',()=>{el.querySelector('[data-kind-help]').textContent=typeHelp[select.value]||'';});
+}
 const STATUS = { history: ['과거 이력', 'gray'], open: ['접수', 'red'], processing: ['처리중', 'amber'], closed: ['완료', 'green'] };
 const SEV = { 상: 'red', 중: 'amber', 하: 'gray' };
 
@@ -35,6 +48,94 @@ function reportInputs(item){
       '<input class="input" type="'+type+'" '+attrs+' value="'+value+'">',{full:key==='notes'});
   }).join('');
 }
+const historyReport=i=>i.status==='history'&&i.report?.historySource
+  ? {...i.report,property:i.description,compensation:i.request}
+  : i.report;
+const driverText=d=>[d.name,d.affiliation||d.company,d.vehicleNo,
+  d.phone&&'연락처 끝 '+String(d.phone).replace(/\D/g,'').slice(-4),d.status==='inactive'?'비활성':''].filter(Boolean).join(' · ');
+const normal=v=>String(v||'').normalize('NFKC').replace(/[\s().·_-]/g,'').toUpperCase();
+function historyEditor(item,after){
+  const drivers=directoryDrivers(state.drivers),src=item.report?.historySource;
+  let selected=item.driverId||'',busy=false,savedLocal=false;
+  const label=()=>drivers.find(d=>d.id===primaryDriverId(selected));
+  openModal({
+    title:'과거 사고 이력 수정',size:'wide',canDismiss:()=>!busy,
+    sub:[item.date,item.customer,item.report?.productLabel,item.vin].filter(Boolean).join(' · '),
+    body:`<div class="form-grid">
+      <div class="full card card-pad">
+        <strong>최초 대조 기록</strong><p>${esc(src?.reference||'과거 사고 이력')}</p>
+        <p class="small">${esc(src?.match||'대조 자료 없음')}</p>
+        ${src?`<details><summary>이관 당시 사고 내용과 조치 보기</summary><p>${esc(item.report.property||'미기재')}</p><p>${esc(item.report.compensation||'미기재')}</p></details>`:''}
+      </div>
+      <div class="full">${typeField(item.type,'data-correct="type"')}</div>
+      <section class="full incident-lookup">
+        <div data-linked="history" aria-live="polite"></div>
+        <label>기사 검색<input class="input" type="search" data-history-find placeholder="기사명, 소속, 차량번호, 휴대폰 끝 4자리" autocomplete="off"></label>
+        <div data-match="history" aria-live="polite"></div>
+        <p class="small muted">명부의 차량은 현재 정보입니다. 사고 당시 차량은 아래에서 별도로 수정하세요.</p>
+      </section>
+      ${field('사고 당시 운송차량 번호',`<input class="input" data-correct="vehicleNo" maxlength="40" value="${esc(item.vehicleNo||'')}">`)}
+      ${field('도착지',`<input class="input" data-correct="destination" maxlength="250" value="${esc(item.destination||'')}">`)}
+      <label class="full">사고 내용 · 피해 부위<textarea class="textarea" rows="3" data-correct="description" required maxlength="30000">${esc(item.description||'')}</textarea></label>
+      <label class="full">처리 메모 · 조치<textarea class="textarea" rows="3" data-correct="request" maxlength="30000">${esc(item.request||'')}</textarea></label>
+      <div class="full small muted">발생일과 VIN, 원본 사진 링크는 유지됩니다. 진행 중 집계·감점·정산에는 반영되지 않습니다.</div>
+      <p class="full strong" role="alert"></p>
+    </div>`,
+    foot:'<button type="button" class="btn btn-ghost" data-close>닫기</button><button type="button" class="btn btn-primary" data-history-save>수정 저장</button>',
+    onMount(el,close){
+      const q=s=>el.querySelector(s),input=q('[data-history-find]'),out=q('[data-match]'),current=q('[data-linked]'),save=q('[data-history-save]'),error=q('[role=alert]');
+      bindTypeHint(el);
+      function choose(id){
+        selected=id;
+        const d=label();
+        const text=selected?(d?driverText(d):item.driverName+' · 기존 연결'):(item.driverId?'연결 해제 예정':item.driverName?'미연결 · 원문 '+item.driverName:'기사 미연결');
+        current.innerHTML='<strong>'+esc(text)+'</strong> '+(selected?'<button type="button" class="btn btn-sm" data-unlink>연결 해제</button>':'');
+        if(selected)q('[data-unlink]').onclick=()=>choose('');
+        input.value='';out.replaceChildren();error.textContent='';
+      }
+      choose(selected);
+      input.oninput=()=>{
+        out.replaceChildren();
+        const terms=input.value.trim().split(/\s+/).map(normal).filter(Boolean);
+        if(!terms.length)return;
+        const list=drivers.filter(d=>{
+          const target=normal([driverText(d),...(d.aliases||[])].join(' '));
+          return terms.every(t=>target.includes(t));
+        });
+        const count=document.createElement('p');
+        count.textContent=list.length?list.length+'명 · '+(list.length>12?'상위 12명 표시 · ':'')+'일치하는 기사를 선택하세요.':'검색 결과가 없습니다. 다른 이름 또는 차량번호를 입력하세요.';
+        out.append(count);
+        for(const d of list.slice(0,12)){
+          const b=document.createElement('button');
+          b.type='button';b.className='btn btn-sm';b.textContent=driverText(d);b.onclick=()=>choose(d.id);out.append(b);
+        }
+      };
+      save.onclick=async()=>{
+        if(busy)return;
+        if(input.value.trim()){error.textContent='검색 결과에서 기사를 선택하거나 검색어를 지워 주세요.';input.focus();return;}
+        if(selected!==(item.driverId||'')&&!window.confirm(['기존 기사 · '+(item.driverName||'미연결'),'변경 후 · '+(label()?driverText(label()):'미연결'),'이 사고의 기사 연결을 변경할까요?'].join('\n')))return;
+        busy=true;save.disabled=true;save.textContent='저장 확인 중…';error.textContent='';
+        const inputs=el.querySelectorAll('.modal-body input,.modal-body button,.modal-body textarea,.modal-body select');
+        inputs.forEach(c=>c.disabled=true);
+        try{
+          if(supabaseMode())await confirmSupabaseSaved();
+          if(!savedLocal){
+            const values=Object.fromEntries([...el.querySelectorAll('[data-correct]')].map(c=>[c.dataset.correct,c.value]));
+            await correctIncidentHistory(item,{...values,driverId:selected});
+            savedLocal=true;
+            if(supabaseMode())await confirmSupabaseSaved();
+          }
+          busy=false;close();after();toast('과거 사고 이력을 수정했습니다.','success');
+        }catch(e){
+          error.textContent=(savedLocal?'서버 저장 미확인 · 수정 내용은 이 브라우저에 보관 중입니다. ':'')+e.message;
+          if(!savedLocal)inputs.forEach(c=>c.disabled=false);
+          busy=false;save.disabled=false;save.textContent=savedLocal?'저장 다시 확인':'수정 저장';
+        }
+      };
+    }
+  });
+}
+
 function incidentDriver(d,drivers){
   if(d.status==='history'&&!d.driverId)return null;
   if(d.driverId)return drivers.find(x=>x.id===primaryDriverId(d.driverId));
@@ -49,7 +150,7 @@ function reviewPanel(i,driver){
     const h=i.report?.historySource||{};
     const folder=/^[\w-]{15,128}$/.test(h.folder||'') ? h.folder : '';
     return `<div class="card card-pad"><h3>과거 이력 · ${i.driverId?'기사 연결':'기사 확인 필요'}</h3>
-      <p>${esc(h.reference||'')}</p><p>${esc(h.match||'')}</p>
+      <b>최초 대조 기록</b><p>${esc(h.reference||'')}</p><p>${esc(h.match||'')}</p>
       <p class="small muted">진행 중 집계와 감점에서 제외됩니다. 처리 메모의 금액은 정산에 반영되지 않습니다.</p>
       ${folder?`<a class="btn btn-ghost" href="https://drive.google.com/drive/folders/${folder}" target="_blank" rel="noopener noreferrer">${h.shared?'공용 사진 폴더 · 차대번호 확인':'원본 사진 폴더 열기'}</a>`:''}</div>`;
   }
@@ -97,7 +198,7 @@ async function exportReport(item,button){
       if(isAdmin()&&item.photos?.some(id=>!id.startsWith('ev1:')))await ensureWorkspaceStores(['photos']);
     }
     const {downloadIncidentReport}=await import('../../core/incident-report.js');
-    await downloadIncidentReport(item,text=>{button.textContent=text;});
+    await downloadIncidentReport({...item,report:historyReport(item)},text=>{button.textContent=text;});
     toast('사고보고서 다운로드를 시작했습니다. 제출 전 내용과 사진을 확인하세요.','success');
   }catch(err){toast('보고서 다운로드 실패 · '+err.message,'error');}
   finally{button.disabled=false;button.textContent=label;}
@@ -112,7 +213,10 @@ export default function renderIncidents(view) {
   const monthList = current.filter((i) => String(i.date).startsWith(thisMonth));
   const cost = current.reduce((s, i) => s + (num(i.cost) || 0), 0);
   const byDriver = new Map();
-  for (const i of current) byDriver.set(i.driverName, (byDriver.get(i.driverName) || 0) + 1);
+  for (const i of current) {
+    const key=i.driverId?primaryDriverId(i.driverId):i.driverName;
+    if(key&&i.type!=='원인 불명 데미지')byDriver.set(key,(byDriver.get(key)||0)+1);
+  }
   const repeat = [...byDriver.entries()].filter(([, n]) => n >= 2).length;
 
   view.innerHTML = `
@@ -128,18 +232,19 @@ export default function renderIncidents(view) {
     </div>
     <div class="toolbar layout-margin-bottom-12px-b56987">
       ${searchInput('f-q', '기사·차량·내용 검색')}
-      <select class="select select-sm" id="f-type"><option value="">전체 유형</option>${TYPES.map((t) => `<option>${t}</option>`).join('')}</select>
+      <select class="select select-sm" id="f-type"><option value="">전체 유형</option>${TYPES.map((t) => `<option value="${t}">${incidentTypeLabel(t)}</option>`).join('')}</select>
       <select class="select select-sm" id="f-status"><option value="">전체 상태</option><option value="unlinked">과거 이력 · 기사 확인</option>${Object.entries(STATUS).map(([k, v]) => `<option value="${k}">${v[0]}</option>`).join('')}</select>
       <div data-ui-layout="layout-flex-1-83725d"></div>
       <button type="button" class="btn btn-ghost btn-sm" data-history="history">과거 이력 ${nf(history.length)}건</button>
       <button type="button" class="btn btn-ghost btn-sm" data-history="unlinked">기사 확인 ${nf(history.filter(i=>!i.driverId).length)}건</button>
       <span class="small muted" id="cnt"></span>
     </div>
-    <p class="small muted">기존 사고는 해당 행의 수정 버튼에서 내용을 보완하세요. PPTX를 다시 받아도 사고 건수는 늘지 않습니다.</p>
+    <div class="toolbar" data-incident-types aria-label="유형별 조회"></div>
+    <p class="small muted">‘기사 확인’에서 미연결 이력을 찾고, ‘기사 연결·수정’에서 기사와 유형을 정리하세요. 과거 이력은 진행 중·감점에서 제외됩니다.</p>
     <div class="table-wrap">
       <div class="table-scroll">
         <table class="data">
-          <thead><tr><th data-ui-layout="layout-width-70px-1ba518">일자</th><th>유형</th><th>기사 / 차량</th><th>내용</th><th class="num">비용</th><th>사진</th><th>상태</th><th>사고보고서</th><th data-ui-layout="layout-width-44px-d1caea"></th></tr></thead>
+          <thead><tr><th data-ui-layout="layout-width-70px-1ba518">일자</th><th>유형</th><th>기사 / 차량</th><th>내용</th><th class="num">비용</th><th>사진</th><th>상태</th><th>사고보고서</th><th>관리</th></tr></thead>
           <tbody id="tbody"></tbody>
         </table>
       </div>
@@ -149,17 +254,36 @@ export default function renderIncidents(view) {
     </div>
   `;
 
-  const filtered = () => {
+  const filtered = (allTypes=false) => {
     const q = ui.q.trim().toLowerCase();
-    let rows = state.incidents.filter((i) => (!ui.type || i.type === ui.type) && (!ui.status || i.status === ui.status || (ui.status==='unlinked' && i.status==='history' && !i.driverId)));
-    if (q) rows = rows.filter((i) => [i.driverName,i.vehicleNo,i.description,i.customer,i.vin,i.request,i.report?.historySource?.reference,i.report?.historySource?.match,...reportFields.map(([k])=>i.report?.[k])].join(' ').toLowerCase().includes(q));
+    let rows = state.incidents.filter((i) => (allTypes || !ui.type || i.type === ui.type) && (!ui.status || i.status === ui.status || (ui.status==='unlinked' && i.status==='history' && !i.driverId)));
+    if (q) rows = rows.filter((i) => [i.driverName,i.vehicleNo,i.description,i.customer,i.vin,i.request,i.report?.historySource?.reference,i.report?.historySource?.match,incidentTypeLabel(i.type),...reportFields.map(([k])=>historyReport(i)?.[k])].join(' ').toLowerCase().includes(q));
     return rows.sort((a, b) => String(b.date).localeCompare(String(a.date)) || String(b.createdAt).localeCompare(String(a.createdAt)));
   };
 
   const renderRows = () => {
-    const rows = filtered();
+    const pool=filtered(true),rows=ui.type?pool.filter(i=>i.type===ui.type):pool;
+    const types=view.querySelector('[data-incident-types]');
+    types.innerHTML=['',...TYPES.slice(0,3)].map(t=>{
+      const count=t?pool.filter(i=>i.type===t).length:pool.length;
+      return `<button type="button" class="btn btn-sm ${t===ui.type?'btn-primary':'btn-ghost'}" data-itype="${t}" aria-pressed="${t===ui.type}">${t?incidentTypeLabel(t):'전체 유형'} <span class="badge ${t===ui.type?'gray':typeTone(t)}">${nf(count)}건</span></button>`;
+    }).join('');
+    types.querySelectorAll('button').forEach(b=>b.onclick=()=>{
+      $('#f-type').value=b.dataset.itype;
+      $('#f-type').dispatchEvent(new Event('change'));
+    });
+    const pending=state.incidents.filter(i=>i.status==='history'&&!i.driverId).length;
+    const unlinked=view.querySelector('[data-history="unlinked"]');
+    unlinked.textContent='기사 확인 '+nf(pending)+'건';
+    unlinked.classList.toggle('btn-primary',pending>0);
+    unlinked.classList.toggle('btn-ghost',!pending);
     $('#cnt').textContent = `${rows.length}건`;
     const tbody = $('#tbody');
+    if (!rows.length && (ui.q||ui.type||ui.status)){
+      tbody.innerHTML='<tr><td colspan="9" class="empty">현재 조건에 맞는 이력이 없습니다. <button class="btn btn-ghost" type="button" data-reset>전체 보기</button></td></tr>';
+      tbody.querySelector('[data-reset]').onclick=()=>{ui.type=ui.q=ui.status='';$('#f-q').value=$('#f-type').value=$('#f-status').value='';renderRows();};
+      return;
+    }
     if (!rows.length) {
       tbody.innerHTML = `<tr><td colspan="9"><div class="empty"><div class="icon">${icon('alert')}</div><h4>등록된 이슈가 없습니다</h4><p>사고·클레임이 발생하면 기록하세요. 사진을 첨부하면 현장 확인이 빨라집니다.</p><button class="btn btn-primary" id="empty-add">${icon('plus')} 이슈 등록</button></div></td></tr>`;
       $('#empty-add')?.addEventListener('click', () => openEditor());
@@ -168,14 +292,14 @@ export default function renderIncidents(view) {
     tbody.innerHTML = rows.map((i) => `
       <tr class="clickable" data-id="${esc(i.id)}">
         <td class="num nowrap"><button class="row-detail" type="button" title="사고·클레임 상세">${shortDate(i.date)}</button></td>
-        <td><span class="badge ${i.type === '사고' ? 'red' : i.type === '지연' ? 'amber' : i.type === '미출고' ? 'red' : 'purple'}">${esc(i.type)}</span><div class="tiny"><span class="badge ${SEV[i.severity]||'gray'}">${esc(i.severity)}</span></div></td>
-        <td><div class="t-title">${esc(i.driverName || '-')}</div><div class="tiny muted">${esc(i.vehicleNo || '-')}</div></td>
+        <td><span class="badge ${typeTone(i.type)}">${esc(incidentTypeLabel(i.type))}</span><div class="tiny"><span class="badge ${SEV[i.severity]||'gray'}">${esc(i.severity)}</span></div></td>
+        <td><div class="t-title">${esc(i.driverName || '-')}${i.status==='history'&&!i.driverId?' <span class="badge amber">미연결</span>':''}</div><div class="tiny muted">${esc(i.vehicleNo || '-')}</div></td>
         <td><div data-ui-layout="layout-max-width-320px-d178d2">${esc(i.description)}</div><div class="tiny muted">${esc(i.customer || '')} ${i.vin ? `· ${esc(i.vin)}` : ''}</div></td>
         <td class="num">${i.cost ? nf(i.cost) : '-'}</td>
         <td>${i.photos?.length ? `<span class="badge blue">${i.photos.length}</span>` : '<span class="muted small">-</span>'}</td>
         <td><span class="badge ${STATUS[i.status]?.[1] || 'gray'}">${STATUS[i.status]?.[0] || i.status}</span></td>
         <td><button class="btn btn-sm btn-ghost" type="button" data-pptx>${i.report?'PPTX 받기':'기본 PPTX'}</button></td>
-        <td>${i.status==='history'?(i.driverId?'연결':'확인 필요'):confirmedAccident(i)?'<span class="badge red">감점 확정</span>':`<button class="icon-btn" data-edit="${esc(i.id)}" aria-label="사고 기록 수정">${icon('edit')}</button>`}</td>
+        <td>${i.status==='history'?(mayCorrectHistory()?`<button type="button" data-edit="${esc(i.id)}" class="btn btn-sm ${i.driverId?'btn-ghost':'btn-primary'}">${i.driverId?'이력 수정':'기사 연결·수정'}</button>`:'조회 전용'):confirmedAccident(i)?'<span class="badge red">감점 확정</span>':`<button class="icon-btn" data-edit="${esc(i.id)}" aria-label="사고 기록 수정">${icon('edit')}</button>`}</td>
       </tr>`).join('');
     tbody.querySelectorAll('tr[data-id]').forEach((tr) => tr.onclick = (e) => {
       if (e.target.closest('[data-edit]')) return;
@@ -192,12 +316,12 @@ export default function renderIncidents(view) {
     const photos = await photosFor(i.photos || []);
     const driver = incidentDriver(i,directoryDrivers(state.drivers));
     openDrawer({
-      title: `${i.type} · ${i.driverName}`,
+      title: `${incidentTypeLabel(i.type)} · ${i.driverName||'기사 미연결'}`,
       sub: `${dateLabel(i.date, true)} · ${i.severity} · ${STATUS[i.status]?.[0] || i.status}`,
       wide: true,
       body: `
         <div class="row layout-gap-6px-deb0c5">
-          <span class="badge ${i.type === '사고' ? 'red' : 'purple'}">${esc(i.type)}</span>
+          <span class="badge ${typeTone(i.type)}">${esc(incidentTypeLabel(i.type))}</span>
           <span class="badge ${SEV[i.severity]||'gray'}">심각도 ${esc(i.severity)}</span>
           <span class="badge ${STATUS[i.status]?.[1] || 'gray'}">${STATUS[i.status]?.[0] || i.status}</span>
           ${i.cost ? `<span class="badge gray">${nf(i.cost)}원</span>` : ''}
@@ -210,12 +334,12 @@ export default function renderIncidents(view) {
           ${[['기사', i.driverName || '-'], ['연락처', driver?.phone || '-'], ['차량번호', i.vehicleNo || '-'], ['등록 상품차량', i.report?.productLabel || '-'], ['VIN / Commission', i.vin || '-'], ['거래처', i.customer || '-'], ['도착지', i.destination || '-'], ['비용', i.cost ? `${nf(i.cost)}원` : '-'], ['등록', timeAgo(i.createdAt)]].map(([k, v]) => `<div data-ui-layout="layout-display-flex-48a412"><span class="small muted">${k}</span><span class="small strong layout-text-align-right-5f3265">${esc(v)}</span></div>`).join('')}
         </div>
         ${reviewPanel(i,driver)}
-        ${i.report?`<h3>사고보고서</h3>${reportFields.map(([key,label])=>`<div class="kv"><span>${label}</span><b>${esc(i.report[key]||'미기재').replaceAll('\n','<br>')}</b></div>`).join('')}`:''}
+        ${i.report?`<h3>사고보고서</h3>${reportFields.map(([key,label])=>`<div class="kv"><span>${label}</span><b>${esc(historyReport(i)[key]||'미기재').replaceAll('\n','<br>')}</b></div>`).join('')}`:''}
         ${photos.length ? `<div class="section"><div class="section-head"><h3>첨부 사진</h3><span class="hint">${photos.length}장</span></div><div data-ui-layout="layout-display-grid-258d1d">${photos.map((p) => p.unavailable ? '<span>사진을 열지 못했습니다. 다시 조회하세요.</span>' : `<img src="${esc(p.dataUrl)}" data-photo="${esc(p.id)}" data-ui-layout="layout-width-100--3ff765">`).join('')}</div></div>` : ''}
       `,
       foot: `
         ${i.status==='history'?'':i.status !== 'closed' ? `<button class="btn btn-ghost" id="st-processing">처리중</button><button class="btn btn-primary" id="st-close">${icon('check')} 완료 처리</button>` : '<button class="btn btn-ghost" id="st-reopen" data-ui-layout="layout-margin-left-auto-ca6fc0">다시 열기</button>'}
-        <button class="btn btn-ghost" id="inc-edit" ${i.status==='history'||confirmedAccident(i)?'disabled':''}>수정</button>
+        <button class="btn btn-ghost" id="inc-edit" ${(i.status==='history'&&!mayCorrectHistory())||confirmedAccident(i)?'disabled':''}>${i.status==='history'?'기사 연결·이력 수정':'수정'}</button>
         <button class="btn btn-primary" id="inc-report">사고보고서 PPTX</button>`,
       onMount(el, close) {
         el.querySelector('#inc-report').onclick=e=>exportReport(i,e.currentTarget);
@@ -234,6 +358,16 @@ export default function renderIncidents(view) {
   }
 
   async function openEditor(item = null,reportMode=false) {
+    if(item?.status==='history'){
+      if(!mayCorrectHistory())return toast('관리자와 안전 담당자만 수정할 수 있습니다.','warn');
+      try{
+        if(supabaseMode())await ensureWorkspaceStores(['drivers']);
+        const fresh=state.incidents.find(i=>i.id===item.id);
+        if(!fresh||fresh.updatedAt!==item.updatedAt||fresh.status!=='history')return toast('최신 내역을 다시 확인하세요.','warn');
+        historyEditor(fresh,renderRows);
+      }catch(e){toast(e.message,'error');}
+      return;
+    }
     if(supabaseMode()){try{await ensureWorkspaceStores(['drivers','equipment','products',...(item?.photos?.some(id=>!id.startsWith('ev1:'))?['photos']:[])]);}catch(e){toast(e.message,'error');return;}}
     const d = item || { id: uid('inc'), date: state.workdate || todayStr(), type: '클레임', severity: '중', driverName: '', vehicleNo: '', vin: '', customer: '', destination: '', description: '', cost: 0, status: 'open', photos: [], request: '' };
     if(!item&&reportMode)d.type='사고';
@@ -252,7 +386,7 @@ export default function renderIncidents(view) {
       size: 'wide',
       body: `<div class="form-grid">
         ${field('발생일', `<input class="input" type="date" id="i-date" value="${esc(d.date)}">`, { req: true })}
-        ${field('유형', `<select class="select" id="i-type">${TYPES.map((t) => `<option ${t === d.type ? 'selected' : ''}>${t}</option>`).join('')}</select>`)}
+        ${typeField(d.type,'id="i-type"')}
         ${picker('order')}
         ${picker('product')}
         ${picker('driver')}
@@ -328,6 +462,7 @@ export default function renderIncidents(view) {
             _el.querySelector('#i-vehicle').dispatchEvent(new Event('input'));
           }
         };
+        bindTypeHint(_el);
         const linked=bindIncidentLinks(_el,d,drivers,state);
         const commit=async generate=>{
           if(saving)return;
@@ -340,7 +475,7 @@ export default function renderIncidents(view) {
           const report=d.report||generate||reportMode||Object.values(links).some(Boolean)||Object.values(details).some(Boolean)?{...d.report,...details,...links}:undefined;
           if(!_el.querySelector('#i-date').value)return toast('발생일을 입력하세요.','warn');
           if (!desc) return toast('내용을 입력하세요.', 'warn');
-          if (!driverName && !_el.querySelector('#i-vehicle').value.trim()) return toast('기사 또는 차량번호를 지정하세요.', 'warn');
+          if (!driverName && !_el.querySelector('#i-vehicle').value.trim()&&!canRegisterDamage(_el.querySelector('#i-type').value,_el.querySelector('#i-vin').value)) return toast(_el.querySelector('#i-type').value==='원인 불명 데미지'?'기사 미상 시 운송차량 번호 또는 상품차 VIN 17자리·Commission 9~10자리를 입력하세요.':'기사 또는 차량번호를 지정하세요.','warn');
           saving=true;
           const btn=_el.querySelector(generate?'#i-generate':'#i-save'),label=btn.textContent;
           _el.querySelector('.modal-body').inert=true;
@@ -379,7 +514,7 @@ export default function renderIncidents(view) {
               try{await confirmSupabaseSaved();}
               catch(error){toast('서버 저장 미확인 · 새로 등록하지 말고 저장 상태를 확인하세요. '+error.message,'error');return;}
             }
-            toast(saved.driverId?'사고 이력을 저장했습니다.':'저장했습니다. 기사 확인 후 개인 평가에 연결하세요.', 'success');
+            toast(saved.type==='원인 불명 데미지'?'원인 불명 데미지로 저장했습니다. 감점 대상에서 제외됩니다.':saved.driverId?'이력을 저장했습니다.':'기사 미연결 상태로 저장했습니다.', 'success');
             if(generate){
               const tr=Array.from(view.querySelectorAll('tr[data-id]')).find(t=>t.dataset.id===id);
               await exportReport(saved,tr?.querySelector('[data-pptx]')||document.createElement('button'));
@@ -410,7 +545,7 @@ export default function renderIncidents(view) {
   $('#btn-report').onclick=()=>openEditor(null,true);
   $('#btn-export').onclick = () => {
     const rows = [['발생일','유형','심각도','기사','차량번호','차대번호','거래처','도착지','내용','비용','상태','조치',...reportFields.map(f=>f[1]),'사진 수','이력 출처','기사 대조']];
-    for(const i of filtered())rows.push([i.date,i.type,i.severity,i.driverName,i.vehicleNo,i.vin,i.customer,i.destination,i.description,i.cost,STATUS[i.status]?.[0]||i.status,i.request,...reportFields.map(([k])=>i.report?.[k]||''),i.photos?.length||0,i.report?.historySource?.reference||'',i.report?.historySource?.match||'']);
+    for(const i of filtered())rows.push([i.date,incidentTypeLabel(i.type),i.severity,i.driverName,i.vehicleNo,i.vin,i.customer,i.destination,i.description,i.cost,STATUS[i.status]?.[0]||i.status,i.request,...reportFields.map(([k])=>historyReport(i)?.[k]||''),i.photos?.length||0,i.report?.historySource?.reference||'',i.report?.historySource?.match||'']);
     exportXlsx({ '사고·클레임': rows }, `M&M_사고클레임_${todayStr()}.xlsx`);
   };
   $('#f-q').addEventListener('input', debounce((e) => { ui.q = e.target.value; renderRows(); }, 180));

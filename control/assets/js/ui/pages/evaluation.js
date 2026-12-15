@@ -9,7 +9,7 @@ import {validDate} from '../../core/schedule.js';
 import {
   $, esc, icon, nf, num, round, openDrawer, exportXlsx, todayStr, shortDate, norm, dateLabel, gradeOf, toast,
 } from '../../core/utils.js';
-import { state } from '../../core/data.js';
+import { incidentTypeLabel, state } from '../../core/data.js';
 import { evaluate, periodRange, METRIC_LABELS, GRADE_RANGES } from '../../core/evaluation.js';
 import { pageHead, kpi, sectionHead, donutChart, metricBars, banner, statTile, gradePill } from '../components.js';
 
@@ -69,7 +69,7 @@ export default async function renderEvaluation(view,options={}) {
       ${kpi({ label: '평가 기사', value: nf(ev.summary.activeDrivers), unit: '명', iconName: 'users', foot: `원장 기준 ${nf(data.drivers.length)}명 (명부 ${nf(directoryDrivers(data.drivers).length)}명)` })}
       ${kpi({ label: '평균 점수', value: ev.summary.avgScore, unit: '점', iconName: 'chart', foot: `표준편차·분포는 아래 참조` })}
       ${kpi({ label: 'A등급 이상', value: nf(ev.summary.distribution.S + ev.summary.distribution.A), unit: '명', iconName: 'target', tone: 'good', foot: `S ${ev.summary.distribution.S} · A ${ev.summary.distribution.A}` })}
-      ${kpi(restricted?{label:'사고·클레임',value:'비공개',foot:'참고 점수',iconName:'alert'}:{ label: '사고·클레임', value: nf(ev.summary.incidents), unit: '건', iconName: 'alert', tone: ev.summary.incidents ? 'warn' : '', foot: `비용 ${nf(round(ev.summary.incidentCost / 10000, 0))}만원` })}
+      ${kpi(restricted?{label:'사고·클레임·손상',value:'비공개',foot:'참고 점수',iconName:'alert'}:{ label: '사고·클레임', value: nf(ev.summary.incidents), unit: '건', iconName: 'alert', tone: ev.summary.incidents ? 'warn' : '', foot: `비용 ${nf(round(ev.summary.incidentCost / 10000, 0))}만원` })}
     </div>
 
     <div class="split layout-margin-bottom-16px-bf4a21">
@@ -206,7 +206,7 @@ export default async function renderEvaluation(view,options={}) {
           ${statTile('거래처', `${nf(r.customers)}곳`, `브랜드 ${r.brands}개`)}
         </div>
         <p class="small muted">${usageSummary(r)} · 확정 사고 감점 ${r.incidentPenalty}점 · 미확정 예상 ${r.incidentEstimate}점 (총점 제외)</p>${performancePanel(r.performance,'선택한 평가 자료의 회전별 지표')}${!includeHistory?(supabaseMode()?'<p>참고 이력까지 비교하려면 상단의 ‘참고 운송 이력 포함’을 선택하세요.</p>':performancePanel(r.historyPerformance,'참고 이력 포함 · 별도 검토용')):''}
-        ${r.incidentList?.length ? `<div class="section"><div class="section-head"><h3>사고·클레임</h3><span class="hint">${r.incidentList.length}건 · ${nf(r.incidentCost)}원</span></div>${r.incidentList.map((i) => `<div class="file-card layout-margin-bottom-6px-f85c70"><span class="badge ${i.type === '사고' ? 'red' : 'purple'}">${esc(i.type)}</span><div class="meta"><strong>${esc(i.description)}</strong><small>${shortDate(i.date)} · ${esc(i.severity)}${i.status==='history'?' · 과거 이력 (감점 제외)':i.report?' · 보고서 등록':''}${i.incidentReview?.confirmed?' · 감점 확정':''} · ${esc(i.report?.place||i.vehicleNo||'')}</small></div></div>`).join('')}</div>` : ''}
+        ${r.incidentList?.length ? `<div class="section"><div class="section-head"><h3>사고·클레임·손상</h3><span class="hint">${r.incidentList.length}건 · ${nf(r.incidentCost)}원</span></div>${r.incidentList.map((i) => `<div class="file-card layout-margin-bottom-6px-f85c70"><span class="badge ${i.type === '사고' ? 'red' : i.type==='원인 불명 데미지'?'amber':'blue'}">${esc(incidentTypeLabel(i.type))}</span><div class="meta"><strong>${esc(i.description)}</strong><small>${shortDate(i.date)} · ${esc(i.severity)}${i.status==='history'?' · 과거 이력 (감점 제외)':i.report?' · 보고서 등록':''}${i.incidentReview?.confirmed?' · 감점 확정':''} · ${esc(i.report?.place||i.vehicleNo||'')}</small></div></div>`).join('')}</div>` : ''}
         ${r.recent?.length ? `<div class="section"><div class="section-head"><h3>최근 배차</h3></div>${r.recent.slice(0, 8).map((t) => `<div class="row layout-justify-content-space-betwee-0eebd9"><div data-ui-layout="layout-flex-1-286372"><div class="small strong layout-white-space-nowrap-eb7edf">${esc(t.destination || '-')}</div><div class="tiny muted">${shortDate(t.date)} · ${esc(t.customer || '')}</div></div><span class="tag">${nf(num(t.count) || 1)}대</span></div>`).join('')}</div>` : ''}
       `,
       foot: `<a class="btn btn-ghost" href="#/drivers" data-link>기사 관리</a><button class="btn btn-primary" data-close>닫기</button>`,

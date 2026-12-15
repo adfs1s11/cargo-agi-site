@@ -81,7 +81,7 @@ export function evaluate({ from, to, includeHistory=false, data=state, performan
   const incidents = data.incidents.filter((i) => i.date >= fromDate && i.date <= toDate);
   const incidentByDriver = new Map();
   for (const i of incidents) {
-    if(i.status==='history'&&!i.driverId)continue;
+    if((i.status==='history'||i.type==='원인 불명 데미지')&&!i.driverId)continue;
     const name=i.driverId?primaryDriverId(i.driverId):resolve({driver:i.driverName,vehicleNo:i.vehicleNo,date:i.date}).key;
     if (!name) continue;
     if (!incidentByDriver.has(name)) incidentByDriver.set(name, []);

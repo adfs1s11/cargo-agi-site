@@ -26,7 +26,7 @@ import {
   $, $$, esc, icon, nf, num, str, norm, normalizePlate, openModal, openDrawer, confirmBox, toast,
   exportXlsx, debounce, unique, shortDate, gradeOf, timeAgo, todayStr, round, readFile,
 } from '../../core/utils.js';
-import { state, saveDriver, deleteDriver, driversFromDispatch, registerDriversFromDispatch, driverByName, reloadAll, saveSettings } from '../../core/data.js';
+import { incidentTypeLabel, state, saveDriver, deleteDriver, driversFromDispatch, registerDriversFromDispatch, driverByName, reloadAll, saveSettings } from '../../core/data.js';
 import { evaluate, periodRange, METRIC_LABELS } from '../../core/evaluation.js';
 import { pageHead, searchInput, kpi, sectionHead, metricBars, gradePill, field, banner } from '../components.js';
 
@@ -56,7 +56,7 @@ export default function renderDrivers(view,ctx={}) {
 
   const evalCards = () => ev ? `      ${kpi({ label: '평가 평균', value: `${ev.summary.avgScore}`, unit: '점', iconName: 'chart', foot: `이번 달 · ${nf(ev.summary.activeDrivers)}명` })}
       ${kpi({ label: 'A등급 이상', value: nf(ev.summary.distribution.S + ev.summary.distribution.A), unit: '명', iconName: 'target', tone: 'good', foot: `S ${ev.summary.distribution.S} · A ${ev.summary.distribution.A}` })}
-      ${kpi({ label: '사고·클레임', value: nf(ev.summary.incidents), unit: '건', iconName: 'alert', tone: ev.summary.incidents ? 'warn' : '', foot: `비용 ${nf(ev.summary.incidentCost / 10000)}만원` })}` : ['평가 평균','A등급 이상','사고·클레임'].map(label=>kpi({label,value:'—',foot:'이번 달 조회 중',iconName:'chart'})).join('');
+      ${kpi({ label: '사고·클레임·손상', value: nf(ev.summary.incidents), unit: '건', iconName: 'alert', tone: ev.summary.incidents ? 'warn' : '', foot: `비용 ${nf(ev.summary.incidentCost / 10000)}만원` })}` : ['평가 평균','A등급 이상','사고·클레임'].map(label=>kpi({label,value:'—',foot:'이번 달 조회 중',iconName:'chart'})).join('');
   view.innerHTML = `
     ${pageHead('기사 관리', '기사 정보와 선호 권역, 평가등급, 사고 이력을 함께 관리합니다.', `
 
@@ -90,7 +90,7 @@ export default function renderDrivers(view,ctx={}) {
         <table class="data driver-directory">
           <thead><tr>
             <th data-ui-layout="layout-width-34px-d12729"></th><th>기사</th><th>연락처</th><th>차량번호</th><th>고용 유형 / 회사 구분</th>
-            <th>선호 권역</th><th class="num">이번 달 / 편성</th><th>등급</th><th class="num">사고</th><th>상태</th><th data-ui-layout="layout-width-44px-d1caea"></th>
+            <th>선호 권역</th><th class="num">이번 달 / 편성</th><th>등급</th><th class="num">이슈</th><th>상태</th><th data-ui-layout="layout-width-44px-d1caea"></th>
           </tr></thead>
           <tbody id="tbody"></tbody>
         </table>
@@ -194,7 +194,7 @@ export default function renderDrivers(view,ctx={}) {
           </div>
         </div>
         ${eq.length ? `<div class="section"><div class="section-head"><h3>운송차량</h3></div>${eq.map((e) => `<div class="file-card layout-margin-bottom-6px-f85c70"><div class="fi">${icon('truck')}</div><div class="meta"><strong>${esc(e.plateNo)} · ${esc(e.model)}</strong><small>${esc(e.type)} · 적재 ${e.capacity}대 · 보험 ${esc(e.insuranceExpiry || '-')} / 검사 ${esc(e.inspectionExpiry || '-')}</small></div></div>`).join('')}</div>` : ''}
-        ${inc.length ? `<div class="section"><div class="section-head"><h3>최근 사고·클레임</h3><span class="hint">${s?.incidents || 0}건</span></div>${inc.map((i) => `<div class="file-card layout-margin-bottom-6px-f85c70"><span class="badge ${i.type === '사고' ? 'red' : 'purple'}">${esc(i.type)}</span><div class="meta"><strong>${esc(i.description)}</strong><small>${shortDate(i.date)} · ${esc(i.severity)} · ${nf(i.cost)}원 · ${i.status==='history'?'과거 이력':i.status === 'closed' ? '완료' : '진행'}${i.report&&i.status!=='history'?' · 보고서 등록':''}${i.incidentReview?.confirmed?' · 감점 확정':''}</small></div></div>`).join('')}</div>` : ''}
+        ${inc.length ? `<div class="section"><div class="section-head"><h3>최근 사고·클레임·손상</h3><span class="hint">${s?.incidents || 0}건</span></div>${inc.map((i) => `<div class="file-card layout-margin-bottom-6px-f85c70"><span class="badge ${i.type === '사고' ? 'red' : i.type==='원인 불명 데미지'?'amber':'blue'}">${esc(incidentTypeLabel(i.type))}</span><div class="meta"><strong>${esc(i.description)}</strong><small>${shortDate(i.date)} · ${esc(i.severity)} · ${nf(i.cost)}원 · ${i.status==='history'?'과거 이력':i.status === 'closed' ? '완료' : '진행'}${i.report&&i.status!=='history'?' · 보고서 등록':''}${i.incidentReview?.confirmed?' · 감점 확정':''}</small></div></div>`).join('')}</div>` : ''}
         ${trips.length ? `<div class="section"><div class="section-head"><h3>최근 배차</h3></div>${trips.map((t) => `<div class="row layout-justify-content-space-betwee-0eebd9"><div data-ui-layout="layout-flex-1-286372"><div class="small strong layout-white-space-nowrap-eb7edf">${esc(t.destination || '-')}</div><div class="tiny muted">${shortDate(t.date)} · ${esc(t.customer || '')}</div></div><span class="tag">${nf(num(t.count) || 1)}대</span></div>`).join('')}</div>` : ''}
       `,
       foot: `${canCheckUsage()?'<button class="btn btn-ghost" id="driver-use">시스템 활용 확인</button>':''}<button class="btn btn-ghost" id="d-close">닫기</button><button class="btn btn-primary" id="d-period-review">실적·정기 평가</button><button class="btn btn-primary" id="d-edit">${icon('edit')} 수정</button>`,
@@ -378,7 +378,7 @@ export default function renderDrivers(view,ctx={}) {
   if(ctx.params?.get('create')==='port'&&!view.querySelector('#btn-add').hidden)openEditor();
   $('#btn-auto').onclick = ()=>withDispatch(openAutoRegister);
   $('#btn-export').onclick = () => {
-    const rows = [['평가시작일','평가종료일','주력운영부서','운영팀','지원부서','회사 용차 구분', '이름', '연락처', '차량번호', '유형', '상태', '선호권역', '기피권역', '등급', '점수', '선택월운송', '근무일', '사고','기록상배차건수','회전당운송','편성미확인건수','회전확인률','한도기록적재율','시스템 활용 점수','확인 사용일','확인 미사용일','확정 사고 감점','미확정 예상 감점','참고포함운송(검토용)','참고포함배차(검토용)']];
+    const rows = [['평가시작일','평가종료일','주력운영부서','운영팀','지원부서','회사 용차 구분', '이름', '연락처', '차량번호', '유형', '상태', '선호권역', '기피권역', '등급', '점수', '선택월운송', '근무일', '이슈 건수','기록상배차건수','회전당운송','편성미확인건수','회전확인률','한도기록적재율','시스템 활용 점수','확인 사용일','확인 미사용일','확정 사고 감점','미확정 예상 감점','참고포함운송(검토용)','참고포함배차(검토용)']];
     for (const d of state.drivers) {
       const s = scoreMap.get(d.id);
       rows.push([range.from,range.to,OPERATIONS[d.operationProfile?.primary]||'',d.operationProfile?.team||'',(d.operationProfile?.preferred||[]).map(k=>OPERATIONS[k]||k).join('/'),fleetClass(d,state.equipment,state.settings.fleet).label,d.name, d.phone, d.vehicleNo, d.type, d.status, (d.preferred || []).join('/'), (d.avoid || []).join('/'), s?.grade || '', s?.total || 0, s?.count || 0, s?.days || 0, s?.incidents || 0,s?.turns||0,s?.performance?.avgPerTrip??'',s?.performance?.unclassifiedRecords||0,s?.performance?.coverage||0,s?.performance?.utilization??'',s?.subscores.systemUse??'미확인',s?.usage.used||0,s?.usage.unused||0,s?.incidentPenalty||0,s?.incidentEstimate||0,s?.historyPerformance?.units||0,s?.historyPerformance?.tripCount||0]);
