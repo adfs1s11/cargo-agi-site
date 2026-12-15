@@ -14,7 +14,7 @@ import { pageHead, searchInput, kpi, banner, field, sectionHead } from '../compo
 import { optionList } from '../../core/utils.js';
 
 const TYPES = ['사고', '클레임', '지연', '미출고', '기타'];
-const STATUS = { open: ['접수', 'red'], processing: ['처리중', 'amber'], closed: ['완료', 'green'] };
+const STATUS = { history: ['과거 이력', 'gray'], open: ['접수', 'red'], processing: ['처리중', 'amber'], closed: ['완료', 'green'] };
 const SEV = { 상: 'red', 중: 'amber', 하: 'gray' };
 
 const reportFields=[
@@ -36,14 +36,23 @@ function reportInputs(item){
   }).join('');
 }
 function incidentDriver(d,drivers){
+  if(d.status==='history'&&!d.driverId)return null;
   if(d.driverId)return drivers.find(x=>x.id===primaryDriverId(d.driverId));
   const matches=drivers.filter(x=>x.name===d.driverName);
   return matches.length===1?matches[0]:null;
 }
 const isAdmin=()=>workspaceProfile()?.role==='admin';
 const points=i=>accidentPoints(i.severity,state.settings.eval.penalties.incident);
-const scoreLabel=i=>i.type!=='사고'?'':confirmedAccident(i)?'감점 확정 · '+points(i)+'점':i.driverId?'감점 미확정':'기사 확인 필요';
+const scoreLabel=i=>i.status==='history'?'이력 전용 · 감점 제외':i.type!=='사고'?'':confirmedAccident(i)?'감점 확정 · '+points(i)+'점':i.driverId?'감점 미확정':'기사 확인 필요';
 function reviewPanel(i,driver){
+  if(i.status==='history'){
+    const h=i.report?.historySource||{};
+    const folder=/^[\w-]{15,128}$/.test(h.folder||'') ? h.folder : '';
+    return `<div class="card card-pad"><h3>과거 이력 · ${i.driverId?'기사 연결':'기사 확인 필요'}</h3>
+      <p>${esc(h.reference||'')}</p><p>${esc(h.match||'')}</p>
+      <p class="small muted">진행 중 집계와 감점에서 제외됩니다. 처리 메모의 금액은 정산에 반영되지 않습니다.</p>
+      ${folder?`<a class="btn btn-ghost" href="https://drive.google.com/drive/folders/${folder}" target="_blank" rel="noopener noreferrer">${h.shared?'공용 사진 폴더 · 차대번호 확인':'원본 사진 폴더 열기'}</a>`:''}</div>`;
+  }
   if(i.type!=='사고')return '';
   const done=confirmedAccident(i);
   const action=done?'감점 확정 해제':'감점 검토';
@@ -97,11 +106,13 @@ async function exportReport(item,button){
 export default function renderIncidents(view) {
   const ui = { q: '', type: '', status: '', page: 1 };
   const thisMonth = monthStr(state.workdate || todayStr());
-  const open = state.incidents.filter((i) => i.status !== 'closed');
-  const monthList = state.incidents.filter((i) => String(i.date).startsWith(thisMonth));
-  const cost = state.incidents.reduce((s, i) => s + (num(i.cost) || 0), 0);
+  const history = state.incidents.filter(i=>i.status==='history');
+  const current = state.incidents.filter(i=>i.status!=='history');
+  const open = current.filter(i=>i.status!=='closed');
+  const monthList = current.filter((i) => String(i.date).startsWith(thisMonth));
+  const cost = current.reduce((s, i) => s + (num(i.cost) || 0), 0);
   const byDriver = new Map();
-  for (const i of state.incidents) byDriver.set(i.driverName, (byDriver.get(i.driverName) || 0) + 1);
+  for (const i of current) byDriver.set(i.driverName, (byDriver.get(i.driverName) || 0) + 1);
   const repeat = [...byDriver.entries()].filter(([, n]) => n >= 2).length;
 
   view.innerHTML = `
@@ -118,8 +129,10 @@ export default function renderIncidents(view) {
     <div class="toolbar layout-margin-bottom-12px-b56987">
       ${searchInput('f-q', '기사·차량·내용 검색')}
       <select class="select select-sm" id="f-type"><option value="">전체 유형</option>${TYPES.map((t) => `<option>${t}</option>`).join('')}</select>
-      <select class="select select-sm" id="f-status"><option value="">전체 상태</option>${Object.entries(STATUS).map(([k, v]) => `<option value="${k}">${v[0]}</option>`).join('')}</select>
+      <select class="select select-sm" id="f-status"><option value="">전체 상태</option><option value="unlinked">과거 이력 · 기사 확인</option>${Object.entries(STATUS).map(([k, v]) => `<option value="${k}">${v[0]}</option>`).join('')}</select>
       <div data-ui-layout="layout-flex-1-83725d"></div>
+      <button type="button" class="btn btn-ghost btn-sm" data-history="history">과거 이력 ${nf(history.length)}건</button>
+      <button type="button" class="btn btn-ghost btn-sm" data-history="unlinked">기사 확인 ${nf(history.filter(i=>!i.driverId).length)}건</button>
       <span class="small muted" id="cnt"></span>
     </div>
     <p class="small muted">기존 사고는 해당 행의 수정 버튼에서 내용을 보완하세요. PPTX를 다시 받아도 사고 건수는 늘지 않습니다.</p>
@@ -138,8 +151,8 @@ export default function renderIncidents(view) {
 
   const filtered = () => {
     const q = ui.q.trim().toLowerCase();
-    let rows = state.incidents.filter((i) => (!ui.type || i.type === ui.type) && (!ui.status || i.status === ui.status));
-    if (q) rows = rows.filter((i) => [i.driverName,i.vehicleNo,i.description,i.customer,i.vin,i.request,...reportFields.map(([k])=>i.report?.[k])].join(' ').toLowerCase().includes(q));
+    let rows = state.incidents.filter((i) => (!ui.type || i.type === ui.type) && (!ui.status || i.status === ui.status || (ui.status==='unlinked' && i.status==='history' && !i.driverId)));
+    if (q) rows = rows.filter((i) => [i.driverName,i.vehicleNo,i.description,i.customer,i.vin,i.request,i.report?.historySource?.reference,i.report?.historySource?.match,...reportFields.map(([k])=>i.report?.[k])].join(' ').toLowerCase().includes(q));
     return rows.sort((a, b) => String(b.date).localeCompare(String(a.date)) || String(b.createdAt).localeCompare(String(a.createdAt)));
   };
 
@@ -155,14 +168,14 @@ export default function renderIncidents(view) {
     tbody.innerHTML = rows.map((i) => `
       <tr class="clickable" data-id="${esc(i.id)}">
         <td class="num nowrap"><button class="row-detail" type="button" title="사고·클레임 상세">${shortDate(i.date)}</button></td>
-        <td><span class="badge ${i.type === '사고' ? 'red' : i.type === '지연' ? 'amber' : i.type === '미출고' ? 'red' : 'purple'}">${esc(i.type)}</span><div class="tiny"><span class="badge ${SEV[i.severity]}">${esc(i.severity)}</span></div></td>
+        <td><span class="badge ${i.type === '사고' ? 'red' : i.type === '지연' ? 'amber' : i.type === '미출고' ? 'red' : 'purple'}">${esc(i.type)}</span><div class="tiny"><span class="badge ${SEV[i.severity]||'gray'}">${esc(i.severity)}</span></div></td>
         <td><div class="t-title">${esc(i.driverName || '-')}</div><div class="tiny muted">${esc(i.vehicleNo || '-')}</div></td>
         <td><div data-ui-layout="layout-max-width-320px-d178d2">${esc(i.description)}</div><div class="tiny muted">${esc(i.customer || '')} ${i.vin ? `· ${esc(i.vin)}` : ''}</div></td>
         <td class="num">${i.cost ? nf(i.cost) : '-'}</td>
         <td>${i.photos?.length ? `<span class="badge blue">${i.photos.length}</span>` : '<span class="muted small">-</span>'}</td>
         <td><span class="badge ${STATUS[i.status]?.[1] || 'gray'}">${STATUS[i.status]?.[0] || i.status}</span></td>
         <td><button class="btn btn-sm btn-ghost" type="button" data-pptx>${i.report?'PPTX 받기':'기본 PPTX'}</button></td>
-        <td>${confirmedAccident(i)?'<span class="badge red">감점 확정</span>':`<button class="icon-btn" data-edit="${esc(i.id)}" aria-label="사고 기록 수정">${icon('edit')}</button>`}</td>
+        <td>${i.status==='history'?(i.driverId?'연결':'확인 필요'):confirmedAccident(i)?'<span class="badge red">감점 확정</span>':`<button class="icon-btn" data-edit="${esc(i.id)}" aria-label="사고 기록 수정">${icon('edit')}</button>`}</td>
       </tr>`).join('');
     tbody.querySelectorAll('tr[data-id]').forEach((tr) => tr.onclick = (e) => {
       if (e.target.closest('[data-edit]')) return;
@@ -185,7 +198,7 @@ export default function renderIncidents(view) {
       body: `
         <div class="row layout-gap-6px-deb0c5">
           <span class="badge ${i.type === '사고' ? 'red' : 'purple'}">${esc(i.type)}</span>
-          <span class="badge ${SEV[i.severity]}">심각도 ${esc(i.severity)}</span>
+          <span class="badge ${SEV[i.severity]||'gray'}">심각도 ${esc(i.severity)}</span>
           <span class="badge ${STATUS[i.status]?.[1] || 'gray'}">${STATUS[i.status]?.[0] || i.status}</span>
           ${i.cost ? `<span class="badge gray">${nf(i.cost)}원</span>` : ''}
         </div>
@@ -201,8 +214,8 @@ export default function renderIncidents(view) {
         ${photos.length ? `<div class="section"><div class="section-head"><h3>첨부 사진</h3><span class="hint">${photos.length}장</span></div><div data-ui-layout="layout-display-grid-258d1d">${photos.map((p) => p.unavailable ? '<span>사진을 열지 못했습니다. 다시 조회하세요.</span>' : `<img src="${esc(p.dataUrl)}" data-photo="${esc(p.id)}" data-ui-layout="layout-width-100--3ff765">`).join('')}</div></div>` : ''}
       `,
       foot: `
-        ${i.status !== 'closed' ? `<button class="btn btn-ghost" id="st-processing">처리중</button><button class="btn btn-primary" id="st-close">${icon('check')} 완료 처리</button>` : '<button class="btn btn-ghost" id="st-reopen" data-ui-layout="layout-margin-left-auto-ca6fc0">다시 열기</button>'}
-        <button class="btn btn-ghost" id="inc-edit" ${confirmedAccident(i)?'disabled':''}>수정</button>
+        ${i.status==='history'?'':i.status !== 'closed' ? `<button class="btn btn-ghost" id="st-processing">처리중</button><button class="btn btn-primary" id="st-close">${icon('check')} 완료 처리</button>` : '<button class="btn btn-ghost" id="st-reopen" data-ui-layout="layout-margin-left-auto-ca6fc0">다시 열기</button>'}
+        <button class="btn btn-ghost" id="inc-edit" ${i.status==='history'||confirmedAccident(i)?'disabled':''}>수정</button>
         <button class="btn btn-primary" id="inc-report">사고보고서 PPTX</button>`,
       onMount(el, close) {
         el.querySelector('#inc-report').onclick=e=>exportReport(i,e.currentTarget);
@@ -250,7 +263,7 @@ export default function renderIncidents(view) {
         ${field('상품차 VIN / Commission', `<input class="input" id="i-vin" value="${esc(d.vin)}" placeholder="17자리 (선택)">`)}
         ${field('거래처', `<input class="input" id="i-customer" value="${esc(d.customer)}" placeholder="예: 삼성SDS">`)}
         ${field('심각도', `<select class="select" id="i-sev">${['상', '중', '하'].map((s) => `<option ${s === d.severity ? 'selected' : ''}>${s}</option>`).join('')}</select>`)}
-        ${field('상태', `<select class="select" id="i-status">${Object.entries(STATUS).map(([k, v]) => `<option value="${k}" ${k === d.status ? 'selected' : ''}>${v[0]}</option>`).join('')}</select>`)}
+        ${field('상태', `<select class="select" id="i-status">${Object.entries(STATUS).filter(([k])=>k!=='history').map(([k, v]) => `<option value="${k}" ${k === d.status ? 'selected' : ''}>${v[0]}</option>`).join('')}</select>`)}
         ${field('발생 비용 (원)', `<input class="input" type="number" id="i-cost" value="${num(d.cost) || ''}" placeholder="0">`)}
         ${field('도착지', `<input class="input" id="i-dest" value="${esc(d.destination)}">`)}
         ${field('내용', `<textarea class="textarea" id="i-desc" placeholder="무슨 일이 있었는지 구체적으로 기록하세요">${esc(d.description)}</textarea>`, { full: true })}
@@ -396,12 +409,17 @@ export default function renderIncidents(view) {
   $('#btn-add').onclick = () => openEditor();
   $('#btn-report').onclick=()=>openEditor(null,true);
   $('#btn-export').onclick = () => {
-    const rows = [['발생일','유형','심각도','기사','차량번호','차대번호','거래처','도착지','내용','비용','상태','조치',...reportFields.map(f=>f[1]),'사진 수']];
-    for(const i of filtered())rows.push([i.date,i.type,i.severity,i.driverName,i.vehicleNo,i.vin,i.customer,i.destination,i.description,i.cost,STATUS[i.status]?.[0]||i.status,i.request,...reportFields.map(([k])=>i.report?.[k]||''),i.photos?.length||0]);
+    const rows = [['발생일','유형','심각도','기사','차량번호','차대번호','거래처','도착지','내용','비용','상태','조치',...reportFields.map(f=>f[1]),'사진 수','이력 출처','기사 대조']];
+    for(const i of filtered())rows.push([i.date,i.type,i.severity,i.driverName,i.vehicleNo,i.vin,i.customer,i.destination,i.description,i.cost,STATUS[i.status]?.[0]||i.status,i.request,...reportFields.map(([k])=>i.report?.[k]||''),i.photos?.length||0,i.report?.historySource?.reference||'',i.report?.historySource?.match||'']);
     exportXlsx({ '사고·클레임': rows }, `M&M_사고클레임_${todayStr()}.xlsx`);
   };
   $('#f-q').addEventListener('input', debounce((e) => { ui.q = e.target.value; renderRows(); }, 180));
   $('#f-type').addEventListener('change', (e) => { ui.type = e.target.value; renderRows(); });
+  view.querySelectorAll('[data-history]').forEach(b=>b.onclick=()=>{
+    const select=$('#f-status');
+    select.value=b.dataset.history;
+    select.dispatchEvent(new Event('change'));
+  });
   $('#f-status').addEventListener('change', (e) => { ui.status = e.target.value; renderRows(); });
   renderRows();
 }

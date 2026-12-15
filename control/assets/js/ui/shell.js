@@ -28,7 +28,7 @@ export function navBadges() {
   const today = state.workdate || todayStr();
   const sources=[today,state.incidents,state.products,state.safety];
   if(badgeCache&&sources.every((v,i)=>v===badgeCache.sources[i]))return badgeCache.value;
-  const openInc = state.incidents.filter((i) => i.status !== 'closed').length;
+  const openInc = state.incidents.filter((i) => i.status !== 'closed' && i.status !== 'history').length;
   const stale = state.products.filter((p) => !p.updatedAt || p.updatedAt < addDaysLocal(today, -31)).length;
   const safety = safetySnapshot(state.safety);
   const value={incidents:openInc,products:stale,safety:safety.attention};

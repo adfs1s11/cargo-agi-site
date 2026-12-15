@@ -19,7 +19,7 @@ export function usageInPeriod(days,from,to) {
 
 export function confirmedAccident(i){
   const r=i.incidentReview;
-  return i.type==='사고'&&!!i.driverId&&r?.confirmed===true&&r.fault===true&&r.evidence===true&&!!r.reason?.trim()&&!!r.actor;
+  return i.status!=='history'&&i.type==='사고'&&!!i.driverId&&r?.confirmed===true&&r.fault===true&&r.evidence===true&&!!r.reason?.trim()&&!!r.actor;
 }
 export function accidentPoints(severity,points={}){
   return Math.min(20,Math.max(0,Number(points[severity]??({상:8,중:4,하:1})[severity])||0)*2);
@@ -32,7 +32,7 @@ export function incidentEstimate(records,points={}) {
   let total=0;
   for(const event of records) {
     if(!['사고','클레임'].includes(event.type)||!Object.hasOwn(defaults,event.severity))continue;
-    if(confirmedAccident(event))continue;
+    if(event.status==='history'||confirmedAccident(event))continue;
     total+=event.type==='사고'?accidentPoints(event.severity,points):Math.max(0,Number(points[event.severity]??defaults[event.severity])||0);
   }
   return Math.min(20,total);
