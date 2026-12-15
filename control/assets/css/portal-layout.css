@@ -439,6 +439,21 @@
 
 /* Driver app administration */
 .driver-admin{max-width:1160px;margin-inline:auto}
+.da-access:not([hidden]){display:flex;align-items:center;gap:22px;flex-wrap:wrap;margin-bottom:22px;padding:18px;background:white;border:1px solid #c8daec;border-left:5px solid #14598b;border-radius:14px}
+.da-info{min-width:0;flex:1 1 330px}
+.da-info h2{margin:0;font-size:20px;color:#103c68}
+.da-info p{margin:7px 0;color:#334a61;line-height:1.5}
+.da-info [role=status]:empty{display:none}
+.da-info .da-url,.da-qr-full a{color:#075da2;font-weight:650;overflow-wrap:anywhere;text-decoration:underline}
+.da-share{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.da-share a.btn{text-decoration:none}
+.da-share .btn[data-copy-url]{background:#14598b;color:white}
+.da-access .da-scan{padding:0;border:1px solid #bed4e8;background:#edf6ff;border-radius:10px;overflow:hidden;cursor:pointer;color:#12558a;margin-inline:auto}
+.da-access .da-scan img{display:block;width:164px;height:164px}
+.da-scan span{display:block;font-size:14px;font-weight:700;padding:6px}
+.da-qr-full{text-align:center}
+.da-qr-full img{display:block;margin:0 auto 10px;width:min(100%,54vh,492px);height:auto}
+@media(max-width:580px){.da-access:not([hidden]){gap:14px;padding:14px}.da-share .btn{flex:1 1 auto;white-space:normal}}
 .da-sections{display:flex;flex-wrap:wrap;gap:8px;margin-block:4px 20px}
 .da-sections button,.driver-admin .btn,.da-existing .btn{border:1px solid #246394;border-radius:8px;background:#eef6ff;color:#104c80;font:inherit;font-weight:650;padding:9px 14px;cursor:pointer;min-height:42px}
 .da-sections button[aria-pressed=true],.da-action .btn{background:#14598b;color:white}

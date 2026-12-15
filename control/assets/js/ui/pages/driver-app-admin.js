@@ -13,12 +13,48 @@ import {esc,openModal,toast} from '../../core/utils.js';
 const inspectionStatus={submitted:'접수 완료',reviewed:'검토 완료',returned:'보완 요청'};
 const sections={work:'계정·배차·공지',checks:'자가점검 접수',tasks:'공지 응답 검토',repairs:'고장 신고 접수'};
 
+function addAppAccess(body){
+ const url='https://cargo-agi.com/control/driver-app/';
+ const qr='assets/driver-app-qr.png';
+ const card=document.createElement('section');
+ card.className='da-access';
+ card.setAttribute('aria-label','기사 앱 접속 안내');
+ card.innerHTML=`<button type="button" class="da-scan" aria-label="기사 앱 QR코드 크게 보기" aria-haspopup="dialog">
+   <img src="${qr}" alt="기사 앱 접속 QR코드" width="164" height="164"><span>크게 보기</span></button>
+   <div class="da-info"><h2>기사 앱 접속 안내</h2>
+   <p>휴대폰 카메라로 QR코드를 스캔하거나 아래 링크를 열어 로그인하세요.</p>
+   <a class="da-url" href="${url}" target="_blank" rel="noopener noreferrer">${url}</a>
+   <div class="da-share">
+    <button class="btn" type="button" data-copy-url>링크 복사</button>
+    <a class="btn" href="${qr}" download="M&amp;M_기사앱_QR.png">QR 저장</a>
+    <a class="btn" href="assets/driver-app-guide.png" download="M&amp;M_기사앱_접속안내.png">배포용 안내 이미지 저장</a>
+    <a class="btn" href="${url}" target="_blank" rel="noopener noreferrer">기사 앱 열기 ↗</a>
+   </div><p role="status" aria-live="polite"></p></div>`;
+ body.before(card);
+ card.querySelector('.da-scan').onclick=()=>openModal({
+   title:'기사 앱 QR코드',sub:'휴대폰 카메라로 스캔하세요.',
+   body:`<div class="da-qr-full"><img src="${qr}" alt="기사 앱 접속 QR코드"><a href="${url}" target="_blank" rel="noopener noreferrer">${url}</a></div>`
+ });
+ card.querySelector('[data-copy-url]').onclick=async()=>{
+   const status=card.querySelector('[role=status]');
+   try{await navigator.clipboard.writeText(url);status.textContent='기사 앱 링크를 복사했습니다.';}
+   catch{
+     const range=document.createRange(),selection=window.getSelection();
+     range.selectNodeContents(card.querySelector('.da-url'));
+     selection?.removeAllRanges();selection?.addRange(range);
+     status.textContent='선택된 주소를 직접 복사해 주세요.';
+   }
+ };
+ return card;
+}
+
 export default async function renderDriverAppAdmin(view){
  const role=workspaceProfile()?.role, admin=role==='admin';
  const invoke=(action,payload={})=>workspaceRpc('tms_driver_admin',{p_action:action,p_payload:payload});
  let records=null, error='', loading=false, section='work';
  view.innerHTML=`<div class="driver-admin"><nav class="da-sections" aria-label="기사 앱 관리 업무">${Object.entries(sections).map(([key,label])=>`<button type="button" data-section="${key}">${label}</button>`).join('')}</nav><div class="da-body"></div></div>`;
  const root=view.querySelector('.driver-admin'), body=root.querySelector('.da-body');
+ const access=addAppAccess(body);
  async function load(){
    if(loading)return;
    loading=true;error='';draw();
@@ -34,6 +70,7 @@ export default async function renderDriverAppAdmin(view){
    return '';
  }
  function draw(){
+   access.hidden=section!=='work';
    root.querySelectorAll('[data-section]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.section===section)));
    if(section==='tasks'||section==='repairs'){
      // Give each inbox its own element so late responses cannot replace another tab.
@@ -53,7 +90,7 @@ export default async function renderDriverAppAdmin(view){
        ${['admin','dispatch'].includes(role)?action('배차 연결 확인','기사가 앱에서 본인 배차를 볼 수 있는지 확인합니다.','id="da-order-links"'):''}
        ${role!=='safety'?action('상품차 위치 전달','배차된 상품차의 야드 위치를 기사에게 전달합니다.','id="da-position"'):''}
        <div class="da-action"><p>기사에게 공지를 게시하고 누가 읽었는지 확인합니다.</p><a class="btn" href="#/driver-notices">공지 작성·확인 현황</a></div>
-     </div><p><a class="btn" href="driver-app/" target="_blank" rel="noopener">기사 앱 열기 ↗</a></p>`;
+     </div>`;
    }
    body.querySelector('[data-retry]')?.addEventListener('click',load);
    body.querySelector('#da-order-links')?.addEventListener('click',openDriverOrderLinks);

@@ -291,6 +291,8 @@ const ASSETS = [
   "./assets/js/ui/work-menu.js?v=20261208-documents",
   "./assets/logo-mark.png",
   "./assets/logo.png",
+  "./assets/driver-app-qr.png",
+  "./assets/driver-app-guide.png",
   "./driver-app/notice-model.js",
   "./driver-app/safety-plans.js",
   "./driver-app/task-model.js",
