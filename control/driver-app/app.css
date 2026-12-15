@@ -96,3 +96,17 @@ small,.muted,article p,.nc-card p{color:#384754}
 .route-warning-card summary{font-weight:700;cursor:pointer}
 
 .plan-multiline{white-space:pre-wrap}
+
+.trip-checkpoint{max-width:min(450px,94vw);border:0;border-radius:18px;padding:20px;overflow:auto;max-height:92dvh;box-sizing:border-box;color:#102946;background:white}
+.trip-checkpoint::backdrop{background:#08244299}
+.trip-checkpoint h2{font-size:19px;overflow-wrap:anywhere;margin:0 0 16px}
+.trip-checkpoint fieldset{display:grid;grid-template-columns:1.25fr 1fr;gap:10px;border:0;min-width:0;padding:0}
+.trip-checkpoint fieldset label,.trip-checkpoint fieldset input{min-width:0;width:100%;font-size:15px}
+.trip-checkpoint p{font-size:15px;line-height:1.55;word-break:keep-all}
+.trip-checkpoint .share-once{background:#ebf6ff;display:flex;align-items:center;padding:12px;gap:10px;border-radius:10px;font-size:16px}
+.trip-checkpoint .share-once input{width:24px;height:24px;min-height:0;margin:0}
+.trip-checkpoint button{display:block;width:100%;margin-top:8px}
+.trip-checkpoint .trip-dismiss{background:#edf2fa;color:#17355e}
+.trip-checkpoint [role=status]{color:#a72e11}
+
+.gate-share{display:flex;align-items:center;gap:10px;color:#154877}.gate-share input[type=checkbox]{width:24px;min-height:0;height:24px}

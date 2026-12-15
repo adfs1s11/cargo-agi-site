@@ -22,3 +22,56 @@ export function renderFreight(view,{rpc,demo,today}){
  touchFields(view);
  month.onchange=load;load();
 }
+
+// One position per explicitly confirmed event. Coordinates are coarsened before transmission.
+export function eventPoint(){
+ return new Promise(resolve=>{
+  let done=false;
+  const finish=value=>{if(!done){done=true;clearTimeout(timer);resolve(value);}};
+  const timer=setTimeout(()=>finish(null),8000);
+  try{
+   if(!navigator.geolocation)return finish(null);
+   navigator.geolocation.getCurrentPosition(({coords:c,timestamp})=>{
+    if(!Number.isFinite(c.accuracy)||c.accuracy>200||!Number.isFinite(timestamp)||Math.abs(Date.now()-timestamp)>60000||!Number.isFinite(c.latitude)||!Number.isFinite(c.longitude))return finish(null);
+    finish({lat:+c.latitude.toFixed(3),lng:+c.longitude.toFixed(3)});
+   },()=>finish(null),{enableHighAccuracy:true,maximumAge:0,timeout:7000});
+  }catch{finish(null);}
+ });
+}
+export function eventChoice(title,departure,day){
+ const box=document.createElement('dialog');
+ box.className='trip-checkpoint';
+ const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul'}).format(new Date());
+ box.innerHTML='<h2></h2>'+(departure?'<fieldset><legend>도착 예정 · 선택</legend><label>도착일<input type="date" data-date></label><label>시각 (한국시간)<input type="time" data-time></label></fieldset>':'')+
+ '<p>운송 확인을 위해 지금 한 번만 휴대폰 위치를 확인합니다. 약 100m 단위로 반올림한 위치를 M&amp;M통운(주) 관리자와 배차 담당자가 확인하며 24시간 후 삭제합니다. 동의하지 않아도 처리할 수 있습니다.</p>'+
+ '<label class="share-once"><input type="checkbox"> 이번 위치 공유에 동의합니다</label><p role="status"></p><button data-ok></button><button class="trip-dismiss" data-back>취소</button>';
+ box.querySelector('h2').textContent=title;
+ if(departure){const date=box.querySelector('[data-date]');date.min=today;date.value=day>today?day:today;}
+ const ok=box.querySelector('[data-ok]'),label=departure?'출발 처리':'도착 완료 처리';
+ ok.textContent=label;
+ document.body.append(box);
+ return new Promise(resolve=>{
+  let sent=false;
+  const stop=v=>{if(sent)return;sent=true;box.close();box.remove();resolve(v);};
+  box.oncancel=e=>{e.preventDefault();stop(null);};
+  box.querySelector('[data-back]').onclick=()=>stop(null);
+  ok.onclick=async()=>{
+   const time=box.querySelector('[data-time]')?.value,date=box.querySelector('[data-date]')?.value,share=box.querySelector('[type=checkbox]').checked;
+   const when=Date.parse(date+'T'+time+':00+09:00');
+   if(time&&(!date||!Number.isFinite(when)||when<Date.now()-60000||when>Date.now()+7*86400000))return box.querySelector('[role=status]').textContent='지금부터 7일 이내의 예정 시각을 입력하거나 시각을 비워 주세요.';
+   ok.disabled=true;ok.textContent=share?'현재 위치 확인 중…':label;
+   stop({eta:time?date+' '+time:null,share,point:share?await eventPoint():null});
+  };
+  box.showModal();
+ });
+}
+export async function saveEvent(rpc,day,stage,items,choice){
+ const {share,point}=choice,wanted=items.some(x=>x.eta);
+ const lost=share&&!point?'위치 미확인 · 휴대폰 권한 또는 수신 상태를 확인하세요.':'';
+ if(!point&&!wanted)return lost;
+ try{
+  const n=await rpc('mm_trip_checkpoint',{p_day:day,p_stage:stage,p_items:items,p_lat:point?.lat??null,p_lng:point?.lng??null,p_consent:!!(share&&point)});
+  if(n!==items.filter(x=>point||x.eta).length)return '운행 처리는 유지됩니다. 위치·예정 정보는 담당자 확인이 필요합니다.';
+  return [lost,point?'이번 위치 공유 완료':'',wanted?'도착 예정 등록 완료':''].filter(Boolean).join(' · ');
+ }catch{return '운행 처리는 유지됩니다. 위치·예정 정보 저장을 확인하지 못했습니다.';}
+}

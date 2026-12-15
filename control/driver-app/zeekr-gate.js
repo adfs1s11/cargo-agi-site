@@ -23,13 +23,13 @@ export function bindGate(panel,orders,day,submit,refresh){
  }
  if(!groups.size){panel.hidden=true;return;}
  panel.hidden=false;const bundles=[...groups.values()];
- panel.innerHTML='<h2>지커 경비실 출문</h2><label>출문할 배차 <select data-bundle></select></label><div data-load></div><p>도착 시간을 선택한 뒤 QR을 촬영하면 이 회전의 출발을 기록하고 전시장 담당자에게 문자를 보냅니다.</p><button data-camera>경비실 QR 촬영 · 출발 문자 발송</button><input hidden data-file type="file" accept="image/*" capture="environment"><p role="status"></p>';
+ panel.innerHTML='<h2>지커 경비실 출문</h2><label>출문할 배차 <select data-bundle></select></label><div data-load></div><p>도착 시간을 선택한 뒤 QR을 촬영하면 이 회전의 출발을 기록하고 전시장 담당자에게 문자를 보냅니다.</p><label class="gate-share"><input type="checkbox" data-gate-share> 이번 출발 위치 공유에 동의합니다 (선택)</label><p>운송 확인용으로 한 번만 측정하며 약 100m 단위 위치를 M&amp;M통운(주) 관리자·배차 담당자에게 표시하고 24시간 후 삭제합니다. 동의 없이도 출발 가능합니다.</p><button data-camera>경비실 QR 촬영 · 출발 문자 발송</button><input hidden data-file type="file" accept="image/*" capture="environment"><p role="status"></p>';
  const get=k=>panel.querySelector('[data-'+k+']'),select=get('bundle'),load=get('load'),camera=get('camera'),file=get('file'),status=panel.querySelector('[role=status]');
  bundles.forEach((g,i)=>select.add(new Option(g[0].origin+' · '+(turnOf(g[0]).startsWith('@')?'단건':turnOf(g[0])+'회전')+' · '+g.length+'대',i)));
  let choices=new Map(),savedToken=gateToken(location.href),busy=false;
  const suggest=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul'}).format(new Date());
  function draw(){
-  choices=new Map();const g=bundles[+select.value];load.replaceChildren();status.textContent='';
+  get('gate-share').checked=false;choices=new Map();const g=bundles[+select.value];load.replaceChildren();status.textContent='';
   for(const dest of new Set(g.map(r=>r.destination))){
    const field=document.createElement('fieldset');field.innerHTML='<legend>'+esc(dest)+' · '+g.filter(r=>r.destination===dest).length+'대</legend><label>도착 예정일 <input type="date" min="'+esc(day)+'"></label><button type="button" aria-pressed="false">오전 도착</button> <button type="button" aria-pressed="false">오후 도착</button>';
    const date=field.querySelector('input'),buttons=[...field.querySelectorAll('button')],choice={day:date.value=day>suggest()?day:suggest(),period:''};choices.set(dest,choice);
@@ -44,7 +44,7 @@ export function bindGate(panel,orders,day,submit,refresh){
   const counts=new Map();for(const r of result.records){const label=receipt[r.state]||'확인 필요';counts.set(label,(counts.get(label)||0)+1);}
   if(savedToken){history.replaceState(null,'',location.pathname+location.search);savedToken='';}
   const msg='출발 기록 '+result.records.length+'대 · '+[...counts].map(([label,n])=>label+' '+n+'건').join(' / ');
-  await refresh(msg);
+  await refresh([msg,result.checkpoint].filter(Boolean).join(' · '));
  }
  async function act(read){
   if(busy)return;busy=true;select.disabled=true;load.querySelectorAll('input,button').forEach(b=>b.disabled=true);enable();

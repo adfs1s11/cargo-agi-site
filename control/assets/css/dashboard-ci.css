@@ -179,3 +179,16 @@
 .sms-repeat input[type=checkbox]{vertical-align:middle;width:18px;height:18px}
 .sms-repeat [role=status]{font-weight:700;color:#855002}
 .sms-repeat [hidden],.sms-retry-panel[hidden]{display:none!important}
+
+.trip-watch .trip-top,.trip-watch .trip-filter{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.trip-watch .trip-top h3{margin:0}.trip-watch .trip-top strong{color:#174b7b;font-size:14px}
+.trip-watch .trip-top button{margin-left:auto}
+.trip-watch summary{color:#005fad;font-weight:700;cursor:pointer;padding:8px 0;font-size:14px}
+.trip-filter input,.trip-filter button{background:white;border:1px solid #adc5e0;border-radius:8px;color:#154477;padding:7px 12px;font-size:14px}
+.trip-filter button[aria-pressed=true]{color:white;background:#14599c}
+.trip-watch .trip-table{overflow:auto;max-height:340px;margin:12px 0}
+.trip-watch table{width:100%;font-size:13px;border-spacing:0;white-space:nowrap}
+.trip-watch th,.trip-watch td{padding:9px;text-align:left;border-bottom:1px solid #d9e4f0}
+.trip-watch th{position:sticky;top:0;background:#ebf4ff;color:#10355a}
+.trip-watch .done{color:#087657}.trip-watch .moving{color:#005ead}.trip-watch .late{color:#b3350d}
+.trip-watch p{font-size:13px;color:#485f76}
