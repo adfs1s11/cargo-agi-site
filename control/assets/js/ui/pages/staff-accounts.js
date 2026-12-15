@@ -70,36 +70,47 @@ async function personalSetup(view,checkSession){
 
 async function repairDriver(view,checkSession){
  view.innerHTML=`<section class="card"><div class="card-body">
- <h2>내 기사 앱 로그인 복구</h2>
- <p>직원 계정과 기사 계정의 비밀번호가 다르면 본인의 기사 계정에만 현재 직원 비밀번호를 적용합니다. 직원·고객사 비밀번호와 배차 이력은 그대로 유지됩니다.</p>
- <p role="status" aria-live="polite">문자 인증 시각과 계정 연결을 확인하고 있습니다.</p>
- <form hidden>
- <p><label>현재 직원 비밀번호 <input class="input" type="password" required autocomplete="current-password" maxlength="72"></label></p>
- <p><label><input type="checkbox" required> 본인 기사 계정의 비밀번호 재설정에 동의합니다.</label></p>
- <button type="submit" class="btn btn-primary">기사 계정 확인 및 복구</button>
+ <h2>내 기사 계정 전용 비밀번호</h2>
+ <p>기사 앱 아이디는 등록된 본인 휴대폰 번호입니다. 배차·운행 이력과 직원·고객사 비밀번호는 유지됩니다.</p>
+ <p role="status" aria-live="polite">직원 문자 인증과 본인 기사 계정을 확인하고 있습니다.</p>
+ <form hidden autocomplete="off">
+ <p>직원 비밀번호와 다르게 12자 이상, 최대 72바이트로 입력하세요. 휴대폰 번호와 앞뒤 공백은 제외하세요.</p>
+ <div class="form-grid">
+ <label class="field">새 기사 비밀번호<input type="password" autocomplete="new-password" required minlength="12" maxlength="72" autocapitalize="none" spellcheck="false"></label>
+ <label class="field">새 기사 비밀번호 확인<input type="password" autocomplete="new-password" required minlength="12" maxlength="72" autocapitalize="none" spellcheck="false"></label>
+ </div>
+ <p><label><input type="checkbox" required> 본인 기사 계정만 변경하고 기존 기사 앱 인증을 종료합니다.</label></p>
+ <button type="submit" class="btn btn-primary">기사 비밀번호 저장 및 로그인 검사</button>
  </form>
- <p><a class="btn btn-ghost" href="driver-app/" target="_blank" rel="noopener">기사 앱 열기</a></p>
- </div></section>`;
- const form=view.querySelector('form'),status=view.querySelector('[role=status]'),input=form.querySelector('input'),button=form.querySelector('button');
+ <div data-continued hidden>
+ <p>다음 단계에서 PC에 등록 휴대폰 번호와 새 기사 비밀번호를 입력하세요. 본인 휴대폰으로 QR을 스캔해 문자 인증을 완료하세요.</p>
+ <a class="btn btn-primary" href="driver-app/?connect=phone" target="_blank" rel="noopener">PC에서 휴대폰 연결</a>
+ <a class="btn btn-ghost" href="driver-app/" target="_blank" rel="noopener">기사 앱 직접 로그인</a>
+ </div></div></section>`;
+ const form=view.querySelector('form'),status=view.querySelector('[role=status]'),button=form.querySelector('button');
+ const [pw,repeat]=form.querySelectorAll('input[type=password]');
  const show=state=>{
-  form.hidden=!['ready','staff-invalid','wait','invalid'].includes(state);
+  form.hidden=!['ready','wait','invalid','driver-unavailable'].includes(state);
+  view.querySelector('[data-continued]').hidden=!['complete','driver-review'].includes(state);
   status.textContent=({
-   ready:'직원 로그인에 사용한 현재 비밀번호를 입력하세요.',
-   complete:'기사 계정 비밀번호 확인 완료 · 기사 앱에서 휴대폰 번호와 직원 비밀번호로 로그인하고 문자 인증을 진행하세요.',
-   reauth:'최근 20분 안에 문자 인증한 직원 로그인이 필요합니다. 업무를 저장하고 다시 로그인한 뒤 이 주소를 여세요.',
-   closed:'복구 가능 기간 또는 횟수가 지났습니다.',
-   wait:'마지막 시도로부터 1분 후 다시 시도하세요.',
-   invalid:'공통 설정한 12자 이상 비밀번호를 입력하세요.',
-   'staff-invalid':'현재 직원 비밀번호가 일치하지 않습니다. 기사 계정은 변경되지 않았습니다. 1분 뒤 다시 입력하세요.',
-   'driver-unavailable':'기사 비밀번호 확인을 마치지 못했습니다. 로그인 상태와 함께 담당자에게 확인해 주세요.'
-  })[state]||'계정 연결 또는 로그인 상태를 확인할 수 없습니다. 잠시 후 다시 열어 주세요.';
+   ready:'저장하면 실제 기사 계정으로 비밀번호를 검사합니다. 이 단계에서는 인증 문자가 발송되지 않습니다.',
+   complete:'기사 전용 비밀번호 설정과 인증 서버 확인이 완료됐습니다. 휴대폰 문자 인증이 남았습니다.',
+   reauth:'최근 20분 이내에 문자 인증한 직원 계정이 필요합니다. 업무를 저장한 후 다시 로그인해 주세요.',
+   closed:'설정 가능 시간 또는 횟수가 지났습니다.',
+   wait:'마지막 요청에서 90초가 지난 후 다시 시도하세요.',
+   invalid:'비밀번호 길이와 앞뒤 공백, 휴대폰 번호 포함 여부를 확인하세요.',
+   'driver-unavailable':'기사 비밀번호 변경을 확인하지 못했습니다. 기존과 다른 새 비밀번호를 사용해 주세요.',
+   'driver-review':'비밀번호 저장 후 로그인 검사가 끝나지 않았습니다. 기사 앱에서 새 비밀번호로 로그인해 확인하세요.'
+  })[state]||'설정 결과를 확인하지 못했습니다. 페이지를 다시 열어 상태를 확인하세요.';
  };
  form.onsubmit=async event=>{
   event.preventDefault();if(form.hidden||button.disabled||!form.reportValidity())return;
+  if(pw.value!==repeat.value){status.textContent='두 비밀번호가 일치하지 않습니다.';repeat.focus();return;}
+  if(pw.value!==pw.value.trim()||Array.from(pw.value).length<12||new TextEncoder().encode(pw.value).length>72||/010[0-9]{8}/.test(pw.value)){show('invalid');return;}
   checkSession();button.disabled=true;
-  const result=staffAccountAction('own-portals',{action:'driver-repair',password:input.value,confirm:true});
-  form.reset();form.hidden=true;status.textContent='직원과 기사 계정 확인 중입니다. 창을 닫지 마세요.';
+  const result=staffAccountAction('own-portals',{action:'separate-set',password:pw.value,confirm:true});
+  form.reset();form.hidden=true;status.textContent='기사 비밀번호 저장 및 로그인 검사 중입니다. 창을 닫지 마세요.';
   try{show((await result).state)}catch{show('unavailable')}finally{button.disabled=false}
  };
- try{checkSession();show((await staffAccountAction('own-portals',{action:'driver-check'})).state)}catch{show('unavailable')}
+ try{checkSession();show((await staffAccountAction('own-portals',{action:'separate-check'})).state)}catch{show('unavailable')}
 }
