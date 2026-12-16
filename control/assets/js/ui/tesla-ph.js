@@ -59,7 +59,8 @@ export function mountPh(root,day,orders){
   };
   function render(){
     const sync=snap.sync;
-    const counts=snap.at?(snap.archived||sync.error?'이전 자료 · ':'')+'선택일 '+snap.current.length+'대 · 출고 '+groups.released.length+'대 · 미출고 '+groups.pending.length+'대':'선택일 자료 없음';
+    const counts=(snap.at?(snap.archived||sync.error?'이전 자료 · ':'')+'선택일 '+groups.report.length+'대 · 출고 '+groups.released.length+'대 · 미출고 '+groups.pending.length+'대':'선택일 자료 없음')+
+      (groups.returns.length?' · PH선광 회송 '+groups.returns.length+'건 제외':'');
     q('[data-summary]').innerHTML='<strong>'+esc(day)+' · '+counts+'</strong><br>마지막 동기화 '+esc(stamp(sync.at))+
       ' · 전체 시트 '+(sync.at?Number(sync.total)+'대':'—')+(snap.previousAt?' · 변경 비교 '+esc(stamp(snap.previousAt)):' · 이전 조회 없음');
     q('[data-health]').textContent=[sync.error&&'최신 조회 실패 · '+sync.error,snap.archived&&'최신 시트에 선택일이 없어 '+stamp(snap.at)+' 보관 자료를 표시합니다.',

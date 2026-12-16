@@ -1,6 +1,7 @@
 import {commissionKey} from './mvms-sheet-rows.js';
 import {transportBrand} from './transport-brands.js';
 import {yardMatch} from './product-yard.js';
+import {returnDepot,returnItem,releaseFilter} from './release-return.js';
 export {parseSheetRows} from './mvms-sheet-rows.js';
 const clean = value => String(value ?? '').trim();
 const vinPattern = /^[A-HJ-NPR-Z0-9]{17}$/;
@@ -15,6 +16,7 @@ export function locationOf(row){
   return parts.every(Boolean)&&!parts.every(x=>/^0+$/.test(x))?parts.join(' / '):'';
 }
 export function sonaOrder(order){
+  if(returnDepot(order))return false;
   const brand=transportBrand(order);
   if(brand!=='기타')return brand==='MBK';
   return /벤츠|MBK|MERCEDES|BENZ/i.test([order.brand,order.customer].join(' '))||
@@ -71,6 +73,7 @@ function reportKey(value){
   const number=commissionKey(value);
   return number?'COM:'+number:clean(value).toUpperCase();
 }
+const releaseKeys=r=>[r.vin,r.yardVin,r.commission].map(reportKey).filter(k=>k.startsWith('COM:')||vinPattern.test(k));
 // Preflight the complete active day before any SONA request or table filtering.
 export function duplicateSonaOrders(day,orders){
   const first=new Map(),flagged=new Set();
@@ -118,10 +121,18 @@ function differences(old,row){
   return Object.keys(labels).filter(k=>value(old,k)!==value(row,k)).map(k=>labels[k]+' '+(old[k]||'공란')+' → '+(row[k]||'공란'));
 }
 export function compareReport(orders,snapshot,nearby=[]){
-  const current=snapshot?.rows||[], previous=snapshot?.previous||[];
+  const keep=releaseFilter(orders,releaseKeys);
+  const current=(snapshot?.rows||[]).filter(keep),previous=(snapshot?.previous||[]).filter(keep);
+  return compareOutbound(orders,current,previous,nearby.filter(keep),snapshot?.hasPrevious);
+}
+function compareOutbound(orders,current,previous,nearby,hasPrevious){
   const index=indexRows(current),prior=indexRows(previous),other=indexRows(nearby);
   const used=new Set(), output=[],counts=new Map(),owners=new Map();
-  const candidates=orders.map(order=>{
+  const candidates=orders.filter(order=>{
+    const depot=returnDepot(order);
+    if(depot==='SONA')output.push(returnItem(order));
+    return !depot;
+  }).map(order=>{
     const key=clean(order.vin).toUpperCase();
     const keys=[key,order.yardVin,order.commission].map(v=>clean(v).toUpperCase()).filter(x=>vinPattern.test(x)||commissionKey(x));
     const unique=[...new Set(keys.map(reportKey))];
@@ -190,12 +201,12 @@ export function compareReport(orders,snapshot,nearby=[]){
     }
     if(!row.release)notes.push('미출고');
     const changes=differences(prior.get(row.vin)?.[0],row);
-    if(snapshot?.hasPrevious && !prior.has(row.vin))changes.push('보고서에 추가');
+    if(hasPrevious && !prior.has(row.vin))changes.push('보고서에 추가');
     output.push({order,row,notes,driverCheck,truckCheck,changes,category:notes.length?'attention':'matched'});
   }
   for(const row of current.filter(r=>!used.has(r))){
     const changes=differences(prior.get(row.vin)?.[0],row);
-    if(snapshot.hasPrevious&&!prior.has(row.vin))changes.push('보고서에 추가');
+    if(hasPrevious&&!prior.has(row.vin))changes.push('보고서에 추가');
     output.push({row,notes:['배차 미연결'],changes,category:'source'});
   }
   for(const row of previous.filter(r=>!index.has(r.vin)))
@@ -205,14 +216,16 @@ export function compareReport(orders,snapshot,nearby=[]){
 // Resolve against the whole day's active orders, never a filtered page. Do not
 // write report values into the manual yard store or the dispatch spreadsheet.
 export function sonaDay(day,orders,snapshot,index){
-  const rows=(snapshot?.rows||[]).filter(r=>r.day===day);
-  const report={...snapshot,rows};
-  const stale=!!(report.source==='sheet'&&report.sync?.error);
-  const linked=orders.filter(o=>o.date===day&&sonaOrder(o)).map(order=>{
+  const selected=orders.filter(o=>o.date===day&&(sonaOrder(o)||returnDepot(o)==='SONA')).map(order=>{
     const yard=yardMatch(index,order)||index.get('MBK:'+commissionKey(order.vin));
     return {...order,yardVin:yard?.vin,yard};
   });
-  const comparison=compareReport(linked,report,snapshot?.nearby);
+  const linked=selected.filter(o=>!returnDepot(o));
+  const keep=releaseFilter(selected,releaseKeys);
+  const rows=(snapshot?.rows||[]).filter(r=>r.day===day&&keep(r));
+  const report={...snapshot,rows};
+  const stale=!!(report.source==='sheet'&&report.sync?.error);
+  const comparison=compareOutbound(selected,rows,(report.previous||[]).filter(keep),(report.nearby||[]).filter(keep),report.hasPrevious);
   const byId=new Map(),seen=new Set(),duplicates=new Set();
   for(const r of rows){
     for(const k of [r.vin,commissionKey(r.commission)].filter(Boolean)){
@@ -236,7 +249,7 @@ export function sonaDay(day,orders,snapshot,index){
     const origin=useManual?'직접 입력':automatic?(stale?'SONA 이전':'SONA'):existing?.position?'위치 엑셀':'';
     const vin=source?.vin||existing?.vin||clean(order.vin).toUpperCase();
     const commission=existing?.commission||source?.commission||commissionKey(order.vin)||null;
-    const status=item.category==='route'&&!conflict?item.reason:stale||conflict?'출고 미확인':releaseStatus(source);
+    const status=item.category==='return'?'회송':item.category==='route'&&!conflict?item.reason:stale||conflict?'출고 미확인':releaseStatus(source);
     item.yard={vin,commission,position,origin,status,revision:existing?.revision||0,
       editable:!conflict&&vinPattern.test(vin),conflict,release:source?.release,automatic,
       reason:conflict?'번호 충돌':item.category==='unknown'?item.reason:''};
@@ -252,9 +265,11 @@ export function unreleasedVehicles(orders,snapshot){
   return vehiclesByRelease(snapshot,compareReport(orders,snapshot),'미출고');
 }
 export function vehiclesByRelease(snapshot,comparison,status){
+  const keep=releaseFilter(comparison.map(item=>item.order).filter(Boolean),releaseKeys);
   const byRow=new Map(comparison.filter(item=>item.row).map(item=>[item.row,item]));
   const byVin=new Map();
   for(const row of snapshot.rows||[]){
+    if(!keep(row))continue;
     if(!byVin.has(row.vin))byVin.set(row.vin,[]);
     byVin.get(row.vin).push(row);
   }

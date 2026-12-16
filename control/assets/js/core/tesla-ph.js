@@ -1,4 +1,6 @@
 import {transportBrand,canonicalProductBrand} from './transport-brands.js';
+import {returnDepot,releaseFilter,releaseBrand,returnItem} from './release-return.js';
+import {teslaReleaseVin} from './product-yard.js';
 
 const vinKey=v=>String(v??'').trim().toUpperCase();
 const norm=v=>String(v??'').replace(/\s/g,'').toUpperCase();
@@ -22,12 +24,15 @@ function changes(before,after){
     .map(([k,name])=>name+' '+(before[k]||'공란')+' → '+(after[k]||'공란'));
 }
 export function comparePh(day,orders,snap){
-  const current=new Map(snap.current.map(r=>[r.vin,r]));
-  const nearby=new Map(snap.nearby.map(r=>[r.vin,r]));
-  const previous=new Map(snap.previous.map(r=>[r.vin,r]));
+  const selected=orders.filter(o=>o.date===day);
+  const returns=selected.filter(o=>returnDepot(o)==='PH선광').map(returnItem);
+  const keep=releaseFilter(selected,o=>[teslaReleaseVin(o)||vinKey(o.vin)]);
+  const current=new Map(snap.current.filter(keep).map(r=>[r.vin,r]));
+  const nearby=new Map(snap.nearby.filter(keep).map(r=>[r.vin,r]));
+  const previous=new Map(snap.previous.filter(keep).map(r=>[r.vin,r]));
   const linked=new Map(), extra=[];
-  for(const o of orders){
-    if(o.date!==day)continue;
+  for(const o of selected){
+    if(returnDepot(o)||releaseBrand(o)==='ZEEKR')continue;
     const key=vinKey(o.vin);
     if(!current.has(key)&&!previous.has(key)&&transportBrand(o)!=='TESLA'&&canonicalProductBrand(o.brand)!=='TESLA')continue;
     if(!/^[A-HJ-NPR-Z0-9]{17}$/.test(key)){
@@ -53,11 +58,11 @@ export function comparePh(day,orders,snap){
     String(a.order?.driver||'').localeCompare(b.order?.driver||'','ko')||
     (Number(a.order?.turn)||Infinity)-(Number(b.order?.turn)||Infinity)||Number(a.row?.no)-Number(b.row?.no));
   const report=all.filter(x=>x.row),pending=report.filter(x=>x.row.release==='');
-  return {all,report,pending,released:report.filter(x=>x.row.release),
+  return {all,report,pending,returns,released:report.filter(x=>x.row.release),
     linked:pending.filter(x=>x.order),missing:pending.filter(x=>!x.order&&!x.duplicate),conflict:pending.filter(x=>x.duplicate),
     matched:report.filter(x=>x.order),review:report.filter(x=>x.duplicate||x.order&&(x.notes.length||!x.row.release)),
     unknown:all.filter(x=>!x.row&&(x.order||x.duplicate)),
     unlinked:report.filter(x=>!x.order&&!x.duplicate),changes:all.filter(x=>x.changes.length),
-    nearby:snap.nearby.map(r=>({other:r,order:linked.get(r.vin)?.length===1?linked.get(r.vin)[0]:null,
+    nearby:snap.nearby.filter(keep).map(r=>({other:r,order:linked.get(r.vin)?.length===1?linked.get(r.vin)[0]:null,
       notes:[linked.has(r.vin)?'배차일과 다름':'타 일자 자료'],changes:[]}))};
 }

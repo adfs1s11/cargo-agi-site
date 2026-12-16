@@ -5,11 +5,30 @@ import {commissionKey} from '../core/mvms-sheet-rows.js';
 import {mountPh} from './tesla-ph.js';
 import {readYard} from './product-yard.js';
 import {yardIndex} from '../core/product-yard.js';
+import {returnDepot,releaseBrand} from '../core/release-return.js';
 const reportUrl='https://mvms.sonavpckorea.co.kr/report/report_out_req_list.asp';
 const formatTime=value=>new Date(value).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',hour12:false});
 const kstInput=value=>new Date(new Date(value).getTime()+9*3600000).toISOString().slice(0,16);
 const cell=value=>esc(value||'—');
 function lines(values){return values.filter(Boolean).map(esc).join('<br>')||'—';}
+function showReturns(root,rows){
+  const brands={MBK:'벤츠',TESLA:'테슬라',ZEEKR:'지커',VOLVO:'볼보',BYD:'BYD'};
+  const sites=['전체','SONA','PH선광','PLS'];
+  const options=sites.map(name=>({name,items:rows.filter(o=>name==='전체'||returnDepot(o)===name)}));
+  function paint(index){
+    const selected=options[index].items;
+    root.innerHTML='<p>출고장으로 돌아오는 배차입니다. 출고 여부 대조와 미출고 집계에서 제외합니다.</p>'+
+      '<div class="toolbar" role="group" aria-label="회송 도착지">'+options.map(({name,items},i)=>
+        '<button type="button" class="btn '+(index===i?'btn-primary':'btn-ghost')+'" data-depot="'+i+'" aria-pressed="'+(index===i)+'">'+name+' '+items.length+'건</button>').join('')+'</div>'+
+      (selected.length?'<div class="scroll-x"><table class="data"><thead><tr><th>편성 기사 · 회전</th><th>운송차량</th><th>브랜드 · 차종</th><th>VIN / Commission</th><th>출발지 → 도착지</th><th>구분</th></tr></thead><tbody>'+
+        selected.map(o=>{
+          const slot=o.formationSlot,turn=slot?.turn||o.turn,brand=brands[releaseBrand(o)];
+          return '<tr><td>'+lines([slot?.driver||o.driver||'기사 미지정',Number(turn)>0&&turn+'회전'])+'</td><td>'+cell(o.vehicleNo)+'</td><td>'+lines([brand,o.model])+'</td><td>'+cell(o.vin||o.commission)+'</td><td>'+cell(o.origin)+' → '+cell(o.destination)+'</td><td><span class="badge gray">회송 · '+esc(returnDepot(o))+'</span></td></tr>';
+        }).join('')+'</tbody></table></div>':'<p>해당하는 회송 배차가 없습니다.</p>');
+    root.querySelectorAll('[data-depot]').forEach(b=>b.onclick=()=>paint(Number(b.dataset.depot)));
+  }
+  paint(0);
+}
 function tableRow(item,stale,yardFailed){
   const {order:o,changes,notes}=item,source=item.row||item.old;
   const slot=o?.formationSlot,turn=slot?.turn||o?.turn;
@@ -33,17 +52,21 @@ export function openMvms(day,orders,onUpdate=()=>{},review=false){
     '<details><summary>최신 출고 리포트 등록</summary><p>SONA에서 딜러도착일 시작·종료를 '+esc(day)+'로 맞추고 출고유무와 그 외 조건을 전체로 조회한 뒤 엑셀을 내려받으세요. 반출일이 비어 있으면 미출고로 표시합니다.</p>'+
     '<label>SONA 엑셀 <input data-file type="file" accept=".xls,.xlsx"></label> <label>원본 조회 시각 (한국시간) <input data-time type="datetime-local"></label>'+
     '<p data-preview></p><label><input type="checkbox" data-all>선택한 일자의 전체 조회 결과와 대수를 확인했습니다.</label> <button class="btn btn-primary" data-apply disabled>공유 자료로 반영</button></details><p role="status" data-msg></p>';
-  const tabs='<div class="toolbar" role="group" aria-label="출고장 선택"><button type="button" class="btn btn-primary" data-sona aria-pressed="true">벤츠 · SONA</button><button type="button" class="btn" data-ph aria-pressed="false">테슬라 · PH선광</button></div>';
-  openModal({title:'미출고 차량 조회',sub:day+' · 딜러도착일 기준',size:'wide',body:tabs+'<section data-benz>'+body+'</section><section data-tesla hidden></section>',foot:'<button class="btn" data-close>닫기</button>',onClose:()=>stopRefresh(),onMount(el,close){
+  const returns=orders.filter(o=>o.date===day&&returnDepot(o)).sort((a,b)=>
+    (a.formationSlot?.rank??Infinity)-(b.formationSlot?.rank??Infinity)||String(a.driver||'').localeCompare(b.driver||'','ko')||Number(a.turn||0)-Number(b.turn||0));
+  const tabs='<div class="toolbar" role="group" aria-label="출고장 선택"><button type="button" class="btn btn-primary" data-sona aria-pressed="true">벤츠 · SONA</button><button type="button" class="btn" data-ph aria-pressed="false">테슬라 · PH선광</button><button type="button" class="btn" data-returns aria-pressed="false">회송 '+returns.length+'건</button></div>';
+  openModal({title:'미출고 차량 조회',sub:day+' · 딜러도착일 기준',size:'wide',body:tabs+'<section data-benz>'+body+'</section><section data-tesla hidden></section><section data-return-list hidden></section>',foot:'<button class="btn" data-close>닫기</button>',onClose:()=>stopRefresh(),onMount(el,close){
     const benz=el.querySelector('[data-benz]'),tesla=el.querySelector('[data-tesla]');
     const q=s=>benz.querySelector(s),say=t=>{q('[data-msg]').textContent=t;};
     let ph;
-    const buttons=[el.querySelector('[data-sona]'),el.querySelector('[data-ph]')];
+    const back=el.querySelector('[data-return-list]');
+    const buttons=[el.querySelector('[data-sona]'),el.querySelector('[data-ph]'),el.querySelector('[data-returns]')];
     buttons.forEach((btn,i)=>btn.onclick=()=>{
       if(btn.getAttribute('aria-pressed')==='true')return;
-      benz.hidden=i===1;tesla.hidden=i===0;
+      benz.hidden=i!==0;tesla.hidden=i!==1;back.hidden=i!==2;
       buttons.forEach(b=>{b.classList.toggle('btn-primary',b===btn);b.setAttribute('aria-pressed',String(b===btn));});
-      if(i===1){ph??=mountPh(tesla,day,orders);ph.load();}
+      if(i===2){showReturns(back,returns);}
+      else if(i===1){ph??=mountPh(tesla,day,orders);ph.load();}
       else if(!snap)reload();
       else scheduledRead();
     });
@@ -58,6 +81,7 @@ export function openMvms(day,orders,onUpdate=()=>{},review=false){
       const released=vehiclesByRelease(report,comparison,'출고');
       const renderRow=item=>tableRow(item,stale,yardFailed);
       const sync=snap.sync||{};
+      const returned=comparison.filter(x=>x.category==='return').length;
       const unresolved=comparison.filter(x=>x.category==='unknown');
       const routes=comparison.filter(x=>x.category==='route');
       const collisions=unresolved.filter(x=>x.conflict);
@@ -72,6 +96,7 @@ export function openMvms(day,orders,onUpdate=()=>{},review=false){
       q('[data-summary]').textContent=(snap.at?'미출고 '+list.length+'대 · 출고 '+released.length+'대 · 선택일 '+report.rows.length+'건 · '+(snap.source==='sheet'?'구글시트':'저장 보고서')+' 기준 '+formatTime(snap.at):'이 날짜에 등록한 SONA 보고서가 없습니다.')+
         (sync.at?' · 시트 전체 '+sync.total.toLocaleString('ko-KR')+'건 · 마지막 동기화 '+formatTime(sync.at):' · 구글시트 동기화 전')+(yardFailed?' · 현장 위치 조회 지연':'');
       if(stale)q('[data-summary]').textContent='이전 자료 · '+formatTime(snap.at)+' 기준 반출일 공란 '+list.length+'대 · 현재 출고 여부 미확인';
+      if(returned)q('[data-summary]').textContent+=' · SONA 회송 '+returned+'건 제외';
       q('[data-health]').textContent=sync.error?'최근 동기화 실패 · '+sync.error+(stale?' · 현재 출고 여부는 미확인입니다. 최신 불러오기를 다시 시도하세요.':''):sync.running?'서버에서 구글시트를 확인하고 있습니다.':'';
       q('[data-health]').classList.toggle('text-red',!!sync.error);
       const filters=q('[data-filters]');
@@ -138,8 +163,9 @@ export function openMvms(day,orders,onUpdate=()=>{},review=false){
         if(file.size>12*1024*1024)throw Error('하루 전체 조회 파일로 나누어 선택하세요.');
         const lib=await loadWorkbookLibrary(),rows=parseReport(await file.arrayBuffer(),lib,day);
         if(id!==seq)return;
+        const preview=sonaDay(day,orders,{rows},yardIndex(locations)).report.rows;
         plan=rows;q('[data-time]').value=kstInput(file.lastModified);
-        q('[data-preview]').textContent='반영 예정 '+rows.length+'대 · 출고 '+rows.filter(r=>r.release).length+'대 · 미출고 '+rows.filter(r=>!r.release).length+'대';say('');
+        q('[data-preview]').textContent='원본 '+rows.length+'대 · 회송 제외 후 출고 '+preview.filter(r=>r.release).length+'대 · 미출고 '+preview.filter(r=>!r.release).length+'대';say('');
       }catch(e){if(id===seq)say(e.message);}finally{controls();}
     };
     q('[data-apply]').onclick=async()=>{

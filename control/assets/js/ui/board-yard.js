@@ -1,6 +1,7 @@
 import {esc,openModal} from '../core/utils.js';
 import {workspaceRpc} from '../core/supabase-session.js';
 import {sonaDay,sonaOrder} from '../core/mvms-report.js';
+import {returnDepot} from '../core/release-return.js';
 import {yardIndex,yardMatch,teslaReleaseVin} from '../core/product-yard.js';
 import {readYard} from './product-yard.js';
 
@@ -58,14 +59,15 @@ export function mountBoardYard(owner,allowed,read=readYard,orders=()=>[],report=
         const row=records.get(cell.dataset.orderYard);
         if(!row)continue;
         const key=String(row.vin||'').trim().toUpperCase();
+        const depot=allowed&&returnDepot(row);
         const mbk=allowed&&sonaOrder(row);
         const eligible=allowed&&/^\d{4}-\d{2}-\d{2}$/.test(row.date)&&(!!teslaReleaseVin(row)||/^[A-HJ-NPR-Z0-9]{17}$/.test(key)||(/^[A-Z][0-9]{6}$/.test(key)&&/테슬라|tesla/i.test([row.brand,row.customer].join(' ')))||mbk);
         if(eligible)visibleDays.add(row.date);
         if(eligible&&!days.has(row.date))days.set(row.date,{status:'queued'});
         const entry=eligible&&days.get(row.date);
-        if(entry&&mbk){
-          mbkDays.add(row.date);
-          if(entry.status==='ready'&&!entry.requested)entry.status='queued';
+        if(entry&&(mbk||depot==='SONA')){
+          if(mbk)mbkDays.add(row.date);
+          if(mbk&&entry.status==='ready'&&!entry.requested)entry.status='queued';
           if(entry.index&&!models.has(row.date)){
             if(!entry.model){
               entry.model=sonaDay(row.date,all,entry.snap,entry.index).byId;
@@ -73,21 +75,21 @@ export function mountBoardYard(owner,allowed,read=readYard,orders=()=>[],report=
             models.set(row.date,entry.model);
           }
         }
-        const info=mbk&&models.get(row.date)?.get(row.id);
+        const info=(mbk||depot==='SONA')&&models.get(row.date)?.get(row.id);
         const found=entry?.index&&yardMatch(entry.index,row);
         const location=info?.position||found?.position;
         const failed=entry?.status==='error'||(mbk&&entry?.reportError),loading=entry&&['queued','loading'].includes(entry.status);
         const label=location|| (loading?'위치 조회 중…':failed||info?.conflict?'위치 확인 필요':'위치 미등록');
         cell.textContent=label;
         cell.classList.toggle('has-location',Boolean(location));
-        if(info){
+        if(info||depot){
           const detail=cell.ownerDocument.createElement('small');
-          const status=failed?'출고 미확인':entry.readingReport&&!entry.snap?'출고 조회 중':info.status;
+          const status=depot?'회송':failed?'출고 미확인':entry.readingReport&&!entry.snap?'출고 조회 중':info.status;
           detail.className='yard-release'+(status==='미출고'?' pending':status==='출고'?' released':'');
-          detail.textContent=[status,!failed&&!entry.readingReport&&info.reason,info.origin,failed&&location?'이전 자료':''].filter(Boolean).join(' · ');
-          detail.title=[status==='출고'&&'반출일 '+info.release,entry.snap?.at&&'조회 기준 '+new Date(entry.snap.at).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})].filter(Boolean).join(' · ');
+          detail.textContent=[status,depot||(!failed&&!entry.readingReport&&info.reason),info?.origin,failed&&location?'이전 자료':''].filter(Boolean).join(' · ');
+          detail.title=depot?'출고장 도착 · 출고 확인 제외':[status==='출고'&&'반출일 '+info.release,entry.snap?.at&&'조회 기준 '+new Date(entry.snap.at).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})].filter(Boolean).join(' · ');
           cell.append(detail);
-          if(info.editable&&entry.status==='ready'){
+          if(info?.editable&&entry.status==='ready'){
             const edit=cell.ownerDocument.createElement('button');
             edit.type='button';edit.className='yard-edit';edit.textContent='위치 수정';
             edit.setAttribute('aria-label',info.vin+' 위치 수정');
