@@ -20,7 +20,13 @@ const table=(headers,rows)=>`<div class="kgm-table-wrap"><table class="kgm-table
 const errorText=e=>e?.name==='AbortError'?'서버 응답 시간이 길어졌습니다. 입력은 유지되며 같은 내용으로 다시 저장할 수 있습니다.':e.message||String(e);
 function exportCsv(name,rows){const url=URL.createObjectURL(new Blob([csv(rows)],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 export default async function renderKgm(view,{section='kgm',params=new URLSearchParams(),api={read:readKgm,write:writeKgm},preview=false,fleetRead=day=>workspaceRpc('tms_shared_fleet',{p_day:day})}={}){
- if(!document.querySelector('link[data-kgm-style]')){const css=document.createElement('link');css.rel='stylesheet';css.href='./assets/css/kgm.css';css.dataset.kgmStyle='true';document.head.append(css);}
+ if(!document.querySelector('link[data-kgm-style]')){
+  const appCss=document.querySelector('link[rel="stylesheet"][href*="assets/css/app.css"]');
+  const version=appCss&&new URL(appCss.href).searchParams.get('v');
+  const css=document.createElement('link');
+  css.rel='stylesheet';css.href='./assets/css/kgm.css?v='+encodeURIComponent(version||'kgm-workday');
+  css.dataset.kgmStyle='true';document.head.append(css);
+ }
  view.classList.add('kgm-workspace');view.dataset.kgmHash=location.hash;
  const day=params.get('date')||seoulWorkday();
  let data=null,query='',filter='',page=0,selected=new Set(),busy=false,worker=null,workerCounter=0,pending=new Map(),file=null,sha='',sheets=[],sheet='',parsed=null,review=[],candidateList=[],importOffset=0,lastImportResult=null,commonRoster=null,commonRosterError='',phase=day===seoulWorkday()?'daytime':'evening',reviewFilter='all';
