@@ -1,4 +1,5 @@
-import {matchMany} from '../core/multi-search.js';
+import {tripPanel} from './desk-activity.js';
+export {tripPanel};
 import {showDayWork,mayReadDayWork} from './day-work.js';
 import {esc,nf,addDays,normalizePlate,openModal,dateLabel} from '../core/utils.js';
 import {REGIONS,destinationRegion} from '../core/destination-regions.js';
@@ -272,62 +273,4 @@ export async function renderDispatchDesk(view,attachSheets){
    link(board(),'같은 날 배차판 열기')+'</section>';
   view.querySelector('[data-clock]').textContent='상세 조회 실패 · 다시 조회 가능';
  }finally{if(alive())refreshButton.disabled=false;}
-}
-
-// Staff monitor. Only the two event points are ever requested, without external map links.
-export function tripPanel(head,day,alive,read=()=>workspaceRpc('mm_trip_monitor',{p_day:day},{timeoutMs:8000})){
- const panel=document.createElement('section');panel.className='desk-panel trip-watch';
- panel.innerHTML='<div class="trip-top"><h3>기사 앱 운행 현황</h3><strong data-count>조회 중</strong><button class="btn" type="button" data-refresh-trips>새로고침</button></div><details><summary>도착 예정 · 출발 및 도착 위치 보기</summary><div class="trip-filter"><button data-only="all" aria-pressed="true">전체</button><button data-only="moving" aria-pressed="false">운행 중</button><button data-only="done" aria-pressed="false">도착 완료</button><input type="search" aria-label="운행 기사·도착지·차대번호 복수 검색" placeholder="기사 · 도착지 · 차대번호"></div><div class="trip-table"></div><p>기사 앱에서 출발한 수입차·KGM 기준입니다. 도착 예정은 기사 입력값이며 위치는 동의한 시점의 약 100m 단위 좌표입니다. 위치와 예정 정보는 기록 후 24시간 동안만 표시합니다.</p></details>';
- head.after(panel);
- const get=s=>panel.querySelector(s),count=get('[data-count]'),refresh=get('[data-refresh-trips]'),box=get('.trip-table'),filter=get('input');
- const time=v=>{
-  if(!v)return '—';
-  const d=new Date(v),ymd=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul'}).format(d);
-  return (ymd===day?'':ymd.slice(5)+' ')+d.toLocaleTimeString('ko-KR',{hour12:false,timeZone:'Asia/Seoul',hour:'2-digit',minute:'2-digit'});
- };
- let rows=[],mode='all',busy=false,offset=0,poll,expiry;
- const live=()=>alive()&&panel.isConnected;
- const point=v=>v&&Date.parse(v[2])>Date.now()+offset?Number(v[0]).toFixed(3)+', '+Number(v[1]).toFixed(3):'—';
- function draw(){
-  box.replaceChildren();
-  if(!get('details').open)return;
-  const show=rows.filter(r=>(mode==='all'||!!r.arrived===(mode==='done'))&&matchMany([r.driver,r.to,r.vin,r.model,r.dept].join(' '),filter.value));
-  if(!show.length){box.textContent='표시할 운행 기록이 없습니다.';return;}
-  box.innerHTML='<table><thead><tr><th>상태</th><th>기사 · 부서</th><th>도착지</th><th>차종 · 끝번호</th><th>출발</th><th>도착 예정</th><th>도착</th><th>출발 위치</th><th>도착 위치</th></tr></thead><tbody>'+show.map(r=>{
-   const late=!r.arrived&&r.eta&&Date.parse(r.eta.replace(' ','T')+':00+09:00')<Date.now()+offset;
-   return '<tr><td><b class="'+(r.arrived?'done':late?'late':'moving')+'">'+(r.arrived?'도착 완료':late?'예정 경과':'운행 중')+'</b></td><td>'+esc(r.driver)+' · '+esc(r.dept)+'</td><td>'+esc(r.to||'—')+'</td><td>'+esc([r.model,r.vin].filter(Boolean).join(' · '))+'</td><td>'+time(r.departed)+'</td><td>'+esc(r.eta?.slice(5)||'—')+'</td><td>'+time(r.arrived)+'</td><td>'+point(r.start)+'</td><td>'+point(r.end)+'</td></tr>';
-  }).join('')+'</tbody></table>';
- }
- function expire(){
-  clearTimeout(expiry);
-  let next=Infinity;
-  for(const r of rows)for(const key of ['start','end']){
-   const left=Date.parse(r[key]?.[2])-Date.now()-offset;
-   if(left<=0)r[key]=null;else if(left>0)next=Math.min(next,left);
-  }
-  if(Number.isFinite(next))expiry=setTimeout(()=>{expire();draw();},next+10);
- }
- async function load(){
-  if(!live()||busy||document.hidden)return;
-  busy=refresh.disabled=true;
-  try{
-   const result=await read();
-   if(!live())return;
-   rows=result.rows;offset=Date.parse(result.checked)-Date.now();
-   const done=rows.filter(r=>r.arrived).length;
-   count.textContent='운행 중 '+(rows.length-done)+'건 · 도착 완료 '+done+'건 · '+time(result.checked)+' 조회';
-   expire();draw();
-  }catch{
-   rows=[];box.replaceChildren();count.textContent='운행 현황 조회 지연 · 다시 확인해 주세요.';
-  }finally{busy=refresh.disabled=false;}
- }
- filter.oninput=draw;
- panel.querySelectorAll('[data-only]').forEach(b=>b.onclick=()=>{mode=b.dataset.only;panel.querySelectorAll('[data-only]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));draw();});
- get('details').ontoggle=draw;refresh.onclick=load;
- function tick(){
-  if(!live()){clearInterval(poll);clearTimeout(expiry);document.removeEventListener('visibilitychange',tick);rows=[];panel.remove();return;}
-  if(document.hidden){rows=[];box.replaceChildren();return;}
-  load();
- }
- poll=setInterval(tick,60000);document.addEventListener('visibilitychange',tick);tick();
 }
