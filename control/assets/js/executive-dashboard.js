@@ -5,8 +5,10 @@ const tabs = [['overview','종합 관제'],['pnl_and_plan','손익·사업계획
 const departments = ['전체','수입차','KGM','GM','상용트럭','포워딩'];
 const segments = ['벤츠·딜러','EV·PDI','삼성SDS','국내차','미청구·회송','기타','상용트럭','포워딩'];
 const nf = new Intl.NumberFormat('ko-KR',{maximumFractionDigits:1});
-const fmt = v => v == null ? '—' : nf.format(v);
-const ratio = (a,b) => a == null || !b ? '—' : fmt(100*a/b)+'%';
+const measured = v => v != null && String(v).trim() !== '' && Number.isFinite(Number(v));
+const fmt = v => measured(v) ? nf.format(v) : '—';
+const ratio = (a,b) => measured(a) && measured(b) && Number(b)!==0 ? fmt(100*a/b)+'%' : '—';
+const difference = (a,b) => measured(a) && measured(b) ? a-b : null;
 const kst = d => new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul'}).format(d);
 function range(preset, end=kst(new Date())) {
  const d=new Date(end+'T00:00:00Z');
@@ -55,7 +57,7 @@ function overview(d,a,b,admin,dept){
  if(d.kgm)aux.push(['KGM 전용 배차판',fmt(d.kgm.units)+'대','배정·진행·완료 '+fmt(d.kgm.assigned)+'대']);
  for(const [k,v] of Object.entries(d.trucks||{}))aux.push(['상용 '+k,fmt(v.units)+'대','입항예정일 기준 · 도착 단계 기록 '+fmt(v.arrived)+'대']);
  if(d.forwarding!=null)aux.push(['포워딩',fmt(d.forwarding)+'오더','업무일 기준 · 취소 제외']);
- return cardsBlock+'<div class="ex-alert">양쪽 금액 미확인 '+fmt(s.orders-s.matched)+'건 · 적재량 미설정 '+fmt(f.no_capacity)+'대 · 장비 점검일·결과 미확인 '+ratio(f.registered-f.inspected,f.registered)+' · 안전 보류 '+fmt(f.safety_hold)+'대</div>'+
+ return cardsBlock+'<div class="ex-alert">양쪽 금액 미확인 '+fmt(difference(s.orders,s.matched))+'건 · 적재량 미설정 '+fmt(f.no_capacity)+'대 · 장비 점검일·결과 미확인 '+ratio(difference(f.registered,f.inspected),f.registered)+' · 안전 보류 '+fmt(f.safety_hold)+'대</div>'+
  '<div class="ex-grid">'+('<section class="ex-panel"><h3>일자별 운송 대수</h3>'+ (daily.length?daily.map(r=>'<div class="ex-daily"><time>'+esc(r.day.slice(5))+'</time><meter min="0" max="'+dailyMax+'" value="'+Number(r.units)+'" aria-label="'+esc(r.day)+' 운송 대수"></meter><b>'+fmt(r.units)+'대</b></div>').join(''):'<p>기간 내 자료 없음</p>')+'</section>')+table('브랜드별 배차와 공급가',['브랜드','운송 대수','배정률','청구(원)','하불(원)'],d.brands.map(r=>[r.brand,fmt(r.units),ratio(r.assigned??0,r.units),fmt(r.sale),fmt(r.purchase)]))+
  table('도착 권역 · 기사 섭외 필요 순',['권역','운송 대수','섭외 필요(대)'],d.regions.map(r=>[r.region,fmt(r.units),fmt(r.pending)]))+
  table('배차 병목과 마감 단계',['구분','건수'],Object.entries({...d.queue,'양쪽 마감':s.closed,'매출만 마감':s.sale_only,'매입만 마감':s.purchase_only,'양쪽 미마감':s.neither}).map(([k,v])=>[k,fmt(v)]))+
