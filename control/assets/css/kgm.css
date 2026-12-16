@@ -71,7 +71,9 @@
 .kg-set strong,.kg-unit strong{float:right;color:#066590;font-size:13px}
 .kg-fleet article{position:relative}
 .kg-fleet article:has([data-available]) .kg-unit{padding-bottom:45px}
-.kg-fleet [data-available]{position:absolute;bottom:9px;left:12px;color:#095683;border:1px solid #87b2d8}
+.kg-fleet [data-available]{position:absolute;bottom:9px;left:12px;color:#fff;background:#075c96;border:1px solid #075c96;min-height:32px;padding-inline:12px}
+.kg-fleet [data-available]:hover,.kg-fleet [data-available]:focus-visible{background:#073d64;border-color:#073d64}
+.kgm-sets .kg-fleet [data-available]:focus-visible{outline-color:#fff;outline-width:2px;outline-offset:-4px}
 .kg-unit .kg-wait{color:#974300}.kg-unit .kg-free{color:#06694c}
 .kg-route-title,.kgm-sets footer{background:#e8f2fa;padding:12px 14px;border-radius:10px;font-size:14px}
 .kgm-sets p{margin:4px 0 0;color:#31516e}
