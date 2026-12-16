@@ -215,6 +215,22 @@ function compareOutbound(orders,current,previous,nearby,hasPrevious){
 }
 // Resolve against the whole day's active orders, never a filtered page. Do not
 // write report values into the manual yard store or the dispatch spreadsheet.
+// A new receipt of the same sheet cannot renew the release status.
+// Excel snapshots have their own observation time independent of Drive.
+export function sonaFreshness(day,snapshot,now=Date.now()){
+  const sheet=snapshot?.source==='sheet',sync=snapshot?.sync||{};
+  const at=sheet?(sync.sourceUnverified?null:sync.sourceAt):snapshot?.at;
+  const stamp=Date.parse(at),kst=t=>new Date(t+32400000).toISOString().slice(0,10);
+  const today=kst(now),age=Math.floor((now-stamp)/60000);
+  let reason='';
+  if(!sheet&&!snapshot?.at)return {stale:false,at:null,reason};
+  if(sheet&&sync.error)reason='시트 수신 실패';
+  else if(!Number.isFinite(stamp)||stamp>now+120000)reason='원본 시각 확인 필요';
+  else if(kst(stamp)<(day<today?day:today))reason='이전 날짜에 조회한 자료';
+  else if(day>=today&&age>=45)reason='원본 조회 후 '+age.toLocaleString('ko-KR')+'분 경과';
+  return {stale:!!reason,at:Number.isFinite(stamp)?at:null,reason};
+}
+
 export function sonaDay(day,orders,snapshot,index){
   const selected=orders.filter(o=>o.date===day&&(sonaOrder(o)||returnDepot(o)==='SONA')).map(order=>{
     const yard=yardMatch(index,order)||index.get('MBK:'+commissionKey(order.vin));
@@ -224,7 +240,7 @@ export function sonaDay(day,orders,snapshot,index){
   const keep=releaseFilter(selected,releaseKeys);
   const rows=(snapshot?.rows||[]).filter(r=>r.day===day&&keep(r));
   const report={...snapshot,rows};
-  const stale=!!(report.source==='sheet'&&report.sync?.error);
+  const {stale}=sonaFreshness(day,snapshot);
   const comparison=compareOutbound(selected,rows,(report.previous||[]).filter(keep),(report.nearby||[]).filter(keep),report.hasPrevious);
   const byId=new Map(),seen=new Set(),duplicates=new Set();
   for(const r of rows){

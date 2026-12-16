@@ -1,6 +1,6 @@
 import {esc,openModal} from '../core/utils.js';
 import {workspaceRpc} from '../core/supabase-session.js';
-import {sonaDay,sonaOrder} from '../core/mvms-report.js';
+import {sonaDay,sonaOrder,sonaFreshness} from '../core/mvms-report.js';
 import {returnDepot} from '../core/release-return.js';
 import {yardIndex,yardMatch,teslaReleaseVin} from '../core/product-yard.js';
 import {readYard} from './product-yard.js';
@@ -69,7 +69,10 @@ export function mountBoardYard(owner,allowed,read=readYard,orders=()=>[],report=
           if(mbk)mbkDays.add(row.date);
           if(mbk&&entry.status==='ready'&&!entry.requested)entry.status='queued';
           if(entry.index&&!models.has(row.date)){
-            if(!entry.model){
+            const freshness=sonaFreshness(row.date,entry.snap);
+            if(!entry.model||entry.stale!==freshness.stale){
+              entry.stale=freshness.stale;
+              entry.basis=freshness.at;
               entry.model=sonaDay(row.date,all,entry.snap,entry.index).byId;
             }
             models.set(row.date,entry.model);
@@ -87,7 +90,7 @@ export function mountBoardYard(owner,allowed,read=readYard,orders=()=>[],report=
           const status=depot?'회송':failed?'출고 미확인':entry.readingReport&&!entry.snap?'출고 조회 중':info.status;
           detail.className='yard-release'+(status==='미출고'?' pending':status==='출고'?' released':'');
           detail.textContent=[status,depot||(!failed&&!entry.readingReport&&info.reason),info?.origin,failed&&location?'이전 자료':''].filter(Boolean).join(' · ');
-          detail.title=depot?'출고장 도착 · 출고 확인 제외':[status==='출고'&&'반출일 '+info.release,entry.snap?.at&&'조회 기준 '+new Date(entry.snap.at).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})].filter(Boolean).join(' · ');
+          detail.title=depot?'출고장 도착 · 출고 확인 제외':[status==='출고'&&'반출일 '+info.release,entry.stale&&'이전 자료 · 현재 출고 미확인',entry.basis&&'출고 원본 기준 '+new Date(entry.basis).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})].filter(Boolean).join(' · ');
           cell.append(detail);
           if(info?.editable&&entry.status==='ready'){
             const edit=cell.ownerDocument.createElement('button');
