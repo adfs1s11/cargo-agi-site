@@ -100,13 +100,47 @@ export async function photoUsage() {
   });
 }
 
-export async function cleanupPhotos({ keepDays = 180 } = {}) {
-  const all = await db.getAll('photos');
-  const referenced = new Set(state.incidents.flatMap((i) => i.photos || []));
-  const cutoff = Date.now() - keepDays * 86400000;
-  const remove = all.filter((p) => p.ownerType !== 'vehicleSafety' && (!referenced.has(p.id) || new Date(p.createdAt).getTime() < cutoff));
-  await db.bulkDel('photos', remove.map((p) => p.id));
-  return { removed: remove.length, bytes: remove.reduce((s, p) => s + (p.bytes || 0), 0) };
+// This tool only handles legacy incident attachments. Never remove vault files,
+// safety records, files of unknown ownership or live evidence by age alone.
+async function cleanupCandidates(cutoff) {
+  const referenced = new Set(), owners = new Set();
+  for (const record of [...state.incidents, ...state.safety]) {
+    owners.add(record.id);
+    for (const photo of record.photos || []) referenced.add(typeof photo === 'object' ? photo?.id : photo);
+  }
+  const database = await db.openDb();
+  return new Promise((resolve,reject) => {
+    const tx = database.transaction('photos','readonly'), rows = [];
+    const cursor = tx.objectStore('photos').openCursor();
+    cursor.onsuccess = () => {
+      const c = cursor.result;
+      if (!c) return;
+      const p = c.value;
+      if (typeof p.id==='string' && !p.id.startsWith('ev1:') && p.incidentId &&
+          (!p.ownerType || p.ownerType==='incident') && !p.ownerId &&
+          !owners.has(p.incidentId) && !referenced.has(p.id) &&
+          typeof p.createdAt==='string' && Date.parse(p.createdAt)<cutoff) {
+        rows.push({id:p.id,incidentId:p.incidentId,createdAt:p.createdAt,bytes:Number(p.bytes)||0});
+      }
+      c.continue();
+    };
+    tx.oncomplete = () => resolve(rows);
+    tx.onabort = () => reject(tx.error || Error('사진 참조 확인이 중단됐습니다.'));
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+export async function cleanupPhotos({keepDays=180,confirm}={}) {
+  if (!Number.isSafeInteger(keepDays) || keepDays<180 || typeof confirm!=='function') throw Error('사진 정리 조건과 확인이 필요합니다.');
+  const cutoff = Date.now() - keepDays*86400000;
+  const candidates = await cleanupCandidates(cutoff);
+  if (!candidates.length) return {removed:0,bytes:0};
+  const bytes = candidates.reduce((n,p)=>n+p.bytes,0);
+  if (!await confirm({count:candidates.length,bytes})) return {cancelled:true,removed:0,bytes:0};
+  const checked = await cleanupCandidates(cutoff);
+  if (JSON.stringify(checked)!==JSON.stringify(candidates)) throw Error('사진이나 연결 정보가 변경됐습니다. 다시 확인하세요.');
+  await db.bulkDel('photos', checked.map(p=>p.id));
+  return {removed:checked.length,bytes};
 }
 
 export async function deletePhoto(id) {

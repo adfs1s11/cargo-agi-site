@@ -78,7 +78,11 @@ export default function renderMonthlyHistory(view,{params=new URLSearchParams()}
  function drawIssues(){if(!review){body.innerHTML='<div class="card card-pad"><h3>보류·연결 확인</h3><p>엑셀 업로드·대조에서 파일을 분석하면 확인 목록이 표시됩니다.</p></div>';return;}body.innerHTML=`<div class="card card-pad"><h3>보류 ${nf(review.held.length)}건 · 연결 확인 ${nf(review.links.length)}건</h3><p>동명이인·식별정보 부족은 보류합니다. 과거 차량이 현재 명부와 달라도 승무 변경 이력일 수 있으므로 당시 차량을 유지합니다.</p>${rowTable(['시트·행','운송일','기사','VIN','확인 내용'],[...review.held,...review.links].slice(0,100).map(x=>[`${x.row.sheet} ${x.row.row||''}`,x.row.date,x.row.driver,x.row.vin,x.reason]))}<p>상위 100건 표시. 전체 목록은 업로드·대조의 ‘대조 결과 내보내기’에서 받으세요.</p></div>`;}
  function drawImports(){if(!canWrite){body.innerHTML='<div class="card card-pad"><h3>등록 이력</h3><p>등록 이력은 관리자 계정에서 확인하세요. 월별 현황과 파일 대조는 배차 직원도 사용할 수 있습니다.</p></div>';return;}if(supabaseMode()&&!workspaceStoresReady(['historyImports'])){
    body.textContent='등록 이력을 조회하고 있습니다…';
-   ensureWorkspaceStores(['historyImports']).then(()=>{if(connected()&&section==='imports')drawImports();}).catch(error=>{
+   ensureWorkspaceStores(['historyImports']).then(()=>{
+    if(!connected()||section!=='imports')return;
+    if(!workspaceStoresReady(['historyImports']))throw Error('등록 이력 준비가 완료되지 않았습니다. 조회 권한과 연결 상태를 확인하세요.');
+    drawImports();
+   }).catch(error=>{
     if(!connected()||section!=='imports')return;
     body.textContent=error.message+' ';
     const retry=document.createElement('button');retry.className='btn';retry.textContent='등록 이력 다시 조회';retry.onclick=drawImports;body.append(retry);

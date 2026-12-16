@@ -26,8 +26,7 @@ const TABS = [
 ];
 
 export default function renderSettings(view, ctx = {}) {
-  let tab = ctx.tab || 'general';
-  const s = state.settings;
+  let tab = TABS.some(([key])=>key===ctx.tab) ? ctx.tab : 'general';
 
   view.innerHTML = `
     ${pageHead('설정 · 연동', '평가·가배차 기준과 데이터 보관 방식을 관리합니다.', `
@@ -43,7 +42,20 @@ export default function renderSettings(view, ctx = {}) {
   let storageRequest=0;
   const storageScope=workspaceSession()?.nonce||'local';
   let lastStorage=recentStorage?.scope===storageScope?recentStorage:null;
-  const draw = async () => {
+  async function persist(button,patch,message) {
+    if(!button.isConnected||button.disabled)return false;
+    button.disabled=true;
+    try{
+      await saveSettings(patch);
+      if(sharedOnlineMode())await confirmSupabaseSaved({timeoutMs:12000});
+      toast(message,'success');
+      return true;
+    }catch{
+      toast('저장 완료를 확인하지 못했습니다. 화면 하단의 저장 상태를 확인하세요.','warn');
+      return false;
+    }finally{button.disabled=false;}
+  }
+  const draw = () => {
     $$('#tabs button').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
     if (tab === 'general') drawGeneral();
     if (tab === 'eval') drawEval();
@@ -54,6 +66,7 @@ export default function renderSettings(view, ctx = {}) {
 
   /* ---------------- 일반 ---------------- */
   function drawGeneral() {
+    const s=state.settings;
     const basis=displayedWorkspaceBasis();
     const count=(name,unit)=>{const n=basis?basis.counts?.[name]:state[name]?.length;return Number.isSafeInteger(n)?nf(n)+unit:'조회 대상 외';};
     body.innerHTML = `
@@ -77,7 +90,7 @@ export default function renderSettings(view, ctx = {}) {
                 </div>
               </div>
               <div data-ui-layout="layout-width-150px-af4804">
-                <img src="${s.logo || 'assets/logo.png'}" data-ui-layout="layout-max-height-52px-5d1887">
+                <img src="${esc(s.logo || 'assets/logo.png')}" data-ui-layout="layout-max-height-52px-5d1887">
               </div>
             </div>
             <div class="row layout-margin-top-16px-92c18f"><button class="btn btn-primary" id="s-save-general">${icon('check')} 저장</button></div>
@@ -108,17 +121,18 @@ export default function renderSettings(view, ctx = {}) {
       const f = e.target.files?.[0];
       if (!f) return;
       if (f.size > 1024 * 1024) return toast('1MB 이하 이미지를 사용하세요.', 'warn');
-      const dataUrl = await readFile(f, 'dataUrl');
-      await saveSettings({ logo: dataUrl });
-      toast('로고를 변경했습니다.', 'success');
-      drawGeneral();
-      renderSidebar('settings');
+      const button=$('#logo-upload');
+      if(!f.type.startsWith('image/'))return toast('이미지 파일을 선택하세요.','warn');
+      try{
+        const logo=await readFile(f,'dataUrl');
+        if(await persist(button,{logo},'로고를 변경했습니다.')&&button.isConnected){drawGeneral();renderSidebar('settings');}
+      }catch{toast('이미지를 읽지 못했습니다.','warn');}
     };
-    $('#logo-reset').onclick = async () => { await saveSettings({ logo: '' }); drawGeneral(); renderSidebar('settings'); };
-    $('#s-save-general').onclick = async () => {
-      await saveSettings({ company: $('#s-company').value.trim() || 'M&M통운' });
-      toast('저장했습니다.', 'success');
+    $('#logo-reset').onclick=async e=>{
+      const b=e.currentTarget;
+      if(await persist(b,{logo:''},'기본 로고로 변경했습니다.')&&b.isConnected){drawGeneral();renderSidebar('settings');}
     };
+    $('#s-save-general').onclick=e=>persist(e.currentTarget,{company:$('#s-company').value.trim()||'M&M통운'},'회사명을 저장했습니다.');
     if(!sharedOnlineMode())$('#btn-reset-all').onclick = async () => {
       if(sharedOnlineMode())return;
       if (!(await confirmBox('모든 데이터를 삭제합니다. 되돌릴 수 없습니다. 계속할까요?', { title: '전체 삭제', ok: '삭제', danger: true }))) return;
@@ -225,14 +239,14 @@ export default function renderSettings(view, ctx = {}) {
 
   /* ---------------- 가배차 ---------------- */
   function drawAssign() {
-    const a = s.assign;
+    const a = state.settings.assign;
     body.innerHTML = `
       <div class="split">
         <div class="card card-pad">
           <div class="section-head"><h3>가배차 기본값</h3></div>
           <div class="form-grid">
-            ${field('기사 1인 일일 한도 (대)', `<input class="input" type="number" id="a-cap" min="1" max="40" value="${a.maxPerDriver}">`)}
-            ${field('클레임 등 기타 이력 감점 계수', `<input class="input" type="number" step="0.01" id="a-inc" value="${a.incidentPenalty}">`)}
+            ${field('기사 1인 일일 한도 (대)', `<input class="input" type="number" id="a-cap" min="1" max="40" required value="${a.maxPerDriver}">`)}
+            ${field('클레임 등 기타 이력 감점 계수', `<input class="input" type="number" step="0.01" id="a-inc" min="0" required value="${a.incidentPenalty}">`)}
             ${field('이력 분석 기간 (일)', `<select class="select" id="a-history">
               ${[[180, '최근 6개월'], [365, '최근 1년'], [730, '최근 2년'], [1095, '최근 3년']].map(([v, l]) => `<option value="${v}" ${Number(a.historyDays) === v ? 'selected' : ''}>${l}</option>`).join('')}
             </select>`, { help: '가배차 추천 시 참고할 과거 배차 이력입니다. 데이터가 많을수록 계산이 느려질 수 있습니다.' })}
@@ -262,18 +276,19 @@ export default function renderSettings(view, ctx = {}) {
         </div>
       </div>`;
     $$('[data-aw]').forEach((r) => r.oninput = () => { $(`[data-awv="${r.dataset.aw}"]`).textContent = r.value; });
-    $('#save-assign').onclick = async () => {
+    $('#save-assign').onclick = async event => {
+      if(!$('#a-cap').reportValidity()||!$('#a-inc').reportValidity())return;
+      if(!Array.from(body.querySelectorAll('[data-aw]')).some(r=>r.valueAsNumber>0))return toast('추천 가중치를 한 항목 이상 지정하세요.','warn');
       const patch = { assign: { maxPerDriver: num($('#a-cap').value), incidentPenalty: num($('#a-inc').value), historyDays: num($('#a-history').value) || 365 } };
       $$('[data-aw]').forEach((r) => { patch.assign[r.dataset.aw] = num(r.value); });
-      await saveSettings(patch);
-      toast('가배차 기준을 저장했습니다.', 'success');
+      await persist(event.currentTarget,patch,'가배차 기준을 저장했습니다.');
     };
   }
 
   /* ---------------- Google ---------------- */
   function drawGoogle() {
     if(sharedOnlineMode()){body.replaceChildren();mountServerSheetStatus(body);return;}
-    const g = s.google;
+    const g = state.settings.google;
     body.innerHTML = `
       <div class="split">
         <div class="card card-pad">
@@ -370,6 +385,7 @@ export default function renderSettings(view, ctx = {}) {
       if(lastStorage){const p=document.createElement('p');p.textContent='마지막 확인 '+lastStorage.time+' · 사진 '+nf(lastStorage.usage.count)+'장 · '+(lastStorage.usage.bytes/1048576).toFixed(1)+'MB'+(lastStorage.est?' · 브라우저 사용량 '+(lastStorage.est.usage/1048576).toFixed(1)+'MB':'');body.append(p);}
       body.querySelector('button').onclick=drawStorage;return;
     }finally{clearTimeout(timer);}
+    const s=state.settings;
     body.innerHTML = `
       <div class="grid grid-2">
         <div class="card card-pad">
@@ -381,17 +397,17 @@ export default function renderSettings(view, ctx = {}) {
           <div class="divider"></div>
           <div class="row-between small"><span>첨부 사진</span><b>${nf(usage.count)}장 · ${(usage.bytes / 1048576).toFixed(1)}MB</b></div>
           <div class="row layout-margin-top-12px-0ee7f6">
-            <button class="btn btn-sm btn-ghost" id="photo-clean">${icon('trash')} 180일 이전·미참조 정리</button>
+            <button class="btn btn-sm btn-ghost" id="photo-clean">${icon('trash')} 180일 지난 미연결 사진 확인</button>
             <button class="btn btn-sm btn-ghost" id="st-refresh">${icon('refresh')} 새로고침</button>
           </div>
         </div>
         <div class="card card-pad">
           <div class="section-head"><h3>사진 보관 정책</h3></div>
           <div class="form-grid">
-            ${field('최대 가로·세로 (px)', `<input class="input" type="number" id="ph-width" value="${s.photo.maxWidth}">`)}
-            ${field('JPEG 품질', `<input class="input" type="number" step="0.02" min="0.4" max="0.95" id="ph-quality" value="${s.photo.quality}">`)}
-            ${field('경고 기준 (%)', `<input class="input" type="number" id="ph-warn" value="${Math.round(s.photo.warnAt * 100)}">`)}
-            ${field('첨부 차단 기준 (%)', `<input class="input" type="number" id="ph-block" value="${Math.round(s.photo.blockAt * 100)}">`)}
+            ${field('최대 가로·세로 (px)', `<input class="input" type="number" id="ph-width" min="1" max="4096" required value="${s.photo.maxWidth}">`)}
+            ${field('JPEG 품질', `<input class="input" type="number" step="0.01" min="0.4" max="0.95" required id="ph-quality" value="${s.photo.quality}">`)}
+            ${field('경고 기준 (%)', `<input class="input" type="number" id="ph-warn" min="1" max="99" required value="${Math.round(s.photo.warnAt * 100)}">`)}
+            ${field('첨부 차단 기준 (%)', `<input class="input" type="number" id="ph-block" min="2" max="100" required value="${Math.round(s.photo.blockAt * 100)}">`)}
           </div>
           <div class="row layout-margin-top-12px-0ee7f6"><button class="btn btn-sm btn-primary" id="ph-save">저장</button></div>
           <div class="insight layout-margin-top-12px-0ee7f6">${icon('info')}<div>위 경고·차단 기준은 이 브라우저의 저장공간에 적용됩니다. 회사 전체 파일 용량은 관리자 페이지에서 확인하세요.</div></div>
@@ -400,35 +416,64 @@ export default function renderSettings(view, ctx = {}) {
       <div class="section">
         <div class="card card-pad">
           <h3>운영 파일 저장소</h3>
-          <p>기사 작업·장비 보고 사진과 조직도·교육 첨부파일은 비공개 파일 저장소를 사용합니다. 사고·차량 안전점검 화면의 첨부 사진은 원장 사진으로 별도 집계합니다.</p>
+          <p>기사 작업·장비 보고 사진과 조직도·교육 첨부파일은 비공개 파일 저장소를 사용합니다. 사진 정리는 기존 원장의 미연결 사고 사진에만 적용됩니다. 비공개 저장소와 안전점검 사진은 유지됩니다.</p>
           <a class="btn btn-ghost" href="#/admin">관리자 페이지 열기</a>
         </div>
       </div>`;
-    $('#photo-clean').onclick = async () => {
-      if(sharedOnlineMode())await ensureWorkspaceStores(['photos','incidents','safety']);
-      const r = await cleanupPhotos({ keepDays: 180 });
-      toast(`사진 ${r.removed}장 · ${(r.bytes / 1048576).toFixed(1)}MB를 정리했습니다.`, 'success');
-      updateStorage();
-      drawStorage();
+    $('#photo-clean').onclick = async event => {
+      const button=event.currentTarget;
+      button.disabled=true;
+      try{
+        if(sharedOnlineMode()){
+          await confirmSupabaseSaved({timeoutMs:12000});
+          await ensureWorkspaceStores(['photos','incidents','safety']);
+        }
+        if(!active())return;
+        const r=await cleanupPhotos({keepDays:180,confirm:async({count,bytes})=>{
+          if(!active())return false;
+          const ok=await confirmBox('180일이 지난 미연결 사고 사진 '+nf(count)+'장 ('+(bytes/1048576).toFixed(1)+'MB)을 삭제할까요? 삭제 후 복구할 수 없습니다.',{title:'미연결 사진 정리',ok:'사진 삭제',danger:true});
+          return ok&&active();
+        }});
+        if(r.cancelled)return;
+        if(!r.removed)return toast('정리할 미연결 사진이 없습니다.','info');
+        if(sharedOnlineMode())await confirmSupabaseSaved({timeoutMs:12000});
+        toast('사진 '+nf(r.removed)+'장을 정리했습니다.','success');
+        updateStorage();
+        if(active())drawStorage();
+      }catch(e){toast(e.message||'사진 정리 결과를 확인하지 못했습니다.','warn');}
+      finally{button.disabled=false;}
     };
     $('#st-refresh').onclick = () => drawStorage();
-    $('#ph-save').onclick = async () => {
-      await saveSettings({ photo: {
-        maxWidth: num($('#ph-width').value) || 1600,
-        quality: Math.min(0.95, Math.max(0.4, num($('#ph-quality').value) || 0.72)),
-        warnAt: (num($('#ph-warn').value) || 70) / 100,
-        blockAt: (num($('#ph-block').value) || 88) / 100,
-      } });
-      toast('사진 정책을 저장했습니다.', 'success');
+    $('#ph-save').onclick = event => {
+      for(const input of body.querySelectorAll('input[type="number"]'))if(!input.reportValidity())return;
+      const warnAt=$('#ph-warn').valueAsNumber,blockAt=$('#ph-block').valueAsNumber;
+      if(warnAt>=blockAt){
+        $('#ph-warn').focus();
+        return toast('경고 기준은 첨부 차단 기준보다 낮게 입력하세요.','warn');
+      }
+      return persist(event.currentTarget,{photo:{
+        maxWidth:$('#ph-width').valueAsNumber,quality:$('#ph-quality').valueAsNumber,
+        warnAt:warnAt/100,blockAt:blockAt/100
+      }},'사진 정책을 저장했습니다.');
     };
   }
 
   /* ---------------- backup ---------------- */
-  $('#btn-backup').onclick = async () => {
-    try{if(sharedOnlineMode())await ensureWorkspaceStores(NORMAL_STORES);await ensureReferenceHistory(p=>toast('전체 백업용 이력 준비 '+p.loaded.toLocaleString()+'건','info',1200));}catch(e){toast(e.message,'warn');return;}
-    const payload = await db.exportAll();
-    downloadJson(payload, `M&M_통합관제_백업_${todayStr()}.json`);
-    toast('백업 파일을 내려받았습니다.', 'success');
+  $('#btn-backup').onclick = async event => {
+    const button=event.currentTarget;
+    button.disabled=true;
+    try{
+      if(sharedOnlineMode()){
+        await ensureWorkspaceStores(NORMAL_STORES);
+        await ensureReferenceHistory(p=>toast('전체 백업용 이력 준비 '+nf(p.loaded)+'건','info',1200));
+      }
+      if(!button.isConnected)return;
+      const payload = await db.exportAll();
+      if(!button.isConnected)return;
+      downloadJson(payload, `M&M_통합관제_백업_${todayStr()}.json`);
+      toast('백업 파일 다운로드를 시작했습니다.', 'success');
+    }catch(e){toast(e.message||'백업 자료를 준비하지 못했습니다.','warn');}
+    finally{button.disabled=false;}
   };
   $('#btn-restore').onclick = () => {
     const input = document.createElement('input');
@@ -441,8 +486,10 @@ export default function renderSettings(view, ctx = {}) {
       try {
         const text = await readFile(f, 'text');
         const payload = JSON.parse(text);
-        if(sharedOnlineMode())await ensureWorkspaceStores(NORMAL_STORES);
-        await ensureReferenceHistory();
+        if(sharedOnlineMode()){
+          await ensureWorkspaceStores(NORMAL_STORES);
+          await ensureReferenceHistory();
+        }
         await db.importAll(payload, { merge: false });
         await reloadAll();
         toast('복원했습니다. 화면을 새로고침합니다.', 'success');

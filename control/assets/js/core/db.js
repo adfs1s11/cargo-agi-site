@@ -217,10 +217,37 @@ export async function importAll(payload, { merge = false } = {}) {
   if (!merge) for (const name of ['rates', 'settlements', 'closings', 'settlementImports']) {
     if (!Object.hasOwn(payload.data, name) && await count(name)) throw new Error('이전 형식의 백업에는 정산·마감 자료가 없습니다. 현재 자료를 포함한 전체 백업으로 복원해 주세요.');
   }
-  const names=Object.keys(payload.data).filter(name=>STORES[name]);
+  const names=Object.keys(payload.data).filter(name=>Object.hasOwn(STORES,name));
   if(!names.length)throw Error('복원할 자료가 없습니다.');
+  // Validate before opening a write transaction. A malformed list must never
+  // clear a store, and duplicate keys must not silently overwrite earlier rows.
+  for(const name of names){
+    const rows=payload.data[name],key=STORES[name].keyPath,seen=new Set();
+    if(!Array.isArray(rows))throw Error('백업 자료의 목록 형식을 확인하세요. ('+name+')');
+    for(const row of rows){
+      const id=row?.[key];
+      if(!(typeof id==='string'&&id.trim()||Number.isFinite(id))||seen.has(id))
+        throw Error('백업에 식별값이 없거나 중복된 항목이 있습니다. ('+name+')');
+      seen.add(id);
+    }
+  }
   const database=await openDb();
-  await new Promise((resolve,reject)=>{const transaction=database.transaction(names,'readwrite');for(const name of names){const target=transaction.objectStore(name);if(!merge)target.clear();for(const row of payload.data[name]||[])target.put(row);}transaction.oncomplete=resolve;transaction.onabort=()=>reject(transaction.error||Error('복원 취소'));transaction.onerror=()=>reject(transaction.error);});
+  await new Promise((resolve,reject)=>{
+    const transaction=database.transaction(names,'readwrite');
+    transaction.oncomplete=resolve;
+    transaction.onabort=()=>reject(transaction.error||Error('복원 취소'));
+    transaction.onerror=()=>reject(transaction.error);
+    try{
+      for(const name of names){
+        const target=transaction.objectStore(name);
+        if(!merge)target.clear();
+        for(const row of payload.data[name])target.put(row);
+      }
+    }catch(error){
+      transaction.abort();
+      reject(error);
+    }
+  });
 }
 
 export async function resetAll() {
