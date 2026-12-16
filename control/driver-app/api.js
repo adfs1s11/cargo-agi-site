@@ -71,3 +71,8 @@ export async function uploadCredential(path,blob){
  const res=await fetch(config.url+'/storage/v1/object/driver-credentials/'+path,{method:'POST',credentials:'omit',cache:'no-store',headers:{apikey:config.publishableKey,Authorization:'Bearer '+await token(),'Content-Type':'image/jpeg','x-upsert':'false'},body:blob,signal:AbortSignal.timeout(45000)});
  if(!res.ok){const error=await res.json().catch(()=>({}));if(res.status!==409&&String(error.statusCode)!=='409'&&error.error!=='Duplicate')throw Error('서류 사진 전송 실패 · 같은 화면에서 다시 시도하세요.');}
 }
+
+export async function myReview(month){
+ const start=generation;const result=await request('/functions/v1/driver-month-review',{month},await token());
+ if(start!==generation)throw Error('로그인이 변경됐습니다.');return result;
+}

@@ -1,4 +1,4 @@
-export const normalizeVin=value=>String(value||'').toUpperCase().replace(/[\s-]/g,'');
+export const normalizeVin=value=>String(value||'').toUpperCase().trim().replace(/^((?:LRW|5YJ|7SA|XP7|7G2)[A-HJ-NPR-Z0-9]{14})-[1-9][0-9]?$/,'$1').replace(/[\s-]/g,'');
 export const validVin=value=>/^[A-HJ-NPR-Z0-9]{17}$/.test(normalizeVin(value));
 export function vinCandidates(text){return [...new Set((String(text||'').toUpperCase().match(/\b[A-HJ-NPR-Z0-9]{17}\b/g)||[]).filter(validVin))];}
 export function compareVin(value,orders){

@@ -71,7 +71,7 @@ export async function scanPortPhoto(file,parse){
 
 export function renderPortWork(host,{rpc,today,esc}){
  let rows=[],request=0,verified='',busy=false;
- host.innerHTML='<section><h1>항작업</h1><label>운송일<input data-day type="date"></label><button data-refresh class="secondary">내 항작업 조회</button><label>차량 QR · 바코드 촬영<input data-photo type="file" accept="image/*" capture="environment"></label><label>차대번호<input data-vin autocomplete="off" maxlength="17" placeholder="VIN 17자리"></label><button data-check>내 운송 명단과 대조</button><p role="status"></p><div data-list></div></section>';
+ host.innerHTML='<section><h1>항작업</h1><label>운송일<input data-day type="date"></label><button data-refresh class="secondary">내 항작업 조회</button><label class="camera-action">차대번호 촬영<input class="camera-input" data-photo type="file" accept="image/*" capture="environment"></label><label>차대번호<input data-vin autocomplete="off" maxlength="17" placeholder="VIN 17자리"></label><button data-check>내 운송 명단과 대조</button><p role="status"></p><div data-list></div></section>';
  const q=s=>host.querySelector(s),day=q('[data-day]'),vin=q('[data-vin]'),message=t=>q('[role=status]').textContent=t;day.value=today;
  function draw(){
   q('[data-list]').innerHTML=rows.map(r=>'<article><strong>상품차량 · '+esc(r.model)+' · '+esc(r.vin)+'</strong><p>'+esc(r.day)+' · '+esc(r.origin)+' → '+esc(r.destination)+'</p><p>운송 화물차량 · '+esc(r.equipment_plate||'미지정')+'</p>'+

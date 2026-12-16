@@ -8,12 +8,12 @@ export function labelVins(raw){
 }
 
 export function renderGwangmyeong(host,{rpc,signal,onDirty}){
-  host.innerHTML=`<section><h1>광명 테슬라 상차</h1>
+  host.innerHTML=`<section><h1>테슬라 출고장 · 광명 상차</h1>
     <label>오늘 지정된 운송 묶음<select data-group></select></label>
     <p data-count></p><div data-trips></div><button type="button" data-refresh>명단 다시 조회</button>
     <fieldset data-work hidden><legend data-turn>이번 회전 상차</legend>
       <button type="button" data-camera>QR 연속 촬영</button><video muted playsinline hidden></video>
-      <label>QR 사진으로 확인<input type="file" accept="image/*" capture="environment" data-photo></label>
+      <label class="camera-action">차대번호 촬영<input class="camera-input" type="file" accept="image/*" capture="environment" data-photo></label>
       <label>차대번호 검색<input type="search" data-search placeholder="VIN 전체 또는 끝자리"></label>
       <div data-list class="gm-list"></div><h2>선택한 차량</h2><div data-cart></div>
       <button type="button" data-next>선택 차량 점검</button>
