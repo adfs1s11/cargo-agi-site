@@ -90,7 +90,7 @@ function fields(row){
       [33,'피해 보상',r.compensation],[32,'기타',notes||'미기재']]
   ];
 }
-async function jpeg(photo){
+export async function jpeg(photo){
   if(!/^data:image\/(?:jpeg|jpg|png|webp);base64,/i.test(photo?.dataUrl||''))throw Error('사진을 읽을 수 없습니다.');
   const img=new Image();img.src=photo.dataUrl;await img.decode();
   const c=document.createElement('canvas'),scale=Math.min(1,1600/Math.max(img.naturalWidth,img.naturalHeight));

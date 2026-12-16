@@ -154,6 +154,23 @@ function reviewDialog(i,after){
       };
     }});
 }
+const canTeslaDoc=()=>!supabaseMode()||mayCorrectHistory();
+const teslaButton=(label='테슬라 Word')=>canTeslaDoc()?'<button type="button" class="btn btn-sm" data-tesla-doc>'+label+'</button>':'';
+async function exportTesla(item,button){
+  if(!canTeslaDoc()||button.disabled)return;
+  const prev=button.textContent;
+  button.disabled=true;button.textContent='자료 확인 중…';
+  try{
+    if(supabaseMode()){
+      await confirmSupabaseSaved();
+      if(isAdmin()&&item.photos?.some(id=>!id.startsWith('ev1:')))await ensureWorkspaceStores(['photos']);
+    }
+    const {reviewTeslaDoc}=await import('../tesla-incident-form.js');
+    const photos=await photosFor(item.photos||[]);
+    reviewTeslaDoc({...item,report:historyReport(item)},photos,canTeslaDoc);
+  }catch(e){toast(e.message,'error');}
+  finally{button.disabled=false;button.textContent=prev;}
+}
 async function exportReport(item,button){
   if(button.disabled)return;
   const label=button.textContent;
@@ -266,12 +283,14 @@ export default function renderIncidents(view) {
         <td class="num">${i.cost ? nf(i.cost) : '-'}</td>
         <td>${i.photos?.length ? `<span class="badge blue">${i.photos.length}</span>` : '<span class="muted small">-</span>'}</td>
         <td><span class="badge ${STATUS[i.status]?.[1] || 'gray'}">${STATUS[i.status]?.[0] || i.status}</span></td>
-        <td><button class="btn btn-sm btn-ghost" type="button" data-pptx>${i.report?'PPTX 받기':'기본 PPTX'}</button></td>
+        <td><button class="btn btn-sm btn-ghost" type="button" data-pptx>${i.report?'PPTX 받기':'기본 PPTX'}</button>${teslaButton()}</td>
         <td>${i.status==='history'?(mayCorrectHistory()?`<button type="button" data-edit="${esc(i.id)}" class="btn btn-sm ${i.driverId?'btn-ghost':'btn-primary'}">${i.driverId?'이력 수정':'기사 연결·수정'}</button>`:'조회 전용'):confirmedAccident(i)?'<span class="badge red">감점 확정</span>':`<button class="icon-btn" data-edit="${esc(i.id)}" aria-label="사고 기록 수정">${icon('edit')}</button>`}</td>
       </tr>`).join('');
     tbody.querySelectorAll('tr[data-id]').forEach((tr) => tr.onclick = (e) => {
       if (e.target.closest('[data-edit]')) return;
       const i = state.incidents.find((x) => x.id === tr.dataset.id);
+      const doc=e.target.closest('[data-tesla-doc]');
+      if(doc&&i)return exportTesla(i,doc);
       const button=e.target.closest('[data-pptx]');
       if(button&&i)return exportReport(i,button);
       if (i) openDrawerFor(i);
@@ -308,8 +327,9 @@ export default function renderIncidents(view) {
       foot: `
         ${i.status==='history'?'':i.status !== 'closed' ? `<button class="btn btn-ghost" id="st-processing">처리중</button><button class="btn btn-primary" id="st-close">${icon('check')} 완료 처리</button>` : '<button class="btn btn-ghost" id="st-reopen" data-ui-layout="layout-margin-left-auto-ca6fc0">다시 열기</button>'}
         <button class="btn btn-ghost" id="inc-edit" ${(i.status==='history'&&!mayCorrectHistory())||confirmedAccident(i)?'disabled':''}>${i.status==='history'?'기사 연결·이력 수정':'수정'}</button>
-        <button class="btn btn-primary" id="inc-report">사고보고서 PPTX</button>`,
+        <button class="btn btn-primary" id="inc-report">사고보고서 PPTX</button>${teslaButton()}`,
       onMount(el, close) {
+        el.querySelector('[data-tesla-doc]')?.addEventListener('click',e=>exportTesla(i,e.currentTarget));
         el.querySelector('#inc-report').onclick=e=>exportReport(i,e.currentTarget);
         el.querySelector('[data-review]')?.addEventListener('click',()=>reviewDialog(i,()=>{close();renderIncidents(view);}));
         el.querySelectorAll('[data-photo]').forEach((img) => img.onclick = () => {
@@ -382,7 +402,7 @@ export default function renderIncidents(view) {
           <div class="row layout-margin-top-8px-6ff9e3" id="i-thumbs"></div>
         </div>
       </div>`,
-      foot: `${item&&!historical ? '<button class="btn btn-danger" id="i-del" data-ui-layout="layout-margin-right-auto-b01451">삭제</button>' : ''}<button class="btn btn-ghost" data-close>취소</button><button class="btn" id="i-save">저장</button><button class="btn btn-primary" id="i-generate">저장 후 PPTX 받기</button>`,
+      foot: `${item&&!historical ? '<button class="btn btn-danger" id="i-del" data-ui-layout="layout-margin-right-auto-b01451">삭제</button>' : ''}<button class="btn btn-ghost" data-close>취소</button><button class="btn" id="i-save">저장</button><button class="btn btn-primary" id="i-generate">저장 후 PPTX 받기</button>${teslaButton("저장 후 테슬라 Word 작성")}`,
       onMount(_el, _close) {
         const thumbs = _el.querySelector('#i-thumbs');
         const originals=photosFor(existing);
@@ -447,7 +467,7 @@ export default function renderIncidents(view) {
           if(_el.querySelector('[data-find="driver"]').value.trim())return toast('검색 결과에서 기사를 선택하거나 검색어를 지워 주세요.','warn');
           if(historical&&(selected==='legacy'?d.driverId||'':driver?.id||'')!==(d.driverId||'')&&!window.confirm('이 사고의 기사를 변경할까요?\n기존 · '+(d.driverName||'미연결')+'\n변경 · '+(driverName||'미연결')+' '+(driver?.company||'')+' '+(driver?.vehicleNo||'')))return;
           saving=true;
-          const btn=_el.querySelector(generate?'#i-generate':'#i-save'),label=btn.textContent;
+          const btn=_el.querySelector(generate==='tesla'?'[data-tesla-doc]':generate?'#i-generate':'#i-save'),label=btn.textContent;
           _el.querySelector('.modal-body').inert=true;
           _el.querySelectorAll('.modal-foot button').forEach(b=>b.disabled=true);
           btn.textContent = '저장 중…';
@@ -488,7 +508,8 @@ export default function renderIncidents(view) {
             toast(historical?'과거 이력과 등급을 저장했습니다.':saved.type==='원인 불명 데미지'?'원인 불명 데미지로 저장했습니다. 감점 대상에서 제외됩니다.':saved.driverId?'이력을 저장했습니다.':'기사 미연결 상태로 저장했습니다.', 'success');
             if(generate){
               const tr=Array.from(view.querySelectorAll('tr[data-id]')).find(t=>t.dataset.id===id);
-              await exportReport(saved,tr?.querySelector('[data-pptx]')||document.createElement('button'));
+              if(generate==='tesla')await exportTesla(saved,tr?.querySelector('[data-tesla-doc]')||document.createElement('button'));
+              else await exportReport(saved,tr?.querySelector('[data-pptx]')||document.createElement('button'));
             }
           } catch (err) {
             saving=false;
@@ -499,6 +520,7 @@ export default function renderIncidents(view) {
           }
         };
         _el.querySelector('#i-save').onclick=()=>commit(false);
+        _el.querySelector('[data-tesla-doc]')?.addEventListener('click',()=>commit('tesla'));
         _el.querySelector('#i-generate').onclick=()=>commit(true);
         if(item&&!historical&&supabaseMode()&&!isAdmin())_el.querySelector('#i-del').hidden=true;
         if (item&&!historical) _el.querySelector('#i-del').onclick = async () => {

@@ -40,6 +40,8 @@ function checkRef(ref, source) {
 }
 for (const file of ['CNAME','.nojekyll','robots.txt','index.html','control/index.html','control/customer/index.html','control/truck-customer/index.html','control/driver/index.html','control/driver-app/index.html','control/review/index.html','control/shared-access.json','control/sw.js','control/templates/district-contract-v1.xlsx','control/driver-app/config.json','control/driver/config.json','control/supabase-pilot/config.json','control/driver-app/manifest.json','control/manifest.webmanifest']) requireFile(file,'Pages');
 requireFile('control/templates/incident-v1.pptx','Incident report');
+requireFile('control/templates/incident-tesla-v1.docx','Tesla report');
+if(createHash('sha256').update(await readFile(path.join(root,'control/templates/incident-tesla-v1.docx'))).digest('hex')!=='535ad764cd32bda8733d8f13fef0d3e590dbe9fad3ce138043273d6972ba5277')throw Error('Verify the empty Tesla form before publishing.');
 // Only the sanitized blank may be public. Never publish a populated company report.
 if(createHash('sha256').update(await readFile(path.join(root,'control/templates/incident-v1.pptx'))).digest('hex')!=='eb8f53597fffc27f304a0f61707bdab446f2413636111269ffc51b3772272c1e')throw Error('Unexpected incident template. Verify redaction before release.');
 for (const name of ['index.html','partner.js','partner.css']) requireFile('control/partner/'+name,'Partner portal');
