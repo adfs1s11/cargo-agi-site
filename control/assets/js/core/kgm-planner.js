@@ -12,16 +12,22 @@ export function placement(row,dict){
  return {region,zone:code?.zone||'미분류',sequence:code?.sequence,stop:matches?dst.sequence:null,
   conflict:!!(dst&&!matches),destination:text(row.destination)};
 }
-export function ordered(ids,read,mode,dict){
+export function ordered(ids,read,mode,dict,descending=false){
  const index=new Map(ids.map(id=>[id,placement(read(id),dict)]));
+ const dir=descending?-1:1;
+ const compare=(x,y)=>x&&y?dir*cmp(x,y):cmp(x,y);
+ const byRank=(x,y)=>rank(x)===Number.MAX_SAFE_INTEGER||rank(y)===Number.MAX_SAFE_INTEGER?rank(x)-rank(y):dir*(x-y);
  return ids.slice().sort((i,j)=>{
   const a=index.get(i),b=index.get(j);
-  if(mode==='code')return rank(a.sequence)-rank(b.sequence)||rank(a.stop)-rank(b.stop);
+  if(mode==='code')return byRank(a.sequence,b.sequence)||byRank(a.stop,b.stop);
   if(mode==='zone'){
    const az=a.zone==='미분류'?'':a.zone,bz=b.zone==='미분류'?'':b.zone;
-   const diff=cmp(az,bz);if(diff)return diff;
+   const diff=compare(az,bz);if(diff)return diff;
+  }else if(mode!=='local'){
+   const key=r=>mode==='driver'?r.assignment?.driverName||r.sourceDriver:mode==='tp'?r.assignment?.tp||r.sourceTp:r[mode];
+   return compare(text(key(read(i))),text(key(read(j))));
   }
-  return cmp(a.region,b.region)||cmp(a.destination,b.destination);
+  return compare(a.region,b.region)||compare(a.destination,b.destination);
  });
 }
 export function moveRows(ids,group,target,after=false){

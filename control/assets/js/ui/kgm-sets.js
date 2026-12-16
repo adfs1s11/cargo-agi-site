@@ -1,3 +1,4 @@
+import {inventory} from '../core/kgm-capacity.js';
 import {esc} from '../core/utils.js';
 import {KGM_STATUS as STATUS,KGM_AVAILABILITY as AVAIL} from '../core/kgm-model.js';
 import {actualStage,groupsFor,useOf} from '../core/kgm-planner.js';
@@ -7,8 +8,8 @@ const canPick=o=>['pending','assigned'].includes(actualStage(o));
 const withText=(a,q)=>matchMany(a.filter(Boolean).join(' ').toLowerCase(),q.trim().toLowerCase());
 export function withPlanning(data){
  const p=data.planning||{};
- return {...data,orders:data.orders.map(o=>({...o,stop:p.stops?.[o.id],draft:p.drafts?.[o.id],trip:p.trips?.[o.id]})),
-  resources:data.resources.map(r=>({...r,app:p.apps?.[r.id]}))};
+ return {...data,orders:data.orders.map(o=>({...o,stop:p.stops?.[o.id],draft:p.drafts?.[o.id]?{...p.drafts[o.id],plan:p.capacity?.plans?.[p.drafts[o.id].id]}:undefined,trip:p.trips?.[o.id]})),
+  resources:data.resources.map(r=>({...r,...p.capacity?.fleet?.[r.id],app:p.apps?.[r.id]}))};
 }
 export function setSummary(data){
  const groups=groupsFor(data),drafts=groups.filter(g=>g.draft);
@@ -17,19 +18,21 @@ export function setSummary(data){
  return `<div class="kg-overview"><span>편성 대기 <strong>${drafts.length}세트</strong></span><span>차량·회전 지정 <strong>${linked}대</strong></span><span>차량·회전 확인 필요 <strong>${manual}대</strong></span><span>고정 차량 <strong>${data.resources.filter(x=>x.active).length}대</strong></span></div>`;
 }
 export function openSets(view,data,chosen,api){
- const dialog=document.createElement('dialog'),day=data.day,groups=groupsFor(data);
+ const dialog=document.createElement('dialog'),day=data.day,groups=groupsFor(data).filter(g=>!api.batches?.length||api.batches.includes(g.draft));
  const resources=data.resources.filter(r=>r.active);
  let rows=chosen,active=null,resource=null,busy=false,previous=null,tab=rows.length?'pick':'sets',state='all';
  const ids=new Set(chosen.map(o=>o.id));
  const recover=groups.find(g=>g.rows.length===ids.size&&g.rows.every(o=>ids.has(o.id)));
  if(recover)active=recover;
+ if(api.batches?.length&&groups.length===1)active=groups[0];
+ const cap=()=>active?.rows[0]?.draft?.plan;
  dialog.className='kgm-workspace kgm-dialog kgm-sets';
- dialog.innerHTML=`<header><div><span class="kgm-tag">KGM · ${esc(day)}</span><h2>${rows.length?'기사 매칭':'편성 세트와 고정 차량'}</h2></div>
+ dialog.innerHTML=`<header><div><span class="kgm-tag">KGM · ${esc(day)}</span><h2>${api.batches?.length?'편성 완료 · 묶음별 기사 선택':rows.length?'기사 매칭':'편성 세트와 고정 차량'}</h2></div>
   <button type="button" class="btn" data-close>${api.back?'배차표 편집으로 돌아가기':'닫기'}</button></header>
   <div class="kg-panes"><section class="kg-left">
    <div class="kg-tabs"><button class="btn" data-tab="sets">편성 세트 ${groups.length}</button><button class="btn" data-tab="pick">선택 내역</button></div>
    <div data-left></div></section>
-   <section class="kg-right"><header><b>고정 차량 · ${resources.length}대</b><small>${resources.filter(r=>r.availability==='available').length}대 가용</small></header>
+   <section class="kg-right"><header data-fleet-title></header>
     <input class="input" type="search" data-fleet-query aria-label="고정 기사와 차량 검색" placeholder="기사명, TP, 차량번호 검색">
     <div class="kg-fleet" data-fleet></div>
    </section></div>
@@ -45,10 +48,10 @@ export function openSets(view,data,chosen,api){
  function pick(g){
   active=g;rows=g.rows;tab='pick';
   resource=find(resources,g.rid)||null;
-  q('[data-turn]').value=g.turn||1;q('[data-fleet-query]').value='';draw();
+  q('[data-turn]').value=cap()?.turn||g.turn||1;q('[data-turn]').disabled=!!cap();q('[data-fleet-query]').value='';draw();
  }
  const statuses=list=>Object.entries(STATUS).map(([k,l])=>{const n=list.filter(o=>actualStage(o)===k).length;return n?l+' '+n:'';}).filter(Boolean).join(' · ');
- const groupLabel=g=>g.draft?'미지정 · 편성 대기':g.turn?g.driver+' · '+g.turn+'회전':(g.driver||'기사 확인')+' · 회전 미지정';
+ const groupLabel=g=>g.rows[0]?.draft?.plan?[g.rows[0].draft.plan.zone,g.rows[0].draft.plan.turn+'회전','CAPA '+g.rows[0].draft.plan.limit+'대'].join(' · '):g.draft?'미지정 · 편성 대기':g.turn?g.driver+' · '+g.turn+'회전':(g.driver||'기사 확인')+' · 회전 미지정';
  function left(){
   for(const b of dialog.querySelectorAll('[data-tab]'))b.setAttribute('aria-pressed',String(tab===b.dataset.tab));
   if(tab==='sets'){
@@ -79,16 +82,19 @@ export function openSets(view,data,chosen,api){
  }
  function fleet(){
   const val=q('[data-fleet-query]').value;
-  const filtered=resources.filter(r=>withText([r.driverName,r.vehicleNo,r.tp],val));
+  const slot=cap();
+  const eligible=slot?new Set(inventory(data,slot.turn).stats.filter(v=>v.zone===slot.zone&&v.free===slot.limit).map(v=>v.r.id)):null;
+  const filtered=resources.filter(r=>(!eligible||eligible.has(r.id))&&withText([r.driverName,r.vehicleNo,r.tp],val));
+  q('[data-fleet-title]').innerHTML=slot?'<b>'+esc(slot.zone)+' · '+slot.turn+'회전 · CAPA '+slot.limit+'대</b><small>매칭 가능 '+eligible.size+'대</small>':'<b>고정 차량 · '+resources.length+'대</b><small>'+resources.filter(r=>r.availability==='available').length+'대 가용</small>';
   q('[data-fleet]').innerHTML=filtered.map(r=>{
    const m=useOf(data,r,rows,turn());
    return `<article><button data-rid="${esc(r.id)}" aria-pressed="${r.id===resource?.id}" class="kg-unit">
     <span><b>${esc(r.driverName)} · ${esc(r.vehicleNo||'차량 미연결')}</b><strong class="${r.availability==='available'?'kg-free':'kg-wait'}">${esc(AVAIL[r.availability])}</strong></span>
-    <small>TP ${esc(r.tp)} · 한도 ${esc(r.capacity)}대 · ${r.app?'앱 연결':'앱 미연결'}</small>
+    <small>${esc(r.zone||'권역 미지정')} · TP ${esc(r.tp)} · 한도 ${esc(r.capacity)}대 · ${r.app?'앱 연결':'앱 미연결'}</small>
     <span>배차 ${m.assigned} · 운송 중 ${m.transit} · 완료 ${m.completed}${m.unplanned?' · 회전 확인 '+m.unplanned:''}</span>
     ${m.turns.length?'<small>편성 회전 '+m.turns.join(', ')+'</small>':''}</button>
     ${r.availability==='unknown'&&data.canWrite?'<button class="btn btn-sm btn-primary" data-available="'+esc(r.id)+'">'+esc(day.slice(5).replace('-','.'))+' 가용 확인</button>':''}</article>`;
-  }).join('')||'<p>해당 차량이 없습니다.</p>';
+  }).join('')||(slot&&!eligible.size?'<p>가용 차량이 변경되었습니다. 세트 해제 후 다시 편성하거나 차량 권역과 가용 상태를 확인하세요.</p>':'<p>해당 차량이 없습니다.</p>');
   q('[data-fleet]').querySelectorAll('[data-rid]').forEach(b=>b.onclick=()=>{
    resource=find(resources,b.dataset.rid);fleet();preview();
   });
@@ -99,6 +105,7 @@ export function openSets(view,data,chosen,api){
   if(rows.some(o=>!canPick(o)))return '운송 중이거나 완료한 회전은 변경할 수 없습니다.';
   if(rows.length>20)return '한 번에 20대 이하로 나누어 편성하세요.';
   if(rows.some(o=>o.draft)&&!active?.draft)return '기존 편성 세트를 열거나 해제한 뒤 지정하세요.';
+  if(cap()&&rows.some(o=>o.draft?.changed))return '배차 내용 변경 · 세트 해제 후 다시 편성하세요.';
   if(!resource)return '고정 차량을 선택하세요.';
   if(resource.availability==='unknown')return '이 차량의 운행 가능 여부를 확인한 후 가용 확인을 누르세요.';
   if(resource.availability!=='available')return '선택한 운송일에 운행할 수 있는 차량만 배차할 수 있습니다.';
@@ -142,7 +149,7 @@ export function openSets(view,data,chosen,api){
   if(action==='match')Object.assign(params,{resourceId:resource.id,resourceRevision:resource.revision,turn:turn(),app:resource.app});
   const warning=action==='match'&&rows.some(o=>o.status==='assigned')?'\n기존 배정이 변경되며 이전 기사의 앱 조회 대상에서 빠질 수 있습니다.':'';
   if(!confirm(day+' / '+rows.length+'대를 '+label+'할까요?'+warning))return;
-  if(!await submit(action,params,key=>api.plan(action,params,key)))return;
+  if(!await submit(action,params,key=>action==='match'&&cap()?api.capWrite(action,params,key):api.plan(action,params,key)))return;
   close();await api.done(label+' · '+rows.length+'대');
  }
  dialog.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{tab=b.dataset.tab;draw();});
