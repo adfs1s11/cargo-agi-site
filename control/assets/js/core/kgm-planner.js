@@ -1,0 +1,58 @@
+const text=v=>String(v??'').normalize('NFKC').trim().replace(/\s+/g,' ');
+const collate=new Intl.Collator('ko',{numeric:true,sensitivity:'base'});
+const cmp=(a,b)=>a&&b?collate.compare(a,b):a?-1:b?1:0;
+const rank=x=>Number.isInteger(x)&&x>0?x:Number.MAX_SAFE_INTEGER;
+
+export function placement(row,dict){
+ const key=text(row.region),entry=dict?.regions?.[key];
+ const dst=row.stop?.destination===row.destination?row.stop:null;
+ const matches=dst&&(!key||text(dst.region)===key);
+ const region=key||(matches?dst.region:'');
+ const code=entry||dict?.regions?.[region];
+ return {region,zone:code?.zone||'미분류',sequence:code?.sequence,stop:matches?dst.sequence:null,
+  conflict:!!(dst&&!matches),destination:text(row.destination)};
+}
+export function ordered(ids,read,mode,dict){
+ const index=new Map(ids.map(id=>[id,placement(read(id),dict)]));
+ return ids.slice().sort((i,j)=>{
+  const a=index.get(i),b=index.get(j);
+  if(mode==='code')return rank(a.sequence)-rank(b.sequence)||rank(a.stop)-rank(b.stop);
+  if(mode==='zone'){
+   const az=a.zone==='미분류'?'':a.zone,bz=b.zone==='미분류'?'':b.zone;
+   const diff=cmp(az,bz);if(diff)return diff;
+  }
+  return cmp(a.region,b.region)||cmp(a.destination,b.destination);
+ });
+}
+export function moveRows(ids,group,target,after=false){
+ const picked=new Set(group);
+ if(!picked.size||picked.has(target)||target!=null&&!ids.includes(target))return ids;
+ const rest=ids.filter(id=>!picked.has(id)),to=target==null?rest.length:rest.indexOf(target)+Number(after);
+ rest.splice(to,0,...ids.filter(id=>picked.has(id)));
+ return rest;
+}
+export const actualStage=o=>o.status==='completed'?o.status:o.trip||o.status;
+export function groupsFor(data){
+ const sets=new Map();
+ for(const row of data.orders){
+  const a=row.assignment;
+  const draft=row.draft;
+  if(!draft&&!['assigned','transit','completed'].includes(row.status))continue;
+  const rid=row.resourceId||a?.resourceId||'';
+  const key=draft?'d:'+draft.id:row.resourceId&&row.turn?'r:'+rid+':'+row.turn:
+    's:'+(a?.masterDriverId||rid||row.id);
+  if(!sets.has(key))sets.set(key,{key,rid,draft:draft?.id,turn:row.turn,driver:a?.driverName||'',vehicle:a?.vehicleNo||'',rows:[]});
+  sets.get(key).rows.push(row);
+ }
+ return [...sets.values()];
+}
+export function useOf(data,resource,selected=[],turn=1){
+ const excluded=new Set(selected.map(o=>o.id));
+ const all=data.orders.filter(o=>o.resourceId===resource.id&&['assigned','transit','completed'].includes(o.status));
+ const n=status=>all.filter(o=>actualStage(o)===status).length;
+ const used=all.filter(o=>!excluded.has(o.id)&&Number(o.turn)===Number(turn)).length;
+ const unplanned=data.orders.filter(o=>!o.resourceId&&o.status==='assigned'&&(o.assignment?.resourceId===resource.id||
+    (resource.masterDriverId&&o.assignment?.masterDriverId===resource.masterDriverId))).length;
+ return {used,free:resource.capacity-used,unplanned,assigned:n('assigned'),transit:n('transit'),completed:n('completed'),
+  turns:[...new Set(all.map(o=>o.turn).filter(Boolean))].sort((a,b)=>a-b)};
+}
