@@ -46,6 +46,33 @@ const identity=transportKey;
 export const sheetRecordIdentity=identity;
 async function digest(value){return [...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value)))].map(x=>x.toString(16).padStart(2,'0')).join('');}
 
+// Keep this rule identical in the automatic reader and staff preview.
+function dispatchNoteTiming(note,destination,day){
+  const place=text(destination).normalize('NFKC').replace(/제\s+주/g,'제주');
+  const island=/(?:^|[^가-힣]|신|구)(?:제주(?!문)|서귀포)|제주(?:특별자치도|도|시|항|전시장|센터)$|서귀포시/.test(place)&&!/(?:제주|서귀포)(?:도|항)?\s*(?:경유|발(?:송)?\s*[→>])/.test(place);
+  const compact=note.replace(/\s/g,'');
+  const stop=/취소|연기|이월|보류|미출고|(?:익일|다음날|내일)(?:로)?(?:변경|조정|이동)|(?:일자|날짜|일정|배송일|운송일|도착일|배차일|출고일|출발일)(?:변경|수정|조정|이동)|변경(?:일자|날짜|일정)/.test(compact);
+  const relative=/익일|다음날|내일/.test(compact);
+  // Strip only complete clock ranges and quantities. Keep dates before a clock.
+  const body=note
+    .replace(/(?<![\d./-])(?:[01]?\d|2[0-3])(?::[0-5]\d|시(?:\s*[0-5]?\d분)?)?\s*[-~–—]\s*(?:[01]?\d|2[0-3])(?::[0-5]\d|시(?!간))/g,' ')
+    .replace(/(?<![\d./-])\d+\s*(?:시간|분\s*단위|일\s*간)/g,' ')
+    .replace(/(?<!\d)0\d{1,2}[-. ]\d{3,4}[-. ]\d{4}(?!\d)/g,' ');
+  let voyage=false;
+  const pattern=/(?<!\d)(?:(20\d\d)\s*[./년-]\s*)?(?:(\d{1,2})\s*[./월-]\s*)?(\d{1,2})(일|(?!\d))/g;
+  for(const match of body.matchAll(pattern)){
+    const [,y,m,d,unit]=match;
+    if((!m&&unit!=='일')||+d<1||+d>31||(m&&(+m<1||+m>12)))continue;
+    if((!y||+y===+day.slice(0,4))&&(!m||+m===+day.slice(5,7))&&+d===+day.slice(-2))continue;
+    const tail=body.slice(match.index+match[0].length);
+    // A previous trip cited as damage history is not a new delivery date.
+    const prior=(y?+y:+day.slice(0,4))*10000+(m?+m:+day.slice(5,7))*100+(+d)<Number(day.replaceAll('-',''));
+    if(prior&&m&&/^\s*[가-힣]{2,5}\s*운송\s+[^0-9\n]{0,45}(?:까짐|찢김|손상|파손|데미지|스크래치)/.test(tail))continue;
+    if(!island||/^\s*(?:로|으로)?\s*(?:변경|조정|이동|수정)/.test(tail))return {hold:true};
+    voyage=true;
+  }
+  return {hold:stop||(!island&&relative),voyage:island&&(voyage||relative)};
+}
 export async function reviewSheetRows(batches,{from,to,spreadsheetId:sourceId,existing=[],assignments=[],drivers=[],allowProtectedEmpty=false,excelFile='',closedOrders=new Map(),onProgress}) {
   await loadRegionMappings({force:true});
   validatePeriod(from,to);
@@ -91,13 +118,11 @@ export async function reviewSheetRows(batches,{from,to,spreadsheetId:sourceId,ex
         if(!validDate(tabWorkdate)){fail('도착일 탭 확인 필요');continue;}
         const note=text(row.note).normalize('NFKC');
         const rebooked=/^[*※]?기존에취소되었으나,?차량재배정건$/.test(note.replace(/\s/g,''));
-        const flagged=/취소|연기|이월|보류|미출고|익일|다음\s*날|내일|(?:일자|날짜|일정|배송일|운송일|도착일|배차일|출고일|출발일)\s*(?:변경|수정|조정|이동)|변경\s*(?:일자|날짜|일정)/.test(note);
-        const dates=[...note.matchAll(/(?:^|[^\d])(?:(20\d\d)\s*[./년-]\s*)?(?:(\d{1,2})\s*[./월-]\s*)?(\d{1,2})(일|(?=[^\d]|$))/g)];
-        const other=dates.some(([,y,m,d,unit])=>(m||unit==='일')&&+d>0&&+d<=31&&(!m||(+m>=1&&+m<=12))&&
-          ((y&&+y!==+tabWorkdate.slice(0,4))||(m&&+m!==+tabWorkdate.slice(5,7))||+d!==+tabWorkdate.slice(-2)));
-        if(!rebooked&&(flagged||other||/연기|보류|이월/.test(row.driver)||/취소|연기|이월|일자\s*변경/.test(originalDate))){
+        const timing=dispatchNoteTiming(note,row.destination,tabWorkdate);
+        if(!rebooked&&(timing.hold||/연기|보류|이월/.test(row.driver)||/취소|연기|이월|일자\s*변경/.test(originalDate))){
           fail(/취소/.test(note+originalDate)?'취소 표기 · 운송 여부 확인':'일자 변경·보류 표기 · 도착일 확인');continue;
         }
+        if(timing.voyage&&!costSupport&&row.driver!=='취소')warnings.push({sheet:batch.title,row:item.rowNumber,reason:'제주 선적·항해 일정 참고 · '+tabWorkdate+' 탭 기준',type:'jejuVoyage'});
         if(dateMatch&&date!==tabWorkdate && !costSupport && row.driver!=='취소'){
           warnings.push({sheet:batch.title,row:item.rowNumber,reason:'출발일 '+date+' · 도착일 탭 '+tabWorkdate+' 기준',type:'departureDiff'});
         }else if(!dateMatch && /\d+[월일./-]|20\d{2}/.test(originalDate)){

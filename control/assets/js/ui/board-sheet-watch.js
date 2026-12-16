@@ -34,7 +34,7 @@ export function setupSheetWatch(host,{tomorrow,admin,inRange,onComplete}){
      const groups=new Map();
      for(const issue of day.issues||[]){
        const reason=String(issue.reason||'');
-       const category=issue.reviewKind==='departureDiff'?'출발일 확인':/취소/.test(reason)?'취소':/일자 변경|도착일과 탭|일정 확인|운송일 형식|도착일자 형식/.test(reason)?'일정 확인':'';
+       const category=issue.reviewKind==='jejuVoyage'?'제주 항해 일정':issue.reviewKind==='departureDiff'?'출발일 확인':/취소/.test(reason)?'취소':/일자 변경|도착일과 탭|일정 확인|운송일 형식|도착일자 형식/.test(reason)?'일정 확인':'';
        if(!category)continue;
        if(!groups.has(category))groups.set(category,new Map());
        const byReason=groups.get(category);
@@ -79,7 +79,7 @@ export function setupSheetWatch(host,{tomorrow,admin,inRange,onComplete}){
    const ok=d.status==='verified';
    const time=d.verified_at|| (ok?d.finished:null);
    const info=sheetBreakdown(d);
-   const extra=[...info.counts.values()].reduce((a,b)=>a+b,0)-info.waiting.size-(d.issues||[]).filter(i=>i.reviewKind==='departureDiff').length;
+   const extra=[...info.counts.values()].reduce((a,b)=>a+b,0)-info.waiting.size-(d.issues||[]).filter(i=>i.reviewKind==='departureDiff'||i.reviewKind==='jejuVoyage').length;
    const summary=ok?'대조 '+d.reviewed+'행 · 신규 '+d.inserted+'건 · 변경 '+d.updated+'건'+
      (info.missing.size?' · 원본에서 빠짐 '+info.missing.size+'건':'')+
      (info.waiting.size?' · 실기사 대기 '+info.waiting.size+'건':'')+(extra?' · 추가 확인 '+extra+'건':''):sheetRunLabel(d);
