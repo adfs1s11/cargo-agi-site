@@ -17,12 +17,12 @@ export function renderShowrooms(view){
  <label>브랜드 선택<select class="select" data-brand>${[...brands].map(([key,label])=>`<option value="${esc(key)}">${esc(label)}</option>`).join('')}</select></label>
  <label>운송일<input class="input" type="date" data-day></label><label data-source-wrap hidden>배차판<select class="select" data-source><option value="dispatch">통합 배차판</option><option value="kgm">KGM 전용 배차판</option></select></label><button class="btn" data-refresh>새로고침</button></div>
  <p class="sms-policy" data-policy></p><section data-center hidden class="notice-center">
- <div class="row-between"><h3>브랜드 배차 마감</h3><button type="button" class="btn" data-tomorrow>내일 운송분 보기</button></div>
+ <div class="row-between"><h3>브랜드 배차 마감</h3><a class="btn" data-monitor hidden>배정 문자 대시보드</a><button type="button" class="btn" data-tomorrow>내일 운송분 보기</button></div>
  <div class="notice-overview" data-summary></div>
  <div class="row"><button type="button" class="btn btn-primary" data-seal>배차 마감 완료</button><button type="button" class="btn" data-clear>마감 해제</button><span data-seal-info></span></div>
  <p class="small">선택한 운송일과 브랜드의 전체 배차 기준입니다. 거래처·검색 필터와 매출·매입 마감에는 영향을 주지 않습니다.</p>
  <div class="notice-steps">
-  <div><strong>19:00</strong> 1순위 담당자</div><div><strong>19:30</strong> 2순위 담당자</div><div><strong>20:00</strong> 마감 완료 시 고객 발송 · 미완료 시 관리자 알림</div>
+  <div><strong>19:00</strong> 1순위 담당자</div><div><strong>19:30</strong> 2순위 담당자</div><div><strong>20:00</strong> 마감·고객 안내 · 미완료 시 관리자 알림</div>
  </div>
  <p data-plan></p>
  <details data-rules><summary class="btn">문자 템플릿 · 담당자 권한 · 예약 설정</summary>
@@ -30,6 +30,8 @@ export function renderShowrooms(view){
   <div class="bo-tools"><label>1순위 배차 직원<select data-one class="select"></select></label>
    <label>2순위 배차 직원<select data-two class="select"></select></label>
    <label><span><input type="checkbox" data-enabled> 내일 운송분 자동 알림 및 발송</span></label></div>
+   <label><input type="checkbox" data-auto-seal> 기사·수신처 확인 시 자동 마감 후 미발송분 발송</label>
+   <p class="small">예약 켜짐과 함께 사용합니다. 배송 전날 20시 미완료 시 관리자에게 알리고 21시까지 10분마다 재확인합니다. 해제한 마감과 마감 후 변경 건은 직접 확인해 주세요.</p>
   <div class="notice-edit"><label>고객용 · 배정 완료<textarea data-assigned class="input" rows="5" maxlength="460"></textarea></label>
    <label>고객용 · 출발 안내<textarea data-departed class="input" rows="5" maxlength="460"></textarea></label>
    <label>사내용 · 미완료 알림<textarea data-alert class="input" rows="5" maxlength="460"></textarea></label></div>
@@ -121,10 +123,12 @@ function customersAllowed(){
   el('summary').innerHTML=[[brandName+' · '+day,tag,!desk.sealed],['전체 운송',total+'건'],['기사 미배정',desk.missing+'건',desk.missing],['수신처·배차 확인',desk.issues+'건',desk.issues],['배정 문자 미발송',desk.pending+'대',desk.pending]].map(([name,val,warn])=>'<div class="'+(warn?'needs-review':'')+'">'+esc(name)+'<strong>'+esc(val)+'</strong></div>').join('');
   el('seal').disabled=!desk.canSend||!desk.closedOK||desk.sealed;
   el('clear').disabled=!desk.canSend||!desk.sealed;
-  el('seal-info').textContent=!desk.canSend?'마감·일괄 발송은 관리자와 지정된 배차 담당자만 가능합니다.':desk.sealed?'확인자 '+desk.closedBy+' · '+kst(desk.closedAt):!total?'운송 없음':desk.missing||desk.issues?'기사와 수신처를 확인하세요.':desk.changed?'배차·문안 또는 담당자가 변경됐습니다. 다시 마감하세요.':'기사 배정과 수신처를 확인한 후 마감하세요.';
-  el('plan').textContent=desk.enabled?'예약 사용 중 · 운송 전날 한국시간 기준입니다. 20시까지 미완료이거나 마감 후 변경된 브랜드는 고객 발송을 보류합니다.':'예약 꺼짐 · 관리자 설정 후 자동 알림과 발송이 시작됩니다.';
+  el('seal-info').textContent=!desk.canSend?'마감·일괄 발송은 관리자와 지정된 배차 담당자만 가능합니다.':desk.sealed?(desk.automatic?'시스템 자동 마감':'확인자 '+desk.closedBy)+' · '+kst(desk.closedAt):!total?'운송 없음':desk.missing||desk.issues?'기사와 수신처를 확인하세요.':desk.changed?'배차·문안 또는 담당자가 변경됐습니다. 다시 마감하세요.':'기사 배정과 수신처를 확인한 후 마감하세요.';
+  el('plan').textContent=desk.paused?'이 운송일의 예약 발송을 중지했습니다.':desk.autoSeal&&desk.enabled?'자동 마감 사용 중 · 전날 20시부터 21시까지 10분 간격으로 미완료 건을 확인합니다. 수동 해제·마감 후 변경 시 직접 재마감하세요.':desk.enabled?'수동 마감 후 예약 발송 · 운송 전날 20시까지 마감하세요.':'예약 꺼짐 · 관리자 설정 후 자동 알림과 발송이 시작됩니다.';
   const staff=id=>desk.staffNames?.[id]||(id?'재지정 필요':'미지정');
   if(desk.version)el('plan').textContent+='　1순위 '+staff(desk.one)+' · 2순위 '+staff(desk.two)+' · 관리자 '+staff(desk.owner);
+  el('monitor').hidden=!desk.admin;
+  if(desk.admin)el('monitor').href='#/notice-monitor?brand='+encodeURIComponent(brand)+'&source='+encodeURIComponent(scope().source)+'&day='+encodeURIComponent(day);
   el('rules').hidden=!desk.admin;el('rules').open=false;
   if(desk.admin){
    for(const name of ['one','two']){
@@ -133,10 +137,13 @@ function customersAllowed(){
     select.value=desk[name]||'';
    }
    el('enabled').checked=desk.enabled;
+   el('auto-seal').checked=!!desk.autoSeal;
+   el('auto-seal').disabled=!desk.enabled;
+   el('enabled').onchange=()=>{el('auto-seal').disabled=!el('enabled').checked;};
    for(const key of ['name','vehicle','phone'])el('d-'+key).checked=desk.templates.driver?.[key]??(key!=='phone');
    for(const key of ['assigned','departed','alert'])el(key).value=desk.templates[key];
   }
-  const label={delivered:'전달 완료',delivery_failed:'전달 실패',save:'설정 저장',seal:'마감',clear:'마감 해제',alert:'내부 알림',customer:'고객 문자',ready:'발송 준비',empty:'오더 없음',accepted:'발송사 접수',failed:'발송 거절',sending:'접수 확인 중',uncertain:'접수 불명확',held:'보류',queued:'실행 대기',running:'확인 중',more:'다음 묶음 대기',done:'처리 완료',error:'확인 필요'};
+  const label={autoSeal:'자동 마감',holdDay:'운송일 중지',resumeDay:'중지 해제',delivered:'전달 완료',delivery_failed:'전달 실패',save:'설정 저장',seal:'마감',clear:'마감 해제',alert:'내부 알림',customer:'고객 문자',ready:'발송 준비',empty:'오더 없음',accepted:'발송사 접수',failed:'발송 거절',sending:'접수 확인 중',uncertain:'접수 불명확',held:'보류',queued:'실행 대기',running:'확인 중',more:'다음 묶음 대기',done:'처리 완료',error:'확인 필요'};
   const time=v=>v?String(v).slice(0,2)+':'+String(v).slice(-2):'수동';
   el('trace').innerHTML=desk.runs.map(r=>'<p>'+time(r.slot)+' · '+esc(label[r.state]||r.state)+' · '+esc(r.info||'')+'</p>').join('')+
     (desk.events.length?'<div class="table-wrap"><table class="data"><thead><tr><th>최근 80건</th><th>담당자</th><th>구분</th><th>대상·상태</th><th>문안</th></tr></thead><tbody>'+desk.events.map(e=>'<tr><td>'+esc(kst(e.created))+'</td><td>'+esc(e.operator||'')+'</td><td>'+time(e.slot)+' · '+esc(label[e.event])+'</td><td>'+esc(e.caption)+' '+esc(label[e.outcome]||'')+'</td><td>'+(e.message?'<details><summary>내용</summary><pre>'+esc(e.message)+'</pre></details>':'—')+'</td></tr>').join('')+'</tbody></table></div>':'<p>기록된 마감·발송 내역이 없습니다.</p>');
@@ -149,13 +156,13 @@ function customersAllowed(){
   const ctx=scope(),request={...ctx,mode,stamp:desk.stamp,version:desk.version};
   let text=(brands.get(ctx.brand)||ctx.brand)+' · '+ctx.day+' 전체 '+rows.length+'건을 '+(mode==='seal'?'배차 마감할까요?':'마감 해제할까요?');
   if(mode==='save'){
-   request.enabled=el('enabled').checked;request.one=el('one').value;request.two=el('two').value;
+   request.enabled=el('enabled').checked;request.autoSeal=request.enabled&&el('auto-seal').checked;request.one=el('one').value;request.two=el('two').value;
    request.templates=Object.fromEntries(['assigned','departed','alert'].map(k=>[k,el(k).value]));
    request.templates.driver=Object.fromEntries(['name','vehicle','phone'].map(k=>[k,el('d-'+k).checked]));
    if((request.enabled&&(!request.one||!request.two))||(request.one&&request.one===request.two)){
     el('center-info').textContent='예약 사용 시 1순위와 2순위에 서로 다른 두 명을 지정하세요.';return;
    }
-   text=(brands.get(ctx.brand)||ctx.brand)+' 설정을 저장할까요? 기존 마감은 재확인이 필요합니다.\n'+(request.enabled?'매일 내일 운송분을 19시부터 확인합니다. 20시 마감 완료 시 전시장 담당자에게 실제 유료 문자가 발송됩니다. 미완료 시 저장한 관리자에게 알립니다.':'자동 발송과 예약 알림을 끕니다.')+(request.templates.driver.phone?'\n고객 문자에 운송기사 휴대폰 번호를 표시합니다.':'');
+   text=(brands.get(ctx.brand)||ctx.brand)+' 설정을 저장할까요? 기존 마감은 재확인이 필요합니다.\n'+(request.autoSeal?'배송 전날 19시와 19시 30분에 확인합니다. 20시부터 21시까지 10분마다 미완료 상태를 재확인하고, 조건이 충족되면 배차를 자동 마감하고 미발송 전시장에 실제 유료 문자를 보냅니다.':request.enabled?'매일 내일 운송분을 19시부터 확인합니다. 20시 마감 완료 시 전시장 담당자에게 실제 유료 문자가 발송됩니다. 미완료 시 저장한 관리자에게 알립니다.':'자동 발송과 예약 알림을 끕니다.')+(request.templates.driver.phone?'\n고객 문자에 운송기사 휴대폰 번호를 표시합니다.':'');
   }
   if(!confirm(text))return;
   const t=ticket;locked=true;
@@ -469,6 +476,6 @@ function customersAllowed(){
  el('client').onchange=draw;
  for(const k of ['source','day'])el(k).onchange=load;
  el('check-status').onclick=()=>{if(!locked)load();};
- el('search').oninput=draw;el('refresh').onclick=load;sourceForBrand();load();
+ el('search').oninput=draw;el('refresh').onclick=load;sourceForBrand();if(el('brand').value==='KGM'&&params.get('source')==='dispatch')el('source').value='dispatch';load();
 }
 

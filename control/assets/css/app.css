@@ -956,3 +956,44 @@ body.auth-mode .main{min-height:100vh}
 #dr-type{width:auto}
 #dr-table{margin-top:10px}
 @media(max-width:640px){.driver-transport .toolbar label{flex:1 1 100%}.driver-transport .toolbar input[type=date]{flex:1 1 auto}.driver-transport #dt-summary{padding:10px}}
+
+/* D-1 brand notice monitoring */
+.nd-board{font-size:14px;color:#20384e;line-height:1.6}
+.nd-tools,.nd-card header,.nd-card footer{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.nd-card header{justify-content:space-between}
+.nd-board .nd-tools label{display:flex;align-items:center;gap:8px;font-weight:650;min-width:0}
+.nd-tools .input,.nd-tools .select{width:auto;max-width:100%;min-width:0}
+.nd-board small,.nd-card header div>span,.nd-tools [data-status]{font-size:12px;color:#4d657b}
+.nd-board p{margin:10px 0 4px}
+.nd-card h3{margin:0;font-size:19px}
+.nd-summary,.nd-steps,.nd-counts{display:grid;gap:10px;margin:16px 0;grid-template-columns:repeat(4,minmax(0,1fr))}
+.nd-summary>div,.nd-counts>div,.nd-steps>div{padding:13px;background:#fff;border-radius:10px;border:1px solid #dae5ef;color:#435c73;font-size:13px}
+.nd-summary>div:first-child{background:#123f61;color:#fff}
+.nd-summary b,.nd-counts b{display:block;font-size:21px;line-height:1.4}
+.nd-summary>div:nth-child(2) b,.nd-summary>div:nth-child(3) b{color:#99420d}
+.nd-summary>div:nth-child(4) b{color:#086e5c}
+.nd-card{margin:0 0 16px}
+.nd-steps{grid-template-columns:repeat(3,minmax(0,1fr))}
+.nd-steps>div{background:#f4f8fc}
+.nd-steps span{margin-left:6px}
+.nd-steps strong,.nd-steps small{display:block}
+.nd-steps strong{color:#164f74;margin-top:5px}
+.nd-counts{grid-template-columns:repeat(6,minmax(0,1fr));gap:4px}
+.nd-counts>div{border:0;border-left:3px solid #d7e4f1;border-radius:0;padding:3px 10px}
+.nd-counts b{font-size:18px;color:#163d5c}
+.nd-status{border-radius:20px;padding:6px 14px;font-size:13px;font-weight:bold}
+.nd-idle{color:#485a6a;background:#eaf0f5}
+.nd-wait{color:#075c99;background:#e4f2ff}
+.nd-ok{color:#006552;background:#dbf6ed}
+.nd-warn,.nd-warning{color:#88400e;background:#fff2da}
+.nd-warning{padding:8px 12px;border-radius:8px}
+.nd-log{font-size:13px;padding-bottom:12px}
+.nd-log summary{cursor:pointer;color:#145d99}
+@media(max-width:900px){
+ .nd-counts{grid-template-columns:repeat(3,minmax(0,1fr));row-gap:12px}
+ .nd-summary{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .nd-steps{grid-template-columns:1fr}
+ .nd-card footer .btn{white-space:normal}
+ .nd-tools label{max-width:100%}
+ .nd-counts>div{font-size:12px;padding:2px 6px}
+}

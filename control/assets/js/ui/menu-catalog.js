@@ -17,6 +17,7 @@ export const catalog = [
     task('협력사 계정 관리',item('partner-accounts','협력사 계정 관리','lock','협력사를 추가하고 업체별 계정과 소속 기사·운송차량을 확인합니다.')),
     task('배차 참고자료',item('dispatch-reference','배차 참고자료','board','고정차량 순번표와 권역별 배정 조건을 확인합니다.')),
     task('고객 안내·배송 문자',
+      item('notice-monitor','배정 문자 대시보드','chart','브랜드별 배차 마감, 알림, 자동 발송과 전달 결과를 확인합니다.'),
       item('customer-share','거래처 배차 안내','link','고객사·딜러 조회 링크를 관리하고 브랜드별 배송 문자 대상과 문안을 검토합니다.'),
       item('customer-share','배송 문자 발송','link','브랜드와 배차 도착지를 연결하고 담당자에게 배정·출발을 안내합니다.','?tab=showrooms'),
       item('customer-share','GM 전시장 문자 안내','link','GM 운영 · GM 배차 도착지 담당자를 지정하고 배정·출발 문자를 보냅니다.','?tab=showrooms&brand=GM'),

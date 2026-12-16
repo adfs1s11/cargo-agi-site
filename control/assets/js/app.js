@@ -105,6 +105,7 @@ const PAGES = {
   'truck-accounts':{render:loadPage(()=>import('./ui/pages/truck-accounts.js')),title:'상용트럭 담당자 계정 관리',sub:'조회 차량과 담당자 계정을 관리합니다.'},
   'commercial-volvo':{render:view=>renderTrucks(view,{params:new URLSearchParams('brand=Volvo')}),title:'Volvo 트럭 운송',sub:'상용트럭 단계별 관리'},
   'commercial-trucks':{render:renderTrucks,title:'상용트럭 운송',sub:'Mercedes-Benz·Volvo 입항부터 도착까지'},
+  'notice-monitor':{render:loadPage(()=>import('./ui/pages/notice-monitor.js')),title:'배정 문자 대시보드',sub:'배송 전날 브랜드별 배차 마감과 배정 안내를 확인합니다.'},
   'customer-share':{render:renderCustomerShare,title:'거래처 배차 안내',sub:'고객사별 조회 링크·기간·해제 관리'},
   'partner-orders':{render:loadPage(()=>import('./ui/pages/partner-orders.js')),title:'협력사 오더 관리',sub:'전달한 오더와 협력사 회신을 확인합니다.'},
   'staff-accounts':{render:loadPage(()=>import('./ui/pages/staff-accounts.js')),title:'직원 계정 관리',sub:'직원 계정과 권한을 관리합니다.'},
