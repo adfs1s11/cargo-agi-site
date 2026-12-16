@@ -20,12 +20,21 @@ export function sonaClocks(sync,snap,now=Date.now()){
   const clocks=['구글시트 원본 수정 '+(verified?formatTime(sync.sourceAt):'확인 불가'),'관제 수신 '+(sync.at?formatTime(sync.at):'수신 전')];
   if(!verified&&sync.changedAt)clocks.push('선택일 내용 변경 감지 '+formatTime(sync.changedAt));
   if(snap.source!=='sheet'&&snap.at)clocks.push('표시 중인 엑셀 조회 '+formatTime(snap.at));
-  const warnings=[];
+  const warnings=[],received=!!Date.parse(sync.at)&&!sync.error&&!delayed(sync.at,5);
+  const sourceDue=lastDue(15),previousHour=sourceDue-sourceDue%60;
+  const unchanged=verified&&delayed(sync.sourceAt,15)&&Date.parse(sync.sourceAt)>=start+previousHour*minute;
+  if(received)clocks[1]+=' (정상)';
   if(sync.error)warnings.push('최근 동기화 실패 · '+sync.error);
   if(!verified)warnings.push('원본 수정 시각을 확인하지 못했습니다.');
-  else if(delayed(sync.sourceAt,15))warnings.push('원본 갱신 지연 · 실제 반출 여부는 SONA에서 확인하세요.');
+  else if(delayed(sync.sourceAt,15)){
+    const age=Math.max(0,Math.floor((now-Date.parse(sync.sourceAt))/minute));
+    const since=String(Math.floor(sourceDue/60)).padStart(2,'0')+':'+String(sourceDue%60).padStart(2,'0');
+    const status=unchanged?'구글시트 원본 변경 없음':'구글시트 원본 갱신 지연';
+    const reason=Date.parse(sync.at)>=start+sourceDue*minute?since+' 이후 조회 시 같은 원본':'최근 수신 자료 기준';
+    warnings.push(status+' · '+reason+' · 원본 수정 후 '+age+'분 경과. 실제 반출 여부는 SONA에서 확인하세요.');
+  }
   if(delayed(sync.at,5))warnings.push('관제 수신 지연 · 최신 불러오기를 다시 시도하세요.');
-  return {clocks,warnings};
+  return {clocks,warnings,attention:warnings.length>0&&!(unchanged&&received)};
 }
 function nextReadAt(now){
   const start=kstStart(now);
@@ -75,7 +84,7 @@ export function openMvms(day,orders,onUpdate=()=>{},review=false){
 
   let stopRefresh=()=>{};
   const body='<div class="toolbar"><button type="button" class="btn btn-primary" data-sync>구글시트 최신 불러오기</button><button class="btn" data-reload>저장 자료 다시 조회</button><a class="btn btn-ghost" target="_blank" rel="noreferrer noopener" href="'+reportUrl+'">SONA 출고 리포트 열기</a></div>'+
-    '<p data-summary aria-live="polite"></p><p data-clocks class="small"></p><p data-health role="status"></p><p class="small">딜러도착일 기준으로 반출일이 비어 있으면 미출고입니다. 배차판은 직접 입력한 위치를 우선하고, SONA 위치는 지역 / 위치 / 번호 순서로 표시합니다.<br>매일 06:00~17:00 30분 간격으로 시트 조회 · 정시 원본 지연 시 15분에 추가 확인 (한국시간)</p><div class="toolbar" data-filters></div><div data-table class="scroll-x"></div>'+
+    '<p data-summary aria-live="polite"></p><p data-clocks class="small"></p><p data-health role="status"></p><p class="small">딜러도착일 기준으로 반출일이 비어 있으면 미출고입니다. 배차판은 직접 입력한 위치를 우선하고, SONA 위치는 지역 / 위치 / 번호 순서로 표시합니다.<br>관제는 매일 06:00~17:00 정각과 30분에 시트를 조회합니다. 정각 자료가 늦으면 15분에 재확인합니다. SONA에서 시트로 옮기는 시각은 별도입니다. (한국시간)</p><div class="toolbar" data-filters></div><div data-table class="scroll-x"></div>'+
     '<details data-audit><summary>전체 배차 대조 및 변경 내역</summary><div data-audit-body></div></details>'+
     '<details><summary>최신 출고 리포트 등록</summary><p>SONA에서 딜러도착일 시작·종료를 '+esc(day)+'로 맞추고 출고유무와 그 외 조건을 전체로 조회한 뒤 엑셀을 내려받으세요. 반출일이 비어 있으면 미출고로 표시합니다.</p>'+
     '<label>SONA 엑셀 <input data-file type="file" accept=".xls,.xlsx"></label> <label>원본 조회 시각 (한국시간) <input data-time type="datetime-local"></label>'+
@@ -103,6 +112,14 @@ export function openMvms(day,orders,onUpdate=()=>{},review=false){
       q('[data-apply]').disabled=busy||!snap||!plan||!q('[data-all]').checked||!q('[data-time]').value;
       q('[data-reload]').disabled=busy;q('[data-sync]').disabled=busy;q('[data-file]').disabled=busy;
     }
+    function paintClocks(){
+      if(!snap)return;
+      const sync=snap.sync||{};
+      const {clocks,warnings,attention}=sonaClocks(sync,snap);
+      q('[data-clocks]').textContent=clocks.join('  ·  ');
+      q('[data-health]').textContent=[...warnings,sync.running?'서버에서 구글시트를 확인하고 있습니다.':''].filter(Boolean).join('  /  ');
+      q('[data-health]').classList.toggle('text-red',attention);
+    }
     function paint(){
       const {comparison,report,stale}=sonaDay(day,orders,snap,yardIndex(locations));
       const list=vehiclesByRelease(report,comparison,'미출고');
@@ -125,10 +142,7 @@ export function openMvms(day,orders,onUpdate=()=>{},review=false){
         (sync.at?' · 시트 전체 '+sync.total.toLocaleString('ko-KR')+'건':' · 구글시트 동기화 전')+(yardFailed?' · 현장 위치 조회 지연':'');
       if(stale)q('[data-summary]').textContent='이전 자료 · '+formatTime(snap.at)+' 기준 반출일 공란 '+list.length+'대 · 현재 출고 여부 미확인';
       if(returned)q('[data-summary]').textContent+=' · SONA 회송 '+returned+'건 제외';
-      const {clocks,warnings}=sonaClocks(sync,snap);
-      q('[data-clocks]').textContent=clocks.join('  ·  ');
-      q('[data-health]').textContent=[...warnings,sync.running?'서버에서 구글시트를 확인하고 있습니다.':''].filter(Boolean).join('  /  ');
-      q('[data-health]').classList.toggle('text-red',warnings.length>0);
+      paintClocks();
       const filters=q('[data-filters]');
       if(!snap.at&&!['unknown','route'].includes(filter))filter='unknown';
       filters.innerHTML=Object.entries(categories).filter(([key])=>snap.at||key==='unknown'||key==='route').map(([key,[name,rows]])=>'<button type="button" data-filter="'+key+'" aria-pressed="'+(key===filter)+'" class="btn '+(key===filter?'btn-primary':'btn-ghost')+'">'+name+' '+rows.length+'</button>').join('');
@@ -213,7 +227,9 @@ export function openMvms(day,orders,onUpdate=()=>{},review=false){
     let nextRead=nextReadAt(Date.now());
     function scheduledRead(){
       if(!el.isConnected){stopRefresh();return;}
-      if(benz.hidden||document.hidden||busy||q('[data-file]').files.length||Date.now()<nextRead)return;
+      if(benz.hidden||document.hidden||busy)return;
+      paintClocks();
+      if(q('[data-file]').files.length||Date.now()<nextRead)return;
       nextRead=nextReadAt(Date.now());
       reload();
     }

@@ -3,12 +3,14 @@ import {KGM_STATUS} from '../core/kgm-model.js';
 import {matchMany} from '../core/multi-search.js';
 const cols=[['releaseTime','출고시간'],['customer','매출처'],['customerName','고객명'],['salesOffice','영업소'],['destination','세부 도착지'],['region','코드'],['note','비고'],['spec','스팩'],['color','컬러']];
 const locked=r=>['transit','completed'].includes(r.status);
-export function syncSummary(sync){
+export function syncSummary(sync,day='',saved=0){
  const time=v=>v?new Date(v).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'}):'없음';
  const reasons={missing:'일자 탭 없음',permission:'시트 권한 확인',format:'머리글·기준일·행 형식 확인',editing:'원본 변경 중 · 다음 주기 재확인',duplicate:'같은 날짜 탭이 여러 개입니다',empty:'원본에 자료 없음',timeout:'조회 시간 초과',save:'저장 충돌 또는 지연',source:'원본 연결 확인'};
  const s=sync?.result,review=s?.review||[],blocked=s?.match?.blocked||[];
- return `<div class="kgm-panel kg-sync"><strong>구글시트 · 오늘과 내일 10분 간격</strong> <span>마지막 성공 ${esc(time(sync?.successful))} · 최근 시도 ${esc(time(sync?.attempted))}</span>
- ${sync?.error?'<p class="kgm-error">'+esc(reasons[sync.error]||'연결 확인')+' · 기존 원장 유지</p>':''}
+ const missing=sync?.error==='missing';
+ const hint=missing?'<p class="kgm-subtle">구글시트에 '+esc(day)+' 탭이 없어 자동 갱신만 대기 중입니다. '+(saved?'저장된 배차 '+saved+'건은 아래에서 조회할 수 있습니다.':'엑셀 업로드는 별도로 가능합니다.')+'</p>':'';
+ return `<div class="kgm-panel kg-sync"><strong>구글시트 자동 갱신 · 오늘과 내일 10분 간격</strong> <span>마지막 성공 ${esc(time(sync?.successful))} · 최근 시도 ${esc(time(sync?.attempted))}</span>
+ ${hint||(sync?.error?'<p class="kgm-error">구글시트 자동 갱신 · '+esc(reasons[sync.error]||'연결 확인')+' · 기존 원장 유지</p>':'')}
  ${s?'<p>최근 대조 '+s.total+'행 · 신규 '+s.added+' · 변경 '+s.updated+' · 동일 '+s.same+' · 보류 '+s.held+' · 기사 매칭 확인 '+blocked.length+'</p>':''}
  ${review.length||blocked.length?'<details><summary>확인 대상 보기 · 숨김 / TP 미회수·미도착 / 원장 충돌</summary><div class="kgm-table-wrap"><table class="kgm-table"><thead><tr><th>원본 행</th><th>차종 · 차대번호</th><th>도착지</th><th>사유</th></tr></thead><tbody>'+[...review,...blocked].map(x=>'<tr><td>'+esc(x.row)+'</td><td>'+esc([x.model,x.chassis].filter(Boolean).join(' '))+'</td><td>'+esc(x.destination||'')+'</td><td>'+esc(x.reason)+'</td></tr>').join('')+'</tbody></table></div></details>':''}</div>`;
 }
