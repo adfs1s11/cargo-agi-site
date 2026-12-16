@@ -1,3 +1,4 @@
+import {openDriverTransport} from '../driver-transport.js';
 import {matchMany} from '../../core/multi-search.js';
 import {gradeLabel} from '../../core/system-use.js';
 import {openDirectoryReview} from '../driver-directory-review.js';
@@ -66,6 +67,7 @@ export default function renderDrivers(view,ctx={}) {
       <button class="btn btn-primary" id="btn-add">${icon('plus')} 기사 추가</button>
       ${workspaceProfile()?.role==='admin'?'<button class="btn btn-primary" id="driver-duplicates">중복·변경 확인</button>':''}<button class="btn btn-ghost" id="driver-changes">기사 변경 이력</button><a class="btn btn-ghost" href="#/schedule" data-link>기사 스케줄 · 가용 현황</a>
       ${canManageEquipment()?'<button class="btn btn-ghost" id="btn-directory">기사·차량 통합 검색 및 조직도</button>':''}
+      <button class="btn btn-primary" id="btn-driver-period">기간별 운송 현황</button>
       <details class="ops-tools"><summary class="btn btn-ghost">명단·평가·엑셀</summary><div class="ops-tools-list"><button class="btn btn-primary" id="btn-period-review">실적·정기 평가</button><button class="btn btn-primary" id="btn-fleet">용차 분류·명단 관리</button>
       <button class="btn btn-ghost" id="btn-auto">${icon('refresh')} 배차판에서 자동 등록</button>
 
@@ -113,7 +115,13 @@ export default function renderDrivers(view,ctx={}) {
     } catch(error){toast(error.message,'warn');}
   };
   $('#f-status').value=ui.status;
-  $('#btn-period-review').onclick=()=>withDispatch(()=>openDriverReviews());
+  function selectedDriver(){
+    const query=$('#f-q').value.trim();
+    const matches=query?directoryDrivers(state.drivers).filter(d=>matchMany([d.name,d.company,d.vehicleNo].join(' '),query)):[];
+    return matches.length===1?matches[0].id:'';
+  }
+  $('#btn-driver-period').onclick=()=>openDriverTransport(selectedDriver());
+  $('#btn-period-review').onclick=()=>openDriverReviews(selectedDriver());
   const renderRows = () => {
     const q = ui.q.trim().toLowerCase();
     const roster=directoryDrivers(state.drivers),names=new Map();
@@ -199,11 +207,12 @@ export default function renderDrivers(view,ctx={}) {
         ${inc.length ? `<div class="section"><div class="section-head"><h3>최근 사고·클레임·손상</h3><span class="hint">${s?.incidents || 0}건</span></div>${inc.map((i) => `<div class="file-card layout-margin-bottom-6px-f85c70"><span class="badge ${i.type === '사고' ? 'red' : i.type==='원인 불명 데미지'?'amber':'blue'}">${esc(incidentTypeLabel(i.type))}</span><div class="meta"><strong>${esc(i.description)}</strong><small>${shortDate(i.date)} · ${esc(gradeLabel(i))} · ${nf(i.cost)}원 · ${i.status==='history'?'과거 이력':i.status === 'closed' ? '완료' : '진행'}${i.report&&i.status!=='history'?' · 보고서 등록':''}${i.incidentReview?.confirmed?' · 감점 확정':''}</small></div></div>`).join('')}</div>` : ''}
         ${trips.length ? `<div class="section"><div class="section-head"><h3>최근 배차</h3></div>${trips.map((t) => `<div class="row layout-justify-content-space-betwee-0eebd9"><div data-ui-layout="layout-flex-1-286372"><div class="small strong layout-white-space-nowrap-eb7edf">${esc(t.destination || '-')}</div><div class="tiny muted">${shortDate(t.date)} · ${esc(t.customer || '')}</div></div><span class="tag">${nf(num(t.count) || 1)}대</span></div>`).join('')}</div>` : ''}
       `,
-      foot: `${canCheckUsage()?'<button class="btn btn-ghost" id="driver-use">시스템 활용 확인</button>':''}<button class="btn btn-ghost" id="d-close">닫기</button><button class="btn btn-primary" id="d-period-review">실적·정기 평가</button><button class="btn btn-primary" id="d-edit">${icon('edit')} 수정</button>`,
+      foot: `${canCheckUsage()?'<button class="btn btn-ghost" id="driver-use">시스템 활용 확인</button>':''}<button class="btn btn-ghost" id="d-close">닫기</button><button class="btn btn-ghost" id="d-transport">기간별 운송 현황</button><button class="btn btn-primary" id="d-period-review">실적·정기 평가</button><button class="btn btn-primary" id="d-edit">${icon('edit')} 수정</button>`,
       onMount(el, close) {
         if(canCheckUsage())el.querySelector('#driver-use').onclick=()=>{close();openUsageEditor(()=>renderDrivers(view,ctx),{driverId:d.id});};
         el.querySelector('#d-close').onclick = close;
-        el.querySelector('#d-period-review').onclick=()=>{close();withDispatch(()=>openDriverReviews(d.id));};
+        el.querySelector('#d-transport').onclick=()=>{close();openDriverTransport(d.id);};
+        el.querySelector('#d-period-review').onclick=()=>{close();openDriverReviews(d.id);};
         el.querySelector('#d-edit').onclick = () => { close(); openEditor(d); };
       },
     });

@@ -3,7 +3,7 @@ import {gradeLabel} from '../../core/system-use.js';
 import {canCheckUsage,openUsageEditor,usageSummary} from '../system-use.js';
 import {evaluationMonthRange,shiftEvaluationMonth,validateEvaluationRange} from '../../core/evaluation-period.js';
 import {directoryDrivers} from '../../core/driver-directory.js';
-import {readScorePeriod,ensureWorkspaceStores} from '../../core/supabase-cloud.js';
+import {readScorePeriod} from '../../core/supabase-cloud.js';
 import {supabaseMode,workspaceProfile} from '../../core/supabase-session.js';
 import {openDriverReviews} from '../driver-reviews.js';
 import {performancePanel} from '../performance-summary.js';
@@ -220,7 +220,7 @@ export default async function renderEvaluation(view,options={}) {
   }
 
   if(canCheckUsage())$('#ev-use').onclick=()=>openUsageEditor(()=>renderEvaluation(view,{preset,custom,gradeFilter,q,includeHistory,month:selectedMonth}),{day:ev.to<todayStr()?ev.to:todayStr()});
-  $('#ev-period-review').onclick=async()=>{try{if(supabaseMode())await ensureWorkspaceStores(['dispatch']);if(view.querySelector('#ev-period-review'))openDriverReviews();}catch(e){toast(e.message,'warn');}};
+  $('#ev-period-review').onclick=()=>openDriverReviews();
   $('#ev-preset').value=preset;$('#ev-q').value=q;$('#ev-grade').value=gradeFilter;
   $('#ev-history').onchange=async e=>{const requested=e.target.checked;e.target.disabled=true;try{includeHistory=requested;renderEvaluation(view,{preset,custom,gradeFilter,q,includeHistory,month:selectedMonth});}catch(error){toast(error.message,'warn');e.target.checked=!requested;e.target.disabled=false;}};
   $('#ev-preset').addEventListener('change', (e) => {
