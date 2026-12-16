@@ -42,8 +42,12 @@ export function visibleMenuGroups(){
 }
 
 // Preserve the selected dispatch day when switching between the board and planning.
+const isKgmPage=id=>['kgm','kgm-import','kgm-notify','kgm-resources'].includes(id);
 function taskHash(item, current) {
   const target=item.hash==='#/board'&&supabaseMode()?'#/board?view=manage':item.hash;
+  if(isKgmPage(item.id)&&isKgmPage(current.path)&&validDate(current.params.get('date'))){
+    return target+(target.includes('?')?'&':'?')+'date='+current.params.get('date');
+  }
   if (!['board','formation'].includes(item.id) || !['board','formation','assign','engine'].includes(current.path)) return target;
   if(current.path==='board'&&!current.params.has('date')&&supabaseMode()){
     const follow=current.params.get('follow');
@@ -141,6 +145,7 @@ export function setTopbarActions(html) {
 
 function displayedDate() {
   const {segments,params}=parseHash(),day=segments[0]==='dashboard'&&params.get('date');
+  if(isKgmPage(segments[0]))return validDate(params.get('date'))?params.get('date'):seoulWorkday();
   const valid=/^20\d{2}-\d{2}-\d{2}$/.test(day)&&Number.isFinite(Date.parse(day))&&new Date(day).toISOString().slice(0,10)===day;
   const boardDay=segments[0]==='board'&&supabaseMode()&&(params.get('from')||params.get('date')||seoulWorkday());
   const deskDay=segments[0]==='dashboard'&&supabaseMode()&&(params.get('follow')==='today'?seoulWorkday():operatingWorkdate());
@@ -166,6 +171,14 @@ function currentFlow() {
   return dispatchWorkflow(segments[0],params,state.workdate || todayStr());
 }
 export async function applyWorkdate(date) {
+  const route=parseHash();
+  if(isKgmPage(route.path)){
+    if(!validDate(date))return toast('배차 기준일을 확인하세요.', 'warn');
+    route.params.set('date',date);
+    const next='#/'+route.path+'?'+route.params;
+    if(location.hash!==next)location.hash=next;
+    return;
+  }
   const flow = currentFlow();
   if (flow && date === flow.date) return;
   if (flow && !window.dispatchEvent(new Event('formation-date-change',{cancelable:true}))) return;
@@ -179,19 +192,20 @@ export async function applyWorkdate(date) {
 
 export function openWorkdatePicker() {
   const selected=displayedDate();
-  const dates = [...new Set(state.dispatch.map((r) => r.date).filter(Boolean))].sort().reverse();
+  const kgm=isKgmPage(parseHash().path),today=seoulWorkday();
+  const dates = kgm?[today,addDays(today,1)]:[...new Set(state.dispatch.map((r) => r.date).filter(Boolean))].sort().reverse();
   openModal({
-    title: '기준일 선택',
-    sub: '대시보드와 가배차의 기준 날짜입니다.',
+    title: kgm?'KGM 배차 기준일 선택':'기준일 선택',
+    sub: kgm?'선택한 운송일의 배차표와 업로드 내역을 조회합니다.':'대시보드와 가배차의 기준 날짜입니다.',
     body: `
       <div class="field">
         <label>직접 선택</label>
         <input class="input" type="date" id="wd-input" value="${selected}">
       </div>
       <div class="section layout-margin-top-16px-92c18f">
-        <div class="section-head"><h3>배차 데이터가 있는 날짜</h3><span class="hint">${dates.length}일</span></div>
+        <div class="section-head"><h3>${kgm?'운송일 빠른 선택':'배차 데이터가 있는 날짜'}</h3><span class="hint">${kgm?'한국시간':dates.length+'일'}</span></div>
         <div class="chips layout-max-height-220px-e9391a">
-          ${dates.slice(0, 60).map((d) => `<button class="chip-toggle ${d === selected ? 'on' : ''}" data-wd="${d}">${d.slice(5)}</button>`).join('') || `<span class="muted small">${supabaseMode()&&!workspaceStoresReady(['dispatch'])?'날짜를 직접 선택하면 해당 일자를 조회합니다.':'배차 데이터가 없습니다.'}</span>`}
+          ${dates.slice(0, 60).map((d) => `<button class="chip-toggle ${d === selected ? 'on' : ''}" data-wd="${d}">${kgm?(d===today?'당일 배차 · ':'익일 배차 · '):''}${d.slice(5)}</button>`).join('') || `<span class="muted small">${supabaseMode()&&!workspaceStoresReady(['dispatch'])?'날짜를 직접 선택하면 해당 일자를 조회합니다.':'배차 데이터가 없습니다.'}</span>`}
         </div>
       </div>`,
     foot: `<button class="btn btn-ghost" data-close>취소</button><button class="btn btn-primary" id="wd-apply">기준일 적용</button>`,

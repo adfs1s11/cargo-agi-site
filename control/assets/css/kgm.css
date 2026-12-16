@@ -3,6 +3,18 @@
 @media(max-width:550px){.kgm-kpis{grid-template-columns:repeat(2,1fr)}.kgm-tabs a{padding:10px}.kgm-actions{align-items:stretch}.kgm-actions>label{flex:1}.kgm-resource-search{min-width:0;width:100%}}
 
 .kg-sync{background:#f2f8ff;border-left:4px solid #0974cf}
+.kgm-hero{flex-wrap:wrap}
+.kgm-datebox,.kgm-daybar{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end}
+.kgm-datebox label{font-weight:700;color:#2b495d}
+.kgm-date-quick{display:flex;gap:4px;background:#e5eef4;border-radius:10px;padding:4px}
+.kgm-date-quick button{display:flex;align-items:center;justify-content:center;gap:8px;border:none;border-radius:7px;background:transparent;color:#294459;font:inherit;font-size:14px;font-weight:700;padding:10px 14px;cursor:pointer;min-height:40px}
+.kgm-date-quick button:hover{background:#fff}
+.kgm-date-quick button[aria-pressed=true]{color:white;background:#155e75;box-shadow:0 2px 4px #102e471f}
+.kgm-date-quick button:nth-child(2)[aria-pressed=true]{background:#214dad}
+.kgm-date-quick button:focus-visible{outline:3px solid #0872ca;outline-offset:2px}
+.kgm-date-quick span{font-size:13px;font-variant-numeric:tabular-nums}
+.kgm-daybar{justify-content:space-between;align-items:center;margin-bottom:14px;padding:12px 16px;border:1px solid #cbddee;border-radius:10px;background:white}
+@media(max-width:600px){.kgm-datebox,.kgm-date-quick,.kgm-datebox label,.kgm-daybar a{width:100%}.kgm-date-quick button{flex:1;gap:5px;padding:8px 4px}.kgm-datebox input{width:100%;min-width:0}}
 .kg-sync span,.kg-grid header p{color:#405670;font-size:13px}
 .kg-sync p,.kg-grid p{margin:4px 0}
 .kg-sync summary,.kg-grid summary{color:#095da3;font-weight:700;cursor:pointer;padding:6px}
