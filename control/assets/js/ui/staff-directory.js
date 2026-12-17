@@ -53,6 +53,7 @@ export async function mountStaffDirectory(root,{rpc,call,recover,initial}){
         <div class="row">
           <button type="button" class="btn btn-primary" data-group="all">전체 직원 선택</button>
           <button type="button" class="btn" data-group="team">통합관제팀 선택</button>
+          <button type="button" class="btn" data-group="yard">현장검차 미발급 선택</button>
           <button type="button" class="btn" data-group="new">미발급 직원 선택</button>
           <button type="button" class="btn" data-group="clear">선택 해제</button>
           <strong data-selection role="status"></strong>
@@ -149,6 +150,7 @@ export async function mountStaffDirectory(root,{rpc,call,recover,initial}){
     all:()=>true,
     team:e=>e.saved.org?.split('·')[0].trim()==='통합관제팀',
     new:e=>e.saved.state==='번호 등록',
+    yard:e=>e.row.role==='field_inspector'&&e.saved.state==='번호 등록',
     clear:()=>false
   };
   for(const button of section.querySelectorAll('[data-group]')){
@@ -162,13 +164,14 @@ export async function mountStaffDirectory(root,{rpc,call,recover,initial}){
     phoneList.replaceChildren();
     refreshSelection();
     if(!available){cell(phoneList.insertRow(),'인증 서버 응답을 확인한 뒤 새로고침하세요.').colSpan=5;return;}
-    for(const row of orderedMembers().filter(m=>m.active&&(regularRoles.includes(m.role)||m.id===data.self&&m.role==='admin'))){
+    for(const row of orderedMembers().filter(m=>m.active&&(regularRoles.includes(m.role)||m.id===data.self&&m.role==='admin'||m.role==='field_inspector'&&phones.get(m.id)?.phone))){
       const saved=phones.get(row.id),tr=phoneList.insertRow();
       const name=saved?.person||row.name;
       const pick=document.createElement('input');pick.type='checkbox';pick.disabled=!saved?.phone;
       pick.onchange=refreshSelection;
       pick.setAttribute('aria-label',name+' 발급 선택');
       const input=document.createElement('input');input.type='tel';input.autocomplete='off';input.maxLength=13;
+      if(row.role==='field_inspector'){input.readOnly=true;input.title='명부에서 확인한 현장검차 전용 번호입니다.';}
       input.className='input';input.value=saved?.phone||'';input.placeholder='010-0000-0000';input.setAttribute('aria-label',name+' 휴대폰');
       cell(tr,'').append(pick);cell(tr,name+(row.id===data.self?' (나)':''));cell(tr,saved?.org||label(row.role));cell(tr,'').append(input);
       cell(tr,saved?.state||'번호 미등록');
@@ -262,8 +265,8 @@ export async function mountStaffDirectory(root,{rpc,call,recover,initial}){
       const title=cell(tr,(mobile?.person||row.name)+(row.id===data.self?' (나)':''));
       title.className='t-title';
       if(mobile?.org){const org=document.createElement('div');org.className='small muted';org.textContent=mobile.org;title.append(org);}
-      cell(tr,mobile?'010-****-'+mobile.phone.slice(-4)+(mobile.enrolled||identity.startsWith('mob_')?'':' · 기존 '+identity):identity);
-      cell(tr,row.role==='field_inspector'?'검차 아이디 · 문자 불필요':mobile?.state||type);cell(tr,label(row.role));
+      cell(tr,mobile?'010-****-'+mobile.phone.slice(-4)+(mobile.enrolled||identity.startsWith('mob_')||row.role==='field_inspector'?'':' · 기존 '+identity):identity);
+      cell(tr,row.role==='field_inspector'?(mobile?.state|| (available?'검차 아이디 · 문자 불필요':'인증 방식 확인 필요')):mobile?.state||type);cell(tr,label(row.role));
       const badge=document.createElement('span');
       badge.className='badge '+(row.active?'green':'gray');
       badge.textContent=row.active?'사용 중':'중지';

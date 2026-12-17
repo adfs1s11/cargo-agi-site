@@ -20,17 +20,18 @@ export default function renderLogin(view) {
   let resumeExpiredSession=false,challenge=null;
   if(yard){
     view.querySelector('h2').textContent='현장검차 전용 로그인';
-    view.querySelector('h2 + p').textContent='발급받은 검차 아이디와 비밀번호로 상품차량 위치를 입력합니다.';
+    view.querySelector('h2 + p').textContent='휴대폰 아이디를 발급받았다면 아래 휴대폰 로그인으로 이동하세요.';
     view.querySelector('label[for="login-id"]').textContent='현장검차 아이디';
     const input=view.querySelector('#login-id');input.placeholder='검차 아이디';input.autocapitalize='none';input.spellcheck=false;
-    view.querySelector('.login-note').textContent='휴대폰 번호와 문자 인증은 필요하지 않습니다. 작업 후 로그아웃해 주세요.';
-    view.querySelector('.wm-login-links').innerHTML='<a href="#/dashboard" data-mode>직원 휴대폰 로그인</a>';
+    view.querySelector('.login-note').textContent='기존 검차 아이디는 전환 전 계정만 사용할 수 있습니다. 작업 후 로그아웃해 주세요.';
+    view.querySelector('.wm-login-links').innerHTML='<a href="#/dashboard" data-mode>휴대폰 번호로 로그인 · 문자 인증</a>';
+    view.querySelector('h2 + p').after(view.querySelector('.wm-login-links'));
     view.querySelector('[data-mode]').onclick=e=>{e.preventDefault();history.replaceState(null,'','#/dashboard');renderLogin(view)};
   }else if(supabaseMode()){
     view.querySelector('.wm-login-links').insertAdjacentHTML('afterbegin','<a href="#/m/agent?task=yard" data-mode>현장검차 로그인</a>');
     view.querySelector('[data-mode]').onclick=e=>{e.preventDefault();history.replaceState(null,'','#/m/agent?task=yard');renderLogin(view)};
     view.querySelector('h2').textContent='직원 개인 로그인';
-    view.querySelector('h2 + p').textContent='휴대폰 번호와 비밀번호를 입력한 뒤 문자로 본인 확인을 합니다.';
+    view.querySelector('h2 + p').textContent='휴대폰 번호와 비밀번호를 입력한 뒤 문자로 본인 확인을 합니다. 현장검차 담당자도 등록된 번호로 로그인하세요.';
     view.querySelector('label[for="login-id"]').textContent='휴대폰 번호';
     const input=view.querySelector('#login-id');input.type='tel';input.maxLength=13;input.placeholder='010-0000-0000';input.autocapitalize='none';input.spellcheck=false;
     view.querySelector('.login-note').textContent='인증 후 최대 24시간 유지됩니다. 공용 PC에서는 꼭 로그아웃하세요. 비밀번호를 잊으셨다면 관리자에게 재발급을 요청하세요.';
@@ -70,7 +71,8 @@ export default function renderLogin(view) {
       const phone=id.trim().replace(/[ -]/g,'');
       if(yard){
         const account=id.trim().toLowerCase();
-        if(!/^yard0(?:0[1-9]|10)$/.test(account))throw Error('발급받은 현장검차 아이디를 입력하세요.');
+        if(/^yard00[123]$/.test(account)||/^010[0-9]{8}$/.test(phone))throw Error('위의 휴대폰 번호로 로그인을 선택한 후 등록 번호와 비밀번호를 입력해 주세요.');
+        if(!/^yard0(?:0[4-9]|10)$/.test(account))throw Error('발급받은 현장검차 아이디를 입력하세요.');
         signedIn=await supabaseLogin(account,password);
         if(workspaceProfile()?.role!=='field_inspector'){
           await supabaseLogout();throw Error('현장검차 계정만 사용할 수 있습니다.');
