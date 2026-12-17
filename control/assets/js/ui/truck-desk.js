@@ -43,7 +43,7 @@ export function truckDesk(view,reload){
    drivers=directoryOrder(data.drivers,d=>d.name,d=>d.last);roster=new Map(drivers.map(d=>[d.id,d]));runs=new Map(data.runs.map(r=>[r.truck,r]));
    available=true;canIssue=admin()||data.canIssue===true;
    if(trigger)trigger.hidden=!canIssue;
-   status.textContent='기사 출발·도착 보고는 직원 단계 체크와 별도로 표시합니다. 보고 시각은 한국 기준입니다.';
+   status.textContent='사전 배정은 선택 사항입니다. 입항 목록의 차량을 촬영해 출발을 확정한 기사가 실제 운송 기사로 기록됩니다. 직원 단계 체크는 별도로 관리합니다.';
   }catch{status.textContent='기사 배정·보고 조회 지연 · 새로고침해 주세요.';}
  }
  function accounts(){
@@ -78,7 +78,7 @@ export function truckDesk(view,reload){
   const run=runs.get(row.id),current=roster.get(run?.driver);
   if(!available)return toast('새로고침 후 시도하세요.','error');
   formDialog('상용트럭 기사 배정',row.vin+' · '+driverName(current),
-   `<label>기사명 · 휴대폰 끝자리<select class="select" name="driver" required><option value="">전용 계정 선택</option>${drivers.filter(d=>d.active&&d.id!==run?.driver).map(d=>`<option value="${esc(d.id)}">${esc(driverName(d))}</option>`).join('')}${run?'<option value="remove">배정 해제</option>':''}</select></label><p>배정하면 해당 기사가 전용 앱에서 이 차량의 VIN과 운송 구간을 볼 수 있습니다.</p>`,
+   `<label>기사명 · 휴대폰 끝자리<select class="select" name="driver" required><option value="">전용 계정 선택</option>${drivers.filter(d=>d.active&&d.id!==run?.driver&&d.name!=='테스트'&&!d.name.endsWith('(상용 테스트)')).map(d=>`<option value="${esc(d.id)}">${esc(driverName(d))}</option>`).join('')}${run?'<option value="remove">배정 해제</option>':''}</select></label><p>사전 배정한 기사에게 차대번호와 구간이 표시됩니다. 현장에서 다른 기사가 촬영 후 출발을 확정하면 실제 기사로 변경하고 이력을 남깁니다.</p>`,
    f=>row.vin+' · '+(f.driver==='remove'?'배정을 해제할까요?':driverName(roster.get(f.driver))+' 기사에게 배정할까요?'),
    f=>({action:f.driver==='remove'?'unassign':'assign',truck:row.id,revision:row.revision,run:run?.rev,driver:f.driver==='remove'?null:f.driver}),reload);
  }
@@ -87,7 +87,8 @@ export function truckDesk(view,reload){
   if(!available)return '조회 미확인';
   const run=runs.get(row.id);
   const lock=run?.start||row.stages?.운송||row.stages?.도착;
-  return `${esc(driverName(roster.get(run?.driver)))}${run?.start?'<br>출발 '+time(run.start):''}${run?.end?'<br>도착 '+time(run.end):''}${lock?'':`<br><button class="btn btn-sm" data-crew="${esc(row.id)}">${run?'배정 변경':'기사 배정'}</button>`}`;
+  const who=run?(run.start?'실운송 · ':'사전 배정 · ')+driverName(roster.get(run.driver)):lock?'기사 보고 없음':'현장 상차 대기';
+  return `${esc(who)}${run?.start?'<br>출발 '+time(run.start):''}${run?.end?'<br>도착 '+time(run.end):''}${lock?'':`<br><button class="btn btn-sm" data-crew="${esc(row.id)}">${run?'배정 변경':'사전 배정'}</button>`}`;
  },bind(rows){
   view.querySelectorAll('[data-crew]').forEach(b=>b.onclick=()=>assign(rows.find(r=>r.id===b.dataset.crew)));
   view.querySelectorAll('[data-bl-edit]').forEach(b=>b.onclick=()=>changeBl(rows.find(r=>r.id===b.dataset.blEdit),reload));

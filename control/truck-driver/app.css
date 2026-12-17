@@ -16,3 +16,10 @@ small{font-size:13px;color:#436079}span{border-radius:7px;padding:5px 8px;font-s
 .vin{font:700 clamp(15px,4.5vw,20px)/1.4 ui-monospace,monospace;letter-spacing:.02em;color:#18324c}
 #status:not(:empty){position:sticky;bottom:8px;padding:13px 15px;border:1px solid #d4af6e;border-radius:10px;background:#fff6df;color:#68400b;font-size:15px}
 [hidden]{display:none!important}p,b,small{overflow-wrap:anywhere}
+.port{padding:16px;background:#e3f0ff;border-radius:12px;color:#12375e}
+.port p{font-size:20px;font-weight:700;margin:4px 0;color:#0c508c}
+.port small{display:block}.training,.handover{background:#fff3d8;color:#794205;padding:14px;border-radius:10px}
+.row span{flex-shrink:0}.row h2{min-width:0;overflow-wrap:anywhere}
+summary{cursor:pointer;color:#165e93;font-weight:700;padding:12px 0}
+details{margin:16px 0}#scan{min-height:56px;font-size:18px}
+.match #cancel-preview{color:#284b60;background:transparent;border:1px solid #a1b9c0;margin-top:8px}
