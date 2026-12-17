@@ -1156,3 +1156,25 @@ body.auth-mode .main{min-height:100vh}
 .dh-office [data-ledger] h3{margin:16px 0 8px}
 .dh-office [data-refresh],.dh-office [data-more]{border:1px solid #b8cfe1;color:#104f84;background:#f4f9ff;margin-top:10px}
 @media(max-width:860px){.dh-office .dh-admin-grid{grid-template-columns:1fr}.dh-office{padding:12px}}
+
+.rw-admin{font-variant-numeric:tabular-nums;min-width:0;max-width:100%;overflow-wrap:anywhere;color:#173652}
+.rw-admin .rw-head,.rw-admin .rw-switch,.rw-admin form,.rw-admin form fieldset,.rw-admin [data-range]{display:flex;flex-wrap:wrap;align-items:end;gap:12px}
+.rw-admin .rw-head{align-items:center}.rw-admin .rw-head h2,.rw-admin .rw-head h3{margin:0 auto 0 0}
+.rw-admin .rw-switch{padding:16px 0;border-bottom:1px solid #c6d6e6;margin-bottom:18px}
+.rw-admin .rw-totals,.rw-admin .rw-rules{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(195px,100%),1fr));gap:12px;width:100%}
+.rw-admin .rw-totals>div,.rw-admin .rw-rules>div,.rw-admin .rw-pay{padding:15px;border-radius:12px;background:#f0f6fc;border:1px solid #d3e2f0;display:grid;gap:6px;align-content:start;min-width:0}
+.rw-admin .rw-totals strong{display:block;color:#11426c;font-size:22px}
+.rw-admin .rw-table{max-width:100%;overflow:auto;max-height:61vh}
+.rw-admin .rw-table table{min-width:630px;width:100%}
+.rw-admin .rw-table :is(th,td){text-align:left;padding:9px;white-space:normal;max-width:330px}
+.rw-admin label{font-size:14px;color:#143453;display:block;min-width:0}
+.rw-admin input:not([type=checkbox]),.rw-admin select{display:block;max-width:100%;min-width:0;width:auto;padding:8px;border:1px solid #9cb5ce;border-radius:8px;background:white}
+.rw-admin .rw-rules input[type=number]{width:100%}
+.rw-admin .rw-rules input[type=checkbox],.rw-admin input[type=checkbox]{display:inline;width:19px;height:19px;min-height:0;accent-color:#1265aa;vertical-align:middle}
+.rw-admin .rw-rules small{color:#46617c}.rw-admin .rw-rules label:first-child{font-weight:750}
+.rw-admin form fieldset{width:100%;border:0;padding:0;min-width:0;margin:0}
+.rw-admin .rw-pay,.rw-admin form{margin:14px 0}
+.rw-admin summary{cursor:pointer;padding:12px 0;color:#095fa3;font-weight:720}
+.rw-admin button:disabled{opacity:.55;cursor:not-allowed}
+.rw-admin .rw-bad,.rw-admin .rw-ok{padding:12px;background:#fff1e7;color:#963810;border-radius:10px;margin:10px 0}
+.rw-admin .rw-ok{background:#ddf7ee;color:#07513c}

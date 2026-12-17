@@ -20,14 +20,14 @@ export async function renderHub(view,{page,demo,signal,onDirty}){
  const call=p=>demo?Promise.resolve(example(p.op)):rpc('mm_driver_hub',{p});
  const active=()=>view.isConnected&&!signal.aborted;
  const box=make(view,'section','','dh');
- make(box,'h1',({tips:'기사 정보 게시판',credits:'내 포인트',learning:'교육·자격 증빙'})[page]);
+ make(box,'h1',({tips:'기사 정보 게시판',credits:'운행 리워드',learning:'교육·자격 증빙'})[page]);
  const loading=make(box,'p','자료를 확인하고 있습니다.');loading.setAttribute('role','status');
  try{
-  const data=await call({op:page});
+  const data=await call({op:page==='credits'&&!demo?'wallet':page});
   if(!active())return;
   loading.remove();
   if(page==='tips')return tips(box,data);
-  if(page==='credits')return credits(box,data,call);
+  if(page==='credits')return demo?credits(box,data,call):wallet(box,data,call,active);
   learning(box,data,{call,onDirty,signal,demo,active});
  }catch(e){
   if(!active())return;
@@ -59,7 +59,7 @@ function credits(box,data,call){
  const balance=make(box,'div','','dh-wallet');
  make(balance,'span','정산 가능');make(balance,'strong',num(data.balance)+' P');
  make(balance,'span','누적 적립 '+num(data.balance+data.settled)+' P · 누적 정산 '+num(data.settled)+' P');
- make(box,'p','관리자가 등록한 포인트입니다. 월별 평가 점수와 운송료 정산은 별도로 관리합니다.','muted');
+ make(box,'p','체험용 예시로 실제 적립·지급은 없습니다.','muted');
  make(box,'h2','적립·정산 내역');
  const items=make(box,'div'),more=make(box,'button','이전 내역 보기','secondary'),err=make(box,'p');
  function draw(rows){
@@ -158,4 +158,93 @@ function learning(box,data,{call,onDirty,signal,demo,active}){
   }catch(err){msg.textContent=err.message||'제출 실패 · 연결을 확인하세요.'}
   finally{fields.disabled=false}
  };
+}
+
+const won=n=>num(n)+'원';
+const localMonth=d=>new Date(d).toLocaleDateString('sv-SE',{timeZone:'Asia/Seoul'}).slice(0,7);
+const names=['check','read','vin','trip','notice','study','doc','goal','idea'];
+export async function attachReward(content,orders,day,active,open){
+ const r=await rpc('mm_driver_hub',{p:{op:'wallet',day}});
+ if(!active()||!r?.ready)return;
+ const card=document.createElement('div');card.className='rw-quick';
+ const link=make(card,'button','이번 달 적립 '+won(r.total)+'  ·  지급 예정 '+won(r.pending)+'  〉','rw-link');
+ link.onclick=open;
+ const next=orders.filter(x=>x.scope&&!r.done.includes(x.id)&&!x.departedAt);
+ if([r.today,r.tomorrow].includes(day)&&next.length&&r.reading){
+  const btn=make(card,'button','배차 확인 · '+next.length+'대','rw-ack');
+  const hint=make(card,'small','아래 운송지와 차량을 모두 확인한 뒤 눌러주세요.');
+  hint.setAttribute('role','status');
+  btn.onclick=async()=>{
+   if(!active()){hint.textContent='운송일을 조회해 주세요.';return}if(btn.disabled)return;
+   if(!confirm(day+' 배차 '+next.length+'대의 차량과 도착지를 모두 확인하셨나요?\n출발 보고는 별도로 진행하세요.'))return;
+   btn.disabled=true;
+   try{
+    const response=await rpc('mm_driver_hub',{p:{op:'readCars',day,rows:next.map(({id,scope})=>({id,scope}))}});
+    if(!active())return;
+    btn.textContent='배차 확인 완료 · '+response.confirmed+'대';
+    hint.textContent='같은 차량은 중복 적립되지 않습니다. 적립 내역은 다음 집계에서 확인하세요.';
+   }catch{hint.textContent='확인 결과를 받지 못했습니다. 배차를 다시 조회해 주세요.';btn.disabled=false}
+  };
+ }else if(r.reading&&orders.length&&orders.every(x=>r.done.includes(x.id)))make(card,'small','배차 확인 완료 · '+orders.length+'대');
+ content.prepend(card);content.querySelector('#day')?.addEventListener('input',()=>{card.hidden=!active()});
+}
+function wallet(box,w,call,active){
+ const root=make(box,'div','','rw-wallet');
+ if(!w.eligible)make(root,'p','테스트 계정 또는 적립 대상 외 계정입니다.','rw-muted');
+ const picker=make(root,'label','조회 월','rw-picker'),select=make(picker,'select');
+ for(let y=w.current.slice(0,7);y>=localMonth(w.started);){
+  const op=make(select,'option',y.replace('-','년 ')+'월');op.value=y;
+  op.selected=y===w.month.slice(0,7);
+  const [a,b]=y.split('-').map(Number);y=new Date(Date.UTC(a,b-2,1)).toISOString().slice(0,7);
+ }
+ select.onchange=async()=>{
+  select.disabled=true;
+  try{
+   const data=await call({op:'wallet',month:select.value});
+   if(!active())return;
+   root.remove();wallet(box,data,call,active);
+  }catch{select.disabled=false;select.value=w.month.slice(0,7);make(picker,'small','조회 실패 · 다시 선택하세요.')}
+ };
+ const hero=make(root,'div','','rw-hero'),now=w.month===w.current;
+ make(hero,'span',(now?'이번 달':select.value)+' 적립'+(w.payment?.paid?' · 지급 완료':w.payment?.approved?' · 승인 완료':' · 승인 전'));
+ make(hero,'strong',won(w.total));
+ make(hero,'small',num(w.total)+' P  ·  1 P = 1원');
+ make(hero,'span','기본 '+won(w.base)+'  +  별도 보상 '+won(w.extra));
+ if(now){
+  const progress=make(hero,'progress');progress.max=w.ceiling||1;progress.value=Math.min(w.base,w.ceiling);progress.setAttribute('aria-label','월 기본 적립');
+  make(hero,'small','기본 월 상한 '+won(w.ceiling)+' · 남은 한도 '+won(Math.max(0,w.ceiling-w.base)));
+ }
+ make(hero,'span',w.payment?.paid?'지급 기록 '+when(w.payment.paid):'지급 예정일 '+(w.due||'미정'));
+ const stat=make(root,'div','','rw-money');
+ for(const [key,val] of [['승인 후 지급 예정',w.pending],['올해 지급 완료',w.year]]){
+  const el=make(stat,'div',key);make(el,'b',won(val));
+ }
+ make(root,'p','운송료·기사 평가와 별도로 관리합니다. 5분마다 집계하며, 승인 후 이체한 금액만 지급 완료로 표시합니다.','rw-muted');
+ make(root,'small','최근 집계 '+new Date(w.checked).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'}));
+ const panel=make(root,'details');make(panel,'summary','현재 적립 기준 보기');
+ for(const key of names){
+  const r=w.rules[key],item=make(panel,'div','','rw-line');make(item,'b',r.label);make(item,'span',r.on?won(r.amount)+(r.max?' ~ '+won(r.max):''):'중지');make(item,'small',r.unit+(['goal','idea'].includes(key)?' · 관리자 확인 후 별도 적립':''));
+ }
+ make(panel,'p','기준 변경 전 적립액은 그대로 유지됩니다. 교육·서류는 담당자 승인 후 반영됩니다.','rw-muted');
+ const tabs=make(root,'div','','rw-tabs'),list=make(root,'div');
+ const buttons=['적립 내역','지급 내역'].map((label,i)=>{
+  const b=make(tabs,'button',label);
+  b.onclick=()=>{
+   buttons.forEach((t,j)=>t.setAttribute('aria-pressed',i===j?'true':'false'));list.replaceChildren();
+   const rows=i?w.history:w.items;
+   if(!rows.length)make(list,'p',i?'아직 승인된 지급 내역이 없습니다.':'선택한 달에 적립 내역이 없습니다.');
+   let n=0;
+   const more=()=>{
+    for(const r of rows.slice(n,n+30)){
+     const row=make(list,'div','','rw-line');
+     make(row,'b',i?r.month.slice(0,7)+' 정산':r.label);
+     make(row,'span',r.voided?'취소':(i?'':'+')+won(r.amount));
+     make(row,'small',i?(r.paid?when(r.paid)+' 지급 완료':(r.due||'지급일 미정')+' 예정'):when(r.actual)+' · '+r.detail+(!r.voided&&r.amount<r.rate?' · 기본 상한 적용':''));
+    }
+    n+=30;
+    if(n<rows.length){const btn=make(list,'button','더 보기','secondary');btn.onclick=()=>{btn.remove();more()}}
+   };more();
+  };return b;
+ });
+ buttons[0].click();
 }

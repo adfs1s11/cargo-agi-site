@@ -2,7 +2,7 @@ import {icon} from './touch-controls.js';
 const pages=[
  ['orders','내 배차·운행','truck'],['daily','안전점검','shield'],['port','항작업','scan'],['gwangmyeong','테슬라 출고장','scan'],
  ['notices','공지함','bell'],['tips','정보 게시판','plan'],['tasks','내 할 일·결과','list'],['review','내 평가·사고','plan'],
- ['credits','내 포인트','money'],['learning','교육·자격 증빙','shield'],
+ ['credits','운행 리워드','money'],['learning','교육·자격 증빙','shield'],
  ['safety','장비 현황 조사','scan'],['reports','고장 신고','tool'],['photos','사진','camera'],
  ['credentials','내 서류·만료','list'],['registration','등록증 OCR','scan'],['freight','내 정산','money']
 ];

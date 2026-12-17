@@ -53,7 +53,7 @@ export default async function renderDriverAppAdmin(view){
  const role=workspaceProfile()?.role, admin=role==='admin';
  const sections={...baseSections,tips:'정보 게시판'};
  if(admin||role==='safety')sections.learning='교육·자격 증빙';
- if(admin)sections.credits='포인트 부여·정산';
+ if(admin)sections.credits='운행 리워드';
  const invoke=(action,payload={})=>workspaceRpc('tms_driver_admin',{p_action:action,p_payload:payload});
  let records=null, error='', loading=false, section='work';
  view.innerHTML=`<div class="driver-admin"><nav class="da-sections" aria-label="기사 앱 관리 업무">${Object.entries(sections).map(([key,label])=>`<button type="button" data-section="${key}">${label}</button>`).join('')}</nav><div class="da-body"></div></div>`;
