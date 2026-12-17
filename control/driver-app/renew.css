@@ -141,3 +141,19 @@ body:has(.driver-menu) .brand-inner>span:last-child{max-width:none;white-space:n
  .driver-group>div .menu-tile{flex-direction:row;min-height:49px;font-size:13px}
 }
 @media(max-width:355px){.driver-menu .quick-menu{gap:4px}.driver-menu .quick-menu .menu-tile{font-size:12px}}
+
+/* Gwangmyeong trip confirmation */
+.gm-route{min-width:0;overflow-wrap:anywhere}
+.gm-route .gm-steps{display:flex;gap:6px;margin:14px 0 10px;padding:0;list-style:none}
+.gm-route .gm-steps li{flex:1;background:#edf2f6;color:#4b5e71;padding:9px 2px;border-radius:9px;text-align:center;font-size:15px;font-weight:750}
+.gm-route .gm-steps .current{background:#0a4164;color:white}
+.gm-route .gm-steps .done{background:#ddf5ec;color:#126045}
+.gm-route [data-count]{text-wrap:balance;word-break:keep-all;color:#083e60;background:#e8f4ff;padding:12px;font-weight:750;border-radius:10px}
+.gm-route .gm-confirm{padding:14px;border:1px solid #bdd5e6;border-radius:14px;margin:12px 0;background:#fff}
+.gm-route .gm-confirm strong{font-size:19px;color:#11344d}
+.gm-route .gm-confirm ol{margin:12px 0;padding-left:26px;font:600 16px/1.9 monospace;color:#163b57}
+.gm-route button[data-refresh]{color:#1e5577;background:#fff;border:1px solid #bccfdc;margin:10px 0}
+.gm-route [role=status]:not(:empty){font-weight:700;color:#764209;background:#fff3d9;border-radius:10px;padding:12px}
+.gm-route .camera-action:has(:disabled){opacity:.45;pointer-events:none}
+.gm-route fieldset{min-width:0;scroll-margin-top:80px}
+.gm-route [data-trips] summary{color:#086145;font-weight:700;padding:10px 0}

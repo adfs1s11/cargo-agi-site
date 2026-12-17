@@ -5,9 +5,9 @@ const pages={
  finance:['sale-parties','purchase-parties','dashboard','settlement','sale-rates','purchase-rates'],
  executive_dashboard:['executive'],
  executive:['executive','dashboard','destination-regions'],
- dispatch:['partner-orders','dispatch-advice','port-import','port-export','dispatch-reference','monthly-history','load-efficiency','dashboard','destination-regions','driver-notices','driver-app-admin','board','schedule','formation','assign','engine','drivers','equipment','products','evaluation','customer-share','commercial-trucks','commercial-volvo','mobile','m/dispatch','m/agent'],
+ dispatch:['partner-orders','mail-flags','dispatch-advice','port-import','port-export','dispatch-reference','monthly-history','load-efficiency','dashboard','destination-regions','driver-notices','driver-app-admin','board','schedule','formation','assign','engine','drivers','equipment','products','evaluation','customer-share','commercial-trucks','commercial-volvo','mobile','m/dispatch','m/agent'],
  safety:['equipment','destination-regions','driver-notices','driver-app-admin','vehicle-safety','driver-safety','drivers','safety','incidents','mobile','m/safety'],
- settlement:['sale-parties','purchase-parties','port-import','port-export','port-closing','sale-closing','purchase-closing','dashboard','destination-regions','board','settlement','sale-rates','purchase-rates','drivers','products'],
+ settlement:['sale-parties','mail-flags','purchase-parties','port-import','port-export','port-closing','sale-closing','purchase-closing','dashboard','destination-regions','board','settlement','sale-rates','purchase-rates','drivers','products'],
 };
 export const knownRole=role=>role==='admin'||Object.hasOwn(pages,role);
 let forwardingMode=null;
@@ -22,7 +22,7 @@ export function setStaffMenuProfile(profile){
 function restricted(role,page){
  if(role!==menuOwner||!blockedMenus.size||['admin','field_inspector','executive_dashboard'].includes(role)||page==='work-menu')return false;
  const main=['assign','engine'].includes(page)?'formation':page?.startsWith('m/')?'mobile':page;
- return blockedMenus.has(main);
+ return blockedMenus.has(main)||(main==='mail-flags'&&blockedMenus.has(role==='settlement'?'sale-closing':'dispatch-reference'));
 }
 export function canOpenPage(role,page){
  return roleAllowsPage(role,page)&&!restricted(role,page);

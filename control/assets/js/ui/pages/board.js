@@ -1,3 +1,14 @@
+function gmPhase(g){
+  if(!g)return '';
+  if(g.phase==='loaded')return '상차 완료 · 출발 대기 · '+g.name+' / '+g.plate+' · '+g.count+'대';
+  if(g.phase==='departed')return '배차 확정 · 운송 중';
+  if(g.phase==='arrived')return '도착 완료';
+  return g.request?'실상차 · 점검 완료':'사전 배정 · 상차 대기';
+}
+function gmReceipt(g){
+  const label={waiting:'발송 대기',sending:'발송 중',check:'발송 확인 필요',sent:'발송 접수',cancelled:'취소'};
+  return g?.run?[gmPhase(g),new Date(g.time).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'}),g.loadMail&&'상차 메일 '+label[g.loadMail],g.arrivalMail&&'도착 메일 '+label[g.arrivalMail]].filter(Boolean).join(' · '):'';
+}
 import {matchMany} from '../../core/multi-search.js';
 import {reviewVersion,setupSheetWatch} from '../board-sheet-watch.js';
 import {directoryDrivers} from '../../core/driver-directory.js';
@@ -712,7 +723,7 @@ export default async function renderBoard(view, ctx = {}) {
       case 'route': return `<td title="${esc([r.origin,r.destination].join(' → '))}"><div class="muted">${hl(r.origin||'-',ui.q)}</div><b>→ ${hl(r.destination||'-',ui.q)}</b></td>`;
       case 'yard': return '<td>'+yard.slot(r)+'</td>';
       case 'vehicle': return `<td title="${esc([r.model,r.vin].filter(Boolean).join(' · '))}"><div class="small ellipsis layout-max-width-180px-ce4214">${esc(r.model || '-')}</div><div class="tiny muted mono ellipsis layout-max-width-180px-ce4214">${hl(r.vin || '', ui.q)}</div></td>`;
-      case 'driver': { const links=fleetLinks.dispatch(r);const marker=!r.driver&&!r.driverId&&!r.manualAssignmentClearedAt&&r.status==='normal'&&(sheetMarkers.get(r.date)?.get(r.id)||(r.sourceAssignmentMarker&&'등록 시 '+r.sourceAssignmentMarker));return `<td title="${esc([r.driver,r.vehicleNo].filter(Boolean).join(' · '))}">${record?.kind==='held'?`<span class="badge amber">자료 확인</span><div class="tiny muted">${esc(record.reason)}</div>`:record?.kind==='excluded'?'<span class="badge gray">집계 제외</span>':record?.kind==='assigned'?`<div class="t-title">${hl(driverDisplayName(r.driver),ui.q)}</div>${carrierAssigned(r)?'<span class="badge blue">업체 의뢰 · 실기사 입력 대기</span>':''}<div class="tiny muted mono">${esc(r.vehicleNo||'-')}</div>${plan?`<span class="badge blue">${plan.formation?'편성 확정':'가배차 확정'}</span>`:''}`:`<span class="badge amber">${esc(reviewBasis?(reviewLabels[queueReason(r)]||'기사 섭외 필요'):'대조 중')}</span>${marker?'<div class="tiny text-amber">'+esc(marker)+' · 실기사 대기</div>':''}${r.manualAssignmentClearedAt?'<div class="tiny text-amber">사용자 배차 해제</div>':''}`}${record?.duplicate?'<div class="tiny text-amber">동일 중복 · 대수 제외</div>':''}<div class="tiny muted">${group?`${group.turn}회전 · 묶음 ${nf(group.units)}대`:'회전·차량 정보 확인'}</div>${r.gmLoad?'<span class="badge green">실상차 · 점검 완료</span>':'<span data-gm-plan="'+esc(r.id)+'">'+(gmBoard[r.id]?'사전 배정 · 상차 대기':'')+'</span>'}${links.issues.length?`<details class="op-link-check"><summary>현재 명부 대조 ${links.issues.length}건</summary>${links.issues.map(message=>`<div>${esc(message)}</div>`).join('')}<small>과거 배차의 기사·차량을 현재 명부로 자동 변경하지 않습니다.</small></details>`:''}</td>`;
+      case 'driver': { const links=fleetLinks.dispatch(r);const marker=!r.driver&&!r.driverId&&!r.manualAssignmentClearedAt&&r.status==='normal'&&(sheetMarkers.get(r.date)?.get(r.id)||(r.sourceAssignmentMarker&&'등록 시 '+r.sourceAssignmentMarker));return `<td title="${esc([r.driver,r.vehicleNo].filter(Boolean).join(' · '))}">${record?.kind==='held'?`<span class="badge amber">자료 확인</span><div class="tiny muted">${esc(record.reason)}</div>`:record?.kind==='excluded'?'<span class="badge gray">집계 제외</span>':record?.kind==='assigned'?`<div class="t-title">${hl(driverDisplayName(r.driver),ui.q)}</div>${carrierAssigned(r)?'<span class="badge blue">업체 의뢰 · 실기사 입력 대기</span>':''}<div class="tiny muted mono">${esc(r.vehicleNo||'-')}</div>${plan?`<span class="badge blue">${plan.formation?'편성 확정':'가배차 확정'}</span>`:''}`:`<span class="badge amber">${esc(reviewBasis?(reviewLabels[queueReason(r)]||'기사 섭외 필요'):'대조 중')}</span>${marker?'<div class="tiny text-amber">'+esc(marker)+' · 실기사 대기</div>':''}${r.manualAssignmentClearedAt?'<div class="tiny text-amber">사용자 배차 해제</div>':''}`}${record?.duplicate?'<div class="tiny text-amber">동일 중복 · 대수 제외</div>':''}<div class="tiny muted">${group?`${group.turn}회전 · 묶음 ${nf(group.units)}대`:'회전·차량 정보 확인'}</div><span data-gm-plan="${esc(r.id)}">${esc(gmPhase(gmBoard[r.id])||(r.gmLoad?'실상차 · 점검 완료':''))}</span>${links.issues.length?`<details class="op-link-check"><summary>현재 명부 대조 ${links.issues.length}건</summary>${links.issues.map(message=>`<div>${esc(message)}</div>`).join('')}<small>과거 배차의 기사·차량을 현재 명부로 자동 변경하지 않습니다.</small></details>`:''}</td>`;
       }
       case 'formation':return `<td>${group?`<b>${group.turn}회전 · 1배차</b><div class="tiny muted">전체 묶음 ${nf(group.units)}대 · ${esc(stopSummary(group.orders))} · ${group.confirmed?'편성 확정':'기록 기준 검토'}</div>${group.utilization==null?'<span class="tiny muted">과거 한도 기록 없음</span>':`<span class="tiny muted">적재 ${group.units}/${group.capacity}대 (${group.utilization}%)</span>`}`:'<span class="badge amber">편성 정보 미확인</span>'}</td>`;
       case 'count': return `<td class="num"><b>${dispatchUnits(r)?nf(dispatchUnits(r)):(esc(r.count??'')||'미입력')}</b></td>`;
@@ -876,8 +887,10 @@ export default async function renderBoard(view, ctx = {}) {
           <div class="side-title">배차 정보</div>
           ${kv('차대번호', `<span class="mono">${esc(r.vin || '-')}</span>`)}
           ${kv('차종', esc(r.model || '-'))}
-          ${r.gmLoad ? kv('광명 상차',esc((r.gmLoad.turn?r.gmLoad.turn+'회전 · ':'')+(r.gmLoad.method==='qr'?'기사 QR':'기사 명단 선택')+' · 상품차량 점검 완료 · '+new Date(r.gmLoad.at).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})))+kv('사전 배정 → 실제 기사',esc(r.gmLoad.plannedName+' → '+r.gmLoad.name)) : gmBoard[r.id]?kv('광명 상차',esc('사전 배정 · '+gmBoard[r.id].planned+' · 실물 확인 대기')):''}
-          ${r.gmLoad&&workspaceProfile()?.role==='admin'?'<button type="button" class="btn btn-sm" data-gm-undo="'+esc(r.id)+'" data-request="'+esc(r.gmLoad.request)+'">상차 보고 원복</button>':''}
+          ${r.gmLoad ? kv('광명 상차',esc((r.gmLoad.turn?r.gmLoad.turn+'회전 · ':'')+(r.gmLoad.method==='qr'?'기사 QR':'기사 명단 선택')+' · 상품차량 점검 완료 · '+new Date(r.gmLoad.at).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})))+kv('사전 배정 → 실제 기사',esc(r.gmLoad.plannedName+' → '+r.gmLoad.name)) : gmBoard[r.id]?kv('광명 상차',esc('사전 배정 · '+gmBoard[r.id].planned+(gmBoard[r.id].run?'':' · 실물 확인 대기'))):''}
+          ${gmBoard[r.id]?.run?kv('광명 운송',esc(gmReceipt(gmBoard[r.id]))):''}
+          ${gmBoard[r.id]?.phase==='loaded'&&workspaceProfile()?.role==='admin'?'<button type="button" class="btn btn-sm" data-gm-release="'+esc(gmBoard[r.id].run)+'">출발 전 상차 묶음 취소</button>':''}
+          ${r.gmLoad&&!r.gmLoad.departedAt&&workspaceProfile()?.role==='admin'?'<button type="button" class="btn btn-sm" data-gm-undo="'+esc(r.id)+'" data-request="'+esc(r.gmLoad.request)+'">상차 보고 원복</button>':''}
           ${kv('상품차량 위치',yard.slot(r))}
           ${kv('출발 / 도착', `${esc(r.origin || '-')} → ${esc(r.destination || '-')}`)}
           ${kv('대수 / 회전', `${dispatchUnits(r)?nf(dispatchUnits(r)):'대수 확인 필요'}${dispatchUnits(r)?'대':''} / ${Number(r.turn)>0?nf(r.turn)+'회전':'회전 미확인'}`)}
@@ -949,6 +962,12 @@ export default async function renderBoard(view, ctx = {}) {
         reveal.after(copy);
         setTimeout(()=>{copy.remove();number.textContent=mask;reveal.hidden=false;reveal.disabled=false;},30000);
       }catch{reveal.disabled=false;toast('전화번호 열람 기록을 확인하지 못했습니다. 다시 시도하세요.','warn');}
+    };
+    const release=root.querySelector('[data-gm-release]');
+    if(release)release.onclick=async()=>{
+      if(!confirm('이 차량을 포함한 상차 묶음 전체를 취소할까요? 사전 배정은 그대로 유지됩니다.'))return;
+      release.disabled=true;try{await workspaceRpc('mm_gm_cancel_load',{p_report:release.dataset.gmRelease});close?.();$('#board-read').click();}
+      catch(error){toast(error.message,'warn');}finally{release.disabled=false;}
     };
     const undo=root.querySelector('[data-gm-undo]');
     if(undo)undo.onclick=async()=>{
@@ -1691,7 +1710,7 @@ export default async function renderBoard(view, ctx = {}) {
           if(changed&&!hasPendingSupabase()&&!view.querySelector('input:focus,select:focus,textarea:focus')&&!ui.selected.size&&!vinBatch&&!document.querySelector('[aria-modal="true"],dialog[open]')){
             await renderBoard(view,{...ctx,refreshRange:true});return;
           }
-          gmBoard=snapshot;for(const el of view.querySelectorAll('[data-gm-plan]'))el.textContent=gmBoard[el.dataset.gmPlan]?'사전 배정 · 상차 대기':'';
+          gmBoard=snapshot;for(const el of view.querySelectorAll('[data-gm-plan]')){const g=gmBoard[el.dataset.gmPlan];el.textContent=gmPhase(g);el.className=g?.run?'badge '+(g.phase==='loaded'?'amber':'green'):'';}
           if(ui.split)renderSide(state.dispatch.find(r=>r.id===ui.selectedId));
         }
       }catch{/* Manual date lookup remains available. */}

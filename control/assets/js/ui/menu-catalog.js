@@ -15,6 +15,7 @@ export const catalog = [
       item('formation','배차 편성','route','가배차와 기사 추천을 검토하고 회전별 편성을 확정합니다.','?tab=packing')),
     task('협력사 오더 관리',item('partner-orders','협력사 오더 관리','truck','업체별 전달·회신·배차팀 확인 건을 조회합니다.')),
     task('협력사 계정 관리',item('partner-accounts','협력사 계정 관리','lock','협력사를 추가하고 업체별 계정과 소속 기사·운송차량을 확인합니다.')),
+    task('메일 특이사항',item('mail-flags','메일 특이사항','board','확인한 운송 변경과 마감 참고사항을 조회합니다.')),
     task('배차 참고자료',item('dispatch-reference','배차 참고자료','board','고정차량 순번표와 권역별 배정 조건을 확인합니다.')),
     task('고객 안내·배송 문자',
       item('notice-monitor','배정 문자 대시보드','chart','브랜드별 배차 마감, 알림, 자동 발송과 전달 결과를 확인합니다.'),
