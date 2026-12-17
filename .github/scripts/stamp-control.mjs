@@ -12,7 +12,7 @@ async function collect(dir){
   }
   return paths;
 }
-const apps=['assets','partner','driver-app','driver','customer','truck-customer','review','supabase-pilot'];
+const apps=['assets','partner','driver-app','truck-driver','driver','customer','truck-customer','review','supabase-pilot'];
 const paths=[join(root,'index.html'),join(root,'sw.js'),...(await Promise.all(apps.map(app=>collect(join(root,app))))).flat()].sort();
 const digest=createHash('sha256');
 for(const path of paths){

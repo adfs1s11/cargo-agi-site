@@ -142,7 +142,7 @@ if (!cacheList) throw Error('Could not validate service worker files.');
 const resources = JSON.parse(cacheList[1]);
 const tag=(await text(worker)).match(/const CACHE = CACHE_PREFIX \+ '(r-[\da-f]{16})'/)?.[1];
 if(!tag)throw Error('Missing deployment version');
-for(const prefix of ['','partner/','customer/','driver-app/','driver/','truck-customer/']){
+for(const prefix of ['','partner/','customer/','driver-app/','truck-driver/','driver/','truck-customer/']){
   const html=await text('control/'+prefix+'index.html');
   for(const [,ref] of html.matchAll(/(?:href|src)=["']([^"']+\.(?:js|css)(?:\?[^"']*)?)["']/g)){
     if(!ref.includes('://')&&!ref.endsWith('?v='+tag))throw Error('Application version mismatch '+ref);
