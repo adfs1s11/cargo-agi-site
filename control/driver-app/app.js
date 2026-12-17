@@ -16,6 +16,7 @@ import {scanPortPhoto} from './port-work.js?v=20261211-gm-load';
 import {ordersView,displayOrders,paintMatches} from './route-card.js';
 import {loadTool} from './lazy-tool.js';
 import {renderReview} from './my-review.js';
+import {renderHub} from './hub.js';
 import {renderSafetyPlans} from './safety-plans.js';
 import {renderDriverTasks} from './tasks.js?v=20261203-touch';
 import {taskNeedsInput,taskUnread} from './task-model.js';
@@ -101,6 +102,11 @@ function shell(){deliveryAdvice?.stop();if(page==='orders'&&data?.features?.orde
  else if(page==='daily'){const generation=epoch;renderDailyCheck(document.querySelector('#content'),{data,demo,onDirty:value=>{if(epoch===generation)dirty=value;}});}
  else if(page==='gwangmyeong'&&data&&!demo){registrationController=new AbortController();const generation=epoch;renderGwangmyeong(document.querySelector('#content'),{rpc:api.rpc,signal:registrationController.signal,onDirty:v=>{if(epoch===generation)dirty=v;}});}
  else if(page==='port'){renderPortWork(document.querySelector('#content'),{rpc:api.rpc,today:today(),esc});}
+ else if(['tips','learning','credits'].includes(page)){
+  registrationController=new AbortController();
+  const generation=epoch;
+  renderHub(document.querySelector('#content'),{page,demo,signal:registrationController.signal,onDirty:v=>{if(generation===epoch)dirty=v}});
+ }
  else if(page==='review'){renderReview(document.querySelector('#content'),{demo,today:today(),request:api.myReview});}
  else if(page==='freight'){renderFreight(document.querySelector('#content'),{rpc:api.rpc,demo,today:today()});}
  else if(page==='tasks'){const generation=epoch;renderDriverTasks(document.querySelector('#content'),{data,demo,onDirty:value=>{if(generation===epoch)dirty=value;},onCount:result=>{if(generation===epoch)updateTaskIndicator(result);}}).catch(error=>{if(generation===epoch)alert(error.message);});}
@@ -117,7 +123,7 @@ async function renderOrders(){const seq=++orderRequest,day=date;orders=[];const 
  const shoot=content.querySelector('#shoot'),photo=content.querySelector('#vin-photo');
  shoot.onclick=()=>{if(active())photo.click()};
  const resetScan=()=>{answer.replaceChildren();paintMatches(content,orders)};
- content.querySelector('#day').addEventListener('input',()=>{resetScan();content.querySelector('#order-list').hidden=!active();shoot.disabled=!active()||!orders.length;content.querySelector('#run-count').hidden=!active();content.querySelector('#gate-panel').inert=!active()});
+ content.querySelector('#day').addEventListener('input',()=>{resetScan();content.querySelector('#find-vehicles').hidden=!active();content.querySelector('#order-list').hidden=!active();shoot.disabled=!active()||!orders.length;content.querySelector('#run-count').hidden=!active();content.querySelector('#gate-panel').inert=!active()});
  input.oninput=resetScan;
  const candidate=vin=>{input.value=vin;content.querySelector('#manual').open=true;content.querySelector('#compare').click();answer.scrollIntoView({block:'center'})};
  document.querySelector('#compare').onclick=()=>{if(!active()){alert('운송일을 조회한 뒤 비교하세요.');return;}const result=compareVin(document.querySelector('#vin').value,orders);paintMatches(content,orders,result.matches);document.querySelector('#vin-result').innerHTML=`<div class="${result.status}">${esc(result.message)}${(result.matches||[]).map(r=>`<p>${esc(r.origin)} → ${esc(r.destination)} · ${esc(r.position||'위치 미입력')}</p>`).join('')}</div>`;bindVinConfirmation(answer,result,async row=>{if(!active()||normalizeVin(input.value)!==normalizeVin(row.vin))throw Error('운송일과 VIN을 다시 확인하세요.');if(demo)demoTrips.set(day,{...demoTrips.get(day),vinCheckedAt:new Date().toISOString()});else await api.rpc('mm_driver_yard',{p_day:day,p_order:row.id,p_scope:row.scope,p_vin:normalizeVin(row.vin)});if(active()){const index=orders.indexOf(row);await renderOrders();if(generation===epoch&&seq+1===orderRequest&&orders[index]?.id===row.id)content.querySelector('[data-row="'+index+'"]')?.scrollIntoView({block:'center'});}},yardAvailable);};

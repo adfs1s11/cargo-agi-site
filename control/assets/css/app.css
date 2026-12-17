@@ -1129,3 +1129,30 @@ body.auth-mode .main{min-height:100vh}
 .zm details{border-top:1px solid #dce5ee;padding:10px 0}
 .zm summary{cursor:pointer;font-weight:700;color:#155795;line-height:1.8}.zm details p{margin:6px 0}
 @media(max-width:740px){.zm-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.zm-stats button{padding:9px}.zm-stats button:first-child{grid-column:span 2}.zm-stats strong{display:inline;margin-left:10px;font-size:20px}.zm-tools{gap:5px}}
+
+
+.driver-admin .da-sections{display:flex;gap:7px;flex-wrap:wrap}
+.driver-admin .da-sections button{flex:1 1 auto;min-height:44px;white-space:normal;word-break:keep-all}
+.dh-office{padding:20px;line-height:1.6;color:#183550}
+.dh-office .dh-admin-grid{display:grid;grid-template-columns:minmax(235px, .8fr) minmax(290px,1.2fr);gap:20px}
+.dh-admin-grid>div,.dh-office fieldset{min-width:0}
+.dh-office label{display:block;margin:10px 0;font-size:14px;font-weight:700;color:#163958}
+.dh-office :is(input:not([type=checkbox]),select,textarea){display:block;margin:5px 0 10px;width:100%;max-width:100%;padding:10px;border:1px solid #b9cbdd;background:white;font-size:15px;color:#143250;border-radius:9px;line-height:1.5}
+.dh-office fieldset{border:1px solid #d7e3ed;border-radius:14px;padding:12px 16px;background:#f6faff}
+.dh-office textarea{height:auto;min-height:175px}
+.dh-office select[size]{height:auto;min-height:250px;overflow:auto}
+.dh-office option{padding:7px}
+.dh-office .dh-filters{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.dh-office .dh-filters select{width:auto}
+.dh-office .dh-filters input[type=search]{width:min(320px,100%)}
+.dh-office .dh-total{background:#103f69;color:white;padding:12px 16px;font-weight:700;border-radius:12px;font-size:18px}
+.dh-office .dh-post{display:grid;text-align:left;justify-items:start;justify-content:start;margin:6px 0;width:100%;white-space:normal;overflow-wrap:anywhere;min-height:62px;height:auto;line-height:1.5}
+.dh-office small{font-weight:500;color:#455f76}
+.dh-office .dh-line{padding:14px 0;border-top:1px solid #d8e4ef;overflow-wrap:anywhere}
+.dh-office .dh-line p{margin:5px 0}
+.dh-office .dh-line img{max-width:100%;max-height:70vh;object-fit:contain}
+.dh-office [role=status]:not(:empty){color:#154c7a;background:#e5f2ff;padding:10px;border-radius:9px}
+.dh-office [hidden]{display:none!important}
+.dh-office [data-ledger] h3{margin:16px 0 8px}
+.dh-office [data-refresh],.dh-office [data-more]{border:1px solid #b8cfe1;color:#104f84;background:#f4f9ff;margin-top:10px}
+@media(max-width:860px){.dh-office .dh-admin-grid{grid-template-columns:1fr}.dh-office{padding:12px}}
