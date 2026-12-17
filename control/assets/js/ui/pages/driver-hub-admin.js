@@ -105,7 +105,7 @@ function credits(host){
   const stale=Date.now()-Date.parse(b.checked)>900000;
   host.innerHTML=`<div class="rw-admin">
    <div class="rw-head"><h2>운행 리워드</h2><label>정산 월<input type="month" min="${new Date(b.started).toLocaleDateString('sv-SE',{timeZone:'Asia/Seoul'}).slice(0,7)}" max="${ym(b.current)}" value="${month}"></label><button class="btn" data-refresh>지금 집계</button></div>
-   <p>1 P = 1원 · 기본 상한 ${amt(b.ceiling)} · 지급 예정일 ${b.due||'미정'} · 최근 집계 ${esc(when(b.checked))}${stale?' · 집계 지연':''}</p>
+   <p>1 P = 1원 · 기본 상한 ${b.dailyCeiling==null?'':'일 '+amt(b.dailyCeiling)+' / '}월 ${amt(b.ceiling)} · 지급 예정일 ${b.due||'미정'} · 최근 집계 ${esc(when(b.checked))}${stale?' · 집계 지연':''}</p>
    <div class="rw-totals">${badge('적립 인원',b.people.filter(x=>x.base+x.extra>0).length+'명')}${badge('월 적립 합계',amt(all))}${badge('월 지급 예산',b.budget==null?'미설정':amt(b.budget))}${badge('지급 완료',amt(paid))}</div>
    ${over?'<p class="rw-bad">예산 '+amt(all-b.budget)+' 초과 · 예산을 검토할 때까지 승인을 보류합니다.</p>':''}
    <div class="rw-switch">${[['list','기사별 정산'],['settings','적립 기준 설정'],['plan','예산·지급일'],['history','변경 이력']].map(([k,l])=>`<button class="btn ${k===tab?'btn-primary':''}" aria-pressed="${tab===k}" data-rwtab="${k}">${l}</button>`).join('')}</div>
@@ -122,9 +122,9 @@ function credits(host){
   const b=board,locked=month!==ym(b.current);
   panel().innerHTML=`<h3>적립 업무와 금액</h3>
   <p>${locked?'현재 월로 이동하면 기준을 변경할 수 있습니다.':'저장 이후 완료하는 업무부터 적용합니다. 기존 적립액은 유지합니다.'} 적용 시작 ${esc(when(b.effective))}</p>
-  <form><fieldset ${locked?'disabled':''}><label>기사 1인당 월 기본 상한 (원)${field('limit',b.ceiling,'월 상한',0)}</label>
+  <form><fieldset ${locked?'disabled':''}>${b.dailyCeiling==null?'':'<label>기사 1인당 일 기본 상한 (원)'+field('dailyLimit',b.dailyCeiling,'일 상한',0)+'</label>'}<label>기사 1인당 월 기본 상한 (원)${field('limit',b.ceiling,'월 상한',0)}</label>
   <div class="rw-rules">${keys.map(k=>{const r=b.rules[k];return `<div><label><input type="checkbox" name="on-${k}" ${r.on?'checked':''}> ${esc(r.label)}</label><small>${esc(r.unit)} · ${['goal','idea'].includes(k)?'상한 외':'기본'}</small><label>${k==='idea'?'최소':'금액'} (원) ${field(k,r.amount,r.label+' 금액')}</label>${k==='idea'?'<label>최대 (원) '+field('max',r.max,'개선 제안 최대 금액')+'</label>':''}</div>`}).join('')}</div>
-  <p>체크 해제 시 해당 업무의 신규 적립만 중지됩니다. 기본 상한을 0원으로 설정하면 모든 기본 적립을 중지합니다. 별도 보상은 각각 해제하세요.</p>
+  <p>체크 해제 시 해당 업무의 신규 적립만 중지됩니다. 일·월 상한 중 하나가 0원이면 기본 적립이 중지됩니다. 한국시간 자정 기준이며 월간 목표와 개선 제안은 두 상한에서 제외됩니다.</p>
   ${reason()}${button('기준 확인 후 저장')}</fieldset></form>`;
   $('form').onsubmit=e=>{
    e.preventDefault();const f=new FormData(e.target),rules={};const changes=[];
@@ -133,10 +133,11 @@ function credits(host){
     if(k==='idea'){x.max=+f.get('max');if(x.max<x.amount){flash('제안 보상 최대 금액을 확인하세요.',true);return}}
     if(r.on!==x.on||r.amount!==x.amount||r.max!==x.max)changes.push(r.label+' '+(x.on?'사용':'중지')+' '+amt(x.amount)+(x.max?' ~ '+amt(x.max):''));
    }
-   const ceiling=+f.get('limit');
+   const ceiling=+f.get('limit'),dailyCeiling=f.has('dailyLimit')?+f.get('dailyLimit'):undefined;
+   if(dailyCeiling!=null&&dailyCeiling!==b.dailyCeiling)changes.push('일 상한 '+amt(dailyCeiling));
    if(ceiling!==b.ceiling)changes.push('월 상한 '+amt(ceiling));
    if(!changes.length){flash('바뀐 항목이 없습니다.');return}
-   save('settings',{policy:b.policy,rules,ceiling,note:f.get('note')},changes.join('\n')+'\n저장 후 발생한 업무부터 적용할까요?');
+   save('settings',{policy:b.policy,rules,ceiling,dailyCeiling,note:f.get('note')},changes.join('\n')+'\n저장 후 발생한 업무부터 적용할까요?');
   };
  }
  function plan(){
@@ -172,7 +173,7 @@ function credits(host){
     ${!pay&&x.eligible&&enabled.length?`<details><summary>목표·제안 보상 추가</summary><form data-extra><label>보상 업무<select name="action">${enabled.map(k=>`<option value="${k}">${esc(board.rules[k].label)}</option>`).join('')}</select></label>
      <div data-range></div>${reason('기사에게 표시할 근거')}${button('별도 보상 등록')}</form></details>`:''}
     <div class="rw-pay">${!pay?`<p>다음 달 1일 00시 20분 이후 승인 가능합니다. 예산과 지급 예정일을 먼저 설정하세요.</p><button class="btn btn-primary" data-approve ${!r.total||month===ym(board.current)||!r.due?'disabled':''}>월 정산 승인</button>`:!pay.paid?`<p>실제 이체를 마친 뒤에만 지급 완료로 기록합니다. 이 화면에서는 송금되지 않습니다.</p><form data-payment><label>실제 이체 금액${field('amount',null,'이체 확인 금액')}</label>${reason('이체 확인 메모 (계좌번호 제외)')}<label><input type="checkbox" required> 이체 완료 확인</label>${button('지급 완료 기록')}</form><button class="btn" data-reopen>승인 취소</button>`:''}</div>
-    <h3>적립 근거 ${r.items.length}건</h3><div class="rw-table"><table><thead><tr><th>발생일</th><th>업무</th><th>근거</th><th>적립</th></tr></thead><tbody>${r.items.map(i=>`<tr><td>${esc(when(i.actual))}</td><td>${esc(i.label)}</td><td>${esc(i.detail)}</td><td>${i.voided?'취소':amt(i.amount)+(i.amount<i.rate?' (상한)':'')} ${!pay&&!i.voided&&['goal','idea'].includes(i.kind)?`<button class="btn" data-cancel="${i.id}">취소</button>`:''}</td></tr>`).join('')}</tbody></table></div>`;
+    <h3>적립 근거 ${r.items.length}건</h3><div class="rw-table"><table><thead><tr><th>발생일</th><th>업무</th><th>근거</th><th>적립</th></tr></thead><tbody>${r.items.map(i=>`<tr><td>${esc(when(i.actual))}</td><td>${esc(i.label)}</td><td>${esc(i.detail)}</td><td>${i.voided?'취소':amt(i.amount)+(i.amount<i.rate?' ('+({daily:'일 ',monthly:'월 ',both:'일·월 '}[i.limit_kind]||'')+'상한)':'')} ${!pay&&!i.voided&&['goal','idea'].includes(i.kind)?`<button class="btn" data-cancel="${i.id}">취소</button>`:''}</td></tr>`).join('')}</tbody></table></div>`;
    $('[data-back]').onclick=()=>{person=null;draw()};
    const form=$('[data-extra]');
    if(form){
@@ -191,7 +192,7 @@ function credits(host){
  function history(){
   panel().innerHTML='<h3>월별 처리 및 기준 변경 · 최근 60건</h3>'+board.history.map(e=>{
    const info=e.info||{},driver=board.people.find(t=>t.id===e.person);
-   const lines=info.rates?['상한 '+amt(info.before)+' → '+amt(info.after),...keys.map(k=>{const t=info.rates[k];return t.label+' · '+(t.on?'사용':'중지')+' '+amt(t.amount)+(t.max?' ~ '+amt(t.max):'')})]:[info.amount?amt(info.amount):info.due?amt(info.budget)+' · '+info.due:'',info.ref||''];
+   const lines=info.rates?['일 상한 '+(info.oldDaily==null?'미설정':amt(info.oldDaily))+' → '+(info.daily==null?'미설정':amt(info.daily)),'월 상한 '+amt(info.before)+' → '+amt(info.after),...keys.map(k=>{const t=info.rates[k];return t.label+' · '+(t.on?'사용':'중지')+' '+amt(t.amount)+(t.max?' ~ '+amt(t.max):'')})]:[info.amount?amt(info.amount):info.due?amt(info.budget)+' · '+info.due:'',info.ref||''];
    return `<details><summary>${esc(when(e.changed))} · ${esc(acts[e.op])} ${esc(driver?.name||'')}</summary><p>${esc(e.note||'월 정산 승인')} · ${esc(lines.join(' / '))}</p></details>`;
   }).join('')+(board.history.length?'':'<p>변경 내역이 없습니다.</p>');
  }

@@ -211,8 +211,16 @@ function wallet(box,w,call,active){
  make(hero,'small',num(w.total)+' P  ·  1 P = 1원');
  make(hero,'span','기본 '+won(w.base)+'  +  별도 보상 '+won(w.extra));
  if(now){
-  const progress=make(hero,'progress');progress.max=w.ceiling||1;progress.value=Math.min(w.base,w.ceiling);progress.setAttribute('aria-label','월 기본 적립');
-  make(hero,'small','기본 월 상한 '+won(w.ceiling)+' · 남은 한도 '+won(Math.max(0,w.ceiling-w.base)));
+  const meter=(title,amount,limit)=>{
+   make(hero,'small',title+' '+won(amount)+' / 상한 '+won(limit));
+   const progress=make(hero,'progress');
+   progress.max=limit||1;progress.value=Math.min(amount,limit);
+   progress.setAttribute('aria-label',title);
+  };
+  if(w.dailyCeiling!=null)meter('오늘 기본',w.dailyBase,w.dailyCeiling);
+  meter('월 기본',w.base,w.ceiling);
+  const left=Math.max(0,Math.min(w.ceiling-w.base,w.dailyCeiling==null?Infinity:w.dailyCeiling-w.dailyBase));
+  make(hero,'small',w.dailyCeiling==null?'월 남은 한도 '+won(left):'오늘 추가 적립 가능 '+won(left));
  }
  make(hero,'span',w.payment?.paid?'지급 기록 '+when(w.payment.paid):'지급 예정일 '+(w.due||'미정'));
  const stat=make(root,'div','','rw-money');
@@ -225,7 +233,7 @@ function wallet(box,w,call,active){
  for(const key of names){
   const r=w.rules[key],item=make(panel,'div','','rw-line');make(item,'b',r.label);make(item,'span',r.on?won(r.amount)+(r.max?' ~ '+won(r.max):''):'중지');make(item,'small',r.unit+(['goal','idea'].includes(key)?' · 관리자 확인 후 별도 적립':''));
  }
- make(panel,'p','기준 변경 전 적립액은 그대로 유지됩니다. 교육·서류는 담당자 승인 후 반영됩니다.','rw-muted');
+ make(panel,'p','기본 적립은 한국시간 기준으로 매일 자정과 매월 1일에 한도가 갱신됩니다. 월간 목표와 개선 제안은 한도 외 보상입니다. 기준 변경 전 적립액은 유지됩니다. 교육·서류는 담당자 승인 후 반영됩니다.','rw-muted');
  const tabs=make(root,'div','','rw-tabs'),list=make(root,'div');
  const buttons=['적립 내역','지급 내역'].map((label,i)=>{
   const b=make(tabs,'button',label);
@@ -239,7 +247,7 @@ function wallet(box,w,call,active){
      const row=make(list,'div','','rw-line');
      make(row,'b',i?r.month.slice(0,7)+' 정산':r.label);
      make(row,'span',r.voided?'취소':(i?'':'+')+won(r.amount));
-     make(row,'small',i?(r.paid?when(r.paid)+' 지급 완료':(r.due||'지급일 미정')+' 예정'):when(r.actual)+' · '+r.detail+(!r.voided&&r.amount<r.rate?' · 기본 상한 적용':''));
+     make(row,'small',i?(r.paid?when(r.paid)+' 지급 완료':(r.due||'지급일 미정')+' 예정'):when(r.actual)+' · '+r.detail+(!r.voided&&r.amount<r.rate?' · '+({daily:'일',monthly:'월',both:'일·월'}[r.limit_kind]||'기본')+' 상한 적용':''));
     }
     n+=30;
     if(n<rows.length){const btn=make(list,'button','더 보기','secondary');btn.onclick=()=>{btn.remove();more()}}
