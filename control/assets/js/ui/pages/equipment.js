@@ -1,3 +1,4 @@
+import {directoryOrder} from '../../core/directory-sort.js';
 import {matchMany} from '../../core/multi-search.js';
 import {cleanRegistrationFields,registrationValues} from '../../core/vehicle-registration.js';
 import {directoryPhotoField,bindDirectoryPhoto} from '../directory-photo-field.js';
@@ -133,7 +134,7 @@ export default function renderEquipment(view,ctx={}) {
     const structuralIncidents=new Set(state.incidents.filter(i=>i.structureEquipmentId&&i.status!=='closed').map(i=>i.structureEquipmentId));
     if(ui.attention)rows=rows.filter(e=>equipmentAlerts(e,todayStr()).some(a=>a.level===ui.attention)||(ui.attention==='structure'&&structuralIncidents.has(e.id)));
     if (q) rows = rows.filter((e) => matchMany(`${e.plateNo} ${e.model} ${e.driverName} ${fleetLinks.vehicle(e).name} ${equipmentStructure(e)}`.toLowerCase(), q));
-    rows.sort((a, b) => a.plateNo.localeCompare(b.plateNo, 'ko'));
+    rows=directoryOrder(rows,e=>e.plateNo,e=>e.driverName);
     filteredRows=rows;
     $('#cnt').textContent = `${rows.length}대`;
     const tbody = $('#tbody');

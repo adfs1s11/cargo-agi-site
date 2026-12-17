@@ -27,7 +27,7 @@ export default function renderSettlement(view, {rateSide = '', closingSide = ''}
     const params=new URLSearchParams(location.hash.split('?')[1]),selected=params.get('date');
     const workDay=/^20\d{2}-\d{2}-\d{2}$/.test(selected||'')?selected:state.workdate||todayStr();
     const month=workDay.slice(0,7);
-    view.innerHTML=pageHead(SIDE[closingSide]+' 마감',closingSide==='sale'?'거래처를 선택하고 기간 내 오더를 마감합니다.':'기사 또는 소속회사를 선택하고 기간 내 운송 건을 마감합니다.')+'<div data-closing-panel></div>';
+    view.innerHTML='<div data-closing-panel></div>';
     const filtered=closingSide==='sale'&&mayReadDayWork()&&['open','issues'].includes(params.get('todo'));
     if(filtered){const tasks=document.createElement('section');view.querySelector('[data-closing-panel]').before(tasks);showDayWork(tasks,workDay,params.get('todo'));}
     return renderPartyClosing(view.querySelector('[data-closing-panel]'),{month,side:closingSide,day:filtered?workDay:''});

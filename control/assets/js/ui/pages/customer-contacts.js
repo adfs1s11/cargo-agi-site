@@ -1,3 +1,4 @@
+import {directoryOrder} from '../../core/directory-sort.js';
 import {workspaceRpc} from '../../core/supabase-session.js';
 import {openModal,esc,confirmBox} from '../../core/utils.js';
 
@@ -5,7 +6,7 @@ export async function openCustomerContacts(grant,refresh) {
   const request=(p_action,fields={})=>workspaceRpc('mm_customer_contact_admin',{p_action,p_grant:grant.id,...fields});
   const status=await request('list');
   const link=new URL(grant.truck?'truck-customer/':'customer/',location.href);link.hash=new URLSearchParams({scope:grant.id}).toString();
-  const rows=status.accounts.map(a=>`<tr><td>${esc(a.name)}</td><td>•••• ${esc(a.last4)}</td>
+  const rows=directoryOrder(status.accounts,a=>a.name,a=>a.last4).map(a=>`<tr><td>${esc(a.name)}</td><td>•••• ${esc(a.last4)}</td>
     <td>${a.active?'사용 중':'중지됨'}</td><td>${a.active?`<button class="btn btn-sm btn-ghost" data-disable="${esc(a.login)}">중지</button>`:''}
     <button class="btn btn-sm btn-danger" data-delete="${esc(a.id)}">계정 삭제</button></td></tr>`).join('');
   openModal({onClose:()=>{if(refresh)void refresh();},title:grant.truck?'상용트럭 담당자 계정 설정':'고객 담당자 계정',sub:grant.label,size:'wide',body:`

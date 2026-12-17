@@ -1,3 +1,4 @@
+import {directoryOrder} from '../../core/directory-sort.js';
 import {matchMany} from '../../core/multi-search.js';
 import {workspaceProfile,workspaceRpc,issuePartnerAccount} from '../../core/supabase-session.js';
 
@@ -42,7 +43,7 @@ function companyFleet(group){
   for(const [key,rows] of listed){
     if(!registered.has(key))vehicles.push({plateNo:rows[0].vehicleNo,driver:rows.map(d=>d.name).join(', '),source:'기사 명부만'});
   }
-  return {drivers,vehicles};
+  return {drivers:directoryOrder(drivers,d=>d.name,d=>d.vehicleNo),vehicles:directoryOrder(vehicles,v=>v.plateNo)};
 }
 
 function detailTable(area,company,rows,mode){
@@ -158,11 +159,11 @@ export default async function render(view){
     const [names,rows,info]=await Promise.all([workspaceRpc('mm_partner_companies'),workspaceRpc('mm_partner_directory'),
       workspaceRpc('mm_partner_admin_fleet',{}, {timeoutMs:12000}).catch(()=>null)]);
     if(!body.isConnected)return;
-    companies=names;accounts=rows;
+    companies=directoryOrder(names);accounts=directoryOrder(rows,a=>a.email);
     fleet=new Map((info?.companies||[]).map(group=>[group.name,companyFleet(group)]));
-    find('#affiliations').replaceChildren(...(info?.suggestions||[]).map(n=>new Option(n,n)));
+    find('#affiliations').replaceChildren(...directoryOrder(info?.suggestions||[]).map(n=>new Option(n,n)));
     if(!info)status.textContent+=' 기사·차량 조회가 지연됩니다. 새로고침해 주세요.';
-    create.elements.company.replaceChildren(new Option('업체 선택',''),...names.map(n=>new Option(n,n)));
+    create.elements.company.replaceChildren(new Option('업체 선택',''),...companies.map(n=>new Option(n,n)));
     paint();
   }
   async function run(task){

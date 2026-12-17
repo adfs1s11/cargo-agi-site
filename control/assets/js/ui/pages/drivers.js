@@ -1,3 +1,4 @@
+import {directoryOrder} from '../../core/directory-sort.js';
 import {openDriverTransport} from '../driver-transport.js';
 import {matchMany} from '../../core/multi-search.js';
 import {gradeLabel} from '../../core/system-use.js';
@@ -130,11 +131,7 @@ export default function renderDrivers(view,ctx={}) {
     if(ui.metro)rows=rows.filter(d=>metroIds.has(d.id));
     if(ui.department)rows=rows.filter(d=>departmentMatch(d,ui.department)||fleetLinks.driver(d).vehicles.some(e=>departmentMatch(e,ui.department)));
     if (q) rows = rows.filter((d) => matchMany(`${d.name} ${affiliation(d)} ${d.phone} ${d.vehicleNo} ${d.type} ${(d.aliases || []).join(' ')}`.toLowerCase(), q));
-    rows.sort((a, b) => {
-      const sa = scoreMap.get(a.id)?.total || 0;
-      const sb = scoreMap.get(b.id)?.total || 0;
-      return sb - sa || a.name.localeCompare(b.name, 'ko');
-    });
+    rows=directoryOrder(rows,d=>driverIdentity(d.name,affiliation(d)).name,d=>affiliation(d),d=>d.vehicleNo);
     $('#cnt').textContent = `${rows.length}명`;
     const tbody = $('#tbody');
     if (!rows.length) {

@@ -43,6 +43,8 @@ export const catalog = [
       item('forwarding-settlement','매출·매입 정산','chart','포워딩 오더별 매출과 매입을 정리합니다.'),
       item('forwarding-advances','대납금 관리','chart','대신 지급한 비용과 회수 내역을 확인합니다.'))),
   group('rates','정산·마감',
+    task('거래처 관리',item('sale-parties','매출 거래처','users','사업자 정보 등록 · 배차판 거래처명 연결'),
+      item('purchase-parties','매입 거래처','users','운송회사·개인사업자 등록 · 소속 기사 연결')),
     task('운송 마감',item('port-closing','보세·수출운송 마감','chart','별도 운송 건의 매출과 매입을 개별 마감하고 주간 실적을 조회합니다.'),
       item('sale-closing','매출 마감','chart','매출처와 기간을 선택해 운송 건별로 마감합니다.'),
       item('purchase-closing','매입 마감','chart','기사 또는 소속회사별 지급 대상 건을 확인하고 마감합니다.')),

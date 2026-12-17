@@ -1,3 +1,4 @@
+import {directoryOrder} from '../core/directory-sort.js';
 import {matchMany} from '../core/multi-search.js';
 import {displayLoginIdentity,staffAccountId,TEST_ACCOUNT_DOMAIN} from '../core/test-account-identity.js';
 import {initNamedAccountForm} from '../../../supabase-pilot/staff-named-account-ui.js?v=327';
@@ -155,11 +156,12 @@ export async function mountStaffDirectory(root,{rpc,call,recover,initial}){
       refreshSelection();
     };
   }
+  const orderedMembers=()=>directoryOrder(data.members,r=>phones.get(r.id)?.person||r.name,r=>r.email);
   function mobileRows(){
     phoneList.replaceChildren();
     refreshSelection();
     if(!available){cell(phoneList.insertRow(),'인증 서버 응답을 확인한 뒤 새로고침하세요.').colSpan=5;return;}
-    for(const row of data.members.filter(m=>m.active&&(regularRoles.includes(m.role)||m.id===data.self&&m.role==='admin'))){
+    for(const row of orderedMembers().filter(m=>m.active&&(regularRoles.includes(m.role)||m.id===data.self&&m.role==='admin'))){
       const saved=phones.get(row.id),tr=phoneList.insertRow();
       const name=saved?.person||row.name;
       const pick=document.createElement('input');pick.type='checkbox';pick.disabled=!saved?.phone;
@@ -244,7 +246,7 @@ export async function mountStaffDirectory(root,{rpc,call,recover,initial}){
     if(!data)return;
     const term=search.value.trim().toLowerCase();
     const adminCount=data.members.filter(r=>r.role==='admin'&&r.active).length;
-    const visible=data.members.filter(r=>
+    const visible=orderedMembers().filter(r=>
       (!roleFilter.value||r.role===roleFilter.value)&&
       (!stateFilter.value||String(r.active)===stateFilter.value)&&
       matchMany(([r.name,displayLoginIdentity(r.email),phones.get(r.id)?.person,phones.get(r.id)?.org,phones.get(r.id)?.phone].join(' ')).toLowerCase(), term)
