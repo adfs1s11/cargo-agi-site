@@ -1,3 +1,4 @@
+import {openStaffMenuRights} from './staff-menu-rights.js';
 import {directoryOrder} from '../core/directory-sort.js';
 import {matchMany} from '../core/multi-search.js';
 import {displayLoginIdentity,staffAccountId,TEST_ACCOUNT_DOMAIN} from '../core/test-account-identity.js';
@@ -270,6 +271,14 @@ export async function mountStaffDirectory(root,{rpc,call,recover,initial}){
       const controls=cell(tr,'');
       const lastAdmin=row.role==='admin'&&row.active&&adminCount===1;
       controls.append(action('정보 수정',()=>edit(tr,row,lastAdmin),'btn-primary'));
+      if(regularRoles.includes(row.role)&&row.id!==data.self){
+        const permissions=action('메뉴 권한',()=>openStaffMenuRights({row,name:mobile?.person||row.name,roleLabel:label(row.role),rpc}),'btn-primary');
+        permissions.disabled=!row.active;
+        permissions.title=row.active?'기존 역할 안에서 메뉴를 선택합니다.':'중지된 계정은 재개 후 설정할 수 있습니다.';
+        controls.append(permissions);
+      }else if(['admin','field_inspector','executive_dashboard'].includes(row.role)){
+        const fixed=document.createElement('span');fixed.className='small muted';fixed.textContent='고정 권한';controls.append(fixed);
+      }
       if(row.active&&regularRoles.includes(row.role)&&mobile?.enrolled&&type!=='테스트'&&row.id!==data.self){
         controls.append(action('비밀번호 초기화 · 문자',()=>resetBySms(row,mobile),'btn-primary'));
       }

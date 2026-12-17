@@ -1080,3 +1080,25 @@ body.auth-mode .main{min-height:100vh}
  .pd-scroll th{z-index:2}
  .pd-scroll th:first-child{left:0;z-index:3}
 }
+
+/* Staff menu preferences, isolated to the permission dialog */
+.modal.staff-rights{width:min(840px,96vw);max-width:96vw;max-height:92dvh}
+.staff-rights .modal-body{overflow:auto;overscroll-behavior:contain}
+.staff-rights .rights-intro{border:1px solid #bdd8ee;border-radius:10px;background:#f2f8ff;color:#123d62;padding:14px;margin-bottom:16px}
+.staff-rights p{font-size:13px;line-height:1.6;margin:6px 0 0}
+.staff-rights .rights-group{min-width:0;margin:14px 0;padding:10px;border:1px solid #d2dfeb;border-radius:10px}
+.staff-rights legend{padding:0 6px;color:#153d5c;font-weight:750}
+.staff-rights .rights-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.staff-rights .rights-group label{font-size:14px;line-height:1.5;display:flex;align-items:center;gap:10px;margin:0;padding:10px;color:#40546b;background:#fff;border:1px solid #c4d1de;border-radius:7px;cursor:pointer;word-break:keep-all;overflow-wrap:anywhere}
+.staff-rights .rights-group label:has(:checked){background:#eef7ff;border-color:#82b6e0;color:#123f68}
+.staff-rights .rights-group label:focus-within{outline:3px solid #0862b4;outline-offset:1px}
+.staff-rights .rights-group input[type=checkbox]{accent-color:#0864aa;width:18px;height:18px;flex:0 0 18px;margin:0}
+.staff-rights .rights-group .rights-issue{margin-top:10px;border-left:4px solid #ae6600}
+.staff-rights .rights-group label:has(:disabled){color:#5c6978;background:#f4f5f8;cursor:default}
+.staff-rights .rights-group small{display:block;font-size:12px}
+.staff-rights [data-status]{font-weight:700;position:sticky;bottom:0;background:#fff;padding:8px 0;color:#164f82}
+.staff-rights .rights-warning{color:#a42f23}
+.staff-rights .modal-foot{flex-wrap:wrap;gap:7px}
+.staff-rights [data-restore]{margin-right:auto}
+.staff-rights [hidden],[data-crew-accounts][hidden]{display:none!important}
+@media(max-width:600px){.staff-rights .rights-options{grid-template-columns:1fr}.staff-rights .modal-foot{padding:10px}.staff-rights .modal-foot .btn{font-size:12px;padding:8px}.staff-rights .modal-body{padding:12px}}

@@ -1,6 +1,6 @@
 import {purgeWorkspaceCache} from './db.js';
 import {deviceId,canRemember,withDeviceLock,readDevice,writeDevice,activateDevice,forgetDevice,onDeviceChange,reserveWorkspaceSlot,releaseWorkspaceSlot} from './staff-device.js';
-import {knownRole} from './workspace-access.js';
+import {knownRole,setStaffMenuProfile} from './workspace-access.js';
 import {requestPasswordRecovery} from './password-recovery.js';
 import {loginIdentity} from './test-account-identity.js';
 const PROJECT='https://wlrtwatqcspdroraeuni.supabase.co',KEY='mmtc.supabase.operating.v1';
@@ -82,7 +82,7 @@ export function clearSupabaseSession(){
  if(owner){try{localStorage.removeItem('mmtc.sheet.connection.v1:'+owner);}catch{/* Storage can be blocked in private browsing. */}}
  const marker=sessionStorage.getItem('mmtc.supabase.cache');
  clearTimeout(deadlineTimer);clearTimeout(warningTimer);warnedDevice=null;
- generation++;session=null;profile=null;refreshing=null;
+ generation++;session=null;profile=null;setStaffMenuProfile(null);refreshing=null;
  for(const key of Object.keys(sessionStorage)){
    if(key===KEY||key==='mmtc.login.notice'||key==='mmtc.shared.session.v1'||key==='mmtc.admin.session.v1'||key.startsWith('mmtc.supabase.action.')||key.startsWith('mmtc.sheet.connection.v1:'))sessionStorage.removeItem(key);
  }
@@ -185,6 +185,7 @@ async function loadProfile(){
  }
  if(!p?.id)p=await workspaceRpc('tms_workspace_profile',{},options);
  if(!p?.id||!knownRole(p.role)||!p.accessRevision)throw Object.assign(Error('활성 직원 권한을 확인할 수 없습니다. 관리자에게 문의하세요.'),{code:'42501'});
+ setStaffMenuProfile(p);
  profile=p;
  return p;
 }
@@ -199,7 +200,7 @@ export async function initSupabaseSession(settings){
  if(session?.device&&(!Number.isFinite(session.deviceExpiresAt)||session.deviceExpiresAt!==session.deadline)){
    rememberRecoverySlot(session.user?.id,session.nonce);
    const oldDevice=session.device;
-   session=null;profile=null;generation++;
+   session=null;profile=null;setStaffMenuProfile(null);generation++;
    sessionStorage.removeItem(KEY);
    sessionStorage.removeItem('mmtc.supabase.cache');
    await forgetDevice(oldDevice);

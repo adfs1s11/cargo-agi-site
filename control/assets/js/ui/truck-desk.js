@@ -33,23 +33,25 @@ function changeBl(r,load){
 }
 
 export function truckDesk(view,reload){
- let drivers=[],roster=new Map(),runs=new Map(),available=false;
+ const trigger=view.querySelector('[data-crew-accounts]');
+ let canIssue=false,drivers=[],roster=new Map(),runs=new Map(),available=false;
  const status=view.querySelector('[data-crew-note]');
  async function refresh(){
-  available=false;
+  available=false;canIssue=false;if(trigger)trigger.hidden=true;
   try{
    const data=await rpc({action:'list'});
    drivers=directoryOrder(data.drivers,d=>d.name,d=>d.last);roster=new Map(drivers.map(d=>[d.id,d]));runs=new Map(data.runs.map(r=>[r.truck,r]));
-   available=true;
+   available=true;canIssue=admin()||data.canIssue===true;
+   if(trigger)trigger.hidden=!canIssue;
    status.textContent='기사 출발·도착 보고는 직원 단계 체크와 별도로 표시합니다. 보고 시각은 한국 기준입니다.';
   }catch{status.textContent='기사 배정·보고 조회 지연 · 새로고침해 주세요.';}
  }
  function accounts(){
   if(!available)return toast('새로고침으로 기사 계정을 확인하세요.','error');
-  if(!admin())return;
+  if(!canIssue)return;
   openModal({title:'상용트럭 기사 계정',sub:'상용트럭 전용 계정입니다. 일반 기사 앱과 별도로 관리합니다.',
    body:`<button class="btn btn-primary" data-create>신규 계정 발급</button><p role="status"></p>
-   <table class="data"><thead><tr><th>기사명 · 휴대폰 끝자리</th><th>관리</th></tr></thead><tbody>${drivers.map((d,i)=>`<tr><td>${esc(driverName(d))}</td><td><button class="btn btn-sm" data-reset="${i}">비밀번호 재설정</button> <button class="btn btn-sm" data-switch="${i}">${d.active?'중지':'재개'}</button></td></tr>`).join('')}</tbody></table>`,
+   <table class="data"><thead><tr><th>기사명 · 휴대폰 끝자리</th><th>관리</th></tr></thead><tbody>${drivers.map((d,i)=>`<tr><td>${esc(driverName(d))}</td><td>${admin()?`<button class="btn btn-sm" data-reset="${i}">비밀번호 재설정</button> <button class="btn btn-sm" data-switch="${i}">${d.active?'중지':'재개'}</button>`:(d.active?'사용 중':'중지')}</td></tr>`).join('')}</tbody></table>`,
    onMount(el,close){
     const done=async()=>{close();await reload();if(available&&status.isConnected)accounts();};
     function issue(d){
