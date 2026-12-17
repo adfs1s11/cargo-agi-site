@@ -125,6 +125,7 @@ function customersAllowed(){
   el('clear').disabled=!desk.canSend||!desk.sealed;
   el('seal-info').textContent=!desk.canSend?'마감·일괄 발송은 관리자와 지정된 배차 담당자만 가능합니다.':desk.sealed?(desk.automatic?'시스템 자동 마감':'확인자 '+desk.closedBy)+' · '+kst(desk.closedAt):!total?'운송 없음':desk.missing||desk.issues?'기사와 수신처를 확인하세요.':desk.changed?'배차·문안 또는 담당자가 변경됐습니다. 다시 마감하세요.':'기사 배정과 수신처를 확인한 후 마감하세요.';
   el('plan').textContent=desk.paused?'이 운송일의 예약 발송을 중지했습니다.':desk.autoSeal&&desk.enabled?'자동 마감 사용 중 · 전날 20시부터 21시까지 10분 간격으로 미완료 건을 확인합니다. 수동 해제·마감 후 변경 시 직접 재마감하세요.':desk.enabled?'수동 마감 후 예약 발송 · 운송 전날 20시까지 마감하세요.':'예약 꺼짐 · 관리자 설정 후 자동 알림과 발송이 시작됩니다.';
+  if(brand==='ZEEKR'&&desk.enabled&&desk.autoSeal&&!desk.paused)el('plan').textContent+=' 지커는 21시에 미배정이 남아도 배정과 요청서 수신처가 확인된 미발송 차량만 먼저 안내합니다.';
   const staff=id=>desk.staffNames?.[id]||(id?'재지정 필요':'미지정');
   if(desk.version)el('plan').textContent+='　1순위 '+staff(desk.one)+' · 2순위 '+staff(desk.two)+' · 관리자 '+staff(desk.owner);
   el('monitor').hidden=!desk.admin;
@@ -162,7 +163,7 @@ function customersAllowed(){
    if((request.enabled&&(!request.one||!request.two))||(request.one&&request.one===request.two)){
     el('center-info').textContent='예약 사용 시 1순위와 2순위에 서로 다른 두 명을 지정하세요.';return;
    }
-   text=(brands.get(ctx.brand)||ctx.brand)+' 설정을 저장할까요? 기존 마감은 재확인이 필요합니다.\n'+(request.autoSeal?'배송 전날 19시와 19시 30분에 확인합니다. 20시부터 21시까지 10분마다 미완료 상태를 재확인하고, 조건이 충족되면 배차를 자동 마감하고 미발송 전시장에 실제 유료 문자를 보냅니다.':request.enabled?'매일 내일 운송분을 19시부터 확인합니다. 20시 마감 완료 시 전시장 담당자에게 실제 유료 문자가 발송됩니다. 미완료 시 저장한 관리자에게 알립니다.':'자동 발송과 예약 알림을 끕니다.')+(request.templates.driver.phone?'\n고객 문자에 운송기사 휴대폰 번호를 표시합니다.':'');
+   text=(brands.get(ctx.brand)||ctx.brand)+' 설정을 저장할까요? 기존 마감은 재확인이 필요합니다.\n'+(request.autoSeal?'배송 전날 19시와 19시 30분에 확인합니다. 20시부터 21시까지 10분마다 미완료 상태를 재확인하고, 조건이 충족되면 배차를 자동 마감하고 미발송 전시장에 실제 유료 문자를 보냅니다.':request.enabled?'매일 내일 운송분을 19시부터 확인합니다. 20시 마감 완료 시 전시장 담당자에게 실제 유료 문자가 발송됩니다. 미완료 시 저장한 관리자에게 알립니다.':'자동 발송과 예약 알림을 끕니다.')+(ctx.brand==='ZEEKR'&&request.enabled&&request.autoSeal?'\n지커는 21시에 미배정이 남아도 기사와 수신처가 확인된 차량의 안내 문자를 발송합니다.':'')+(request.templates.driver.phone?'\n고객 문자에 운송기사 휴대폰 번호를 표시합니다.':'');
   }
   if(!confirm(text))return;
   const t=ticket;locked=true;
