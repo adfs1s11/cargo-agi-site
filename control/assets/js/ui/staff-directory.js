@@ -41,6 +41,7 @@ export async function mountStaffDirectory(root,{rpc,call,recover,initial}){
       <button type="button" class="btn" data-open="test">테스트 계정</button>
       <button type="button" class="btn" data-open="history">초대 내역</button>
     </div>
+    <p class="small muted">비밀번호 분실 시 해당 직원 행에서 ‘비밀번호 초기화 · 문자’를 누르세요. 현장검차 담당자는 <a href="./#/m/agent?task=yard" target="_blank" rel="noopener noreferrer">현장검차 전용 로그인</a>에서 아이디와 비밀번호만 사용합니다.</p>
     <p data-status role="status"></p><p data-error role="alert" class="text-danger"></p>
     <div class="staff-panel" hidden>
       <div class="row-between"><h3 data-title></h3><button type="button" class="btn btn-sm" data-close>닫기</button></div>
@@ -158,7 +159,7 @@ export async function mountStaffDirectory(root,{rpc,call,recover,initial}){
     phoneList.replaceChildren();
     refreshSelection();
     if(!available){cell(phoneList.insertRow(),'인증 서버 응답을 확인한 뒤 새로고침하세요.').colSpan=5;return;}
-    for(const row of data.members.filter(m=>m.active&&(m.role==='field_inspector'||regularRoles.includes(m.role)||m.id===data.self&&m.role==='admin'))){
+    for(const row of data.members.filter(m=>m.active&&(regularRoles.includes(m.role)||m.id===data.self&&m.role==='admin'))){
       const saved=phones.get(row.id),tr=phoneList.insertRow();
       const name=saved?.person||row.name;
       const pick=document.createElement('input');pick.type='checkbox';pick.disabled=!saved?.phone;
@@ -259,7 +260,7 @@ export async function mountStaffDirectory(root,{rpc,call,recover,initial}){
       title.className='t-title';
       if(mobile?.org){const org=document.createElement('div');org.className='small muted';org.textContent=mobile.org;title.append(org);}
       cell(tr,mobile?'010-****-'+mobile.phone.slice(-4)+(mobile.enrolled||identity.startsWith('mob_')?'':' · 기존 '+identity):identity);
-      cell(tr,mobile?.state||type);cell(tr,label(row.role));
+      cell(tr,row.role==='field_inspector'?'검차 아이디 · 문자 불필요':mobile?.state||type);cell(tr,label(row.role));
       const badge=document.createElement('span');
       badge.className='badge '+(row.active?'green':'gray');
       badge.textContent=row.active?'사용 중':'중지';
@@ -267,10 +268,13 @@ export async function mountStaffDirectory(root,{rpc,call,recover,initial}){
       const controls=cell(tr,'');
       const lastAdmin=row.role==='admin'&&row.active&&adminCount===1;
       controls.append(action('정보 수정',()=>edit(tr,row,lastAdmin),'btn-primary'));
+      if(row.active&&regularRoles.includes(row.role)&&mobile?.enrolled&&type!=='테스트'&&row.id!==data.self){
+        controls.append(action('비밀번호 초기화 · 문자',()=>resetBySms(row,mobile),'btn-primary'));
+      }
       if(!lastAdmin&&roles[row.role]){
         controls.append(action(row.active?'중지':'재개',()=>work(()=>update(row,row.name,row.role,!row.active)),row.active?'btn-danger':''));
       }
-      if(!mobile?.enrolled&&type==='이메일'&&row.active&&row.email?.includes('@')){
+      if(row.role!=='field_inspector'&&!mobile?.enrolled&&type==='이메일'&&row.active&&row.email?.includes('@')){
         controls.append(action('비밀번호 재설정 메일',()=>work(async()=>{
           if(confirm(identity+' 주소로 비밀번호 재설정 메일을 보낼까요?'))status.textContent=await recover(row.email);
         })));
@@ -285,6 +289,31 @@ export async function mountStaffDirectory(root,{rpc,call,recover,initial}){
     }
   }
 
+  function resetBySms(row,mobile){
+    const who=(mobile.person||row.name)+' · 010-****-'+mobile.phone.slice(-4);
+    if(busy||!confirm(who+'\n등록된 번호로만 재설정 코드를 보낼까요?\n문자 접수 시 기존 직원 로그인이 중지됩니다. 본인이 30분 안에 비밀번호 칸에 코드를 입력하고 문자 인증 후 새 비밀번호를 정해야 합니다.'))return;
+    return work(async()=>{
+      clearResults();
+      const args={target:row.id,revision:mobile.revision};
+      status.textContent=who+' · 문자 접수를 확인하고 있습니다.';
+      let result;
+      try{
+        result=await call('staff-reset-send',args);
+      }catch(e){
+        if(e.code==='42501'||[401,403].includes(e.status))throw e;
+        status.textContent='';
+        throw Error('문자 처리 결과를 확인할 수 없습니다. 다시 보내기 전에 새로고침 후 개인 변경 대기 여부를 확인하세요.');
+      }
+      const outcome={
+        accepted:'문자 접수 완료 · 30분 이내에 코드 입력 후 문자 인증과 새 비밀번호 설정이 필요합니다.',
+        stale:'직원 정보가 바뀌었거나 인증 중입니다. 최신 정보를 확인하세요.',
+        rejected:'문자 접수 실패 · 기존 비밀번호를 유지했습니다.',
+        limit:'요청 제한 · 2분 간격, 시간당 3회까지 가능합니다.'
+      };
+      status.textContent=who+' · '+(outcome[result?.state]||'접수 미확인 · 바로 재발송하지 말고 새로고침 후 변경 상태를 확인하세요.');
+      await load();
+    });
+  }
   async function update(row,name,role,active){
     if(!name||!role)throw Error('직원 이름과 권한을 입력하세요.');
     if(row.name===name&&row.role===role&&row.active===active){closeEditor();return;}
