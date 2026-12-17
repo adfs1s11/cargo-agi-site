@@ -728,7 +728,8 @@ export default async function renderBoard(view, ctx = {}) {
   const rowHtml = (r) => {
     const plan = overlay.get(r.id);
     const stage=operatingStage(ledger.byId.get(r.id),closingFlags.get(r.id));
-    const cls = ['op-row-'+stage.tone,stage.closed?'op-row-closed':'',r.status === 'cancelled' || r.status === 'notshipped' ? 'row-cancelled' : r.status === 'support' ? 'row-support' : '', ui.selectedId === r.id ? 'selected' : ''].filter(Boolean).join(' ');
+    const carrierWaiting = stage.key === 'assigned' && carrierAssigned(effectiveRow(r));
+    const cls = ['op-row-'+stage.tone,carrierWaiting?'op-row-carrier':'',stage.closed?'op-row-closed':'',r.status === 'cancelled' || r.status === 'notshipped' ? 'row-cancelled' : r.status === 'support' ? 'row-support' : '', ui.selectedId === r.id ? 'selected' : ''].filter(Boolean).join(' ');
     const cols = visibleCols();
     const name=[r.date,orderCustomer(r.customer),r.origin,'→',r.destination,r.vin].filter(Boolean).join(' ');
     return `<tr class="clickable ${cls}" data-id="${esc(r.id)}" tabindex="0" aria-label="${esc(name)} 배차 상세 열기" aria-keyshortcuts="Enter Space Shift+Space Alt+Enter">
