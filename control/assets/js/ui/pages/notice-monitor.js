@@ -1,4 +1,4 @@
-import {workspaceAction,workspaceProfile} from '../../core/supabase-session.js';
+import {workspaceAction,workspaceProfile,workspaceRpc} from '../../core/supabase-session.js';
 import {esc,confirmBox,BRANDS} from '../../core/utils.js';
 import {canonicalProductBrand} from '../../core/brand-policy.js';
 
@@ -63,6 +63,7 @@ export default async function render(view){
   <button class="btn btn-primary" data-refresh>조회</button><span role="status" data-status></span></div>
   <p>배송 전날 한국시간 기준 · 19:00 1차 → 19:30 2차 → 20:00 마감 및 배정 안내 → 미완료 시 21:00까지 10분 간격 재확인</p>
   <small>기사와 수신처를 확인한 뒤 한 번도 발송하지 않은 대상만 처리합니다. 마감 후 변경·직접 해제는 담당자가 다시 확인합니다. 테슬라는 자체 안내 대상입니다.</small></div>
+  <div class="card card-pad" data-delivery-quick></div>
   <div class="nd-summary"></div><div data-list></div>
   <small>차량 대수와 실제 발송 건수는 묶음 발송으로 다를 수 있습니다. 이 화면에서는 문자가 발송되지 않습니다. 화면을 열어 두면 1분마다 조회합니다.</small>`;
  const q=k=>root.querySelector('[data-'+k+']'),day=q('day'),scope=q('scope'),list=q('list'),status=q('status'),summary=root.querySelector('.nd-summary');
@@ -71,10 +72,23 @@ export default async function render(view){
  const initial=(args.get('source')==='kgm'?'kgm':'dispatch')+'/'+args.get('brand');
  if([...scope.options].some(x=>x.value===initial))scope.value=initial;
  const api=(mode,r,extra={})=>workspaceAction('showroom.notice',{mode,source:r.source,brand:r.brand,day:r.day,stage:'assigned',...extra});
+ let quickRun=0;
+ async function recent(){
+  const id=++quickRun,when=dateAt(0),pane=q('delivery-quick');
+  try{
+   const s=await workspaceRpc('mm_desk_activity',{p_day:when,p_section:'sms',p_offset:0},{timeoutMs:8000});
+   if(id!==quickRun||!root.isConnected)return;
+   const today=(s.deliveryRows||[]).filter(v=>v.stage==='assigned'&&v.brand==='ZEEKR'&&v.status==='delivered');
+   const texts=today.reduce((t,v)=>t+Number(v.n),0),cars=today.reduce((t,v)=>t+Number(v.vehicles),0);
+   const sent=s.rows.filter(v=>v.stage==='assigned'&&v.brand==='ZEEKR'&&v.status==='delivered').reduce((t,v)=>t+Number(v.n),0);
+   pane.innerHTML='<strong>지커 · 오늘 배송분 '+when+'</strong>　배정 문자 전달 완료 '+texts+'건 · '+cars+'대　/　오늘 발송한 전달 완료 문자 '+sent+'건　<button class="btn btn-sm" data-today-report>오늘 배송분 보기</button>　<a class="btn btn-sm" href="#/customer-share?tab=zmail&day='+day.value+'">요청 메일 대조</a>';
+   q('today-report').onclick=()=>{rolling=false;day.value=when;scope.value='dispatch/ZEEKR';load();};
+  }catch{if(id===quickRun)pane.textContent='오늘 지커 문자 이력 조회 지연 · 다시 조회하세요.';}
+ }
  let token=0,data=[],saving=false,timer,rolling=day.value===dateAt(1);
  async function load(){
   if(saving)return;
-  clearTimeout(timer);
+  clearTimeout(timer);recent();
   const run=++token,date=day.value;
   list.replaceChildren();summary.replaceChildren();data=[];
   if(!date||!day.validity.valid){status.textContent='배송일을 확인하세요.';return;}

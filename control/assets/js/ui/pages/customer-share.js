@@ -1,3 +1,4 @@
+import renderMail from './zeekr-mail.js';
 import {matchMany} from '../../core/multi-search.js';
 import {$,esc,openModal,confirmBox,toast,todayStr} from '../../core/utils.js';
 import {orderCustomer,partyKey} from '../../core/billing-names.js';
@@ -68,14 +69,14 @@ function bindCustomers(el){
 }
 
 export default function renderCustomerShare(view){
- const tabs={passenger:'승용차 조회 링크',truck:'상용트럭 조회 링크',showrooms:'배송 문자 발송',sms:'안내 방식 설정·문안 검토'};
+ const tabs={passenger:'승용차 조회 링크',truck:'상용트럭 조회 링크',showrooms:'배송 문자 발송',zmail:'운송 요청 메일 자동 대조',sms:'안내 방식 설정·문안 검토'};
  view.innerHTML='<div class="card card-pad layout-margin-bottom-16px-bf4a21"><div class="row" role="group" aria-label="고객 안내 종류" data-ui-layout="layout-gap-12px-b02502">'+Object.entries(tabs).map(([key,label])=>'<button class="btn" data-kind="'+key+'">'+label+'</button>').join('')+'</div></div>'+Object.keys(tabs).map(key=>'<section data-content="'+key+'" hidden></section>').join('');
- const loaded=new Set(),renderers={showrooms:renderShowrooms,truck:renderTruckShare,sms:renderDeliverySms,passenger:renderPassengerShare};
+ const loaded=new Set(),renderers={showrooms:renderShowrooms,zmail:renderMail,truck:renderTruckShare,sms:renderDeliverySms,passenger:renderPassengerShare};
  function select(key){
    for(const button of view.querySelectorAll('[data-kind]')){const active=button.dataset.kind===key;button.setAttribute('aria-pressed',String(active));button.classList.toggle('btn-primary',active);}
    for(const panel of view.querySelectorAll('[data-content]')){panel.hidden=panel.dataset.content!==key;if(!panel.hidden&&!loaded.has(key)){renderers[key](panel);loaded.add(key);}}
  }
- view.querySelectorAll('[data-kind]').forEach(button=>button.onclick=()=>{const key=button.dataset.kind;if(key==='showrooms'||new URLSearchParams(location.hash.split('?')[1]).get('tab')==='showrooms')location.hash='#/customer-share?tab='+key;else select(key);});
+ view.querySelectorAll('[data-kind]').forEach(button=>button.onclick=()=>{const key=button.dataset.kind;if([key,new URLSearchParams(location.hash.split('?')[1]).get('tab')].some(v=>['showrooms','zmail'].includes(v)))location.hash='#/customer-share?tab='+key;else select(key);});
  const requested=new URLSearchParams(location.hash.split('?')[1]).get('tab');select(Object.hasOwn(tabs,requested)?requested:'passenger');
 }
 function renderPassengerShare(view){

@@ -19,6 +19,7 @@ export const catalog = [
     task('고객 안내·배송 문자',
       item('notice-monitor','배정 문자 대시보드','chart','브랜드별 배차 마감, 알림, 자동 발송과 전달 결과를 확인합니다.'),
       item('customer-share','거래처 배차 안내','link','고객사·딜러 조회 링크를 관리하고 브랜드별 배송 문자 대상과 문안을 검토합니다.'),
+      item('customer-share','운송 요청 메일 자동 대조','link','지커 요청서의 하차지·수신처 변경과 누락·취소·회송을 확인합니다.','?tab=zmail'),
       item('customer-share','배송 문자 발송','link','브랜드와 배차 도착지를 연결하고 담당자에게 배정·출발을 안내합니다.','?tab=showrooms'),
       item('customer-share','GM 전시장 문자 안내','link','GM 운영 · GM 배차 도착지 담당자를 지정하고 배정·출발 문자를 보냅니다.','?tab=showrooms&brand=GM'),
       item('destination-regions','도착지·권역 전환표','route','도착지의 권역을 지정해 배차판과 고객 조회에 반영합니다.')),
