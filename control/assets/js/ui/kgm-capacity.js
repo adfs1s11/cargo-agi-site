@@ -1,3 +1,5 @@
+import {bandClass} from './kgm-display.js';
+import {loadSizes,manualRegions} from '../core/kgm-capacity.js';
 import {esc} from '../core/utils.js';
 import {ZONES,inventory,splitOrders,freeOrder,orderZone} from '../core/kgm-capacity.js';
 import {KGM_AVAILABILITY as AVAIL} from '../core/kgm-model.js';
@@ -27,6 +29,23 @@ const sum=arr=>arr.reduce((a,b)=>a+b,0);
 export function openCapacity(view,data,api){
  const day=data.day;
  let turn=api.turn||1,zone='',busy=false,dirty=false,prior,screen=api.zones?'zones':'split',regions,stats;
+ let manual=false;
+ const inputs=new Map();
+ const current=()=>inputs.get(turn)||{};
+ function matrix(){
+  return '<div class="kc-matrix"><table><thead><tr><th>권역 / 적재</th>'+loadSizes.map(n=>'<th>'+n+'대 적재</th>').join('')+'<th>트럭 / CAPA</th></tr></thead><tbody>'+
+   regions.map(r=>'<tr><th>'+r.zone+'</th>'+loadSizes.map(n=>'<td><input type="number" min="0" max="200" step="1" inputmode="numeric" placeholder="0" aria-label="'+r.zone+' '+n+'대 적재 트럭 대수" data-units="'+r.zone+'/'+n+'" value="'+(current()[r.zone]?.[n]||'')+'"></td>').join('')+
+   '<td><b>'+r.count+'대 / '+r.capacity+'대</b></td></tr>').join('')+'</tbody></table></div>';
+ }
+ function setManual(){
+  const counts={};
+  for(const el of all('[data-units]')){
+   if(!el.checkValidity()){el.reportValidity();return;}
+   const [key,limit]=el.dataset.units.split('/');
+   (counts[key]??={})[limit]=Number(el.value);
+  }
+  inputs.set(turn,counts);refresh();draw();
+ }
  const ids=api.ids?.length?api.ids:null;
  const dialog=document.createElement('dialog');
  dialog.className='kgm-workspace kgm-dialog kc-plan';
@@ -87,29 +106,47 @@ export function openCapacity(view,data,api){
    screen='split';body.onchange=null;draw();
   };
  }
- function refresh(){({regions,stats}=inventory(data,turn));}
+ function refresh(){({regions,stats}=inventory(data,turn));if(manual)regions=manualRegions(current());}
  function draw(){
   note('');
-  const {batches,left,counts,total,rank}=splitOrders(data,ids,regions);
+  const {batches,left,counts,total,rank}=splitOrders(data,ids,regions,manual);
   const shown=batches.filter(b=>!zone||b.zone===zone),n=sum(shown.map(b=>b.rows.length));
   const chosen=zone?counts[zone]:total;
   const remainder=left.filter(l=>!zone||l.zone===zone);
-  body.innerHTML=`<div class="kc-inline"><b>① 배차판 순서</b><span>→</span><b>② CAPA 묶음 확인</b><span>→</span><span>③ 기사 선택</span>
+  const free=inventory(data,turn).regions;
+  const awaiting=shown.filter(b=>{const slots=free.find(r=>r.zone===b.zone).slots,at=slots.indexOf(b.limit);if(at<0)return true;slots.splice(at,1);return false;}).length;
+  body.innerHTML=`<div class="kc-inline"><b>① ${manual?'전지역 코드순':'배차판 순서'}</b><span>→</span><b>② CAPA 묶음 확인</b><span>→</span><span>③ 기사 선택</span>
    <label>회전 <select data-cap-turn>${Array.from({length:20},(_,i)=>'<option value="'+(i+1)+'" '+(turn===i+1?'selected':'')+'>'+(i+1)+'회전</option>').join('')}</select></label>
    <button class="btn btn-sm" data-zones>차량 권역 · 가용 설정</button></div>
-   <p>${ids?'선택 '+ids.length+'대 중':'전체 배차 중'} 미편성 ${total}대 · 권역 안에서 배차 순서를 유지합니다. 가용 확인 전, 회전 미지정, 기편성, 운송 중·완료 회전은 제외합니다.</p>
+   <div class="kc-inline kc-method"><button class="btn" data-mode="fleet" aria-pressed="${!manual}">가용 차량 기준</button><button class="btn" data-mode="manual" aria-pressed="${manual}">장비 대수 직접 입력</button></div>
+   ${manual?'<p>적재 한도별 트럭 대수를 입력한 뒤 코드순으로 편성하세요. 지역순번 → 도착지순번 → 기존 순서로 묶습니다. 코드가 없는 건은 미편성으로 남습니다.</p>'+matrix()+'<div class="kc-inline"><button class="btn btn-primary" data-calc>기준 코드순 편성</button><button class="btn" data-clear>이번 회전 초기화</button><span data-prompt role="status">큰 장비부터 편성 · 기사 선택 시 등록된 가용 장비 확인</span></div>':''}
+   <p>${ids?'선택 '+ids.length+'대 중':'전체 배차 중'} 미편성 ${total}대 · ${manual?'기존 편성 및 운송 중·완료 건은 제외합니다.':'권역 안에서 배차 순서를 유지합니다. 가용 확인 전, 회전 미지정, 기편성, 운송 중·완료 회전은 제외합니다.'}</p>
    <div class="kc-inline"><button class="btn btn-sm" data-area="" aria-pressed="${!zone}">전체</button>
    ${ZONES.map(z=>`<button class="btn btn-sm" data-area="${z}" aria-pressed="${z===zone}">${z} ${counts[z]}대</button>`).join('')}
    <span>기타는 충청 · 강원 · 제주</span></div>
    <div class="kc-limits">${regions.filter(r=>ZONES.includes(r.zone)&&(!zone||zone===r.zone)).map(r=>`<div class="kc-line"><b>${r.zone}</b>
-    <span>가용 ${r.count}대 · CAPA ${r.capacity}대${r.held?' · 대기 '+r.held+'세트':''}${r.shortage?' · 가용 재확인 '+r.shortage+'세트':''}</span>
+    <span>${manual?"입력":"가용"} ${r.count}대 · CAPA ${r.capacity}대${r.held?' · 대기 '+r.held+'세트':''}${r.shortage?' · 가용 재확인 '+r.shortage+'세트':''}</span>
     <div>${r.slots.map((k,i)=>`<span class="kc-slot"><button aria-label="${r.zone} ${i+1}번째 앞당기기" data-swap="${r.zone}/${i}/-1" ${i?'':'disabled'}>‹</button><b>${k}대</b><button aria-label="${r.zone} ${i+1}번째 뒤로" data-swap="${r.zone}/${i}/1" ${i+1===r.slots.length?'disabled':''}>›</button></span>`).join('')||'<small>추가 편성 가능한 차량 없음</small>'}</div></div>`).join('')}</div>
    <p>숫자 양옆 화살표로 적재 한도 순서를 바꾸면 아래 묶음이 다시 나뉩니다. 각 묶음을 눌러 순번과 차대번호를 확인하세요.</p>
-   <div class="kc-batches">${shown.map((b,i)=>`<details><summary><strong>${i+1} · ${b.zone}</strong><b>${b.rows.length} / ${b.limit}대</b><span>${esc([...new Set(b.rows.map(o=>o.destination))].join(' → '))}</span></summary>
+   ${manual&&awaiting?`<p class="kc-short">${awaiting}묶음은 현재 같은 권역·회전·적재 한도의 가용 장비가 부족합니다. 미리보기 상태입니다. 장비 대수와 권역을 가용 현황에 맞춘 뒤 저장하세요.</p>`:""}<div class="kc-batches">${shown.map((b,i)=>`<details class="${bandClass(i+1)}"><summary><strong>${i+1} · ${b.zone}</strong><b>${b.rows.length} / ${b.limit}대</b><span>${esc([...new Set(b.rows.map(o=>o.destination))].join(' → '))}</span></summary>
     ${b.rows.map(o=>'<div>'+rank.get(o.id)+'번 · '+esc(o.model)+' · '+esc(o.chassis)+' · '+esc(o.destination)+'</div>').join('')}</details>`).join('')}</div>
    ${remainder.length?'<details class="kc-leftover"><summary><b>미편성 '+(chosen-n)+'대</b> · '+remainder.map(l=>l.zone+' '+l.rows.length+'대').join(' · ')+'　목록 보기</summary><p>가용 차량과 권역을 확인하거나 다음 회전에서 편성하세요. 코드 확인 건은 도착지·지역 코드를 먼저 확인하세요.</p>'+remainder.map(l=>l.rows.map(o=>'<p>'+l.zone+' · '+rank.get(o.id)+'번 · '+esc(o.model)+' · '+esc(o.chassis)+' · '+esc(o.destination)+'</p>').join('')).join('')+'</details>':''}
    ${!chosen?'<p>편성할 미배차 차량이 없습니다. 기존 묶음은 편성 세트에서 확인하세요.</p>':''}`;
-  foot.innerHTML=`<b>${turn}회전 · ${shown.length}묶음 ${n}대 · 미편성 ${chosen-n}대</b><button class="btn btn-primary" data-prepare ${n?'':'disabled'}>묶음 저장 후 기사 선택</button>`;
+  foot.innerHTML=`<b>${turn}회전 · ${shown.length}묶음 ${n}대 · 미편성 ${chosen-n}대</b><button class="btn btn-primary" data-prepare ${n&&shown.length<=200&&!(manual&&awaiting)?'':'disabled'}>묶음 저장 후 기사 선택</button>`;
+  if(shown.length>200)note('한 번에 최대 200묶음입니다. 권역별로 나누어 저장하세요.');
+  all('[data-mode]').forEach(b=>b.onclick=()=>{manual=b.dataset.mode==='manual';refresh();draw();});
+  if(manual){
+   q('[data-clear]').onclick=()=>{inputs.delete(turn);refresh();draw();};
+   q('[data-calc]').onclick=setManual;
+   for(const el of all('[data-units]')){
+    el.oninput=()=>{
+     q('[data-prompt]').textContent='입력 변경 · 기준 코드순 편성을 눌러 미리보기를 갱신하세요.';
+     all('[data-prepare],[data-area],[data-swap],[data-zones],[data-cap-turn],[data-mode]').forEach(n=>n.disabled=true);
+     all('.kc-batches,.kc-limits,.kc-leftover,.kc-short,footer b').forEach(n=>n.hidden=true);
+    };
+    el.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();setManual();}};
+   }
+  }
   q('[data-cap-turn]').onchange=e=>{turn=Number(e.target.value);refresh();draw();};
   q('[data-zones]').onclick=zones;
   all('[data-area]').forEach(b=>b.onclick=()=>{zone=b.dataset.area;draw();});

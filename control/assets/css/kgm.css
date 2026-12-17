@@ -158,3 +158,45 @@ button.kc-tile:is(:hover,[aria-pressed=true]):not(:disabled){background:#eef7ff;
 .kc-leftover summary{cursor:pointer}
 @media(max-width:1180px){.kc-tile b{flex-basis:100%}.kc-tile{gap:2px 7px;padding:7px}.kc-tile strong{font-size:16px}.kg-grid .kg-layout-tools{margin-left:0}}
 @media(max-width:800px){.kc-tiles{grid-template-columns:repeat(5,minmax(150px,1fr));overflow-x:auto;flex-shrink:0}.kc-line{grid-template-columns:65px 1fr}.kc-line>div{grid-column:1/-1}.kc-batches{grid-template-columns:1fr}.kgm-dialog.kg-grid[open]{gap:5px;padding:10px}.kg-grid .kg-scroll{min-height:330px}.kc-plan .kc-inline label{margin-left:0}.kgm-dialog.kc-plan[open]{padding:10px}.kc-plan [data-body]{padding:0 2px}.kc-plan .kc-inline{gap:5px}.kg-grid .kg-aux span{display:none}}
+
+/* KGM dispatch tables — heading order, equipment sets and release age */
+.kgm-workspace th button.kg-heading{display:inline-flex;align-items:center;justify-content:center;gap:3px;width:auto;min-width:0;min-height:0;padding:3px 0;font:inherit;font-weight:750;line-height:1.3;color:inherit;background:transparent;border:0;box-shadow:none;outline:none;cursor:pointer;white-space:nowrap}
+.kgm-workspace th button.kg-heading span{font-size:11px;opacity:.75}
+.kgm-workspace th[aria-sort] button.kg-heading span{opacity:1;font-weight:900}
+.kgm-workspace th button.kg-heading:hover{text-decoration:underline;text-underline-offset:4px}
+.kgm-workspace th button.kg-heading:focus-visible{outline:2px solid currentColor;outline-offset:1px}
+.kg-grid .kg-scroll thead th{border:0}
+.kg-grid .kg-scroll thead th:nth-child(2) button,.kg-grid .kg-scroll thead th:nth-child(3) button{font-size:12px;letter-spacing:-.4px}
+.kc-method{margin-top:12px}
+.kc-matrix{overflow:auto;margin-bottom:12px;border-radius:8px;border:1px solid #d9e4f1}
+.kc-matrix table{width:100%;min-width:630px;border-collapse:collapse;text-align:center;font-size:13px;color:#183854}
+.kc-matrix th,.kc-matrix td{text-align:center;padding:5px 3px;white-space:nowrap}
+.kc-matrix th{background:#eaf2fa;padding:8px 5px}
+.kc-matrix input{max-width:76px;width:100%;min-width:54px;box-sizing:border-box;padding:7px 3px;font-size:15px;font-weight:700;color:#083c72;border:1px solid #a5bdd5;border-radius:5px;text-align:center}
+.kc-matrix input:invalid{border-color:#c63029}
+.kc-plan .kc-short{font-weight:650;color:#884610;background:#fff4d8;padding:7px 12px;border-radius:6px}
+.kc-plan [hidden]{display:none!important}
+.kg-band-1{--kg-tint:#e0efff;--kg-ink:#174d8e}
+.kg-band-2{--kg-tint:#d9f6e9;--kg-ink:#036052}
+.kg-band-3{--kg-tint:#f0e7ff;--kg-ink:#5d3697}
+.kg-band-4{--kg-tint:#fff1cc;--kg-ink:#804707}
+.kg-band-5{--kg-tint:#d8f3fa;--kg-ink:#075f79}
+.kg-band-6{--kg-tint:#f8e6f1;--kg-ink:#90356a}
+.kgm-workspace .kc-batches details.kg-band,.kgm-workspace .kg-set.kg-band{background:var(--kg-tint);border-inline-start:5px solid var(--kg-ink)}
+.kgm-workspace .kg-set.kg-band:hover{border-color:var(--kg-ink)}
+.kgm-workspace tr.kg-band:not(.kgm-picked,.kg-touched,.kgm-cut) td:not(.kg-release){background:var(--kg-tint)}
+.kgm-workspace .kg-group-no{display:inline-block;border-radius:5px;font-size:12px;line-height:1.5;color:white;background:var(--kg-ink);padding:1px 6px;white-space:nowrap}
+.kg-release{--kg-age:#f2f6fa;--kg-date:#31445e}
+.kg-age-1{--kg-age:#fff0ef;--kg-date:#8c221c}
+.kg-age-2{--kg-age:#ffdcdb;--kg-date:#861d18}
+.kg-age-3{--kg-age:#ffbfbb;--kg-date:#69120e}
+.kg-age-4{--kg-age:#fd9b98;--kg-date:#530e0b}
+.kg-age-5{--kg-age:#ca3d39;--kg-date:#fff}
+.kg-age-6{--kg-age:#ae2723;--kg-date:#fff}
+.kg-age-7{--kg-age:#88151e;--kg-date:#fff}
+.kg-age-future{--kg-age:#ffe9ad;--kg-date:#804707}
+.kgm-workspace table tbody tr td.kg-release{background:var(--kg-age)!important;color:var(--kg-date)!important}
+.kgm-workspace td.kg-release small{color:inherit}
+.kg-stamp{display:block;white-space:nowrap;line-height:1.6;font-size:12px;font-variant-numeric:tabular-nums}
+.kg-stamp b{font-weight:800}
+.kg-scroll td.kg-release input[data-col]:not(:focus,.kg-changed){background:#ffffffed;color:#213957;padding-block:3px}

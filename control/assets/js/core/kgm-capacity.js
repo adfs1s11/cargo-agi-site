@@ -1,4 +1,4 @@
-import {actualStage,placement} from './kgm-planner.js';
+import {actualStage,placement,ordered} from './kgm-planner.js';
 
 export const ZONES=['수도권','호남','경상','기타'];
 export function orderZone(row,planning){
@@ -41,13 +41,31 @@ export function inventory(data,turn=1){
  });
  return {stats,regions};
 }
-export function splitOrders(data,ids,regions){
+export const loadSizes=[8,7,6,5,4,3,2];
+export function manualRegions(counts){
+ return ZONES.map(zone=>{
+  const slots=[];
+  for(const limit of loadSizes){
+   const count=Number(counts[zone]?.[limit]??0);
+   if(!Number.isInteger(count)||count<0||count>200)throw Error('장비 대수는 0~200 사이 정수로 입력하세요.');
+   for(let i=0;i<count;i++)slots.push(limit);
+  }
+  return {zone,slots,count:slots.length,capacity:slots.reduce((a,b)=>a+b,0)};
+ });
+}
+export function splitOrders(data,ids,regions,byCode=false){
  const take=ids?new Set(ids):null;
  const orders=data.orders.filter(o=>(!take||take.has(o.id))&&freeOrder(o));
- const rank=new Map(data.orders.map((o,i)=>[o.id,i+1]));
+ const all=new Map(data.orders.map(o=>[o.id,o]));
+ const sorted=byCode?ordered(orders.map(o=>o.id),id=>all.get(id),'code',data.planning).map(id=>all.get(id)):orders;
+ const rank=new Map((byCode?sorted:data.orders).map((o,i)=>[o.id,i+1]));
  const batches=[],left=[],counts={};
  const areas=new Map([...ZONES,'코드 확인'].map(z=>[z,[]]));
- for(const o of orders)areas.get(orderZone(o,data.planning)).push(o);
+ for(const o of sorted){
+  const seq=placement(o,data.planning).sequence;
+  const area=byCode&&(!Number.isInteger(seq)||seq<1)?'코드 확인':orderZone(o,data.planning);
+  areas.get(area).push(o);
+ }
  for(const [zone,items] of areas){
   counts[zone]=items.length;
   let at=0;

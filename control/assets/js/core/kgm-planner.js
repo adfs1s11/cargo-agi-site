@@ -1,3 +1,14 @@
+import {KGM_STATUS,validDay} from './kgm-model.js';
+export function releaseClock(value){
+ const raw=String(value??'').trim();
+ let m=raw.match(/^(?:20\d{2}[-/.]\d{1,2}[-/.]\d{1,2}[ T])?([01]?\d|2[0-3]):([0-5]\d)(?::[0-5]\d)?$/)||raw.match(/^([01]?\d|2[0-3])([0-5]\d)$/);
+ if(m)return m[1].padStart(2,'0')+':'+m[2];
+ if(/^(0?\.\d+|0)$/.test(raw)){
+  const t=Math.min(1439,Math.round(Number(raw)*1440));
+  return String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');
+ }
+ return '';
+}
 const text=v=>String(v??'').normalize('NFKC').trim().replace(/\s+/g,' ');
 const collate=new Intl.Collator('ko',{numeric:true,sensitivity:'base'});
 const cmp=(a,b)=>a&&b?collate.compare(a,b):a?-1:b?1:0;
@@ -19,13 +30,21 @@ export function ordered(ids,read,mode,dict,descending=false){
  const byRank=(x,y)=>rank(x)===Number.MAX_SAFE_INTEGER||rank(y)===Number.MAX_SAFE_INTEGER?rank(x)-rank(y):dir*(x-y);
  return ids.slice().sort((i,j)=>{
   const a=index.get(i),b=index.get(j);
+  if(mode==='releaseTime'){
+   const x=read(i),y=read(j);
+   return compare(validDay(x.releaseDate)?x.releaseDate:'',validDay(y.releaseDate)?y.releaseDate:'')||
+    compare(releaseClock(x.releaseTime),releaseClock(y.releaseTime));
+  }
+  if(mode==='status')return compare(KGM_STATUS[actualStage(read(i))],KGM_STATUS[actualStage(read(j))]);
   if(mode==='code')return byRank(a.sequence,b.sequence)||byRank(a.stop,b.stop);
   if(mode==='zone'){
    const az=a.zone==='미분류'?'':a.zone,bz=b.zone==='미분류'?'':b.zone;
    const diff=compare(az,bz);if(diff)return diff;
   }else if(mode!=='local'){
    const key=r=>mode==='driver'?r.assignment?.driverName||r.sourceDriver:mode==='tp'?r.assignment?.tp||r.sourceTp:r[mode];
-   return compare(text(key(read(i))),text(key(read(j))));
+   const secondary={model:'chassis',customer:'customerName',destination:'region',driver:'sourceTp'}[mode];
+   const second=r=>mode==='driver'?r.assignment?.tp||r.sourceTp:r[secondary];
+   return compare(text(key(read(i))),text(key(read(j))))||(secondary?compare(text(second(read(i))),text(second(read(j)))):0);
   }
   return compare(a.region,b.region)||compare(a.destination,b.destination);
  });

@@ -1,3 +1,4 @@
+import {orderBands,bandClass,bandLabel} from './kgm-display.js';
 import {inventory} from '../core/kgm-capacity.js';
 import {esc} from '../core/utils.js';
 import {KGM_STATUS as STATUS,KGM_AVAILABILITY as AVAIL} from '../core/kgm-model.js';
@@ -19,6 +20,7 @@ export function setSummary(data){
 }
 export function openSets(view,data,chosen,api){
  const dialog=document.createElement('dialog'),day=data.day,groups=groupsFor(data).filter(g=>!api.batches?.length||api.batches.includes(g.draft));
+ const bands=orderBands(data);
  const resources=data.resources.filter(r=>r.active);
  let rows=chosen,active=null,resource=null,busy=false,previous=null,tab=rows.length?'pick':'sets',state='all';
  const ids=new Set(chosen.map(o=>o.id));
@@ -66,7 +68,7 @@ export function openSets(view,data,chosen,api){
      if(!withText([g.driver,g.vehicle,...g.rows.flatMap(o=>[o.destination,o.chassis,o.model,o.region])],search.value))return '';
      const app=find(resources,g.rid)?.app;
      const route=[...new Set(g.rows.map(o=>o.destination||'도착지 미입력'))];
-     return `<button class="kg-set" data-set="${i}"><span><b>${esc(groupLabel(g))}</b> ${esc(g.vehicle)} <strong>${g.rows.length}대</strong></span>
+     return `<button class="kg-set ${bandClass(bands.get(g.rows[0].id))}" data-set="${i}"><span>${bandLabel(bands.get(g.rows[0].id))}<b>${esc(groupLabel(g))}</b> ${esc(g.vehicle)} <strong>${g.rows.length}대</strong></span>
      <span>${esc(route.join(' → '))}</span><small>${esc(statuses(g.rows))}${g.draft?(g.rows.some(r=>r.draft?.changed)?' · 원장 변경 확인':' · 전달 전'):!g.turn?' · 기사명만 확인':app===true?' · 기사 앱 조회 대상':app===false?' · 앱 미연결':''}</small></button>`;
     }).join('')||'<p class="kgm-empty">표시할 세트가 없습니다. 배차판에서 미배차 차량을 선택해 세트로 저장하세요.</p>';
     q('[data-results]').querySelectorAll('[data-set]').forEach(b=>b.onclick=()=>pick(groups[+b.dataset.set]));
