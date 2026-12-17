@@ -1,6 +1,6 @@
 import { sharedOnlineMode } from '../core/shared-auth.js';
 import { login, sharedMode, needsLocalSetup, createLocalAccount } from '../core/auth.js';
-import {staffPhoneLogin,supabaseMode,workspaceProfile} from '../core/supabase-session.js';
+import {staffPhoneLogin,supabaseMode,workspaceProfile,supabaseLogin,supabaseLogout} from '../core/supabase-session.js';
 import {firstPage} from '../core/workspace-access.js';
 
 export default function renderLogin(view) {
@@ -16,8 +16,19 @@ export default function renderLogin(view) {
       <div class="login-note">${sharedMode()?(sharedOnlineMode()?'직원 공용 로그인 · 온라인 공용 원장<br>로그인 후 회사의 같은 배차·기사 자료를 사용합니다.':'직원 공용 로그인 · 공용 원장 연결 준비 중'):'실제 기사와 배차 자료를 등록해 운영을 시작하세요.<br>계정은 로그인 후 관리자 페이지에서 변경하세요.'}</div>
     <div class="wm-login-links"><a href="driver-app/">기사 앱 접속</a><a href="customer/">고객사 배차 조회</a></div></form></section></div>`;
   document.body.dataset.loginReady = '1';
+  const yard=supabaseMode()&&/^#\/m\/agent\?(?:.*&)?task=yard(?:&|$)/.test(location.hash);
   let resumeExpiredSession=false,challenge=null;
-  if(supabaseMode()){
+  if(yard){
+    view.querySelector('h2').textContent='현장검차 전용 로그인';
+    view.querySelector('h2 + p').textContent='발급받은 검차 아이디와 비밀번호로 상품차량 위치를 입력합니다.';
+    view.querySelector('label[for="login-id"]').textContent='현장검차 아이디';
+    const input=view.querySelector('#login-id');input.placeholder='검차 아이디';input.autocapitalize='none';input.spellcheck=false;
+    view.querySelector('.login-note').textContent='휴대폰 번호와 문자 인증은 필요하지 않습니다. 작업 후 로그아웃해 주세요.';
+    view.querySelector('.wm-login-links').innerHTML='<a href="#/dashboard" data-mode>직원 휴대폰 로그인</a>';
+    view.querySelector('[data-mode]').onclick=e=>{e.preventDefault();history.replaceState(null,'','#/dashboard');renderLogin(view)};
+  }else if(supabaseMode()){
+    view.querySelector('.wm-login-links').insertAdjacentHTML('afterbegin','<a href="#/m/agent?task=yard" data-mode>현장검차 로그인</a>');
+    view.querySelector('[data-mode]').onclick=e=>{e.preventDefault();history.replaceState(null,'','#/m/agent?task=yard');renderLogin(view)};
     view.querySelector('h2').textContent='직원 개인 로그인';
     view.querySelector('h2 + p').textContent='휴대폰 번호와 비밀번호를 입력한 뒤 문자로 본인 확인을 합니다.';
     view.querySelector('label[for="login-id"]').textContent='휴대폰 번호';
@@ -57,7 +68,14 @@ export default function renderLogin(view) {
       const id=view.querySelector('#login-id').value,password=view.querySelector('#login-password').value;
       let signedIn=false;
       const phone=id.trim().replace(/[ -]/g,'');
-      if(supabaseMode()){
+      if(yard){
+        const account=id.trim().toLowerCase();
+        if(!/^yard0(?:0[1-9]|10)$/.test(account))throw Error('발급받은 현장검차 아이디를 입력하세요.');
+        signedIn=await supabaseLogin(account,password);
+        if(workspaceProfile()?.role!=='field_inspector'){
+          await supabaseLogout();throw Error('현장검차 계정만 사용할 수 있습니다.');
+        }
+      }else if(supabaseMode()){
         if(!/^010[0-9]{8}$/.test(phone))throw Error('등록된 휴대폰 번호 11자리를 입력하세요.');
         const code=view.querySelector('#staff-code'),fresh=view.querySelector('#staff-new'),repeat=view.querySelector('#staff-repeat');
         if(!challenge){
@@ -106,6 +124,6 @@ export default function renderLogin(view) {
       }
       location.reload();
     } catch (e) { error.textContent = e.message || '로그인에 실패했습니다. 연결 상태를 확인하세요.'; }
-    finally { button.disabled = false;button.textContent=challenge?(challenge.checked?'비밀번호 변경 후 로그인':challenge.first?'문자 인증 확인':'인증하고 로그인'):needsLocalSetup()?'계정 설정 후 로그인':supabaseMode()?'인증번호 받기':'로그인'; }
+    finally { button.disabled = false;button.textContent=challenge?(challenge.checked?'비밀번호 변경 후 로그인':challenge.first?'문자 인증 확인':'인증하고 로그인'):needsLocalSetup()?'계정 설정 후 로그인':supabaseMode()&&!yard?'인증번호 받기':'로그인'; }
   };
 }
