@@ -512,20 +512,78 @@ export default async function renderBoard(view, ctx = {}) {
     if(!mailHeld(r))lines.sort((a,b)=>Number(b.startsWith('운송 일정 변경'))-Number(a.startsWith('운송 일정 변경')));
     return '<span class="mf-note'+(mailHeld(r)?' mf-stop':'')+'" title="'+esc(lines.join(' / '))+'">메일 · '+esc(lines[0])+(lines.length>1?' 외 '+(lines.length-1)+'건':'')+'</span>';
   }
+  let mailChecks=new Map();
+  const mailKey=r=>JSON.stringify([r.id,r.date,String(r.vin||'').trim().toUpperCase()]);
+  const assessmentFor=r=>mailChecks.get(mailKey(r));
+  const mailStatus=r=>{
+    const check=assessmentFor(r);
+    return check?.verdict==='normal'?'정상 배차 가능':check?.verdict==='review'?'추가 확인 필요':check?.recheck?'재확인 필요':'판단 대기';
+  };
+  const mailWhen=t=>t?new Date(t).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false}):'';
+  const sortedMail=r=>mailEntries(r).slice().sort((a,b)=>Number(!!b.held)-Number(!!a.held)||Number(b.summary.startsWith('운송 일정 변경'))-Number(a.summary.startsWith('운송 일정 변경'))||Date.parse(b.at)-Date.parse(a.at));
   function mailBadge(r){
-    const msgs=mailFor(r);
-    if(!mailHeld(r)&&msgs.some(s=>s.startsWith('운송 일정 변경')))return '<button type="button" data-order-detail class="mf-marker" title="'+esc(msgs.join(' / '))+'">메일 · 일정 변경</button>';
-    if(mailHeld(r))return '<button type="button" data-order-detail class="mf-marker mf-stop" title="'+esc(msgs.join(' / '))+'">메일 보류 · 자동문자 중지</button>';
-    return msgs.length?'<button type="button" data-order-detail class="mf-marker" title="'+esc(msgs.join(' / '))+'">메일 주의 '+msgs.length+'건</button>':'';
+    if(!mailEntries(r).length)return '';
+    const first=sortedMail(r)[0],held=mailHeld(r),check=assessmentFor(r);
+    const danger=held||check?.verdict==='review';
+    const title=held?'메일 보류 · 자동문자 중지':first.summary.startsWith('운송 일정 변경')?'메일 · 일정 변경':'메일 특이사항';
+    return '<button type="button" data-order-detail class="mf-marker mf-inspect '+(danger?'mf-stop':check?.verdict==='normal'?'mf-clear':'mf-wait')+'" title="'+esc(mailFor(r).join(' / '))+'"><span>'+title+'</span><strong>'+mailStatus(r)+'</strong></button>';
   }
+  const reviewBoxes=new Set();
+  function refreshReviewBox(box){
+    if(!box.isConnected){reviewBoxes.delete(box);return;}
+    if(box.dataset.saving)return;
+    const r=allRows.find(x=>String(x.id)===box.dataset.mailInspect);
+    if(!r||box.dataset.orderKey!==mailKey(r)||!mailEntries(r).length){
+      box.replaceChildren();box.hidden=true;delete box.dataset.current;return;
+    }
+    const check=assessmentFor(r),held=mailHeld(r),events=sortedMail(r);
+    const signature=check?.stamp||JSON.stringify(events);
+    if(box.dataset.current===signature)return;
+    box.dataset.current=signature;
+    box.hidden=false;
+    box.className='mf-judgment '+(held||check?.verdict==='review'?'mf-caution':check?.verdict==='normal'?'mf-done':'');
+    box.innerHTML='<div class="mf-judgment-head"><b>메일 특이사항</b><strong>'+mailStatus(r)+'</strong></div>'+
+      '<div>현재 운송일 <b>'+esc(r.date)+'</b> · '+esc(r.vin)+'</div>'+
+      events.map(x=>'<div class="mf-event"><b>'+esc(x.summary)+'</b><small>'+esc((x.auto?'공용 메일 수신 ':'승인 공유 ')+mailWhen(x.at))+'</small></div>').join('')+
+      (r.note?'<p>기존 비고 · '+esc(r.note)+'</p>':'')+
+      (held?'<p class="mf-held-text">자동문자 중지 중입니다. 관리자만 메일 특이사항에서 보류를 해제할 수 있습니다.</p>':'')+
+      (check?.at?'<p>'+esc((check.actor||'담당자')+' 확인 · '+mailWhen(check.at))+'</p>':check?.recheck?'<p>이전 판단 뒤 메일 또는 배차가 변경되었습니다.</p>':'')+
+      (check?.stamp&&canEdit?'<div class="mf-decide"><button type="button" data-verdict="normal" aria-pressed="'+(check.verdict==='normal')+'">정상 배차 가능</button><button type="button" data-verdict="review" aria-pressed="'+(check.verdict==='review')+'">추가 확인 필요</button></div><small>담당자 판단만 기록합니다. 배차 상태·일자와 문자 보류는 유지됩니다.</small>':'')+
+      '<div role="status"></div>';
+    box.onclick=async ev=>{
+      const btn=ev.target.closest('[data-verdict]');
+      if(!btn||box.dataset.saving||btn.dataset.verdict===check?.verdict||!mailPanel.isConnected)return;
+      const busy=v=>box.querySelectorAll('button').forEach(b=>b.disabled=v);
+      const result=box.querySelector('[role=status]');
+      busy(true);box.dataset.saving='1';result.textContent='판단을 저장하는 중…';
+      try{
+        const saved=await workspaceRpc('mm_mail_flags',{p_input:{op:'judge',id:check.id,day:check.day,vin:check.vin,stamp:check.stamp,verdict:btn.dataset.verdict}},{timeoutMs:8000});
+        if(!saved?.ok)throw Error('판단 저장 결과를 확인하세요.');
+        result.textContent='저장 완료 · 표시 갱신 중';
+        toast('담당자 판단을 기록했습니다.','success');
+      }catch{
+        result.textContent='저장 결과를 확인하지 못했습니다. 최신 배차와 메일을 확인하세요.';
+        toast('메일과 배차를 다시 조회합니다. 최신 확인 결과를 확인하세요.','warn');
+      }finally{
+        delete box.dataset.saving;busy(false);await checkMail();
+      }
+    };
+  }
+  function bindMailReview(root){
+    const box=root.querySelector('[data-mail-inspect]');
+    if(!box)return;
+    reviewBoxes.add(box);refreshReviewBox(box);
+  }
+
   async function checkMail(){
     if(!yardAccess||!canOpenPacking(workspaceProfile()?.role,'mail-flags')||!mailPanel.isConnected||document.hidden)return;
     const n=++mailRun,from=ui.from,to=ui.to;
     if(!validDate(from)||!validDate(to))return;
-    const next=new Map();
+    const next=new Map(),checks=new Map();
     let failed=false;
     try{
       const result=await workspaceRpc('mm_mail_flags',{p_input:{op:'board',from,to}},{timeoutMs:8000});
+      for(const c of result.checks||[])checks.set(JSON.stringify([c.id,c.day,c.vin]),c);
       for(const row of result.rows){
         const key=JSON.stringify([row.id,row.day,row.vin]);
         if(!next.has(key))next.set(key,[]);
@@ -533,14 +591,16 @@ export default async function renderBoard(view, ctx = {}) {
       }
     }catch{failed=true;}
     if(!mailPanel.isConnected||n!==mailRun||from!==ui.from||to!==ui.to)return;
-    if(!failed)mailIndex=next;
-    const found=period.rows.filter(r=>mailFor(r).length),expanded=mailPanel.querySelector('details[open]');
+    if(!failed){mailIndex=next;mailChecks=checks;}
+    for(const box of reviewBoxes)refreshReviewBox(box);
+    const rank=r=>mailHeld(r)?0:assessmentFor(r)?.verdict==='review'?1:assessmentFor(r)?.verdict==='normal'?4:mailFor(r).some(t=>t.startsWith('운송 일정 변경'))?2:3;
+    const found=period.rows.filter(r=>mailFor(r).length).sort((a,b)=>rank(a)-rank(b)),expanded=mailPanel.querySelector('details[open]');
     const heldCount=found.filter(mailHeld).length;
     mailPanel.classList.toggle('mf-urgent',heldCount>0);
     mailPanel.hidden=!failed&&!found.length;
     mailPanel.innerHTML=failed?'<button type="button" class="btn btn-sm" data-reload>메일 주의사항 조회 지연 · 다시 확인</button>':
-      found.length?'<details '+(expanded?'open':'')+'><summary>'+(heldCount?'보류 '+heldCount+'대 · 자동문자 중지　':'')+'메일 주의사항 · '+found.length+'건 연결</summary>'+
-       found.map((r,i)=>'<div class="mf-row"><button type="button" class="btn btn-sm" data-jump="'+i+'">'+esc([r.date,r.vin,r.destination].join(' · '))+'</button><div>'+mailFor(r).map(esc).join('<br>')+'</div></div>').join('')+'</details>':'';
+      found.length?'<details '+(expanded?'open':'')+'><summary>'+(heldCount?'보류 '+heldCount+'대 · 자동문자 중지　':'')+'메일 특이사항 '+found.length+'대 · 판단 대기 '+found.filter(r=>!assessmentFor(r)?.verdict).length+'대 · 추가 확인 '+found.filter(r=>assessmentFor(r)?.verdict==='review').length+'대</summary>'+
+       found.map((r,i)=>'<div class="mf-row"><button type="button" class="btn btn-sm" data-jump="'+i+'">'+esc([r.date,r.vin,r.destination].join(' · '))+'</button><div><strong>'+mailStatus(r)+'</strong>'+mailFor(r).map(esc).join('<br>')+'</div></div>').join('')+'</details>':'';
     mailPanel.onclick=e=>{const el=e.target.closest('button');if(el?.hasAttribute('data-reload'))checkMail();else if(el?.hasAttribute('data-jump'))openDetail(found[Number(el.dataset.jump)]);};
     const visible=new Map(allRows.map(r=>[String(r.id),r]));
     for(const el of view.querySelectorAll('[data-mail-note]')){
@@ -570,7 +630,7 @@ export default async function renderBoard(view, ctx = {}) {
     overlay=new Map();for(const a of period.assignments)if(a.status==='confirmed')for(const oid of a.orderIds||[])overlay.set(oid,{date:a.date,driverName:a.driverName,vehicleNo:a.vehicleNo,driverId:a.driverId,planId:a.id,formation:a.formation,turn:a.orderTurns?.[oid],totalCount:a.totalCount});
     tripPerformance=summarizePerformance({...state,dispatch:ledger.summary.counted,assignments:period.assignments,transportHistory:[]});
     reviewUnavailable=false;reviewBasis=null;closingFlags=new Map();closingReady=false;closingState='확인 중';
-    mailIndex=new Map();mailPanel.hidden=true;checkMail();
+    mailIndex=new Map();mailChecks=new Map();mailPanel.hidden=true;checkMail();
     const request=++closingRequest,days=period.rows.map(r=>r.date).filter(validDate).sort();
     if(!days.length){reviewBasis={};closingState='해당 기간 운송 없음';closingReady=true;return;}
     const current=()=>boardRoot.isConnected&&request===closingRequest;
@@ -941,7 +1001,7 @@ export default async function renderBoard(view, ctx = {}) {
       <div class="side-body">
         <div class="side-section">
           <div class="side-title">배차 정보</div>
-          ${mailFor(r).length?kv('메일 주의사항',mailFor(r).map(esc).join('<br>')):''}
+          <section data-mail-inspect="${esc(r.id)}" data-order-key="${esc(mailKey(r))}" hidden></section>
           ${kv('차대번호', `<span class="mono">${esc(r.vin || '-')}</span>`)}
           ${kv('차종', esc(r.model || '-'))}
           ${r.gmLoad ? kv('광명 상차',esc((r.gmLoad.turn?r.gmLoad.turn+'회전 · ':'')+(r.gmLoad.method==='qr'?'기사 QR':'기사 명단 선택')+' · 상품차량 점검 완료 · '+new Date(r.gmLoad.at).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})))+kv('사전 배정 → 실제 기사',esc(r.gmLoad.plannedName+' → '+r.gmLoad.name)) : gmBoard[r.id]?kv('광명 상차',esc('사전 배정 · '+gmBoard[r.id].planned+(gmBoard[r.id].run?'':' · 실물 확인 대기'))):''}
@@ -994,6 +1054,7 @@ export default async function renderBoard(view, ctx = {}) {
 
   const bindSide = (root, close) => {
     yard.connect(root);
+    bindMailReview(root);
     const id=ui.selectedId,latest=changes.get(id);
     if(latest){
       const note=document.createElement('div');note.className='insight';
