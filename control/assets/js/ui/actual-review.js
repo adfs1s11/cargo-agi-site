@@ -1,3 +1,4 @@
+import {listOrder} from './column-order.js';
 import {matchMany} from '../core/multi-search.js';
 import {esc,nf,openModal,confirmBox,todayStr,toast} from '../core/utils.js';
 import {workspaceRpc} from '../core/supabase-session.js';
@@ -46,10 +47,11 @@ export function openActualReview(from,to=from,after=()=>{}){
       const edit=()=>['admin','dispatch'].includes(role);
       const normal=r=>!r.kept&&!r.done&&!r.blocked&&r.peers===1&&r.day<=todayStr();
       function reset(){picked.clear();page=0;draw();}
-      function draw(){
+      const columnOrder=listOrder();
+  function draw(){
         const filter=get('filter').value,needle=get('search').value.trim();
         const list=(filter==='archive'?excluded:rows).filter(r=>({wait:!r.done,multi:r.peers>1,ready:normal(r),done:r.done,all:true,archive:true})[filter]&&matchMany(key([short(r),r.customer,r.model,r.reason,r.keptDriver].join(' ')), needle));
-        const part=list.slice(page*limit,(page+1)*limit);
+        const part=columnOrder.rows(list,r=>[label(r),r.day+' '+r.vin,r.driver||'',r.origin+' '+r.dest,r.reason]).slice(page*limit,(page+1)*limit);
         get('controls').hidden=!edit()||filter==='archive';
         get('sum').textContent='확인 '+nf(rows.filter(r=>r.done).length)+' / '+nf(rows.length)+'건 · 중복 '+nf(rows.filter(r=>r.peers>1).length)+'행 · 제외 '+nf(excluded.length)+'건';
         get('pages').textContent=(page+1)+' / '+Math.max(1,Math.ceil(list.length/limit))+' · '+nf(list.length)+'건';
@@ -68,7 +70,8 @@ export function openActualReview(from,to=from,after=()=>{}){
           ${role==='admin'&&peer&&!r.done&&r.peers===2&&!r.departed&&!r.arrived?'<button class="btn btn-sm btn-danger" data-exclude="'+i+'">변경 전 건 제외</button>':''}
           ${role==='admin'&&r.done?'<button class="btn btn-sm" data-hold="'+i+'">재검토</button>':''}</td></tr>`;
         }).join('')}</tbody></table>`;
-        get('table').onchange=e=>{if(e.target.matches('[data-pick]')){picked[e.target.checked?'add':'delete'](part[e.target.dataset.pick].id);draw();}};
+        columnOrder.bind(get('table'),()=>{page=0;draw();});
+  get('table').onchange=e=>{if(e.target.matches('[data-pick]')){picked[e.target.checked?'add':'delete'](part[e.target.dataset.pick].id);draw();}};
         get('table').onclick=e=>{for(const a of ['leg','hold','exclude'])if(e.target.dataset[a]!=null)save(a,[part[e.target.dataset[a]]]);};
       }
       async function load(){

@@ -142,5 +142,12 @@ export function mountBoardYard(owner,allowed,read=readYard,orders=()=>[],report=
     days.set(day,{status:'ready',requested:true,at:Date.now(),index:yardIndex(locations),snap:{at,rows,source,sync:health}});
     paint();
   }
-  return {slot,invalidate,sync,connect(host){if(host){hosts.add(host);paint();if(allowed&&!timer)timer=setInterval(refresh,60000);}}};
+  // Sort only positions already read for this board. Sorting never requests a date range.
+  function position(row){
+    const entry=allowed&&days.get(row.date);
+    if(!entry?.index)return '';
+    const info=(sonaOrder(row)||returnDepot(row)==='SONA')&&entry.model?.get(row.id);
+    return info?.position||yardMatch(entry.index,row)?.position||'';
+  }
+  return {slot,invalidate,sync,position,connect(host){if(host){hosts.add(host);paint();if(allowed&&!timer)timer=setInterval(refresh,60000);}}};
 }

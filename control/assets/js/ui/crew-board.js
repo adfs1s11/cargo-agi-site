@@ -1,3 +1,4 @@
+import {listOrder} from './column-order.js';
 import {matchMany} from '../core/multi-search.js';
 import {state} from '../core/data.js';
 import {mergePerformanceRows} from '../core/transport-performance.js';
@@ -38,11 +39,13 @@ export async function renderCrewBoard(view,date){
   <div class="toolbar"><button class="btn" data-prev>이전</button><button class="btn" data-next>다음</button></div></section>`;
   let kind='all',page=0;
   const search=view.querySelector('[data-search]'),body=view.querySelector('tbody'),buttons=[...view.querySelectorAll('[data-kind]')];
+  const columnOrder=listOrder();
   function draw(){
     const q=search.value.trim(),matches=items.filter(i=>(kind==='all'||i.kind===kind)&&(!q||matchMany([i.row.driver,i.row.vehicleNo,i.row.vin].map(v=>norm(v)).join(' '), q)));
-    const start=page*50,visible=matches.slice(start,start+50);
+    const start=page*50,visible=columnOrder.rows(matches,({kind:k,row:r,detail})=>[labels[k],r.driver,r.vehicleNo,r.turn,r.vin,r.origin+' '+r.destination,detail]).slice(start,start+50);
     body.innerHTML=visible.map(({kind:k,row:r,detail})=>`<tr><td><strong class="badge ${k==='ready'?'green':k==='conflict'?'red':'gray'}">${labels[k]}</strong></td>${[r.driver,r.vehicleNo,r.turn,r.vin,[r.origin,r.destination].filter(Boolean).join(' → '),k==='ready'?'':detail].map(v=>'<td>'+esc(v||'—')+'</td>').join('')}</tr>`).join('')||'<tr><td colspan="7">조건에 맞는 운송이 없습니다.</td></tr>';
-    view.querySelector('[role=status]').textContent=matches.length?nf(matches.length)+'건 중 '+nf(start+1)+'–'+nf(start+visible.length)+'건':'0건';
+    columnOrder.bind(body,()=>{page=0;draw();});
+  view.querySelector('[role=status]').textContent=matches.length?nf(matches.length)+'건 중 '+nf(start+1)+'–'+nf(start+visible.length)+'건':'0건';
     view.querySelector('[data-prev]').disabled=page===0;view.querySelector('[data-next]').disabled=start+50>=matches.length;
     for(const b of buttons){const active=b.dataset.kind===kind;b.setAttribute('aria-pressed',String(active));b.classList.toggle('btn-primary',active);}
   }

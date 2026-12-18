@@ -1,3 +1,4 @@
+import {listOrder} from './column-order.js';
 import {matchMany} from '../core/multi-search.js';
 import {driverExportFields} from '../core/driver-master.js';
 import {orderCustomer,readOrderNames} from '../core/billing-names.js';
@@ -143,12 +144,15 @@ export function renderPeriodReport(view,date){
       button.setAttribute('aria-pressed',String(name?selectedBrands.has(name):!selectedBrands.size));
     }
   }
+  const groupOrder=listOrder(),detailOrder=listOrder();
   function drawPages(){
     const dim=dimension.value, groups=result.groups[dim];
-    const summary=groups.slice(summaryPage*25,(summaryPage+1)*25).map((g,i)=>'<tr><td><button class="btn btn-sm btn-ghost" data-group="'+(summaryPage*25+i)+'">'+esc(g.name)+'</button></td>'+cells(summaryValues(g).map(nf))+'</tr>').join('');
+    const summary=groupOrder.rows(groups,g=>[g.name,...summaryValues(g)]).slice(summaryPage*25,(summaryPage+1)*25).map((g,i)=>'<tr><td><button class="btn btn-sm btn-ghost" data-group="'+groups.indexOf(g)+'">'+esc(g.name)+'</button></td>'+cells(summaryValues(g).map(nf))+'</tr>').join('');
     el('[data-summary]').innerHTML='<div class="bo-table"><table><thead><tr>'+headers([dimensions[dim],...summaryHeaders])+'</tr></thead><tbody>'+(summary||'<tr><td colspan="6">조건에 맞는 운송이 없습니다.</td></tr>')+'</tbody></table></div>'+pager(summaryPage,groups.length,25,'summary');
-    const page=result.rows.slice(detailPage*100,(detailPage+1)*100);
+    groupOrder.bind(el('[data-summary]'),()=>{summaryPage=0;drawPages()});
+    const page=detailOrder.rows(result.rows,detailValues).slice(detailPage*100,(detailPage+1)*100);
     el('[data-detail]').innerHTML='<div class="bo-table"><table><thead><tr>'+headers(detailHeaders)+'</tr></thead><tbody>'+page.map(i=>'<tr>'+cells(detailValues(i))+'</tr>').join('')+'</tbody></table></div>'+pager(detailPage,result.rows.length,100,'detail');
+    detailOrder.bind(el('[data-detail]'),()=>{detailPage=0;drawPages()});
   }
   function filter(){
     if(!period)return;

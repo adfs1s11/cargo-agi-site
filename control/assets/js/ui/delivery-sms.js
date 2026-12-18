@@ -1,3 +1,4 @@
+import {listOrder} from './column-order.js';
 import {bindTripDesk,channelNames} from './driver-trips-desk.js';
 import {state} from '../core/data.js';
 import {readServerPeriod} from '../core/supabase-cloud.js';
@@ -70,6 +71,7 @@ export function renderDeliverySms(view){
     if(brands.includes(previous))el('brand').value=previous;
     page=0;draw();
   }
+  const columnOrder=listOrder();
   function draw(){
     if(dayStatus){el('count').textContent=dayStatus;el('results').replaceChildren();el('page').textContent='';el('prev').disabled=el('next').disabled=true;return;}
     const role=el('role').value,stage=el('stage').value,brand=el('brand').value;
@@ -79,8 +81,9 @@ export function renderDeliverySms(view){
     const pages=Math.max(1,Math.ceil(rows.length/40)); page=Math.min(page,pages-1);
     el('guide').textContent=policies[el('env').value][2]+' 운송 환경은 수신 대상 선택을 돕습니다. 하차 담당자나 기사 번호를 다른 수신자의 번호로 대신 사용하지 않습니다.';
     el('count').textContent='문안 검토 가능 '+ready+'건 · 확인 필요 '+(all.length-ready)+'건';
-    el('results').innerHTML='<table class="data-table"><thead><tr><th>브랜드·차종</th><th>거래처·도착지</th><th>수신처</th><th>확인 결과·문안</th></tr></thead><tbody>'+rows.slice(page*40,page*40+40).map(x=>'<tr><td>'+esc(x.brand)+' · '+esc(x.row.model||'')+'</td><td>'+esc(x.row.customer||'')+' · '+esc(x.row.destination||'')+'</td><td>'+esc(audiences[role])+' · '+esc(x.masked)+'</td><td>'+(x.reason?esc(x.reason):'<details><summary>문안 미리보기</summary><p data-ui-layout="layout-white-space-pre-line-b8057f">'+esc(x.draft)+'</p></details>')+'</td></tr>').join('')+(!rows.length?'<tr><td colspan="4">이 조건에 해당하는 운송이 없습니다.</td></tr>':'')+'</tbody></table>';
-    el('prev').disabled=page===0;el('next').disabled=page+1>=pages;el('page').textContent=(page+1)+' / '+pages;
+    el('results').innerHTML='<table class="data-table"><thead><tr><th>브랜드·차종</th><th>거래처·도착지</th><th>수신처</th><th>확인 결과·문안</th></tr></thead><tbody>'+columnOrder.rows(rows,x=>[x.brand+' '+x.row.model,x.row.customer+' '+x.row.destination,x.masked,x.reason||'문안 미리보기']).slice(page*40,page*40+40).map(x=>'<tr><td>'+esc(x.brand)+' · '+esc(x.row.model||'')+'</td><td>'+esc(x.row.customer||'')+' · '+esc(x.row.destination||'')+'</td><td>'+esc(audiences[role])+' · '+esc(x.masked)+'</td><td>'+(x.reason?esc(x.reason):'<details><summary>문안 미리보기</summary><p data-ui-layout="layout-white-space-pre-line-b8057f">'+esc(x.draft)+'</p></details>')+'</td></tr>').join('')+(!rows.length?'<tr><td colspan="4">이 조건에 해당하는 운송이 없습니다.</td></tr>':'')+'</tbody></table>';
+    columnOrder.bind(el('results'),()=>{page=0;draw();});
+  el('prev').disabled=page===0;el('next').disabled=page+1>=pages;el('page').textContent=(page+1)+' / '+pages;
   }
   el('env').onchange=()=>{el('role').value=policies[el('env').value][1];page=0;draw();};
   for(const k of ['role','stage','filter','brand'])el(k).onchange=()=>{page=0;draw();};

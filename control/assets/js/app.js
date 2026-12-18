@@ -1,3 +1,5 @@
+import {installListOrder} from './ui/column-order.js';
+installListOrder();
 import {installSearchInputs} from './core/multi-search.js';
 installSearchInputs();
 import {renderWorkMenu} from './ui/work-menu.js';

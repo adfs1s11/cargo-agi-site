@@ -1,3 +1,4 @@
+import {listOrder} from '../column-order.js';
 import {matchMany} from '../../core/multi-search.js';
 import {getAll} from '../../core/db.js';
 import {state} from '../../core/data.js';
@@ -13,7 +14,8 @@ export default async function renderFinanceReview(view,{rateSide=''}={}){
  view.innerHTML=pageHead('재무팀 · 정산 검토','조회·엑셀 내보내기 전용입니다. 단가 수정·가져오기·마감 권한은 없습니다.')+'<p role="status">정산 자료 확인 중…</p>';
  const data=rateSide?{rates:await getAll('rates'),closings:[]}:await loadSettlementData();if(view.financeRequest!==request||!view.isConnected)return;
  let exportRows=[],rows=[],closed=null;
- function draw(){
+ const columnOrder=listOrder();
+  function draw(){
   closed=data.closings.find(c=>c.month===month&&c.status==='closed');
   const entries=rateSide?[]:closed?.entries||calculateSettlement(state.dispatch.filter(r=>r.date?.startsWith(month)),data.rates,data.settlements,state.assignments,state.products);
   const t=totals(entries);
@@ -24,7 +26,8 @@ export default async function renderFinanceReview(view,{rateSide=''}={}){
   const pages=Math.max(1,Math.ceil(filtered.length/100));page=Math.min(page,pages-1);
   view.innerHTML=pageHead('재무팀 · '+(rateSide==='sale'?'매출 단가 조회':rateSide==='purchase'?'매입 단가 조회':'정산 검토'),'조회·내보내기 전용 · 모든 금액은 부가세 별도 공급가입니다.')+
    `<div class="card card-pad"><label>정산 월 <input id="finance-month" type="month" class="input" value="${esc(month)}"></label><p>${rateSide?'등록 단가 '+nf(rates.length)+'건':`${closed?'마감 확정본':'미확정 · 청구·지급 전 확인 필요'} · ${nf(entries.length)}건 · 확인 필요 ${nf(t.unresolved)}건`}</p>${!rateSide?`<p>매출 공급가 ${nf(t.sale)}원 / 매입 공급가 ${nf(t.purchase)}원</p>`:''}<input class="input" id="finance-search" placeholder="거래처·기사·VIN 검색" value="${esc(query)}"><button class="btn btn-primary" id="finance-export">조회 결과 엑셀 내보내기</button></div>`+
-   `<div class="card scroll-x"><table class="data"><thead><tr>${headings.map(h=>`<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${filtered.slice(page*100,page*100+100).map(r=>`<tr>${r.map(v=>`<td>${esc(v??'')}</td>`).join('')}</tr>`).join('')||`<tr><td colspan="${headings.length}">조회 자료가 없습니다.</td></tr>`}</tbody></table></div><p>${nf(filtered.length)}건 · ${page+1}/${pages}페이지</p><button class="btn" id="finance-prev" ${page===0?'disabled':''}>이전</button><button class="btn" id="finance-next" ${page+1>=pages?'disabled':''}>다음</button>`;
+   `<div class="card scroll-x"><table class="data"><thead><tr>${headings.map(h=>`<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${columnOrder.rows(filtered,r=>r).slice(page*100,page*100+100).map(r=>`<tr>${r.map(v=>`<td>${esc(v??'')}</td>`).join('')}</tr>`).join('')||`<tr><td colspan="${headings.length}">조회 자료가 없습니다.</td></tr>`}</tbody></table></div><p>${nf(filtered.length)}건 · ${page+1}/${pages}페이지</p><button class="btn" id="finance-prev" ${page===0?'disabled':''}>이전</button><button class="btn" id="finance-next" ${page+1>=pages?'disabled':''}>다음</button>`;
+  columnOrder.bind(view.querySelector('table.data'),()=>{page=0;draw();});
   view.querySelector('#finance-month').onchange=e=>{if(e.target.value){month=e.target.value;page=0;draw();}};
   view.querySelector('#finance-search').onchange=e=>{query=e.target.value.trim();page=0;draw();};
   view.querySelector('#finance-prev').onclick=()=>{page--;draw();};view.querySelector('#finance-next').onclick=()=>{page++;draw();};

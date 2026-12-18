@@ -1,3 +1,4 @@
+import {listOrder} from './column-order.js';
 import {matchMany} from '../core/multi-search.js';
 import {orderCustomer as fallbackName,readOrderNames} from '../core/billing-names.js';
 import {brandSearchText} from '../core/transport-brands.js';
@@ -48,7 +49,8 @@ export function renderDailyBoard(view,date,params=new URLSearchParams()){
  let reviews={},items=[],selected=date,page=0;
  const size=100;
  el('[data-days]').innerHTML=[addDays(date,-1),date,addDays(date,1)].map(d=>'<a class="btn" href="'+esc(dateLink(d))+'" '+(d===date?'aria-current="date"':'')+'>'+esc(d.slice(5))+'</a>').join('');
- function draw(){
+ const columnOrder=listOrder();
+  function draw(){
    if(!ready||!root.isConnected)return;
    manage.set('date',selected);el('[data-manage]').href='#/board?'+manage;
    el('[data-date]').value=selected;
@@ -62,9 +64,10 @@ export function renderDailyBoard(view,date,params=new URLSearchParams()){
    const terms=el('[data-search]').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
    const rows=items.filter(i=>i.row.date===selected&&matches(i)&&(!terms.length||matchMany([brandSearchText(i.row),locationOf(i.row)?.vin,locationOf(i.row)?.position,i.row.customer,orderCustomer(i.row.customer),i.brand,i.row.model,i.row.vin,i.row.driver,i.row.vehicleNo,i.row.origin,i.destination,regionState==='ready'?i.region:''].join(' '),el('[data-search]').value)));
    const pages=Math.max(1,Math.ceil(rows.length/size));
-   el('[data-list]').innerHTML=`<h3>${selected} · ${nf(rows.length)}행</h3><div class="bo-table daily-table"><table><thead><tr>${['배차 상태','브랜드','거래처','출발지','도착지','권역','차종','차대번호','상품차량 위치','기사·업체','대수'].map(v=>'<th scope="col">'+v+'</th>').join('')}</tr></thead><tbody>${rows.slice(page*size,(page+1)*size).map(i=>'<tr><td><span class="dispatch-badge dispatch-'+(i.kind==='assigned'?'assigned':i.kind==='pending'&&!i.review?'pending':i.review||i.kind==='held'?'review':'inactive')+'">'+esc(i.label)+'</span></td>'+[i.brand,orderCustomer(i.row.customer),i.row.origin,i.destination,regionState==='ready'?i.region:regionState==='error'?'조회 필요':'확인 중',i.row.model,locationOf(i.row)?.vin||i.row.vin,locationOf(i.row)?.position||'위치 미등록',driverDisplayName(i.row.driver)].map(v=>'<td>'+esc(v||'—')+'</td>').join('')+'<td class="num">'+esc(i.row.count??'—')+'</td></tr>').join('')||'<tr><td colspan="11">조회 조건에 해당하는 운송이 없습니다.</td></tr>'}</tbody></table></div>
+   el('[data-list]').innerHTML=`<h3>${selected} · ${nf(rows.length)}행</h3><div class="bo-table daily-table"><table><thead><tr>${['배차 상태','브랜드','거래처','출발지','도착지','권역','차종','차대번호','상품차량 위치','기사·업체','대수'].map(v=>'<th scope="col">'+v+'</th>').join('')}</tr></thead><tbody>${columnOrder.rows(rows,i=>[i.label,i.brand,orderCustomer(i.row.customer),i.row.origin,i.destination,i.region,i.row.model,locationOf(i.row)?.vin||i.row.vin,locationOf(i.row)?.position,driverDisplayName(i.row.driver),i.row.count]).slice(page*size,(page+1)*size).map(i=>'<tr><td><span class="dispatch-badge dispatch-'+(i.kind==='assigned'?'assigned':i.kind==='pending'&&!i.review?'pending':i.review||i.kind==='held'?'review':'inactive')+'">'+esc(i.label)+'</span></td>'+[i.brand,orderCustomer(i.row.customer),i.row.origin,i.destination,regionState==='ready'?i.region:regionState==='error'?'조회 필요':'확인 중',i.row.model,locationOf(i.row)?.vin||i.row.vin,locationOf(i.row)?.position||'위치 미등록',driverDisplayName(i.row.driver)].map(v=>'<td>'+esc(v||'—')+'</td>').join('')+'<td class="num">'+esc(i.row.count??'—')+'</td></tr>').join('')||'<tr><td colspan="11">조회 조건에 해당하는 운송이 없습니다.</td></tr>'}</tbody></table></div>
    <div class="bo-tools"><button class="btn" data-prev ${page===0?'disabled':''}>이전</button> ${page+1} / ${pages}쪽 <button class="btn" data-next ${page+1>=pages?'disabled':''}>다음</button></div>`;
-   el('[data-prev]').onclick=()=>{--page;draw();};el('[data-next]').onclick=()=>{++page;draw();};
+   columnOrder.bind(el('[data-list]'),()=>{page=0;draw();});
+  el('[data-prev]').onclick=()=>{--page;draw();};el('[data-next]').onclick=()=>{++page;draw();};
  }
  const emptyIndex=new Map();
  async function refreshRegions(){

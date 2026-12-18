@@ -1,3 +1,4 @@
+import {listOrder} from './column-order.js';
 import {directoryCompare,directoryOrder} from '../core/directory-sort.js';
 import {directoryKey,directoryDrivers,primaryDriverId} from '../core/driver-directory.js';
 import {workspaceRpc} from '../core/supabase-session.js';
@@ -102,6 +103,7 @@ export function bindClosingOverview(host,{state,side,period,selectDriver,selecte
       target.innerHTML='<h4>'+esc(b.day)+' · '+esc(b.customer||'거래처 미입력')+' 마감 '+nf(b.closed)+'건</h4><div class="closing-scroll"><table class="data"><thead><tr><th>차대번호</th><th>차종</th><th>기사</th><th>출발지</th><th>도착지</th></tr></thead><tbody>'+b.orders.map(r=>'<tr>'+[r.vin,r.model,r.driver,r.origin,r.destination].map(v=>'<td>'+esc(v||'—')+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
     }
   };
+  const columnOrder=listOrder();
   function draw(){
     showMapping();
     if(side==='sale'){
@@ -113,7 +115,8 @@ export function bindClosingOverview(host,{state,side,period,selectDriver,selecte
       const matched=rows.reduce((sum,row)=>sum+(['미등록','연결 중복 확인','원본 표기 확인'].includes(resolveParty(row.customer))?0:row.total),0);
       const cells=r=>'<tr><td>'+esc(r.day)+'</td><td>'+esc(displayBillingCustomer(r.customer)||'거래처 미입력')+'</td><td>'+(resolveParty(r.customer)==='미등록'&&validParty(r.customer)&&promote?'<button class="btn btn-sm" data-promote="'+esc(r.customer)+'">거래처 연결</button>':esc(resolveParty(r.customer)===r.customer?'연결 완료':resolveParty(r.customer)))+'</td><td>'+nf(r.total)+'</td><td>'+(r.closed?'<button class="btn btn-sm" data-sales="'+esc(saleGroupKey(r.day,r.customer))+'">'+nf(r.closed)+'건 보기</button>':'0')+'</td><td>'+nf(r.total-r.closed)+'</td></tr>';
       const pages=Math.ceil(rows.length/50);page=Math.max(0,Math.min(page,pages-1));
-      box.innerHTML='<p>전체 '+nf(totals[0])+'건 · 매출처 연결 '+nf(matched)+'건 · 연결 확인 필요 '+nf(totals[0]-matched)+'건 · 마감 '+nf(totals[1])+'건 · 미마감 '+nf(totals[0]-totals[1])+'건</p><div class="closing-scroll"><table class="data"><thead><tr><th>운송일</th><th>거래처</th><th>매출처 연결</th><th>전체</th><th>마감</th><th>미마감</th></tr></thead><tbody>'+rows.slice(page*50,(page+1)*50).map(cells).join('')+'</tbody></table></div>'+(rows.length?'':'<p>선택한 기간에 해당 운송이 없습니다.</p>')+(pages>1?'<p><button class="btn" data-step="-1" '+(!page?'disabled':'')+'>이전</button> '+(page+1)+' / '+pages+' <button class="btn" data-step="1" '+(page+1===pages?'disabled':'')+'>다음</button></p>':'')+'<div data-closed-lines></div>';return;
+      box.innerHTML='<p>전체 '+nf(totals[0])+'건 · 매출처 연결 '+nf(matched)+'건 · 연결 확인 필요 '+nf(totals[0]-matched)+'건 · 마감 '+nf(totals[1])+'건 · 미마감 '+nf(totals[0]-totals[1])+'건</p><div class="closing-scroll"><table class="data"><thead><tr><th>운송일</th><th>거래처</th><th>매출처 연결</th><th>전체</th><th>마감</th><th>미마감</th></tr></thead><tbody>'+columnOrder.rows(rows,r=>[r.day,displayBillingCustomer(r.customer),resolveParty(r.customer)===r.customer?"연결 완료":resolveParty(r.customer),r.total,r.closed,r.total-r.closed]).slice(page*50,(page+1)*50).map(cells).join('')+'</tbody></table></div>'+(rows.length?'':'<p>선택한 기간에 해당 운송이 없습니다.</p>')+(pages>1?'<p><button class="btn" data-step="-1" '+(!page?'disabled':'')+'>이전</button> '+(page+1)+' / '+pages+' <button class="btn" data-step="1" '+(page+1===pages?'disabled':'')+'>다음</button></p>':'')+'<div data-closed-lines></div>';columnOrder.bind(box,()=>{page=0;draw();});
+  return;
     }
     const html=directoryOrder(fixed,x=>x.d.name,x=>x.plate).map(({d,type,classification,plate})=>{
       const b=counts?.get(d.id)||{total:0,closed:0},done=b.total>0&&b.closed===b.total;

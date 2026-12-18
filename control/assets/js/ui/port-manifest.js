@@ -1,3 +1,4 @@
+import {listOrder} from './column-order.js';
 import {esc,icon,loadWorkbookLibrary,todayStr} from '../core/utils.js';
 import {workspaceRpc} from '../core/supabase-session.js';
 import {brands} from '../core/port-transport.js';
@@ -70,11 +71,13 @@ export function mountManifest(host,{edit,from,to,onSaved,onSchedule,onPlannedOnl
   return directoryRequest;
  }
  let listVersion=0,page=0;
- function drawList(){
+ const columnOrder=listOrder();
+  function drawList(){
    const pages=Math.max(1,Math.ceil(vehicles.length/25));page=Math.min(page,pages-1);
-   const rows=vehicles.slice(page*25,(page+1)*25).map(r=>'<tr><td>'+esc(r.day)+'</td><td>'+esc(r.brand)+' · '+esc(r.model)+'<br>'+esc(r.vin)+'</td><td>'+esc(r.origin)+' → '+esc(r.destination)+'</td><td>'+esc(states[r.stage])+'</td><td>'+esc(r.driver_name||'기사 미지정')+'<br>'+esc(r.equipment_plate||'화물차 미지정')+'</td>'+(edit?'<td>'+(r.stage==='planned'?'<button class="btn" data-assign="'+esc(r.job)+'" aria-pressed="false">선택</button>':'')+'</td>':'')+'</tr>').join('');
+   const rows=columnOrder.rows(vehicles,r=>[r.day,r.brand+' '+r.model+' '+r.vin,r.origin+' '+r.destination,states[r.stage],r.driver_name]).slice(page*25,(page+1)*25).map(r=>'<tr><td>'+esc(r.day)+'</td><td>'+esc(r.brand)+' · '+esc(r.model)+'<br>'+esc(r.vin)+'</td><td>'+esc(r.origin)+' → '+esc(r.destination)+'</td><td>'+esc(states[r.stage])+'</td><td>'+esc(r.driver_name||'기사 미지정')+'<br>'+esc(r.equipment_plate||'화물차 미지정')+'</td>'+(edit?'<td>'+(r.stage==='planned'?'<button class="btn" data-assign="'+esc(r.job)+'" aria-pressed="false">선택</button>':'')+'</td>':'')+'</tr>').join('');
    get('list').innerHTML=rows?'<div class="table-scroll"><table class="data"><thead><tr><th>운송일</th><th>상품차종 · 차대번호</th><th>구간</th><th>상태</th><th>기사 · 화물차번호</th>'+(edit?'<th>배정</th>':'')+'</tr></thead><tbody>'+rows+'</tbody></table></div>':'선택 기간에 차대번호가 등록된 상품차량이 없습니다. <button class="btn" data-planned>같은 기간 출발 예정 일정 보기</button>';
-   if(!rows)get('planned').onclick=onSchedule;
+   columnOrder.bind(get('list'),()=>{page=0;drawList();});
+  if(!rows)get('planned').onclick=onSchedule;
    if(pages>1){
     get('list').insertAdjacentHTML('beforeend','<div class="toolbar"><button class="btn" data-prev>이전</button><span>'+(page+1)+' / '+pages+'</span><button class="btn" data-next>다음</button></div>');
     get('prev').disabled=page===0;get('next').disabled=page+1===pages;

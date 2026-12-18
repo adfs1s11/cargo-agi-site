@@ -1,3 +1,4 @@
+import {listOrder} from '../column-order.js';
 import {matchMany} from '../../core/multi-search.js';
 import {state} from '../../core/data.js';
 import {workspaceProfile,workspaceRpc} from '../../core/supabase-session.js';
@@ -11,7 +12,8 @@ function mountRegionReview(view,{getRows,getRevision,commit,editing}) {
  const panel=view.querySelector('#region-review'), body=panel.querySelector('tbody');
  const search=panel.querySelector('input'),summary=panel.querySelector('[data-summary]'),status=panel.querySelector('[data-status]');
  const prev=panel.querySelector('[data-prev]'),next=panel.querySelector('[data-next]');
- let pending=[],stamp=null,mapVersion=null,page=0,incomplete=0,loading=false,loaded=false;
+ const columnOrder=listOrder();
+  let pending=[],stamp=null,mapVersion=null,page=0,incomplete=0,loading=false,loaded=false;
  function draw(){
    if(!view.isConnected)return;
    const registered=new Set(getRows().map(mappingKey));
@@ -23,9 +25,10 @@ function mountRegionReview(view,{getRows,getRevision,commit,editing}) {
    summary.textContent=loaded?`확인 필요 ${nf(active.length)}곳 · ${nf(active.reduce((n,r)=>n+r.records,0))}개 배차 기록${incomplete?' · 원본 입력 확인 '+nf(incomplete)+'행':''}`:'운영 배차 대조 중…';
    panel.querySelector('[data-page]').textContent=`${page+1} / ${pages} · 검색 ${nf(shown.length)}곳`;
    prev.disabled=!page;next.disabled=page+1>=pages;
-   const slice=shown.slice(page*15,(page+1)*15);
+   const slice=columnOrder.rows(shown,r=>[r.customer,r.destination,r.records,r.latest]).slice(page*15,(page+1)*15);
    body.innerHTML=slice.map((r,i)=>`<tr><td>${esc(r.customer)}</td><td>${esc(r.destination)}</td><td>${nf(r.records)}</td><td>${esc(r.latest)}</td><td><button class="btn btn-sm btn-primary" data-pick="${i}">권역 지정</button></td></tr>`).join('')||`<tr><td colspan="5">${!loaded?'조회 중…':q?'검색 결과가 없습니다.':'확인할 신규 도착지가 없습니다.'}</td></tr>`;
-   for(const b of body.querySelectorAll('[data-pick]'))b.onclick=()=>open(slice[Number(b.dataset.pick)]);
+   columnOrder.bind(body,()=>{page=0;draw();});
+  for(const b of body.querySelectorAll('[data-pick]'))b.onclick=()=>open(slice[Number(b.dataset.pick)]);
  }
  function open(row){
    editing(true);
@@ -64,7 +67,8 @@ export default async function renderDestinationRegions(view){
  let rows=[],revision=0,dirty=false,q='',filter='',page=0,busy=false;
  view.innerHTML=pageHead('도착지·권역 전환표','거래처별 도착지 이름을 찾아 공통 권역으로 자동 분류합니다.')+`${editable?`<section id="region-review" class="card card-pad layout-margin-bottom-16px-bf4a21"><h2>확인 필요 · 신규 도착지</h2><p data-summary role="status">운영 배차 대조 중…</p><div class="row layout-gap-10px-010670"><input class="input" aria-label="신규 도착지 검색" placeholder="거래처·도착지 검색" data-ui-layout="layout-max-width-390px-24332f"><button class="btn" data-refresh>목록 새로고침</button></div><p data-status class="small muted"></p><div class="scroll-x"><table class="data"><thead><tr><th>거래처</th><th>도착지</th><th>배차 기록</th><th>최근 운송일</th><th>권역 지정</th></tr></thead><tbody></tbody></table></div><div class="row layout-gap-10px-297096"><button class="btn" data-prev>이전</button><span data-page></span><button class="btn" data-next>다음</button></div></section>`:''}<section class="card card-pad"><h2>등록된 권역 기준</h2><p>적용 순서: <b>거래처별 전환표 → 공통 전환표 → 도착지의 시·도/시·군 명칭</b>. 공백·영문 대소문자만 무시하고 도착지 전체 이름을 비교합니다.</p><p>원본 도착지·차대번호·금액·마감본은 변경하지 않습니다. 확인필요·사용안함은 기타/미확인으로 표시합니다.</p><div class="row layout-gap-8px-19678f"><button class="btn" id="region-reload">서버 조회</button>${editable?'<button class="btn" id="region-history">과거 참고 이력도 추가</button><button class="btn" id="region-new">직접 추가</button><button class="btn" id="region-upload">엑셀 업로드</button>':''}<button class="btn" id="region-download">전환표 다운로드</button><button class="btn" id="region-template">업로드 양식</button>${editable?'<button class="btn btn-primary" id="region-save">공용 전환표 저장</button>':''}<input type="file" id="region-file" accept=".xlsx,.xls" hidden></div><p id="region-message" role="status">전환표 조회 중…</p><div class="row layout-gap-10px-010670"><input class="input" id="region-query" aria-label="전환표 검색" placeholder="거래처·도착지·검토 메모 검색" data-ui-layout="layout-max-width-420px-df5afa"><select class="select" id="region-filter" aria-label="전환표 상태"><option value="">전체 상태</option>${REGION_STATES.map(x=>`<option>${x}</option>`).join('')}</select></div><p id="region-summary"></p><div class="scroll-x"><table class="data"><thead><tr><th>거래처 (빈칸=공통)</th><th>원본 도착지</th><th>권역</th><th>적용상태</th><th>검토 메모</th><th>관리</th></tr></thead><tbody id="region-body"></tbody></table></div><div class="row layout-gap-12px-c32df1"><button class="btn" id="region-prev">이전</button><span id="region-page"></span><button class="btn" id="region-next">다음</button></div></section>`;
  const $=s=>view.querySelector(s),message=t=>{if(view.isConnected&&$('#region-message'))$('#region-message').textContent=t;};
- function lock(value){busy=value;for(const b of view.querySelectorAll('button'))b.disabled=value;if(!value)draw();}
+ const columnOrder=listOrder();
+  function lock(value){busy=value;for(const b of view.querySelectorAll('button'))b.disabled=value;if(!value)draw();}
  function draw(){
   if(!view.isConnected||view.regionRequest!==token)return;
   view.dataset.regionDirty=String(dirty||reviewEditing);
@@ -72,7 +76,8 @@ export default async function renderDestinationRegions(view){
   const found=rows.filter(r=>(!filter||r.status===filter)&&(!q||matchMany([r.customer,r.destination,r.note].join(' ').toLowerCase(), q)));
   page=Math.min(page,Math.max(0,Math.ceil(found.length/50)-1));
   $('#region-summary').textContent=`전체 ${nf(rows.length)}곳 · 자동 ${nf(rows.filter(r=>r.status==='자동').length)} · 확정 ${nf(rows.filter(r=>r.status==='확정').length)} · 확인필요 ${nf(rows.filter(r=>r.status==='확인필요').length)} · ${dirty?'미저장 변경 있음':`서버 ${revision}차`}`;
-  $('#region-body').innerHTML=found.slice(page*50,page*50+50).map(r=>`<tr><td>${esc(r.customer||'공통')}</td><td>${esc(r.destination)}</td><td>${esc(r.region)}</td><td><span class="badge ${r.status==='확인필요'?'amber':'green'}">${esc(r.status)}</span></td><td>${esc(r.note)}</td><td>${editable?`<button class="btn btn-sm" data-region-edit="${rows.indexOf(r)}">수정</button>`:'조회 전용'}</td></tr>`).join('')||'<tr><td colspan="6">전환표가 없습니다. 기존 배차에서 만들거나 업로드하세요.</td></tr>';
+  $('#region-body').innerHTML=columnOrder.rows(found,r=>[r.customer||'공통',r.destination,r.region,r.status,r.note]).slice(page*50,page*50+50).map(r=>`<tr><td>${esc(r.customer||'공통')}</td><td>${esc(r.destination)}</td><td>${esc(r.region)}</td><td><span class="badge ${r.status==='확인필요'?'amber':'green'}">${esc(r.status)}</span></td><td>${esc(r.note)}</td><td>${editable?`<button class="btn btn-sm" data-region-edit="${rows.indexOf(r)}">수정</button>`:'조회 전용'}</td></tr>`).join('')||'<tr><td colspan="6">전환표가 없습니다. 기존 배차에서 만들거나 업로드하세요.</td></tr>';
+  columnOrder.bind($('#region-body'),()=>{page=0;draw();});
   $('#region-page').textContent=`${page+1} / ${Math.max(1,Math.ceil(found.length/50))} 페이지 · 검색 ${nf(found.length)}곳`;
   $('#region-prev').disabled=busy||page===0;$('#region-next').disabled=busy||(page+1)*50>=found.length;
   if($('#region-save'))$('#region-save').disabled=busy||!dirty;

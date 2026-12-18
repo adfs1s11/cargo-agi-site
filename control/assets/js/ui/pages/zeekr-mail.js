@@ -1,3 +1,4 @@
+import {listOrder} from '../column-order.js';
 import {esc} from '../../core/utils.js';
 import {workspaceRpc} from '../../core/supabase-session.js';
 import {matchMany} from '../../core/multi-search.js';
@@ -21,15 +22,17 @@ export default function renderMail(view) {
  el('[data-today]').onclick=()=>{rolling=false;change(dayAt(0))};
  el('[data-next]').onclick=()=>{rolling=true;change(dayAt(1))};
  day.onchange=()=>{rolling=false;change(day.value)};el('[data-load]').onclick=()=>load();
- function draw(){
+ const columnOrder=listOrder();
+  function draw(){
   const sorted=data.rows.filter(r=>(mode==='all'||mode===type(r))&&matchMany([r.vin,r.site,r.name,r.old,r.tail,r.oldtail,r.address,r.dest,r.status].join(' '),el('[data-search]').value))
    .sort((a,b)=>['hold','change','skip','ok'].indexOf(type(a))-['hold','change','skip','ok'].indexOf(type(b))||String(a.site||'').localeCompare(b.site||'','ko')||String(a.vin).localeCompare(b.vin));
-  el('[data-rows]').innerHTML=sorted.slice(page*50,page*50+50).map(r=>`<tr>
+  el('[data-rows]').innerHTML=columnOrder.rows(sorted,r=>[r.status,r.site+' '+r.vin,r.dest||r.address,r.old+' '+r.oldtail,r.name+' '+r.tail,type(r)==='skip'?'발송 제외':type(r)==='hold'||data.warning?'발송 보류':r.sent?'중복 발송 차단':type(r)==='change'?'이 운송 건만 변경':'기존 수신처']).slice(page*50,page*50+50).map(r=>`<tr>
   <td><span class="zm-flag ${type(r)}">${esc(r.status)}</span>${r.sent?'<small>배정 문자 이력 있음</small>':''}</td>
   <td><b>${esc(r.site||'하차지 미기재')}</b><small>${esc(r.vin||'번호 확인')}</small></td>
   <td>${esc(r.dest||'—')}${r.status==='주소 확인'?`<small>요청서 → ${esc(r.address||'—')}</small>`:!r.dest&&r.address?`<small>${esc(r.address)}</small>`:''}</td>
   <td>${phone(r.old,r.oldtail)}</td><td><b>${phone(r.name,r.tail)}</b></td>
   <td>${type(r)==='skip'?'발송 제외':type(r)==='hold'||data.warning?'발송 보류':r.sent?'중복 발송 차단':type(r)==='change'?'이 운송 건만 변경':'기존 수신처'}</td></tr>`).join('')||'<tr><td colspan="6">해당하는 항목이 없습니다.</td></tr>';
+  columnOrder.bind(el('[data-rows]'),()=>{page=0;draw();});
   el('[data-count]').textContent=`${sorted.length}건 · ${page+1} / ${Math.max(1,Math.ceil(sorted.length/50))}`;
   el('[data-prev]').disabled=!page;el('[data-more]').disabled=sorted.length<=(page+1)*50;
   view.querySelectorAll('[data-flt]').forEach(b=>b.setAttribute('aria-pressed',String(mode===b.dataset.flt)));

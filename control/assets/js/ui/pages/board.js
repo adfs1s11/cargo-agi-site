@@ -125,7 +125,7 @@ export default async function renderBoard(view, ctx = {}) {
   const badPeriod=!relative&&((requestedFrom&&(!validDate(requestedFrom)||requestedFrom>base))||(selectedDate&&!validDate(selectedDate)));
   const canEdit=!supabaseMode()||['admin','dispatch'].includes(workspaceProfile()?.role);
   const admin=!supabaseMode()||workspaceProfile()?.role==='admin';
-  const safeSort=value=>Object.hasOwn(COLS,value)&&value!=='yard'?value:'date';
+  const safeSort=value=>Object.hasOwn(COLS,value)&&(value!=='yard'||canEdit)?value:'date';
   const watchRange=!!relative||(rangeStart<=addDays(today,1)&&base>=today);
   let lastSheetChange='',tomorrowMissing=false,latestStatus,failedStatus=false,paintWatch=()=>{},lastFlags=null;
   const statusWindow=status=>({from:rangeStart,to:base,changedAt:sheetWindowVersion(status.days||[],rangeStart,base),flags:reviewVersion(status.days||[],rangeStart,base)});
@@ -671,6 +671,7 @@ export default async function renderBoard(view, ctx = {}) {
     });
   };
 
+  const yardCompare=new Intl.Collator('ko',{numeric:true});
   const filtered = () => {
     const tokens = ui.q.trim().toLowerCase().split(/\s+/).filter(Boolean);
     let rows = mailOnly ? period.rows.filter(r=>mailEntries(r).length) : period.rows.slice();
@@ -700,7 +701,9 @@ export default async function renderBoard(view, ctx = {}) {
       const text=[r.customer,orderCustomer(r.customer),r.destination,r.vin,effective.driver,effective.vehicleNo,r.model,r.origin,r.brand,transportBrand(r),brandSearchText(r)].filter(Boolean).join(' ').toLowerCase();
       return matchMany(text, ui.q);
     });
+    const positions=ui.sort==='yard'?new Map(rows.map(r=>[r.id,yard.position(r)])):null;
     const va = (r) => {
+      if(positions)return positions.get(r.id);
       if (ui.sort === 'date') return `${r.date} ${r.sheet || ''} ${String(r.rowNumber || 0).padStart(6, '0')}`;
       if(ui.sort==='route')return [r.origin,r.destination].join(' ');
       if(ui.sort==='vehicle')return [r.model,r.vin].join(' ');
@@ -713,6 +716,7 @@ export default async function renderBoard(view, ctx = {}) {
     };
     rows.sort((a, b) => {
       const x = va(a), y = va(b);
+      if(positions){if(!x||!y)return Number(!x)-Number(!y);return yardCompare.compare(x,y)*(ui.dir==='desc'?-1:1);}
       const cmp = typeof x === 'number' ? x - y : String(x).localeCompare(String(y), 'ko');
       return cmp * (ui.dir === 'desc' ? -1 : 1);
     });
@@ -823,11 +827,11 @@ export default async function renderBoard(view, ctx = {}) {
     for(const [key,left] of Object.entries(sticky))table.style.setProperty('--board-left-'+key,left+'px');
     const th = (k) => {
       const c = COLS[k];
-      if(k==='yard')return '<th scope="col">상품차량 위치</th>';
+      if(k==='yard'&&!yardAccess)return '<th scope="col">상품차량 위치</th>';
       const arrow = ui.sort === k ? (ui.dir === 'asc' ? '↑' : '↓') : '';
       const cls = [c.num ? 'num' : '', c.sticky ? 'sticky-col' : ''].filter(Boolean).join(' ');
       const stickyAttr=c.sticky?'data-fixed-column="'+k+'"':'';
-      const tip=['turn','formation'].includes(k)?'회전은 같은 기사·운송차량이 하루 동안 운송하는 순서입니다.':'';
+      const tip=k==='yard'?'조회가 끝난 위치 기준 · 미조회 및 미등록은 마지막':['turn','formation'].includes(k)?'회전은 같은 기사·운송차량이 하루 동안 운송하는 순서입니다.':'';
       return `<th scope="col" aria-sort="${ui.sort===k?(ui.dir==='asc'?'ascending':'descending'):'none'}" title="${tip}" class="${cls}" width="${colWidth(k)}" ${stickyAttr}><button class="th-sort" data-sort="${k}">${c.label}${tip?' ⓘ':''}<span>${arrow}</span></button></th>`;
     };
     $('#thead').innerHTML = `<tr>

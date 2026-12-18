@@ -1,3 +1,4 @@
+import {listOrder} from './column-order.js';
 import {state} from '../core/data.js';
 import {directoryDrivers} from '../core/driver-directory.js';
 import {reviewPeriod,shiftReviewPeriod} from '../core/driver-review.js';
@@ -105,7 +106,8 @@ export function openDriverTransport(driverId='',initial,existing){
           (monthly.length>1?table(monthHead,monthly.map(cells).join('')):'');
         renderPage();
       }
-      function renderPage(){
+      const columnOrder=listOrder();
+  function renderPage(){
         const list=detail.filter(r=>matchMany([r.vin,r.date,r.customer,r.vehicleNo,r.origin,r.destination,r.model,r.brand].join(' '),$('filter').value));
         const pages=Math.max(1,Math.ceil(list.length/pageSize));
         page=Math.max(0,Math.min(page,pages-1));
@@ -113,8 +115,9 @@ export function openDriverTransport(driverId='',initial,existing){
         $('count').textContent=`검색 ${nf(list.length)}행 · ${nf(list.reduce((n,r)=>n+Number(r.count),0))}대　${page+1} / ${pages}쪽`;
         $('back').disabled=!page;
         $('next').disabled=page+1>=pages;
-        $('body').innerHTML=table(detailHead,list.slice(page*pageSize,(page+1)*pageSize).map(r=>cells(row(r))).join(''));
-        const m=report.byDriver.get(selected);
+        $('body').innerHTML=table(detailHead,columnOrder.rows(list,row).slice(page*pageSize,(page+1)*pageSize).map(r=>cells(row(r))).join(''));
+        columnOrder.bind($('body'),()=>{page=0;renderPage();});
+  const m=report.byDriver.get(selected);
         download={'배차 내역':[['기사',...detailHead],...list.map(r=>[m.name,...row(r)])]};
         $('export').disabled=!list.length;
       }
