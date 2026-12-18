@@ -144,6 +144,31 @@ const MOBILE = {
   'm/customer': { render: (view)=>{view.innerHTML='<div class="card card-pad"><h2>고객 전용 조회</h2><p>운영자에게 받은 거래처 전용 링크를 이용하세요.</p><a class="btn btn-primary" href="customer/">고객 전용 조회 열기</a></div>';}, title: '고객용', sub: '배송 상태 조회' },
 };
 
+let mailAttentionTimer,mailAttentionRun=0;
+function mountMailAttention(){
+ clearTimeout(mailAttentionTimer);
+ const link=document.getElementById('mail-attention');
+ const key=++mailAttentionRun;
+ if(!link)return;
+ const valid=()=>key===mailAttentionRun&&link.isConnected&&workspaceProfile()?.role==='admin';
+ async function poll(){
+  if(!valid())return;
+  if(!document.hidden){
+   try{
+    const v=await workspaceRpc('mm_mail_flags',{p_input:{op:'attention'}},{timeoutMs:5500});
+    if(!valid())return;
+    link.textContent=v.alerts?'배차 메일 · 미확인 '+v.alerts+'건':v.holds?'배차 메일 · 보류 요청 '+v.holds+'대':'배차 메일';
+    link.classList.toggle('mf-hot',!!(v.alerts||v.holds));
+    link.title='공용 메일의 미확인 변경 알림과 보류 요청을 봅니다.';
+   }catch{if(valid())link.textContent='배차 메일 · 조회 지연';}
+  }
+  if(valid())mailAttentionTimer=setTimeout(poll,30000);
+ }
+ poll();
+}
+window.addEventListener('mail-attention-refresh',mountMailAttention);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)mountMailAttention();});
+
 function topbarFor(id) {
   const g = state.settings.google;
   const sync = g?.url
@@ -152,6 +177,7 @@ function topbarFor(id) {
   setTopbarActions(`
     ${state.settings.demo ? '<span class="badge amber" title="샘플 데이터가 포함되어 있습니다">샘플</span>' : ''}
     ${sync}
+    ${supabaseMode()&&workspaceProfile()?.role==='admin'&&['mail-flags','dispatch-reference','board'].every(p=>canOpenPage('admin',p))?'<a href="#/mail-flags" class="btn btn-sm btn-outline" data-link id="mail-attention" aria-live="polite">배차 메일</a>':''}
     <span class="badge blue" title="모든 입력·표시 금액은 공급가이며 부가세는 별도입니다">금액: 부가세 별도</span>
     <button class="btn btn-sm btn-ghost" id="available-popup">가용 기사</button>
     <a class="btn btn-sm btn-ghost" href="#/admin" data-link>관리자</a>
@@ -253,6 +279,7 @@ function route({ path, segments, params }) {
   setPageMeta(flow ? '배차 편성' : page.title, flow ? '편성을 만들고 저장한 초안을 회전별로 검토·확정합니다.' : (menuDescription || page.sub));
   updateWorkdateLabel();
   topbarFor(id);
+  mountMailAttention();
   if (flow) mountDispatchNav(view,flow,applyWorkdate);
   try {
     view.dataset.regionDirty='false';

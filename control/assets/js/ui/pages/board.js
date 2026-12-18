@@ -503,9 +503,17 @@ export default async function renderBoard(view, ctx = {}) {
   const eligible=r=>reviewBasis!==null&&ledger.byId.get(r.id)?.kind==='pending'&&!ledger.byId.get(r.id)?.duplicate&&!queueReason(r);
   const mailPanel=view.querySelector('#board-mail');
   let mailIndex=new Map(),mailRun=0;
-  const mailFor=r=>mailIndex.get(JSON.stringify([r.id,r.date,String(r.vin||'').trim().toUpperCase()]))||[];
+  const mailEntries=r=>mailIndex.get(JSON.stringify([r.id,r.date,String(r.vin||'').trim().toUpperCase()]))||[];
+  const mailFor=r=>[...new Set(mailEntries(r).map(x=>(x.held?'보류 · ':'')+x.summary))];
+  const mailHeld=r=>mailEntries(r).some(x=>x.held);
+  function mailNote(r){
+    const lines=mailFor(r);
+    if(!lines.length)return '';
+    return '<span class="mf-note'+(mailHeld(r)?' mf-stop':'')+'" title="'+esc(lines.join(' / '))+'">메일 · '+esc(lines[0])+(lines.length>1?' 외 '+(lines.length-1)+'건':'')+'</span>';
+  }
   function mailBadge(r){
     const msgs=mailFor(r);
+    if(mailHeld(r))return '<button type="button" data-order-detail class="mf-marker mf-stop" title="'+esc(msgs.join(' / '))+'">메일 보류 · 자동문자 중지</button>';
     return msgs.length?'<button type="button" data-order-detail class="mf-marker" title="'+esc(msgs.join(' / '))+'">메일 주의 '+msgs.length+'건</button>':'';
   }
   async function checkMail(){
@@ -519,24 +527,31 @@ export default async function renderBoard(view, ctx = {}) {
       for(const row of result.rows){
         const key=JSON.stringify([row.id,row.day,row.vin]);
         if(!next.has(key))next.set(key,[]);
-        next.get(key).push(row.summary);
+        next.get(key).push(row);
       }
     }catch{failed=true;}
     if(!mailPanel.isConnected||n!==mailRun||from!==ui.from||to!==ui.to)return;
-    mailIndex=next;
+    if(!failed)mailIndex=next;
     const found=period.rows.filter(r=>mailFor(r).length),expanded=mailPanel.querySelector('details[open]');
+    const heldCount=found.filter(mailHeld).length;
+    mailPanel.classList.toggle('mf-urgent',heldCount>0);
     mailPanel.hidden=!failed&&!found.length;
     mailPanel.innerHTML=failed?'<button type="button" class="btn btn-sm" data-reload>메일 주의사항 조회 지연 · 다시 확인</button>':
-      found.length?'<details '+(expanded?'open':'')+'><summary>메일 주의사항 · '+found.length+'건 연결</summary>'+
+      found.length?'<details '+(expanded?'open':'')+'><summary>'+(heldCount?'보류 '+heldCount+'대 · 자동문자 중지　':'')+'메일 주의사항 · '+found.length+'건 연결</summary>'+
        found.map((r,i)=>'<div class="mf-row"><button type="button" class="btn btn-sm" data-jump="'+i+'">'+esc([r.date,r.vin,r.destination].join(' · '))+'</button><div>'+mailFor(r).map(esc).join('<br>')+'</div></div>').join('')+'</details>':'';
     mailPanel.onclick=e=>{const el=e.target.closest('button');if(el?.hasAttribute('data-reload'))checkMail();else if(el?.hasAttribute('data-jump'))openDetail(found[Number(el.dataset.jump)]);};
     const visible=new Map(allRows.map(r=>[String(r.id),r]));
+    for(const el of view.querySelectorAll('[data-mail-note]')){
+      const row=visible.get(el.dataset.mailNote);el.innerHTML=row?mailNote(row):'';
+    }
     for(const el of view.querySelectorAll('[data-mail-id]')){
       const row=visible.get(el.dataset.mailId);el.innerHTML=row?mailBadge(row):'';
     }
   }
   if(yardAccess){
-    const timer=setInterval(()=>{if(!mailPanel.isConnected)clearInterval(timer);else checkMail();},120000);
+    const wake=()=>{if(mailPanel.isConnected&&!document.hidden)checkMail();};
+    document.addEventListener('visibilitychange',wake);
+    const timer=setInterval(()=>{if(!mailPanel.isConnected){clearInterval(timer);document.removeEventListener('visibilitychange',wake);}else checkMail();},30000);
   }
 
   let gmBoard={},sources=[];
@@ -770,7 +785,7 @@ export default async function renderBoard(view, ctx = {}) {
       case 'status': return `<td class="sticky-col op-status-cell" data-fixed-column="${k}">${operatingBadges(record,closingFlags.get(r.id),closingReady,closingState,canEdit)}${!['normal','cancelled','notshipped','support',undefined].includes(r.status)?statusBadge(r.status):''}${changeBadges(r)}<span data-mail-id="${esc(r.id)}">${mailBadge(r)}</span><button class="row-detail" type="button" data-order-detail tabindex="-1">배차 상세</button></td>`;
       case 'region': return `<td><span class="tag">${esc(destinationRegion(r))}</span></td>`;
       case 'billed': return `<td class="num">${r.billed ? nf(r.billed) : '-'}</td>`;
-      case 'note': return `<td class="small ellipsis layout-max-width-126px-9229e8" title="${esc(r.note || '')}">${esc(r.note || '-')}</td>`;
+      case 'note': return `<td class="small ellipsis layout-max-width-126px-9229e8" title="${esc(r.note || '')}">${esc(r.note || '-')}<span data-mail-note="${esc(r.id)}">${mailNote(r)}</span></td>`;
       default: return '<td></td>';
     }
   };
