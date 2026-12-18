@@ -347,7 +347,7 @@ export default function renderIncidents(view) {
 
   async function openEditor(item = null,reportMode=false) {
     const historical=item?.status==='history';
-    if(historical&&!mayCorrectHistory())return toast('관리자와 안전 담당자만 수정할 수 있습니다.','warn');
+    if(historical&&!mayCorrectHistory())return toast('관리자·배차·안전 담당자만 수정할 수 있습니다.','warn');
     if(supabaseMode()){try{await ensureWorkspaceStores(['drivers','equipment','products',...(item?.photos?.some(id=>!id.startsWith('ev1:'))?['photos']:[])]);}catch(e){toast(e.message,'error');return;}}
     if(item&&item.updatedAt!==state.incidents.find(r=>r.id===item.id)?.updatedAt)return toast('최신 기록을 다시 확인하세요.','warn');
     const d = item || { id: uid('inc'), date: state.workdate || todayStr(), type: '클레임', severity: '중', driverName: '', vehicleNo: '', vin: '', customer: '', destination: '', description: '', cost: 0, status: 'open', photos: [], request: '' };

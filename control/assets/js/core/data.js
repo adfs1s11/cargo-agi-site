@@ -547,7 +547,7 @@ export const staleProducts = (days = 31) => {
 export const INCIDENT_TYPES=['사고','클레임','원인 불명 데미지','지연','미출고','기타'];
 export const incidentTypeLabel=t=>t==='클레임'?'단순 클레임':t;
 export const canRegisterDamage=(type,vin)=>type==='원인 불명 데미지'&&/^(?:[A-HJ-NPR-Z0-9]{17}|[0-9]{9,10})$/i.test(String(vin||'').trim());
-export const mayCorrectHistory=()=>['admin','safety'].includes(workspaceProfile()?.role);
+export const mayCorrectHistory=()=>['admin','safety','dispatch'].includes(workspaceProfile()?.role);
 export async function saveIncident(item) {
   if(item.structureEquipmentId&&!state.equipment.some(e=>e.id===item.structureEquipmentId))throw Error('구조 점검 대상 장비를 다시 선택하세요.');
   const previous=state.incidents.find(r=>r.id===item.id);
