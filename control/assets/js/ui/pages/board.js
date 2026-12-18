@@ -256,7 +256,7 @@ export default async function renderBoard(view, ctx = {}) {
       <button class="btn btn-primary" id="btn-historical-upload">${icon('upload')} 과거 배차판 엑셀 업로드</button>
       <button class="btn btn-ghost" id="btn-google-import">${icon('cloud')} 구글시트에서 불러오기</button>
       <button class="btn btn-primary" id="btn-upload">${icon('upload')} 배차판 업로드</button>`)}
-    <div id="page-banner"></div><small id="board-safety-basis" role="status"></small><details class="op-board-details"><summary>집계 기준 · 회전별 묶음 · 변경 내역 보기</summary>${regionLoadError?`<p class="badge amber">${esc(regionLoadError)} · 권역은 최신 전환표 확인이 필요합니다.</p>`:''}<a class="btn btn-ghost" href="#/destination-regions">도착지·권역 전환표</a><p class="small muted layout-margin-10px-0-c45e28">원장 행 수·유효 운송 대수·회전별 배차 건수는 구분합니다. 유효 대수 = 배정 + 기사 섭외 필요 + 별도 확인이며, 취소·미출고·지원, 동일 내용 중복, 자료 확인 대상은 제외합니다. 대시보드와 같은 날짜로 대조하세요. 표의 원본 행은 보존합니다.</p><details id="board-trip-details" class="card card-pad layout-margin-bottom-12px-b56987"><summary><b>회전별 배차 묶음 보기 · VIN별 상세 연결</b></summary><div id="board-trip-groups"></div></details>
+    <div id="board-mail" hidden></div><div id="page-banner"></div><small id="board-safety-basis" role="status"></small><details class="op-board-details"><summary>집계 기준 · 회전별 묶음 · 변경 내역 보기</summary>${regionLoadError?`<p class="badge amber">${esc(regionLoadError)} · 권역은 최신 전환표 확인이 필요합니다.</p>`:''}<a class="btn btn-ghost" href="#/destination-regions">도착지·권역 전환표</a><p class="small muted layout-margin-10px-0-c45e28">원장 행 수·유효 운송 대수·회전별 배차 건수는 구분합니다. 유효 대수 = 배정 + 기사 섭외 필요 + 별도 확인이며, 취소·미출고·지원, 동일 내용 중복, 자료 확인 대상은 제외합니다. 대시보드와 같은 날짜로 대조하세요. 표의 원본 행은 보존합니다.</p><details id="board-trip-details" class="card card-pad layout-margin-bottom-12px-b56987"><summary><b>회전별 배차 묶음 보기 · VIN별 상세 연결</b></summary><div id="board-trip-groups"></div></details>
     <div class="card card-pad layout-margin-bottom-12px-b56987"><div id="board-change-tabs" class="row layout-gap-8px-19678f" aria-label="배차 변경 구분"></div><p class="tiny muted layout-margin-top-8px-43a97f">선택한 운송일 범위의 원장 건수 · 날짜 변경은 수정에도 포함됩니다. 아래 배정 상태 필터와 함께 사용할 수 있습니다. 운송 취소와 재배차를 위한 배정 해제는 구분합니다.</p></div>
     </details>${operatingLegend()}<div class="op-closing-note" id="board-closing-status" role="status"></div><div class="board-metrics" id="summary"></div>
     <div id="board-sheet-watch" hidden></div>
@@ -501,6 +501,44 @@ export default async function renderBoard(view, ctx = {}) {
   let reviewUnavailable=false,reviewBasis=null,reviewLoad=Promise.resolve();
   const queueReason=r=>pendingReview(effectiveRow(r),reviewBasis);
   const eligible=r=>reviewBasis!==null&&ledger.byId.get(r.id)?.kind==='pending'&&!ledger.byId.get(r.id)?.duplicate&&!queueReason(r);
+  const mailPanel=view.querySelector('#board-mail');
+  let mailIndex=new Map(),mailRun=0;
+  const mailFor=r=>mailIndex.get(JSON.stringify([r.id,r.date,String(r.vin||'').trim().toUpperCase()]))||[];
+  function mailBadge(r){
+    const msgs=mailFor(r);
+    return msgs.length?'<button type="button" data-order-detail class="mf-marker" title="'+esc(msgs.join(' / '))+'">메일 주의 '+msgs.length+'건</button>':'';
+  }
+  async function checkMail(){
+    if(!yardAccess||!canOpenPacking(workspaceProfile()?.role,'mail-flags')||!mailPanel.isConnected||document.hidden)return;
+    const n=++mailRun,from=ui.from,to=ui.to;
+    if(!validDate(from)||!validDate(to))return;
+    const next=new Map();
+    let failed=false;
+    try{
+      const result=await workspaceRpc('mm_mail_flags',{p_input:{op:'board',from,to}},{timeoutMs:8000});
+      for(const row of result.rows){
+        const key=JSON.stringify([row.id,row.day,row.vin]);
+        if(!next.has(key))next.set(key,[]);
+        next.get(key).push(row.summary);
+      }
+    }catch{failed=true;}
+    if(!mailPanel.isConnected||n!==mailRun||from!==ui.from||to!==ui.to)return;
+    mailIndex=next;
+    const found=period.rows.filter(r=>mailFor(r).length),expanded=mailPanel.querySelector('details[open]');
+    mailPanel.hidden=!failed&&!found.length;
+    mailPanel.innerHTML=failed?'<button type="button" class="btn btn-sm" data-reload>메일 주의사항 조회 지연 · 다시 확인</button>':
+      found.length?'<details '+(expanded?'open':'')+'><summary>메일 주의사항 · '+found.length+'건 연결</summary>'+
+       found.map((r,i)=>'<div class="mf-row"><button type="button" class="btn btn-sm" data-jump="'+i+'">'+esc([r.date,r.vin,r.destination].join(' · '))+'</button><div>'+mailFor(r).map(esc).join('<br>')+'</div></div>').join('')+'</details>':'';
+    mailPanel.onclick=e=>{const el=e.target.closest('button');if(el?.hasAttribute('data-reload'))checkMail();else if(el?.hasAttribute('data-jump'))openDetail(found[Number(el.dataset.jump)]);};
+    const visible=new Map(allRows.map(r=>[String(r.id),r]));
+    for(const el of view.querySelectorAll('[data-mail-id]')){
+      const row=visible.get(el.dataset.mailId);el.innerHTML=row?mailBadge(row):'';
+    }
+  }
+  if(yardAccess){
+    const timer=setInterval(()=>{if(!mailPanel.isConnected)clearInterval(timer);else checkMail();},120000);
+  }
+
   let gmBoard={},sources=[];
   const refreshOverlay = () => {
     const inputs=[state.dispatch,state.assignments,state.drivers,state.equipment,ui.from,ui.to];
@@ -515,6 +553,7 @@ export default async function renderBoard(view, ctx = {}) {
     overlay=new Map();for(const a of period.assignments)if(a.status==='confirmed')for(const oid of a.orderIds||[])overlay.set(oid,{date:a.date,driverName:a.driverName,vehicleNo:a.vehicleNo,driverId:a.driverId,planId:a.id,formation:a.formation,turn:a.orderTurns?.[oid],totalCount:a.totalCount});
     tripPerformance=summarizePerformance({...state,dispatch:ledger.summary.counted,assignments:period.assignments,transportHistory:[]});
     reviewUnavailable=false;reviewBasis=null;closingFlags=new Map();closingReady=false;closingState='확인 중';
+    mailIndex=new Map();mailPanel.hidden=true;checkMail();
     const request=++closingRequest,days=period.rows.map(r=>r.date).filter(validDate).sort();
     if(!days.length){reviewBasis={};closingState='해당 기간 운송 없음';closingReady=true;return;}
     const current=()=>boardRoot.isConnected&&request===closingRequest;
@@ -728,7 +767,7 @@ export default async function renderBoard(view, ctx = {}) {
       case 'formation':return `<td>${group?`<b>${group.turn}회전 · 1배차</b><div class="tiny muted">전체 묶음 ${nf(group.units)}대 · ${esc(stopSummary(group.orders))} · ${group.confirmed?'편성 확정':'기록 기준 검토'}</div>${group.utilization==null?'<span class="tiny muted">과거 한도 기록 없음</span>':`<span class="tiny muted">적재 ${group.units}/${group.capacity}대 (${group.utilization}%)</span>`}`:'<span class="badge amber">편성 정보 미확인</span>'}</td>`;
       case 'count': return `<td class="num"><b>${dispatchUnits(r)?nf(dispatchUnits(r)):(esc(r.count??'')||'미입력')}</b></td>`;
       case 'turn': return `<td class="num">${Number.isInteger(Number(r.turn))&&Number(r.turn)>0?nf(r.turn):'미확인'}</td>`;
-      case 'status': return `<td class="sticky-col op-status-cell" data-fixed-column="${k}">${operatingBadges(record,closingFlags.get(r.id),closingReady,closingState,canEdit)}${!['normal','cancelled','notshipped','support',undefined].includes(r.status)?statusBadge(r.status):''}${changeBadges(r)}<button class="row-detail" type="button" data-order-detail tabindex="-1">배차 상세</button></td>`;
+      case 'status': return `<td class="sticky-col op-status-cell" data-fixed-column="${k}">${operatingBadges(record,closingFlags.get(r.id),closingReady,closingState,canEdit)}${!['normal','cancelled','notshipped','support',undefined].includes(r.status)?statusBadge(r.status):''}${changeBadges(r)}<span data-mail-id="${esc(r.id)}">${mailBadge(r)}</span><button class="row-detail" type="button" data-order-detail tabindex="-1">배차 상세</button></td>`;
       case 'region': return `<td><span class="tag">${esc(destinationRegion(r))}</span></td>`;
       case 'billed': return `<td class="num">${r.billed ? nf(r.billed) : '-'}</td>`;
       case 'note': return `<td class="small ellipsis layout-max-width-126px-9229e8" title="${esc(r.note || '')}">${esc(r.note || '-')}</td>`;
@@ -885,6 +924,7 @@ export default async function renderBoard(view, ctx = {}) {
       <div class="side-body">
         <div class="side-section">
           <div class="side-title">배차 정보</div>
+          ${mailFor(r).length?kv('메일 주의사항',mailFor(r).map(esc).join('<br>')):''}
           ${kv('차대번호', `<span class="mono">${esc(r.vin || '-')}</span>`)}
           ${kv('차종', esc(r.model || '-'))}
           ${r.gmLoad ? kv('광명 상차',esc((r.gmLoad.turn?r.gmLoad.turn+'회전 · ':'')+(r.gmLoad.method==='qr'?'기사 QR':'기사 명단 선택')+' · 상품차량 점검 완료 · '+new Date(r.gmLoad.at).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})))+kv('사전 배정 → 실제 기사',esc(r.gmLoad.plannedName+' → '+r.gmLoad.name)) : gmBoard[r.id]?kv('광명 상차',esc('사전 배정 · '+gmBoard[r.id].planned+(gmBoard[r.id].run?'':' · 실물 확인 대기'))):''}
