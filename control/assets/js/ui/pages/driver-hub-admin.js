@@ -123,8 +123,8 @@ function credits(host){
   panel().innerHTML=`<h3>적립 업무와 금액</h3>
   <p>${locked?'현재 월로 이동하면 기준을 변경할 수 있습니다.':'저장 이후 완료하는 업무부터 적용합니다. 기존 적립액은 유지합니다.'} 적용 시작 ${esc(when(b.effective))}</p>
   <form><fieldset ${locked?'disabled':''}>${b.dailyCeiling==null?'':'<label>기사 1인당 일 기본 상한 (원)'+field('dailyLimit',b.dailyCeiling,'일 상한',0)+'</label>'}<label>기사 1인당 월 기본 상한 (원)${field('limit',b.ceiling,'월 상한',0)}</label>
-  <div class="rw-rules">${keys.map(k=>{const r=b.rules[k];return `<div><label><input type="checkbox" name="on-${k}" ${r.on?'checked':''}> ${esc(r.label)}</label><small>${esc(r.unit)} · ${['goal','idea'].includes(k)?'상한 외':'기본'}</small><label>${k==='idea'?'최소':'금액'} (원) ${field(k,r.amount,r.label+' 금액')}</label>${k==='idea'?'<label>최대 (원) '+field('max',r.max,'개선 제안 최대 금액')+'</label>':''}</div>`}).join('')}</div>
-  <p>체크 해제 시 해당 업무의 신규 적립만 중지됩니다. 일·월 상한 중 하나가 0원이면 기본 적립이 중지됩니다. 한국시간 자정 기준이며 월간 목표와 개선 제안은 두 상한에서 제외됩니다.</p>
+  <div class="rw-rules">${keys.map(k=>{const r=b.rules[k];return `<div><label><input type="checkbox" name="on-${k}" ${r.on?'checked':''}> ${esc(r.label)}</label><small>${esc(r.unit)} · ${['goal','idea'].includes(k)?'상한 외':k==='read'?'배차 확인 보상':'기본'}</small><label>${k==='idea'?'최소':'금액'} (원) ${field(k,r.amount,r.label+' 금액')}</label>${k==='idea'?'<label>최대 (원) '+field('max',r.max,'개선 제안 최대 금액')+'</label>':''}</div>`}).join('')}</div>
+  <p>체크를 해제하면 금액이 남아 있어도 새로 적립되지 않습니다. 배차 확인 버튼은 계속 사용할 수 있습니다. 일·월 상한 중 하나가 0원이면 기본 적립이 중지됩니다. 한국시간 자정 기준이며 월간 목표와 개선 제안은 두 상한에서 제외됩니다.</p>
   ${reason()}${button('기준 확인 후 저장')}</fieldset></form>`;
   $('form').onsubmit=e=>{
    e.preventDefault();const f=new FormData(e.target),rules={};const changes=[];

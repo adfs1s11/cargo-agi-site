@@ -182,7 +182,7 @@ export async function attachReward(content,orders,day,active,open){
     const response=await rpc('mm_driver_hub',{p:{op:'readCars',day,rows:next.map(({id,scope})=>({id,scope}))}});
     if(!active())return;
     btn.textContent='배차 확인 완료 · '+response.confirmed+'대';
-    hint.textContent='같은 차량은 중복 적립되지 않습니다. 적립 내역은 다음 집계에서 확인하세요.';
+    hint.textContent=r.readReward?'같은 차량은 중복 적립되지 않습니다. 다음 집계 후 확인하세요.':'배차 확인은 적립되지 않습니다. 출발과 도착은 별도로 보고하세요.';
    }catch{hint.textContent='확인 결과를 받지 못했습니다. 배차를 다시 조회해 주세요.';btn.disabled=false}
   };
  }else if(r.reading&&orders.length&&orders.every(x=>r.done.includes(x.id)))make(card,'small','배차 확인 완료 · '+orders.length+'대');
@@ -231,7 +231,7 @@ function wallet(box,w,call,active){
  make(root,'small','최근 집계 '+new Date(w.checked).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'}));
  const panel=make(root,'details');make(panel,'summary','현재 적립 기준 보기');
  for(const key of names){
-  const r=w.rules[key],item=make(panel,'div','','rw-line');make(item,'b',r.label);make(item,'span',r.on?won(r.amount)+(r.max?' ~ '+won(r.max):''):'중지');make(item,'small',r.unit+(['goal','idea'].includes(key)?' · 관리자 확인 후 별도 적립':''));
+  const r=w.rules[key],item=make(panel,'div','','rw-line');make(item,'b',r.label);make(item,'span',r.on?won(r.amount)+(r.max?' ~ '+won(r.max):''):(key==='read'?'적립 없음':'중지'));make(item,'small',(!r.on&&key==='read'?'확인 기능은 계속 사용 가능':r.unit)+(['goal','idea'].includes(key)?' · 관리자 확인 후 별도 적립':''));
  }
  make(panel,'p','기본 적립은 한국시간 기준으로 매일 자정과 매월 1일에 한도가 갱신됩니다. 월간 목표와 개선 제안은 한도 외 보상입니다. 기준 변경 전 적립액은 유지됩니다. 교육·서류는 담당자 승인 후 반영됩니다.','rw-muted');
  const tabs=make(root,'div','','rw-tabs'),list=make(root,'div');
