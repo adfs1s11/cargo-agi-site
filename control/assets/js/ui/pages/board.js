@@ -152,6 +152,8 @@ export default async function renderBoard(view, ctx = {}) {
   }
   let scoped=supabaseMode();
   const yardAccess=supabaseMode()&&['admin','dispatch'].includes(workspaceProfile()?.role);
+  const canCheckMail=yardAccess&&canOpenPacking(workspaceProfile()?.role,'mail-flags');
+  let mailOnly=canCheckMail&&params.get('mail')==='1';
   async function rangeData(from,to,progress){
     return retryWorkspaceRead(async()=>{
       const data=await readServerPeriod(from,to,progress,['dispatch'],250);
@@ -272,6 +274,7 @@ export default async function renderBoard(view, ctx = {}) {
           <button data-range="30" class="${ui.from === addDays(ui.to, -29) ? 'active' : ''}">30일</button>
           <button data-range="all">전체</button>
         </div>
+        ${canCheckMail?'<button type="button" id="f-mail" class="btn btn-sm" aria-controls="tbody" aria-pressed="false">메일 특이사항만</button>':''}
         <select class="select select-sm" id="f-assign" aria-label="배정 상태">
           <option value="">전체 배차</option>
           <option value="effective">유효 운송</option><option value="deskReview">업체 의뢰 및 별도 확인</option><option value="attention">변경·취소·중복 검토</option>
@@ -472,6 +475,7 @@ export default async function renderBoard(view, ctx = {}) {
     if(!validDate(from)||!validDate(to)||from>to)return toast('조회 시작일과 종료일을 확인하세요.','warn');
     const dates=relative&&from===rangeStart&&to===base?{follow:relative.mode}:{date:to,from};
     const params=new URLSearchParams({...dates,view:'manage',sort:ui.sort,dir:ui.dir,closing:ui.closing,evidence:ui.evidence,q:ui.q,assign:ui.assign,change:ui.change,region:ui.region,brand:ui.brand,origin:ui.origin});
+    if(mailOnly)params.set('mail','1');else params.delete('mail');
     history.replaceState(null,'','#/board?'+params);
     renderBoard(view,{...ctx,params,refreshRange:true});
   };
@@ -502,7 +506,23 @@ export default async function renderBoard(view, ctx = {}) {
   const queueReason=r=>pendingReview(effectiveRow(r),reviewBasis);
   const eligible=r=>reviewBasis!==null&&ledger.byId.get(r.id)?.kind==='pending'&&!ledger.byId.get(r.id)?.duplicate&&!queueReason(r);
   const mailPanel=view.querySelector('#board-mail');
-  let mailIndex=new Map(),mailRun=0;
+  let mailIndex=new Map(),mailRun=0,mailCount=null,mailError=false;
+  const mailButton=view.querySelector('#f-mail');
+  function paintMailFilter(){
+    if(!mailButton)return;
+    const count=mailCount===null?(mailError?'조회 지연':'조회 중'):nf(mailCount)+'건'+(mailError?' · 이전 결과':'');
+    mailButton.textContent=(mailOnly?'✓ ':'')+'메일 특이사항만 · '+count;
+    mailButton.classList.toggle('btn-primary',mailOnly);
+    mailButton.setAttribute('aria-pressed',String(mailOnly));
+    mailButton.title='조회 기간에 메일과 연결된 배차 수(판단 완료 포함) · '+(mailOnly?'다시 누르면 해제':'현재 조건에서 해당 배차만 보기');
+  }
+  if(mailButton)mailButton.onclick=()=>{
+    mailOnly=!mailOnly;
+    const url=new URLSearchParams(location.hash.split('?')[1]);
+    if(mailOnly)url.set('mail','1');else url.delete('mail');
+    history.replaceState(null,'','#/board?'+url);
+    resetView();
+  };
   const mailEntries=r=>mailIndex.get(JSON.stringify([r.id,r.date,String(r.vin||'').trim().toUpperCase()]))||[];
   const mailFor=r=>[...new Set(mailEntries(r).map(x=>(x.held?'보류 · ':'')+x.summary))];
   const mailHeld=r=>mailEntries(r).some(x=>x.held);
@@ -591,10 +611,16 @@ export default async function renderBoard(view, ctx = {}) {
       }
     }catch{failed=true;}
     if(!mailPanel.isConnected||n!==mailRun||from!==ui.from||to!==ui.to)return;
+    const changed=!failed&&(mailCount===null||mailIndex.size!==next.size||[...next.keys()].some(k=>!mailIndex.has(k)));
+    const errorChanged=mailError!==failed;
+    mailError=failed;
     if(!failed){mailIndex=next;mailChecks=checks;}
     for(const box of reviewBoxes)refreshReviewBox(box);
     const rank=r=>mailHeld(r)?0:assessmentFor(r)?.verdict==='review'?1:assessmentFor(r)?.verdict==='normal'?4:mailFor(r).some(t=>t.startsWith('운송 일정 변경'))?2:3;
     const found=period.rows.filter(r=>mailFor(r).length).sort((a,b)=>rank(a)-rank(b)),expanded=mailPanel.querySelector('details[open]');
+    if(!failed)mailCount=found.length;
+    paintMailFilter();
+    if(mailOnly&&(changed||errorChanged))resetView(true);
     const heldCount=found.filter(mailHeld).length;
     mailPanel.classList.toggle('mf-urgent',heldCount>0);
     mailPanel.hidden=!failed&&!found.length;
@@ -630,7 +656,7 @@ export default async function renderBoard(view, ctx = {}) {
     overlay=new Map();for(const a of period.assignments)if(a.status==='confirmed')for(const oid of a.orderIds||[])overlay.set(oid,{date:a.date,driverName:a.driverName,vehicleNo:a.vehicleNo,driverId:a.driverId,planId:a.id,formation:a.formation,turn:a.orderTurns?.[oid],totalCount:a.totalCount});
     tripPerformance=summarizePerformance({...state,dispatch:ledger.summary.counted,assignments:period.assignments,transportHistory:[]});
     reviewUnavailable=false;reviewBasis=null;closingFlags=new Map();closingReady=false;closingState='확인 중';
-    mailIndex=new Map();mailChecks=new Map();mailPanel.hidden=true;checkMail();
+    mailIndex=new Map();mailChecks=new Map();mailPanel.hidden=true;mailCount=null;mailError=false;checkMail();
     const request=++closingRequest,days=period.rows.map(r=>r.date).filter(validDate).sort();
     if(!days.length){reviewBasis={};closingState='해당 기간 운송 없음';closingReady=true;return;}
     const current=()=>boardRoot.isConnected&&request===closingRequest;
@@ -647,7 +673,7 @@ export default async function renderBoard(view, ctx = {}) {
 
   const filtered = () => {
     const tokens = ui.q.trim().toLowerCase().split(/\s+/).filter(Boolean);
-    let rows = period.rows.slice();
+    let rows = mailOnly ? period.rows.filter(r=>mailEntries(r).length) : period.rows.slice();
     if(ui.origin)rows=rows.filter(r=>dispatchOrigin(r)===ui.origin);
     if(ui.brand)rows=rows.filter(r=>transportBrand(r)===ui.brand);
     if(ui.assign==='attention')rows=rows.filter(r=>needsAttention(r,ledger.byId.get(r.id)));
@@ -901,6 +927,11 @@ export default async function renderBoard(view, ctx = {}) {
       $('#vin-paste-result span').textContent=info.join(' · ');
     }
     $('#vin-paste-result').hidden=!vinBatch;
+    paintMailFilter();
+    if(mailOnly&&ui.selected.size){
+      const allowed=new Set(allRows.map(r=>r.id));
+      for(const id of ui.selected)if(!allowed.has(id))ui.selected.delete(id);
+    }
     if (!keepLimit) ui.page = 0;
     const focused=view.querySelector('#tbody tr:focus')?.dataset.id;
     $('#tbody').innerHTML = '';
@@ -913,15 +944,15 @@ export default async function renderBoard(view, ctx = {}) {
       ui.selectedId = null;
       const waiting=(ui.closing||ui.evidence||ui.assign==='closed')&&!closingReady;
       const waitingReview=ui.assign==='sourceMissing'&&!reviewBasis;
-      $('#tbody').innerHTML=`<tr><td colspan="${ui.cols.size+1}"><div class="empty"><h4>${waitingReview?(reviewUnavailable?'구글시트 원본 대조 실패 · 배차 조회를 다시 눌러 주세요.':'구글시트 원본 대조 중…'):waiting?'마감 상태를 아직 확인하지 못했습니다':'조건에 맞는 배차가 없습니다. 기간과 검색어를 확인하세요.'}</h4><button class="btn btn-primary" id="board-reset">필터 초기화</button> ${ui.q||vinBatch?'<button class="btn" id="board-relax-search">검색어 지우기</button>':''}</div></td></tr>`;
+      $('#tbody').innerHTML=`<tr><td colspan="${ui.cols.size+1}"><div class="empty"><h4>${mailOnly&&mailCount===null?(mailError?'메일 조회 지연 · 상단의 다시 확인을 눌러 주세요.':'메일 특이사항을 대조하는 중입니다…'):mailOnly&&!mailCount?'조회 기간에 메일 특이사항이 연결된 배차가 없습니다.':waitingReview?(reviewUnavailable?'구글시트 원본 대조 실패 · 배차 조회를 다시 눌러 주세요.':'구글시트 원본 대조 중…'):waiting?'마감 상태를 아직 확인하지 못했습니다':'조건에 맞는 배차가 없습니다. 기간과 검색어를 확인하세요.'}</h4><button class="btn btn-primary" id="board-reset">필터 초기화</button> ${ui.q||vinBatch?'<button class="btn" id="board-relax-search">검색어 지우기</button>':''}</div></td></tr>`;
       $('#board-reset').onclick=()=>{
-        ui.selected.clear();clearBatch();
+        mailOnly=false;ui.selected.clear();clearBatch();
         for(const key of ['q','change','assign','region','brand','origin','status','closing','evidence'])ui[key]='';
         for(const el of [searchBox,brandFilter,$('#f-assign'),$('#f-region'),$('#f-close'),$('#f-evidence')])el.value='';
         view.querySelector('[data-origin-chip]')?.remove();
         const url=new URLSearchParams(location.hash.split('?')[1]);
         for(const k of ['q','change','assign','region','brand','origin','status','closing','evidence'])url.delete(k);
-        history.replaceState(null,'','#/board?'+url);resetView();
+        url.delete('mail');history.replaceState(null,'','#/board?'+url);resetView();
       };
       const relax=$('#board-relax-search');if(relax)relax.onclick=()=>{clearBatch();searchBox.value=ui.q='';resetView();};
       renderFoot();
