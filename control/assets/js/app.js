@@ -157,9 +157,10 @@ function mountMailAttention(){
    try{
     const v=await workspaceRpc('mm_mail_flags',{p_input:{op:'attention'}},{timeoutMs:5500});
     if(!valid())return;
-    link.textContent=v.alerts?'배차 메일 · 미확인 '+v.alerts+'건':v.holds?'배차 메일 · 보류 요청 '+v.holds+'대':'배차 메일';
-    link.classList.toggle('mf-hot',!!(v.alerts||v.holds));
-    link.title='공용 메일의 미확인 변경 알림과 보류 요청을 봅니다.';
+    link.textContent=['배차 메일',v.blocked?'보류 '+v.blocked+'대':'',v.schedule?'일정 변경 '+v.schedule+'대':'',v.alerts?'미확인 '+v.alerts+'건':v.holds?'보류 요청 '+v.holds+'건':''].filter(Boolean).join(' · ');
+    link.classList.toggle('mf-hot',!!(v.alerts||v.holds||v.blocked));
+    link.title='연결된 차량을 먼저 표시합니다. 알림 확인과 보류 해제는 별개입니다.';
+    link.onclick=()=>{if(location.hash==='#/mail-flags')document.querySelector('.mf-shell [data-op=alerts]')?.click();};
    }catch{if(valid())link.textContent='배차 메일 · 조회 지연';}
   }
   if(valid())mailAttentionTimer=setTimeout(poll,30000);

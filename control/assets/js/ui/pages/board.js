@@ -509,10 +509,12 @@ export default async function renderBoard(view, ctx = {}) {
   function mailNote(r){
     const lines=mailFor(r);
     if(!lines.length)return '';
+    if(!mailHeld(r))lines.sort((a,b)=>Number(b.startsWith('운송 일정 변경'))-Number(a.startsWith('운송 일정 변경')));
     return '<span class="mf-note'+(mailHeld(r)?' mf-stop':'')+'" title="'+esc(lines.join(' / '))+'">메일 · '+esc(lines[0])+(lines.length>1?' 외 '+(lines.length-1)+'건':'')+'</span>';
   }
   function mailBadge(r){
     const msgs=mailFor(r);
+    if(!mailHeld(r)&&msgs.some(s=>s.startsWith('운송 일정 변경')))return '<button type="button" data-order-detail class="mf-marker" title="'+esc(msgs.join(' / '))+'">메일 · 일정 변경</button>';
     if(mailHeld(r))return '<button type="button" data-order-detail class="mf-marker mf-stop" title="'+esc(msgs.join(' / '))+'">메일 보류 · 자동문자 중지</button>';
     return msgs.length?'<button type="button" data-order-detail class="mf-marker" title="'+esc(msgs.join(' / '))+'">메일 주의 '+msgs.length+'건</button>':'';
   }

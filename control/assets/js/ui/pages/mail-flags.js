@@ -88,13 +88,13 @@ function drawRoute(card,r,tab,act){
  const hold=['cancel','delay','block'].includes(r.kind);
  const visible=tab==='holds'?r.items.filter(i=>!i.released):r.items;
  const matched=visible.filter(i=>i.order),blocked=visible.filter(i=>i.held);
- const status=blocked.length?'보류 '+blocked.length+'대 · 자동문자 중지':hold&&visible.some(i=>!i.released)?'대상 배차 확인 필요':r.acked?'확인 완료':'확인 필요';
+ const status=blocked.length?'보류 '+blocked.length+'대 · 자동문자 중지':hold&&visible.some(i=>!i.released)?'대상 배차 확인 필요':r.acked?'확인 완료':tab==='auto'?'판독 이력':'확인 필요';
  const open='https://mail.google.com/mail/?authuser=1#all/'+encodeURIComponent(r.mid);
  card.classList.add('mf-case');if(blocked.length)card.classList.add('mf-danger');
  card.innerHTML='<div class="mf-line"><b>'+esc(routeNames[r.kind])+'</b><span class="mf-case-status">'+esc(status)+'</span> <span>'+esc(r.brand)+' · '+date(r.received)+'</span> <a href="'+esc(open)+'" target="_blank" rel="noopener noreferrer">공용 원문 ↗</a></div>'+
  '<p>배차 연결 <b>'+matched.length+'대</b> · 연결 확인 '+(visible.length-matched.length)+'건'+(r.kind==='review'?' · 대상이 불명확해 자동 보류하지 않았습니다.':'')+'</p>'+
  (visible.length>8?'<input type="search" class="input input-sm" aria-label="이 메일의 차량 검색" placeholder="이 메일에서 VIN 또는 일자 찾기">':'')+
- '<div data-lines></div><div class="mf-line">'+(r.acked?'<small>확인 · '+esc(r.items.find(i=>i.by)?.by||'관리자')+' · '+date(r.acked)+'</small>':btn('ack','이 메일의 '+routeNames[r.kind]+' '+r.items.length+'건 확인',true))+
+ '<div data-lines></div><div class="mf-line">'+(r.acked?'<small>확인 · '+esc(r.items.find(i=>i.by)?.by||'관리자')+' · '+date(r.acked)+'</small>':tab==='auto'?'':btn('ack','이 메일의 '+routeNames[r.kind]+' '+r.items.length+'건 확인',true))+
  (hold&&visible.some(i=>!i.released)?'<small>확인해도 보류는 유지됩니다. 차량별로 해제하세요.</small>':'')+'</div><p role="status"></p>';
  const lines=card.querySelector('[data-lines]'),box=card.querySelector('input');
  let cap=12;
@@ -112,7 +112,7 @@ function drawRoute(card,r,tab,act){
   if(el.dataset.op==='more'){cap+=50;show();return;}
   if(el.dataset.op==='ack'){
    if(r.items.length>1&&!confirm('같은 메일의 '+routeNames[r.kind]+' '+r.items.length+'건을 확인 처리할까요? 보류는 유지됩니다.'))return;
-   act({op:'ack',flag:r.flag,kind:r.kind,received:r.received},el);
+   act({op:'ack',ids:r.items.map(i=>i.id),flag:r.flag,kind:r.kind,received:r.received},el);
   }else if(el.dataset.release){
    const item=visible.find(i=>i.id===el.dataset.release);
    if(item&&confirm(item.vin+' 차량의 이 메일 보류를 해제할까요? 다른 보류가 없으면 다음 예약 문자에 포함될 수 있습니다. 지금 발송하지 않습니다.'))act({op:'release',id:item.id,vin:item.vin},el);
@@ -190,7 +190,7 @@ export default async function render(view){
    if(n!==seq||!items.isConnected)return;
    tab=res.tab;admin=res.admin;rows=res.rows.slice(0,30);
    if(!rows.length&&offset){offset=Math.max(0,offset-30);return refresh(message);}
-   bar.innerHTML=(admin?'<p>'+res.sources.map(s=>sources[s.src]+' · '+date(s.until)+(s.until&&Date.now()-Date.parse(s.until)>25*60000?' (지연)':'')).join('　 /　 ')+'</p>'+(Number.isInteger(res.alerts)?'<p><b>미확인 '+res.alerts+'건</b> · 미해제 보류 요청 '+res.holds+'건 (배차 미연결 포함)</p>':'')+'<small>공용 메일은 차량별 최신 상태를 대조합니다. 변경 알림은 최근 수신·운송분만 표시합니다. 과거 건은 자동 처리 이력에서 확인하세요. 개인 메일과 첨부파일은 자동 반영하지 않습니다.</small><div class="mf-line">'+Object.keys(tabs).map(k=>btn(k,tabs[k],tab===k)).join(' '):'<div class="mf-line"><strong>관리자가 승인한 참고사항</strong>')+' '+btn('refresh','새로고침')+'</div>';
+   bar.innerHTML=(admin?'<p>'+res.sources.map(s=>sources[s.src]+' · '+date(s.until)+(s.until&&Date.now()-Date.parse(s.until)>25*60000?' (지연)':'')).join('　 /　 ')+'</p>'+(Number.isInteger(res.alerts)?'<p>'+(Number.isInteger(res.schedule)?'<b>일정 변경 '+res.schedule+'대 · 문자 중지 '+res.blocked+'대</b> (어제부터 21일 후까지 연결된 차량)<br>':'')+'미확인 '+res.alerts+'건 · 미해제 보류 요청 '+res.holds+'건 (배차 미연결 포함)</p>':'')+'<small>공용 메일은 차량별 최신 상태를 대조합니다. 변경 알림은 최근 수신·운송분만 표시합니다. 과거 건은 자동 처리 이력에서 확인하세요. 개인 메일과 첨부파일은 자동 반영하지 않습니다.</small><div class="mf-line">'+Object.keys(tabs).map(k=>btn(k,tabs[k],tab===k)).join(' '):'<div class="mf-line"><strong>관리자가 승인한 참고사항</strong>')+' '+btn('refresh','새로고침')+'</div>';
    status.textContent=message+' '+(rows.length?'현재 '+(offset+1)+'~'+(offset+rows.length)+'건':(admin?tabs[tab]:'공유')+' 내역이 없습니다.');
    rows.forEach(r=>draw(r,n));filter();
    pages.innerHTML=(offset?btn('prev','이전'):'')+(res.rows.length>30?btn('next','다음'):'');
