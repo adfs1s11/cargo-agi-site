@@ -13,6 +13,7 @@ export const catalog = [
       item('board','배차판','board','배차 리스트와 회전별 편성 묶음, 가용 기사를 확인합니다.'),
       item('board','운송 이력 조회','calendar','기간별 배차를 브랜드·권역·도착지별로 조회하고 엑셀로 내려받습니다.','?view=period'),
       item('formation','배차 편성','route','가배차와 기사 추천을 검토하고 회전별 편성을 확정합니다.','?tab=packing')),
+    task('롯데렌터카 상행 배차',item('lotte-board','롯데렌터카 상행 배차','truck','경부선 상행 중심의 월별 물량을 출발일·도착일과 계산서 기준일로 구분합니다.')),
     task('협력사 오더 관리',item('partner-orders','협력사 오더 관리','truck','업체별 전달·회신·배차팀 확인 건을 조회합니다.')),
     task('협력사 계정 관리',item('partner-accounts','협력사 계정 관리','lock','협력사를 추가하고 업체별 계정과 소속 기사·운송차량을 확인합니다.')),
     task('메일 특이사항',item('mail-flags','메일 특이사항','board','확인한 운송 변경과 마감 참고사항을 조회합니다.')),

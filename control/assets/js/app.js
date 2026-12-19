@@ -112,6 +112,7 @@ const PAGES = {
   'commercial-trucks':{render:renderTrucks,title:'상용트럭 운송',sub:'Mercedes-Benz·Volvo 입항부터 도착까지'},
   'notice-monitor':{render:loadPage(()=>import('./ui/pages/notice-monitor.js')),title:'배정 문자 대시보드',sub:'배송 전날 브랜드별 배차 마감과 배정 안내를 확인합니다.'},
   'customer-share':{render:renderCustomerShare,title:'거래처 배차 안내',sub:'고객사별 조회 링크·기간·해제 관리'},
+  'lotte-board':{render:loadPage(()=>import('./ui/pages/lotte-board.js')),title:'롯데렌터카 상행 배차',sub:'출발일·도착일 기준 운송 일정과 미정 물량을 확인합니다.'},
   'partner-orders':{render:loadPage(()=>import('./ui/pages/partner-orders.js')),title:'협력사 오더 관리',sub:'전달한 오더와 협력사 회신을 확인합니다.'},
   'staff-accounts':{render:loadPage(()=>import('./ui/pages/staff-accounts.js')),title:'직원 계정 관리',sub:'직원 계정과 권한을 관리합니다.'},
   'partner-accounts':{render:loadPage(()=>import('./ui/pages/partner-accounts.js')),title:'협력사 계정 관리',sub:'담당자 이메일 계정과 운송 협력사를 연결하거나 해제합니다.'},
