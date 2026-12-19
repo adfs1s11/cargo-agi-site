@@ -7,6 +7,32 @@ import {readYard} from './product-yard.js';
 import {yardIndex} from '../core/product-yard.js';
 import {returnDepot,releaseBrand} from '../core/release-return.js';
 const reportUrl='https://mvms.sonavpckorea.co.kr/report/report_out_req_list.asp';
+// This device preference contains no login details.
+const deviceKey='mnm.sona.localReport.v1';
+function bindSonaReport(root,day,webUrl){
+  const link=root.querySelector('[data-sona-link]');
+  const mode=root.querySelector('[data-sona-local]');
+  const direct=root.querySelector('[data-sona-web]');
+  const message=root.querySelector('[data-sona-help]');
+  if(!link||!mode||!direct||!message)return;
+  const enabled=/^\d{4}-\d{2}-\d{2}$/.test(day)&&/Windows/i.test(navigator.userAgent);
+  mode.closest('label').hidden=!enabled;
+  try{mode.checked=enabled&&localStorage.getItem(deviceKey)==='1';}catch{}
+  function update(){
+    const local=enabled&&mode.checked;
+    link.href=local?'mnm-sona-report://open/'+day:webUrl;
+    if(local)link.removeAttribute('target');else link.target='_blank';
+    direct.hidden=!local;
+    message.hidden=!local;
+    link.title=local?'이 PC의 전용 창으로 '+day+' 딜러도착일 조회':'SONA 사이트에서 직접 확인';
+  }
+  mode.onchange=()=>{
+    try{localStorage.setItem(deviceKey,mode.checked?'1':'0');}catch{}
+    update();
+  };
+  update();
+}
+
 const formatTime=value=>new Date(value).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',hour12:false});
 const kstInput=value=>new Date(new Date(value).getTime()+9*3600000).toISOString().slice(0,16);
 const minute=60000;
@@ -78,7 +104,9 @@ function tableRow(item,stale,yardFailed){
 export function openMvms(day,orders,onUpdate=()=>{},review=false){
 
   let stopRefresh=()=>{};
-  const body='<div class="toolbar"><button type="button" class="btn btn-primary" data-reload>최신 출고자료 조회</button><a class="btn" target="_blank" rel="noreferrer noopener" href="'+reportUrl+'">SONA 출고 리포트 열기</a><button type="button" class="btn btn-ghost" data-sync>구글시트 다시 확인</button></div>'+
+  const body='<div class="toolbar"><button type="button" class="btn btn-primary" data-reload>최신 출고자료 조회</button><a class="btn" data-sona-link target="_blank" rel="noreferrer noopener" href="'+reportUrl+'">SONA 출고 리포트 열기</a><button type="button" class="btn btn-ghost" data-sync>구글시트 다시 확인</button></div>'+
+    '<div class="row"><label class="check"><input type="checkbox" data-sona-local> 이 PC에서 SONA 자동 로그인 사용</label> <a data-sona-web hidden target="_blank" rel="noreferrer noopener" href="'+reportUrl+'">일반 창으로 열기</a></div>'+
+    '<p data-sona-help class="small muted" hidden>전용 연결 프로그램을 설치한 PC에서만 사용하세요. 열기 요청을 허용하면 선택일로 조회합니다. 창이 열리지 않으면 일반 창을 이용하세요.</p>'+
     '<p data-summary aria-live="polite"></p><p role="status" data-msg></p><p data-clocks class="small"></p><p data-health role="status"></p><div data-recovery hidden><button type="button" data-rescue class="btn btn-primary">최신 엑셀로 복구</button></div><p class="small">당일 SONA 수집 예정 · 매일 06:00~17:00, 30분 간격 (한국시간). 최신 출고자료 조회는 관제에 저장된 보고서를 불러옵니다. 원본 조회 후 45분이 지나면 현재 미확인으로 표시합니다.<br>딜러도착일 기준으로 반출일이 비어 있으면 미출고입니다. 배차판은 직접 입력한 위치를 우선하고, SONA 위치는 지역 / 위치 / 번호 순서로 표시합니다.</p><div class="toolbar" data-filters></div><div data-table class="scroll-x"></div>'+
     '<details data-audit><summary>전체 배차 대조 및 변경 내역</summary><div data-audit-body></div></details>'+
     '<details data-restore><summary>최신 출고 리포트 등록</summary><p>SONA에서 딜러도착일 시작·종료를 '+esc(day)+'로 맞추고 출고유무와 그 외 조건을 전체로 조회한 뒤 엑셀을 내려받으세요. 반출일이 비어 있으면 미출고로 표시합니다.</p>'+
@@ -90,6 +118,7 @@ export function openMvms(day,orders,onUpdate=()=>{},review=false){
   openModal({title:'미출고 차량 조회',sub:day+' · 딜러도착일 기준',size:'wide',body:tabs+'<section data-benz>'+body+'</section><section data-tesla hidden></section><section data-return-list hidden></section>',foot:'<button class="btn" data-close>닫기</button>',onClose:()=>stopRefresh(),onMount(el,close){
     const benz=el.querySelector('[data-benz]'),tesla=el.querySelector('[data-tesla]');
     const q=s=>benz.querySelector(s),say=t=>{q('[data-msg]').textContent=t;};
+    bindSonaReport(benz,day,reportUrl);
     let ph,shownStale;
     const restore=q('[data-restore]');
     q('[data-health]').after(restore);
