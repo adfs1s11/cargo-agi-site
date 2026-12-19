@@ -8,27 +8,47 @@ import {loadRegionMappings,saveRegionMappings} from '../../core/destination-regi
 import {esc,nf,exportXlsx,readFile,openModal,confirmBox,todayStr} from '../../core/utils.js';
 import {pageHead} from '../components.js';
 
-function mountRegionReview(view,{getRows,getRevision,commit,editing}) {
+function mountRegionReview(view,{getRows,getRevision,commit,editing,busy}) {
  const panel=view.querySelector('#region-review'), body=panel.querySelector('tbody');
  const search=panel.querySelector('input'),summary=panel.querySelector('[data-summary]'),status=panel.querySelector('[data-status]');
  const prev=panel.querySelector('[data-prev]'),next=panel.querySelector('[data-next]');
+ const reload=panel.querySelector('[data-refresh]');
  const columnOrder=listOrder();
-  let pending=[],stamp=null,mapVersion=null,page=0,incomplete=0,loading=false,loaded=false;
+ let pending=[],stamp=null,mapVersion=null,page=0,incomplete=0,loading=false,loaded=false;
+ let failure='',failures=0,retryAt=0,lastSuccess='';
+ function controlState(){
+   reload.disabled=loading||busy();
+   reload.textContent=loading?'대조 중…':failure?'다시 조회':'목록 새로고침';
+   panel.dataset.reviewState=loading?'loading':failure?'failed':'ready';
+   panel.setAttribute('aria-busy',String(loading));
+   prev.hidden=next.hidden=!loaded;
+ }
  function draw(){
-   if(!view.isConnected)return;
+   if(!panel.isConnected)return;
+   controlState();
+   if(!loaded){
+     summary.textContent=failure?'신규 도착지 건수 미확인':'운영 배차 대조 중…';
+     panel.querySelector('[data-page]').textContent='';
+     prev.disabled=next.disabled=true;
+     body.innerHTML='<tr><td colspan="5">'+(failure?'조회가 완료되지 않았습니다. 다시 조회해 주세요.':'조회 중…')+'</td></tr>';
+     return;
+   }
    const registered=new Set(getRows().map(mappingKey));
    const active=pending.filter(r=>!registered.has(mappingKey(r))&&!registered.has(mappingKey({...r,customer:''})));
    const q=search.value.trim().toLowerCase();
    const shown=q?active.filter(r=>matchMany((r.customer+' '+r.destination).toLowerCase(), q)):active;
    const pages=Math.max(1,Math.ceil(shown.length/15));
    page=Math.min(page,pages-1);
-   summary.textContent=loaded?`확인 필요 ${nf(active.length)}곳 · ${nf(active.reduce((n,r)=>n+r.records,0))}개 배차 기록${incomplete?' · 원본 입력 확인 '+nf(incomplete)+'행':''}`:'운영 배차 대조 중…';
+   summary.textContent=`${failure?'이전 조회 · ':''}확인 필요 ${nf(active.length)}곳 · ${nf(active.reduce((n,r)=>n+r.records,0))}개 배차 기록${incomplete?' · 원본 입력 확인 '+nf(incomplete)+'행':''}`;
    panel.querySelector('[data-page]').textContent=`${page+1} / ${pages} · 검색 ${nf(shown.length)}곳`;
-   prev.disabled=!page;next.disabled=page+1>=pages;
+   prev.disabled=busy()||!page;next.disabled=busy()||page+1>=pages;
    const slice=columnOrder.rows(shown,r=>[r.customer,r.destination,r.records,r.latest]).slice(page*15,(page+1)*15);
-   body.innerHTML=slice.map((r,i)=>`<tr><td>${esc(r.customer)}</td><td>${esc(r.destination)}</td><td>${nf(r.records)}</td><td>${esc(r.latest)}</td><td><button class="btn btn-sm btn-primary" data-pick="${i}">권역 지정</button></td></tr>`).join('')||`<tr><td colspan="5">${!loaded?'조회 중…':q?'검색 결과가 없습니다.':'확인할 신규 도착지가 없습니다.'}</td></tr>`;
+   body.innerHTML=slice.map((r,i)=>`<tr><td>${esc(r.customer)}</td><td>${esc(r.destination)}</td><td>${nf(r.records)}</td><td>${esc(r.latest)}</td><td><button class="btn btn-sm btn-primary" data-pick="${i}">권역 지정</button></td></tr>`).join('')||`<tr><td colspan="5">${failure?'최신 목록을 확인하지 못했습니다.':q?'검색 결과가 없습니다.':'확인할 신규 도착지가 없습니다.'}</td></tr>`;
    columnOrder.bind(body,()=>{page=0;draw();});
-  for(const b of body.querySelectorAll('[data-pick]'))b.onclick=()=>open(slice[Number(b.dataset.pick)]);
+   for(const b of body.querySelectorAll('[data-pick]')){
+     b.disabled=busy()||!!failure;
+     b.onclick=()=>open(slice[Number(b.dataset.pick)]);
+   }
  }
  function open(row){
    editing(true);
@@ -36,28 +56,47 @@ function mountRegionReview(view,{getRows,getRevision,commit,editing}) {
      body:`<form><label>도착 권역<select name="region" class="select" required><option value="">권역 선택</option>${REGIONS.filter(r=>r!=='기타/미확인').map(r=>`<option>${esc(r)}</option>`).join('')}</select></label><p role="alert"></p><button class="btn btn-primary" type="submit">권역 저장</button></form>`,
      onMount(el,close){const form=el.querySelector('form'),button=form.querySelector('button');form.onsubmit=async e=>{
        e.preventDefault();if(button.disabled)return;button.disabled=true;
+       if(failure){form.querySelector('[role=alert]').textContent='창을 닫고 최신 배차를 다시 조회한 후 지정하세요.';return;}
        try{await commit(row,form.elements.region.value);close();draw();await refresh(true);}
        catch(error){form.querySelector('[role=alert]').textContent=error.message;button.disabled=false;}
      };}
    });
  }
  async function refresh(force=false){
-   if(loading||!view.isConnected)return;
+   if(loading||!panel.isConnected||(!force&&(busy()||Date.now()<retryAt)))return;
    loading=true;
+   controlState();
+   if(force||failure)status.textContent=loaded?'기존 목록을 유지하며 최신 배차와 대조 중입니다.':'운영 배차에서 신규 도착지를 찾고 있습니다.';
    try{
-     const data=await workspaceRpc('tms_destination_region_review',{p_known_dispatch:force?null:stamp,p_known_mapping:force?null:mapVersion});
-     if(!view.isConnected)return;
+     const data=await workspaceRpc('tms_destination_region_review',{p_known_dispatch:force?null:stamp,p_known_mapping:force?null:mapVersion},{timeoutMs:15000});
+     if(!panel.isConnected)return;
+     if(!data||!Number.isSafeInteger(data.mappingRevision)||!data.dispatchRevision||
+        (data.unchanged&&(!loaded||data.dispatchRevision!==stamp||data.mappingRevision!==mapVersion)))throw Error('invalid review');
      if(!data.unchanged){
-       if(!Array.isArray(data.pending))throw Error('신규 도착지 응답을 확인하세요.');
-       pending=data.pending;incomplete=data.incomplete;stamp=data.dispatchRevision;mapVersion=data.mappingRevision;loaded=true;draw();
+       if(!Array.isArray(data.pending)||data.pending.some(r=>!r||typeof r.customer!=='string'||typeof r.destination!=='string'||!Number.isSafeInteger(r.records)))throw Error('invalid review');
+       pending=data.pending;incomplete=data.incomplete;stamp=data.dispatchRevision;mapVersion=data.mappingRevision;loaded=true;
      }
+     lastSuccess=new Date().toLocaleTimeString('ko-KR',{timeZone:'Asia/Seoul',hour12:false});
+     if(!data.unchanged||failure){failure='';draw();}
+     failures=0;retryAt=0;
+     status.classList.remove('text-amber');
      status.textContent=mapVersion!==getRevision()?'다른 직원이 전환표를 저장했습니다. 아래 서버 조회로 최신 등록 기준을 확인하세요.':'새 배차가 저장되면 자동으로 대조합니다.';
-   }catch(error){if(view.isConnected)status.textContent='신규 도착지 조회 실패 · '+error.message;}
-   finally{loading=false;}
+   }catch(error){
+     if(!panel.isConnected)return;
+     const denied=[401,403].includes(error?.status)||error?.code==='42501';
+     const timeout=error?.code==='57014'||error?.name==='AbortError'||/timed?\s*out|시간\s*초과/i.test(error?.message||'');
+     failure=denied?'직원 로그인과 도착지 관리 권한을 확인해 주세요.':timeout?'배차 대조 시간이 초과되었습니다.':'신규 도착지 조회를 완료하지 못했습니다.';
+     if(denied){pending=[];loaded=false;stamp=mapVersion=null;}
+     const delay=Math.min(120,30*2**Math.min(failures++,2));
+     retryAt=denied?Infinity:Date.now()+delay*1000;
+     status.classList.add('text-amber');
+     status.textContent=failure+(loaded?' '+lastSuccess+' 기준 목록입니다. 권역 지정은 재조회 후 가능합니다.':'')+(denied?'':' 잠시 후 자동으로 다시 조회합니다.');
+     draw();
+   }finally{loading=false;if(panel.isConnected)controlState();}
  }
  search.oninput=()=>{page=0;draw();};prev.onclick=()=>{if(page)page--;draw();};next.onclick=()=>{page++;draw();};
- panel.querySelector('[data-refresh]').onclick=()=>refresh(true);
- const timer=setInterval(()=>{if(!view.isConnected){clearInterval(timer);return;}if(!document.hidden)refresh();},10000);
+ reload.onclick=()=>refresh(true);
+ const timer=setInterval(()=>{if(!panel.isConnected){clearInterval(timer);return;}if(!document.hidden)refresh();},10000);
  return {draw,refresh};
 }
 
@@ -101,7 +140,7 @@ export default async function renderDestinationRegions(view){
   $('#region-save').onclick=()=>run(async()=>{const data=await saveRegionMappings(rows,revision);revision=data.revision;rows=data.rows;dirty=false;message(`서버 ${revision}차 저장 완료 · 기존 배차 조회와 앞으로 불러오는 배차에 같은 기준을 적용합니다.`);});
  }
  if(editable){
-   review=mountRegionReview(view,{getRows:()=>rows,getRevision:()=>revision,
+   review=mountRegionReview(view,{getRows:()=>rows,getRevision:()=>revision,busy:()=>busy,
      editing:open=>{reviewEditing=open;view.dataset.regionDirty=String(dirty||open);},
      commit:async(candidate,region)=>{
        if(!REGIONS.includes(region)||region==='기타/미확인')throw Error('도착 권역을 선택하세요.');
