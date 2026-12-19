@@ -18,10 +18,38 @@ function tr({row,old,other,order:o,notes,label,changes,duplicate},locations){
     lines(row?.release,r?.status,r?.code)+'</td><td>'+lines(r&&'PH '+[r.yard||'—',r.line||'—',r.cell||'—'].join(' / '),
       (o||position)&&'현장 '+(position||'미입력'))+'</td><td>'+lines(row&&o&&'VIN 일치',label,...notes,...changes)+'</td></tr>';
 }
+// This device preference contains no login details.
+const deviceKey='mnm.ph.localReport.v1';
+function bindPhReport(root,day,webUrl){
+  const link=root.querySelector('[data-ph-link]');
+  const mode=root.querySelector('[data-ph-local]');
+  const direct=root.querySelector('[data-ph-web]');
+  const message=root.querySelector('[data-ph-help]');
+  if(!link||!mode||!direct||!message)return;
+  const enabled=/^\d{4}-\d{2}-\d{2}$/.test(day)&&/Windows/i.test(navigator.userAgent);
+  mode.closest('label').hidden=!enabled;
+  try{mode.checked=enabled&&localStorage.getItem(deviceKey)==='1';}catch{}
+  function update(){
+    const local=enabled&&mode.checked;
+    link.href=local?'mnm-ph-report://open/'+day:webUrl;
+    if(local)link.removeAttribute('target');else link.target='_blank';
+    direct.hidden=!local;
+    message.hidden=!local;
+    link.title=local?'이 PC의 전용 창으로 '+day+' 딜러도착일 조회':'PH선광 사이트에서 직접 확인';
+  }
+  mode.onchange=()=>{
+    try{localStorage.setItem(deviceKey,mode.checked?'1':'0');}catch{}
+    update();
+  };
+  update();
+}
+
 export function mountPh(root,day,orders){
   root.innerHTML='<div class="toolbar"><button type="button" class="btn btn-primary" data-latest>구글시트 최신 불러오기</button>'+
     '<button type="button" class="btn" data-read>저장 자료 다시 조회</button>'+
-    '<a class="btn btn-ghost" href="https://phspdi.com/" target="_blank" rel="noopener noreferrer">PH선광 PDI 열기</a></div>'+
+    '<a class="btn" data-ph-link href="https://phspdi.com/" target="_blank" rel="noopener noreferrer">PH선광 출고 리포트 열기</a></div>'+
+    '<div class="row"><label class="check"><input type="checkbox" data-ph-local> 이 PC에서 PH선광 자동 로그인 사용</label> <a data-ph-web hidden target="_blank" rel="noreferrer noopener" href="https://phspdi.com/">일반 창으로 열기</a></div>'+
+    '<p data-ph-help class="small muted" hidden>PH선광 전용 연결 프로그램을 설치한 PC에서 사용하세요. 열기 요청을 허용하면 선택일로 조회합니다. 창이 열리지 않으면 일반 창을 이용하세요.</p>'+
     '<p data-message role="status"></p><p data-summary aria-live="polite"></p><p class="text-red" data-health role="alert"></p>'+
     '<p class="small">매일 05~17시 매시 5분 자동 조회 · 한국시간 기준 13회 · 딜러도착일로 조회하고 출고일 공란만 미출고로 표시합니다.</p>'+
     '<div data-options class="toolbar" role="group" aria-label="PH선광 출고 목록"></div>'+
@@ -32,6 +60,7 @@ export function mountPh(root,day,orders){
   const q=s=>root.querySelector(s),say=s=>{q('[data-message]').textContent=s;};
   let snap=null,groups=null,filter='pending',auditFilter='review',closed=false,busy=false;
   let locations=new Map(),yardFailed=false,version=0;
+  bindPhReport(root,day,'https://phspdi.com/');
   const audit=q('[data-ph-audit]');
   function list(target,key){
     const rows=groups[key];
