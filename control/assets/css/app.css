@@ -1248,3 +1248,36 @@ table thead th[data-list-sort]:focus-visible { outline:2px solid #0865c1; outlin
 #f-mail { white-space:nowrap; border:1px solid #abc8e7; color:#18579a; background:#f4f9ff; }
 #f-mail[aria-pressed="true"] { background:#09599d; border-color:#09599d; color:white; }
 @media print {table thead th[data-list-sort]::after {display:none}}
+
+
+/* Matched dispatch reports */
+.mf-shell .mr-controls,.mr-report .mr-line,.mr-top{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.mr-controls{margin-top:14px}
+.mr-controls label{display:grid;gap:4px;font-size:13px;color:#38536b}
+.mr-controls input{width:210px;max-width:100%}
+.mr-report{color:#172f49;line-height:1.55;overflow-wrap:anywhere}
+.mr-report h3{font-size:19px;margin:0}
+.mr-report p{margin:5px 0}
+.mr-report small,.mr-dim{display:block;color:#495f75;font-size:13px}
+.mr-totals{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin:16px 0}
+.mr-totals>div{background:#f2f6fb;padding:12px;border-radius:9px}
+.mr-totals strong{font-size:23px;line-height:1.4;font-variant-numeric:tabular-nums}
+.mr-totals>div:nth-child(4) strong{color:#a42626}
+.mr-overview{padding:12px 16px;background:#f8fafc;border-left:3px solid #2977ae}
+.mr-focus{margin-top:9px}.mr-filters{margin:18px 0 8px}
+.mr-entry{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(205px,1fr);gap:14px;padding:17px 0;border-top:1px solid #d5dfeb}
+.mr-entry .mr-line{margin-bottom:5px}
+.mr-level,.mr-chip{display:inline-block;padding:3px 8px;border-radius:6px;font-size:13px;font-weight:700}
+.mr-level.mr-stop{background:#fee3e3;color:#942124}
+.mr-level.mr-warn{background:#fff0c5;color:#744800}
+.mr-level.mr-ok{background:#daf5ee;color:#075d4a}
+.mr-level.mr-past{background:#e9edf1;color:#445064}
+.mr-chip{background:#e6f1ff;color:#174d83}
+.mr-log{margin-top:8px}
+.mr-log summary{cursor:pointer;color:#155c9b;font-weight:700}
+.mr-log ol{padding-left:16px;margin:8px 0;list-style:none;border-left:2px solid #c9dcee}
+.mr-log li{padding:5px 0}
+.mr-log time{color:#425872;font-variant-numeric:tabular-nums}
+[data-mail-note]:not(:empty){display:block;white-space:normal}
+[data-mail-note] .mf-note{display:inline-block;white-space:nowrap;max-width:none;font-size:12px;line-height:1.5;margin:2px 3px 0 0;padding:2px 4px}
+@media(max-width:720px){.mr-entry{grid-template-columns:1fr;gap:8px}.mr-totals{grid-template-columns:repeat(3,minmax(0,1fr))}.mr-totals>div{padding:8px}.mr-controls label,.mr-controls input{width:100%;min-width:0}.mr-report .mr-line{gap:5px}}

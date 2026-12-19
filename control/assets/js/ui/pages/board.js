@@ -1,3 +1,4 @@
+import {mailTags,mailTag} from '../../core/mail-tags.js';
 function gmPhase(g){
   if(!g)return '';
   if(g.phase==='loaded')return '상차 완료 · 출발 대기 · '+g.name+' / '+g.plate+' · '+g.count+'대';
@@ -527,10 +528,9 @@ export default async function renderBoard(view, ctx = {}) {
   const mailFor=r=>[...new Set(mailEntries(r).map(x=>(x.held?'보류 · ':'')+x.summary))];
   const mailHeld=r=>mailEntries(r).some(x=>x.held);
   function mailNote(r){
-    const lines=mailFor(r);
-    if(!lines.length)return '';
-    if(!mailHeld(r))lines.sort((a,b)=>Number(b.startsWith('운송 일정 변경'))-Number(a.startsWith('운송 일정 변경')));
-    return '<span class="mf-note'+(mailHeld(r)?' mf-stop':'')+'" title="'+esc(lines.join(' / '))+'">메일 · '+esc(lines[0])+(lines.length>1?' 외 '+(lines.length-1)+'건':'')+'</span>';
+    const entries=sortedMail(r);
+    const tooltip=esc(mailFor(r).join(' / '));
+    return mailTags(entries).map(t=>'<span class="mf-note'+(entries.some(x=>x.held&&mailTag(x)===t)?' mf-stop':'')+'" title="'+tooltip+'">'+esc(t)+'</span>').join('');
   }
   let mailChecks=new Map();
   const mailKey=r=>JSON.stringify([r.id,r.date,String(r.vin||'').trim().toUpperCase()]);
@@ -546,7 +546,7 @@ export default async function renderBoard(view, ctx = {}) {
     const first=sortedMail(r)[0],held=mailHeld(r),check=assessmentFor(r);
     const danger=held||check?.verdict==='review';
     const title=held?'메일 보류 · 자동문자 중지':first.summary.startsWith('운송 일정 변경')?'메일 · 일정 변경':'메일 특이사항';
-    return '<button type="button" data-order-detail class="mf-marker mf-inspect '+(danger?'mf-stop':check?.verdict==='normal'?'mf-clear':'mf-wait')+'" title="'+esc(mailFor(r).join(' / '))+'"><span>'+title+'</span><strong>'+mailStatus(r)+'</strong></button>';
+    return '<button type="button" data-order-detail class="mf-marker mf-inspect '+(danger?'mf-stop':check?.verdict==='normal'?'mf-clear':'mf-wait')+'" title="'+esc(mailFor(r).join(' / '))+'"><span>'+title+' '+esc(mailTag(first))+'</span><strong>'+mailStatus(r)+'</strong></button>';
   }
   const reviewBoxes=new Set();
   function refreshReviewBox(box){
@@ -557,14 +557,14 @@ export default async function renderBoard(view, ctx = {}) {
       box.replaceChildren();box.hidden=true;delete box.dataset.current;return;
     }
     const check=assessmentFor(r),held=mailHeld(r),events=sortedMail(r);
-    const signature=check?.stamp||JSON.stringify(events);
+    const signature=JSON.stringify([check?.stamp,events]);
     if(box.dataset.current===signature)return;
     box.dataset.current=signature;
     box.hidden=false;
     box.className='mf-judgment '+(held||check?.verdict==='review'?'mf-caution':check?.verdict==='normal'?'mf-done':'');
     box.innerHTML='<div class="mf-judgment-head"><b>메일 특이사항</b><strong>'+mailStatus(r)+'</strong></div>'+
       '<div>현재 운송일 <b>'+esc(r.date)+'</b> · '+esc(r.vin)+'</div>'+
-      events.map(x=>'<div class="mf-event"><b>'+esc(x.summary)+'</b><small>'+esc((x.auto?'공용 메일 수신 ':'승인 공유 ')+mailWhen(x.at))+'</small></div>').join('')+
+      events.map(x=>'<div class="mf-event"><b>'+esc(mailTag(x))+' · '+esc(x.summary)+'</b><small>'+esc((x.auto?'공용 메일 수신 ':'승인 공유 ')+mailWhen(x.at))+'</small></div>').join('')+
       (r.note?'<p>기존 비고 · '+esc(r.note)+'</p>':'')+
       (held?'<p class="mf-held-text">자동문자 중지 중입니다. 관리자만 메일 특이사항에서 보류를 해제할 수 있습니다.</p>':'')+
       (check?.at?'<p>'+esc((check.actor||'담당자')+' 확인 · '+mailWhen(check.at))+'</p>':check?.recheck?'<p>이전 판단 뒤 메일 또는 배차가 변경되었습니다.</p>':'')+
@@ -877,7 +877,7 @@ export default async function renderBoard(view, ctx = {}) {
       case 'status': return `<td class="sticky-col op-status-cell" data-fixed-column="${k}">${operatingBadges(record,closingFlags.get(r.id),closingReady,closingState,canEdit)}${!['normal','cancelled','notshipped','support',undefined].includes(r.status)?statusBadge(r.status):''}${changeBadges(r)}<span data-mail-id="${esc(r.id)}">${mailBadge(r)}</span><button class="row-detail" type="button" data-order-detail tabindex="-1">배차 상세</button></td>`;
       case 'region': return `<td><span class="tag">${esc(destinationRegion(r))}</span></td>`;
       case 'billed': return `<td class="num">${r.billed ? nf(r.billed) : '-'}</td>`;
-      case 'note': return `<td class="small ellipsis layout-max-width-126px-9229e8" title="${esc(r.note || '')}">${esc(r.note || '-')}<span data-mail-note="${esc(r.id)}">${mailNote(r)}</span></td>`;
+      case 'note': return `<td class="small ellipsis layout-max-width-126px-9229e8" title="${esc(r.note || '')}"><span data-mail-note="${esc(r.id)}">${mailNote(r)}</span>${esc(r.note || '')}</td>`;
       default: return '<td></td>';
     }
   };

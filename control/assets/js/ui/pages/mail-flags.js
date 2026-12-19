@@ -1,9 +1,10 @@
+import {showReport,period} from './mail-report.js';
 import {workspaceRpc} from '../../core/supabase-session.js';
 import {esc} from '../../core/utils.js';
 
 const teams={dispatch:'배차',settlement:'정산',both:'배차·정산'};
 const sources={company:'공용',personal:'본인 전용'};
-const tabs={alerts:'변경 알림',holds:'보류 관리',auto:'자동 처리 이력',pending:'검토 대기',shared:'반영 중',history:'반영 이력',hidden:'제외'};
+const tabs={report:'배차 이력 보고서',alerts:'변경 알림',holds:'보류 관리',auto:'자동 처리 이력',pending:'검토 대기',shared:'반영 중',history:'반영 이력',hidden:'제외'};
 const date=t=>t?new Date(t).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',year:'numeric',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false}):'연결 대기';
 const api=p_input=>workspaceRpc('mm_mail_flags',{p_input});
 const btn=(op,label,primary=false)=>'<button type="button" class="btn btn-sm '+(primary?'btn-primary':'btn-outline')+'" data-op="'+op+'">'+esc(label)+'</button>';
@@ -121,6 +122,7 @@ function drawRoute(card,r,tab,act){
 }
 
 export default async function render(view){
+ let range=period(),hours=168;
  let tab='alerts',offset=0,seq=0,rows=[],admin=false,sending=false;
  view.innerHTML='<div class="mf-shell"><section class="card card-pad"><h2>메일 특이사항</h2><p>공용 메일에서 배차가 한 건으로 확인되면 비고에 표시합니다. 취소·연기·출고 차단은 자동 안내 문자를 중지합니다. 운송일과 배차 원본은 유지됩니다.</p><div data-bar></div><p role="status"></p><input type="search" class="input" aria-label="현재 페이지 검색" placeholder="현재 페이지에서 브랜드·요약·VIN·도착지 찾기"></section><div data-items></div><div data-pages></div></div>';
  const q=s=>view.querySelector(s),items=q('[data-items]'),status=q('[role=status]'),bar=q('[data-bar]'),pages=q('[data-pages]'),search=q('input[type=search]');
@@ -184,20 +186,39 @@ export default async function render(view){
   };
  }
  async function refresh(message=''){
+  search.oninput=filter;
+  search.placeholder=tab==='report'?'태그·브랜드·VIN·기사·도착지 검색':'현재 페이지에서 브랜드·요약·VIN·도착지 찾기';
+  search.setAttribute('aria-label',search.placeholder);
+  if(tab==='report'&&hours)range=period(hours);
   const n=++seq;status.textContent='조회 중…';items.replaceChildren();pages.replaceChildren();bar.replaceChildren();
   try{
-   const res=await api({op:'list',tab,offset});
+   const res=await api({op:'list',tab,offset,...(tab==='report'?{since:range.since+':00+09:00',until:range.until+':00+09:00'}:{})});
+   if(tab==='report'&&(!res.admin||res.tab!=='report'||!Array.isArray(res.orders)))throw Error('보고서 조회 권한과 서버 버전을 확인하세요.');
    if(n!==seq||!items.isConnected)return;
    tab=res.tab;admin=res.admin;rows=res.rows.slice(0,30);
    if(!rows.length&&offset){offset=Math.max(0,offset-30);return refresh(message);}
    bar.innerHTML=(admin?'<p>'+res.sources.map(s=>sources[s.src]+' · '+date(s.until)+(s.until&&Date.now()-Date.parse(s.until)>25*60000?' (지연)':'')).join('　 /　 ')+'</p>'+(Number.isInteger(res.alerts)?'<p>'+(Number.isInteger(res.schedule)?'<b>일정 변경 '+res.schedule+'대 · 문자 중지 '+res.blocked+'대</b> (어제부터 21일 후까지 연결된 차량)<br>':'')+'미확인 '+res.alerts+'건 · 미해제 보류 요청 '+res.holds+'건 (배차 미연결 포함)</p>':'')+'<small>공용 메일은 차량별 최신 상태를 대조합니다. 변경 알림은 최근 수신·운송분만 표시합니다. 자동 처리 이력과 반영 이력에는 배차에 연결된 건만 남습니다. 개인 메일과 첨부파일은 자동 반영하지 않습니다.</small><div class="mf-line">'+Object.keys(tabs).map(k=>btn(k,tabs[k],tab===k)).join(' '):'<div class="mf-line"><strong>관리자가 승인한 참고사항</strong>')+' '+btn('refresh','새로고침')+'</div>';
    status.textContent=message+' '+(rows.length?'현재 '+(offset+1)+'~'+(offset+rows.length)+'건':(admin?tabs[tab]:'공유')+' 내역이 없습니다.');
+   if(tab==='report'){
+    bar.insertAdjacentHTML('beforeend','<div class="mr-controls">'+btn('hour','최근 1시간',hours===1)+btn('day','24시간',hours===24)+btn('week','7일',hours===168)+
+     '<label>시작 (한국시간)<input type="datetime-local" class="input" data-since value="'+esc(range.since)+'"></label><label>종료 (미포함)<input type="datetime-local" class="input" data-until value="'+esc(range.until)+'"></label>'+btn('apply','기간 조회',!hours)+'</div>');
+    status.textContent='메일 수신일과 배차 연결·조치 시각은 다를 수 있습니다. 기록 시각 기준으로 최대 31일까지 조회합니다.';
+    showReport(items,res,range,search);return;
+   }
    rows.forEach(r=>draw(r,n));filter();
    pages.innerHTML=(offset?btn('prev','이전'):'')+(res.rows.length>30?btn('next','다음'):'');
-  }catch(err){status.textContent='조회하지 못했습니다. '+err.message;bar.innerHTML=btn('refresh','다시 조회');}
+  }catch(err){if(n!==seq||!items.isConnected)return;
+   status.textContent='조회하지 못했습니다. '+err.message;
+   bar.innerHTML=btn('refresh','다시 조회')+(tab==='report'?btn('hour','최근 1시간')+btn('alerts','변경 알림으로 돌아가기'):'');}
  }
  bar.onclick=pages.onclick=e=>{const op=e.target.closest('button')?.dataset.op;if(!op||sending)return;
-  if(Object.hasOwn(tabs,op)){tab=op;offset=0;search.value='';}else if(op==='prev'||op==='next')offset+=op==='prev'?-30:30;
+  if(op==='apply'){
+   const since=q('[data-since]').value,until=q('[data-until]').value;
+   const span=Date.parse(until+':00+09:00')-Date.parse(since+':00+09:00');
+   if(!(span>0&&span<=31*86400000)){status.textContent='시작과 종료를 확인하세요. 최대 31일까지 조회할 수 있습니다.';return;}
+   range={since,until};hours=0;
+  }else if(['hour','day','week'].includes(op))hours={hour:1,day:24,week:168}[op];
+  else if(Object.hasOwn(tabs,op)){tab=op;offset=0;search.value='';}else if(op==='prev'||op==='next')offset+=op==='prev'?-30:30;
   refresh();};
  await refresh();
  const ticker=setInterval(()=>{
