@@ -1345,3 +1345,26 @@ table thead th[data-list-sort]:focus-visible { outline:2px solid #0865c1; outlin
 .nt-preview td.ntp-conflict{color:#942f0c;background:#fff0e2;font-weight:700}
 .nt-preview td.ntp-hold{color:#7f4c06;background:#fff8e6}
 .nt-preview .btn:disabled{opacity:.54;cursor:default}
+
+.nt-cross nav,.nt-cross .nx-foot{display:flex;gap:7px;flex-wrap:wrap;align-items:center;margin:6px 0 10px}
+.nt-cross nav .btn[aria-pressed=true]{background:#103e61;color:#fff;border-color:#103e61}
+.nt-cross .nx-metrics{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin:12px 0 5px}
+.nt-cross .nx-metrics div{background:#f1f6fa;color:#35556e;border-radius:9px;padding:10px 14px;font-weight:650;font-size:13px}
+.nt-cross .nx-metrics div:last-child,.nt-cross .nx-ok{background:#e7f7f2;color:#095a50}
+.nt-cross .nx-metrics b{display:block;font-size:21px;font-variant-numeric:tabular-nums}
+.nt-cross .nx-foot strong{margin-right:auto;color:#123e60}
+.nt-cross .ntp-tools{align-items:flex-end}
+.nt-cross .ntp-tools [hidden]{display:none}
+.nt-cross .ntp-tools .nx-search{flex:1 1 210px}
+.nt-cross .ntp-tools .input{min-height:39px;min-width:0;width:100%}
+.nt-cross .ntp-grid{max-height:49vh;min-height:60px}
+.nt-cross .ntp-grid table{width:100%;border-collapse:separate;border-spacing:0}
+.nt-cross .ntp-grid th{position:sticky;top:0;background:#eaf1f7;color:#1b415e;z-index:2}
+.nt-cross .ntp-grid td{font-size:13px;line-height:1.5;vertical-align:top;max-width:300px;white-space:normal;overflow-wrap:anywhere}
+.nt-cross .ntp-grid td:first-child,.nt-cross .ntp-grid td:nth-last-child(2){white-space:nowrap}
+.nt-cross .ntp-grid small{display:block;font-size:12px;color:#435b70;white-space:normal;min-width:105px}
+.nt-cross .ntp-grid .nx-pick{padding:4px 7px;font-size:12px;color:#075888;border:1px solid #abc9da;background:#f7fcff;white-space:nowrap}
+.nt-cross .ntp-grid .nx-pick:hover{background:#def2ff}
+.nt-cross .ntp-grid .nx-diff{color:#954303;font-weight:650}
+.nt-close .nt-nav button[data-action=검증],.nt-close .nt-nav button[data-action=대조]{color:#075f54;background:#effaf8;border:1px solid #86bbaf}
+@media(max-width:650px){.nt-cross .nx-metrics{grid-template-columns:repeat(3,1fr);gap:5px}.nt-cross .nx-metrics div{padding:7px;font-size:12px}.nt-cross .nx-metrics b{font-size:17px}.nt-cross .ntp-tools label{min-width:0;flex:1 1 116px}.nt-cross nav .btn{font-size:12px;padding:7px}.nt-cross .ntp-grid table{min-width:710px}.nt-cross .nx-foot strong{width:100%}.nt-cross .ntp-grid{max-height:55vh}}

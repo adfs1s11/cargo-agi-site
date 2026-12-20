@@ -30,9 +30,9 @@ export async function bindSalesTools(root,register=false){
  if(!root.isConnected||!ok?.allowed||!can())return;
  const entry=document.createElement('div');
  entry.className=register?'nt-strip':'nt-nav';
- entry.innerHTML=register?button('거래처','거래처 엑셀 등록·매칭',true):'<strong>배차 정산 입력</strong>'+button('단가','단가 이력')+button('자료','과거 자료 업로드')+button('계산안','12월 단가 미리보기',true)+button('실적','NTMS 건별 매출 단가');
+ entry.innerHTML=register?button('거래처','거래처 엑셀 등록·매칭',true):'<strong>배차 정산 입력</strong>'+button('단가','단가 이력')+button('자료','과거 자료 업로드')+button('계산안','12월 단가 미리보기',true)+button('실적','NTMS 건별 매출 단가')+button('검증','검증 결과')+button('대조','상호 대조');
  (root.querySelector('.pd-steps')||root.firstElementChild)?.after(entry);
- entry.onclick=e=>{const tab=e.target.dataset.action;if(tab==='실적')void showActualNT(root);else if(tab==='계산안')void showRatePreview(root);else if(tab)openDesk(tab,root)};
+ entry.onclick=e=>{const tab=e.target.dataset.action;if(tab==='검증'||tab==='대조')openCross(root,tab==='검증'?'report':'board');else if(tab==='실적')void showActualNT(root);else if(tab==='계산안')void showRatePreview(root);else if(tab)openDesk(tab,root)};
  return true;
 }
 const getBook=party=>workspaceRpc('mm_nt_lane_book',{p_party:party},{timeoutMs:18000});
@@ -528,4 +528,90 @@ async function actualNTPrices(orders,calculated){
   Object.assign(result,found);
  }
  return result;
+}
+
+// Read-only reconciliation. Price visibility is checked by the server on every page.
+function openCross(parent,initial){
+ const nonce=workspaceSession()?.nonce;
+ if(!can()||!nonce)return;
+ const names={report:'검증 결과',board:'배차·운송이력 기준',nt:'NTMS 기준'};
+ const status={linked:'연결 확인',candidate:'대조 후보',changed:'연결 변경 확인',many:'중복 확인',single:'반대편 없음',invalid:'번호 확인'};
+ const months=Array.from({length:11},(_,i)=>'2026-'+String(i+1).padStart(2,'0'));
+ let mode=initial,page=0,token=0,watch,guard;
+ const {el,close}=openModal({size:'wide nt-desk nt-cross',title:'운송이력 검증 · 상호 대조',
+ sub:'정산 전용 조회 화면입니다. 배차, 단가, 마감 금액은 변경되지 않습니다.',
+ body:'<div class="nt-preview"><nav aria-label="대조 기준">'+Object.entries(names).map(([k,t])=>'<button type="button" class="btn" data-view="'+k+'">'+t+'</button>').join('')+'</nav>'+
+ '<div data-summary></div><p data-hint></p><form class="ntp-tools"><label>운송월<select class="input" name="m"></select></label><label data-state>처리 구분<select class="input" name="st"></select></label><label data-why>확인 사유<select class="input" name="why">'+opt('','전체')+'</select></label><label class="nx-search"><span>검색</span><input class="input" name="find" type="search" maxlength="400"></label><button class="btn btn-primary">조회</button><button class="btn" type="button" data-reset>초기화</button></form>'+
+ '<div class="nx-foot"><strong role="status" aria-live="polite"></strong><button class="btn" data-prev>이전</button><span data-pg></span><button class="btn" data-next>다음</button></div><div class="ntp-grid"></div></div>',
+ onClose(){clearInterval(watch);clearInterval(guard);token++}});
+ const q=s=>el.querySelector(s),form=q('form'),{m,st,why,find}=form.elements,grid=q('.ntp-grid'),msg=q('[role=status]');
+ const live=()=>parent.isConnected&&el.isConnected&&nonce===workspaceSession()?.nonce&&can();
+ function shut(){clearInterval(watch);clearInterval(guard);token++;if(el.isConnected){q('.nt-preview').replaceChildren();close()}}
+ watch=setInterval(()=>{if(!live())shut()},750);
+ guard=setInterval(()=>rpc('access').then(v=>{if(!v?.allowed)shut()}).catch(shut),60000);
+ const choice=(v,t)=>'<button type="button" class="btn nx-pick" data-key="'+label(v)+'">'+label(t)+'</button>';
+ const table=(titles,rows)=>'<table><thead><tr>'+titles.map(x=>'<th scope="col">'+x+'</th>').join('')+'</tr></thead><tbody>'+rows+'</tbody></table>';
+ function selectTab(next,needle='',month=''){
+  const prevM=m.value;mode=next;page=0;
+  const report=mode==='report';
+  for(const b of el.querySelectorAll('[data-view]'))b.setAttribute('aria-pressed',String(mode===b.dataset.view));
+  m.innerHTML=(report?opt('','상반기 전체'):'')+months.slice(0,report?6:11).map(v=>opt(v,v)).join('');
+  m.value=month||(report?(prevM<='2026-06'?prevM:''):prevM||'2026-06');
+  q('[data-state]').firstChild.nodeValue=report?'처리 구분':'대조 상태';
+  st.innerHTML=opt('','전체')+(report?['기존','추가','추가 보류'].map(k=>opt(k,k)).join(''):opt('open','확인 대상 전체')+Object.entries(status).map(([k,t])=>opt(k,t)).join(''));
+  q('[data-why]').hidden=!report;why.value='';find.value=needle;
+  q('.nx-search span').textContent=report?'번호 끝자리 · 탭 · 행':'VIN · Commission · 거래처 · 구간';
+  find.placeholder='여러 값은 쉼표로 구분 (최대 20개)';
+  q('[data-hint]').textContent=report?'상반기 검증 당시 자료입니다. 아래 목록은 단가를 새로 연결하지 않은 원본 행 중 취소·연기·지원·미출고를 제외합니다. 끝 6자리로 찾은 차량은 원본에서 확인하세요.':'운송일과 NTMS 하차일 기준입니다. 같은 날짜·식별번호의 배차가 있으면 참고 이력보다 우선합니다. 대조 후보는 단가 미확정이며, 식별번호를 누르면 반대쪽 목록에서 다시 찾습니다.';
+  q('[data-summary]').replaceChildren();run();
+ }
+ function summary(data){
+  const byMonth=new Map(data.verified.map(x=>[x[0],x]));
+  const list=data.stats.filter(x=>!m.value||x[0]===m.value);
+  const vals=[['원본 행',sum(list,x=>x[1])],['기존 확인',sum(list,x=>x[2])],['신규 이력',sum(list,x=>x[3])],['추가 보류',sum(list,x=>x[4])],['추가 단가 연결',sum(list,x=>byMonth.get(x[0])?.[1]||0)]];
+  q('[data-summary]').innerHTML='<div class="nx-metrics">'+vals.map(([k,v])=>'<div>'+k+'<b>'+nf(v)+'</b></div>').join('')+'</div><small>운송월 기준 · 추가 단가 연결은 기존과 신규 이력에 연결한 건을 합한 수치입니다. 아래 검색 조건은 확인 목록에만 적용됩니다.</small>';
+  const last=why.value;why.innerHTML=opt('','전체')+data.reasons.map(a=>opt(a,a)).join('');why.value=last;
+  grid.innerHTML=table(['운송일','원본 탭','엑셀 행','번호 끝자리','운송이력','확인 사유','상호 대조'],data.rows.map(([day,tab,row,tail,kind,reason])=>'<tr><td>'+label(day)+'</td><td>'+label(tab)+'</td><td>'+nf(row)+'</td><td>'+label(tail||'미기재')+'</td><td>'+label(kind)+'</td><td class="ntp-hold">'+label(reason)+'</td><td data-month="'+label(day.slice(0,7))+'">'+(tail?choice(tail,'차량 찾기'):'—')+'</td></tr>').join(''));
+ }
+ function compare(data){
+  const flip=mode==='nt';
+  const cell=(a,b)=>'<td><strong>'+label(a||'—')+'</strong><small>'+label(b||'')+'</small></td>';
+  const routeText=(a,b)=>(a||'—')+' → '+(b||'—');
+  const cols=flip?['NTMS 원본','배차·운송이력']:['배차·운송이력','NTMS 원본'];
+  grid.innerHTML=table(['운송일 · 식별번호',...cols,'공급단가 · 공급가','대조 결과'],data.rows.map(r=>{
+   const left=r.store?cell(r.customer,routeText(r.o,r.d)):'<td>—</td>';
+   const right=r.file_no?cell(r.party,routeText(r.origin,r.dest)):'<td>—</td>';
+   const details=(html,a,b)=>html.replace('</td>','<small>'+label(a)+'</small><small>'+label(b)+'</small></td>');
+   const x=r.store?details(left,(r.car||'차종 미기재')+' · '+(r.units||'—')+'대',(r.store==='dispatch'?'배차판':'운송이력')+' · '+(r.tab||'탭 미기재')+' '+(r.rn||'—')+'행'):left;
+   const y=r.file_no?details(right,(r.model||'차종 미기재')+' · '+r.qty+'대','매출 '+r.billed+' · '+(r.file_no===1?'상':'하')+'반기 #'+nf(r.line_no-1)):right;
+   const price=r.file_no?cell(r.qty>0&&r.net%r.qty===0?money(r.net/r.qty):'묶음 확인','공급가 '+money(r.net)):'<td>—</td>';
+   const same=(a,b)=>String(a??'').toUpperCase().replace(/\s+/g,'')===String(b??'').toUpperCase().replace(/\s+/g,'');
+   const diff=r.store&&r.file_no?[[r.customer,r.party,'거래처'],[r.o,r.origin,'출발지'],[r.d,r.dest,'도착지'],[r.car,r.model,'차종'],[r.units,r.qty,'대수']].filter(([a,b])=>!same(a,b)).map(v=>v[2]):[];
+   const vin=(flip?r.ident:r.vin)||r.vk;
+   return '<tr><td>'+label(r.dy)+'<br>'+(vin?choice(r.vk||vin,vin):'미기재')+'</td>'+(flip?y+x:x+y)+price+'<td class="'+(r.status==='linked'?'nx-ok':'ntp-hold')+'"><strong>'+label(status[r.status])+'</strong><small>'+label([r.flag,r.issue].filter(Boolean).join(' · '))+'</small>'+(diff.length?'<small class="nx-diff">표기 차이 · '+diff.join(', ')+'</small>':'')+'</td></tr>';
+  }).join(''));
+ }
+ async function run(){
+  if(!live())return shut();
+  const n=++token;grid.replaceChildren();grid.scrollTop=grid.scrollLeft=0;q('[data-prev]').disabled=q('[data-next]').disabled=true;q('[data-pg]').textContent='';
+  if(mode==='report')q('[data-summary]').replaceChildren();
+  if(find.value.split(/[,，;；|\t\n\r]+/).filter(v=>v.trim()).length>20){msg.textContent='검색어는 한 번에 20개까지 입력하세요.';return}
+  msg.textContent='조회 중…';
+  try{
+   const data=await workspaceRpc('mm_nt_cross',{p:{view:mode,month:m.value,state:st.value,reason:why.value||'',q:find.value.trim(),page}},{timeoutMs:18500});
+   if(n!==token||!live())return;
+   if(mode==='report')summary(data);else compare(data);
+   const pages=Math.max(1,Math.ceil(data.total/50));
+   msg.textContent=mode==='report'?'확인 목록 '+nf(data.total)+'행':'조회 '+nf(data.total)+'건 · 연결 '+nf(data.linked)+'건 · 연결 공급가 '+money(data.amount);
+   if(!data.total)grid.textContent='조건에 맞는 내역이 없습니다. 운송월이나 검색어를 확인하세요.';
+   q('[data-pg]').textContent=(page+1)+' / '+pages;q('[data-prev]').disabled=!page;q('[data-next]').disabled=page+1>=pages;
+  }catch{if(n===token&&live()){grid.replaceChildren();q('[data-summary]').replaceChildren();msg.textContent='조회하지 못했습니다. 정산 권한과 연결을 확인한 뒤 다시 조회하세요.'}}
+ }
+ el.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>selectTab(b.dataset.view,mode==='report'?'':find.value));
+ form.onsubmit=e=>{e.preventDefault();page=0;run()};
+ for(const f of [m,st,why])f.onchange=()=>{page=0;run()};
+ q('[data-reset]').onclick=()=>{st.value=why.value=find.value='';page=0;run()};
+ q('[data-prev]').onclick=()=>{page--;run()};q('[data-next]').onclick=()=>{page++;run()};
+ grid.onclick=e=>{const btn=e.target.closest('[data-key]');if(btn)selectTab(mode==='board'?'nt':'board',btn.dataset.key,btn.parentElement.dataset.month||m.value)};
+ selectTab(initial);
 }
