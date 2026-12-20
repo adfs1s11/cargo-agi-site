@@ -64,6 +64,7 @@ export default async function renderDirectory(view){
    <div data-results></div></div>
   <p class="pd-desc">${sale?'같은 상호의 공백과 법인 표기 차이는 함께 조회합니다. 미청구·회송 표기는 신규 연결 대상에서 제외합니다.':'개인사업자는 대표 본인과 소속 기사를 구분할 수 있습니다. 기사 명부의 소속과 승무 차량은 변경되지 않습니다.'} 변경은 미마감 자료에 적용되며 확정 내역은 유지됩니다.</p></section>`;
  const q=s=>root.querySelector(s);
+ if(sale&&!linking)void import('../sales/nt-sales.js').then(x=>x.bindSalesTools(root,true)).catch(()=>{});
  function draw(){
   const {parties,unlinked,connections,list}=catalog,query=q('[data-query]').value;
   const linked=parties.filter(p=>connections(p).length).length;

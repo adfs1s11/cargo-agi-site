@@ -16,7 +16,7 @@ function classify(row,entry,original,side){
   if(quote.manual||entry.source==='import'||quote.lines.some(l=>!l.rateId))reasons.push('수기·가져온 금액 확인');
   if(!reasons.length&&(!rateIds.length||!Number.isSafeInteger(quote.amount)||quote.amount<=0||!Number.isSafeInteger(quote.vat)||quote.vat<0))reasons.push('금액 확인 필요');
   return {status:reasons.length?'hold':'ready',amount:quote.issues.length?null:quote.amount,vat:quote.issues.length?null:quote.vat,
-    missingRate:quote.issues.includes('기본단가 없음'),reason:reasons.join(' · ')||'단가표 적용',source:'rate',rateIds};
+    missingRate:quote.issues.includes('기본단가 없음'),reason:reasons.join(' · ')||(quote.nt?'구간 승인단가 · '+quote.nt:'단가표 적용'),source:quote.nt?'review':'rate',rateIds};
 }
 export function renderClosingQueue(host,{rows,calculated,dispatchById,side,admin,save,subject,from,to}){
   const items=rows.map(row=>({...row,...classify(row,calculated.get(row.id),dispatchById.get(row.id),side)}));

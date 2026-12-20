@@ -45,6 +45,7 @@ export async function renderPartyClosing(body,{month,side='sale',day=''}){
  let parties=[],version=0;
  bindConfirmedExport(el('confirmed-export'),el('export-msg'),month);
  const drivers=directoryOrder(directoryDrivers(state.drivers).filter(d=>d.id),d=>d.name,d=>d.vehicleNo);
+ const ntAccess=purchase?null:import('./sales/nt-sales.js').then(async x=>({tools:x,ok:await x.bindSalesTools(panel)})).catch(()=>null);
  const driverNames=new Map(),byLabel=new Map();
  for(const d of drivers){
    const base=d.name+' · '+(d.vehicleNo||'차량 미등록');
@@ -194,6 +195,10 @@ export async function renderPartyClosing(body,{month,side='sale',day=''}){
      if(supabaseReviewBasis().revision!==args.p_revision)throw Error('단가 또는 배차가 변경됐습니다. 다시 조회하세요.');
      const ids=new Set(rows.filter(r=>!r.closed).map(r=>r.id));
      const calculated=new Map(calculateSettlement(orders.filter(r=>ids.has(r.id)),data.rates,data.settlements,state.assignments,state.products).map(e=>[e.orderId,e]));
+     const nt=await ntAccess;
+     if(version!==ticket||!panel.isConnected)return;
+     const verifyNT=nt?.ok?await nt.tools.applyPrivatePrices(args.p_target,orders,calculated,true):null;
+     if(version!==ticket||!panel.isConnected)return;
      const listed=new Set(rows.map(r=>r.id));
      const dispatchById=new Map(orders.filter(r=>listed.has(r.id)).map(r=>[r.id,r]));
      const legacy=new Map();
@@ -223,6 +228,8 @@ export async function renderPartyClosing(body,{month,side='sale',day=''}){
        const evidence=await loadDispatchReview(args.p_from,args.p_to);
        const picked=new Set(lines.map(line=>line.id));
        if(rows.some(r=>picked.has(r.id)&&reviewFor(r,evidence)))throw Error('배차 대조 결과가 변경됐습니다. 별도 확인 대상 운송을 확인하세요.');
+       if(verifyNT)await verifyNT(lines);
+       if(version!==ticket||!panel.isConnected)return;
        const saved=await workspaceRpc('tms_billing_period',{...args,p_lines:lines.map(line=>({...line,actualRef:actual.get(line.id).ref,checkedSide:side,settlementBasis}))});
        if(saved.count!==lines.length)throw Error('저장 건수를 확인하려면 다시 조회하세요.');
        if(panel.isConnected)overview.refresh();
