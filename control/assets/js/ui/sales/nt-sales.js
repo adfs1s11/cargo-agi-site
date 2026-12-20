@@ -30,9 +30,9 @@ export async function bindSalesTools(root,register=false){
  if(!root.isConnected||!ok?.allowed||!can())return;
  const entry=document.createElement('div');
  entry.className=register?'nt-strip':'nt-nav';
- entry.innerHTML=register?button('거래처','거래처 엑셀 등록·매칭',true):'<strong>배차 정산 입력</strong>'+button('단가','단가 이력')+button('자료','과거 자료 업로드');
+ entry.innerHTML=register?button('거래처','거래처 엑셀 등록·매칭',true):'<strong>배차 정산 입력</strong>'+button('단가','단가 이력')+button('자료','과거 자료 업로드')+button('계산안','12월 단가 미리보기',true);
  (root.querySelector('.pd-steps')||root.firstElementChild)?.after(entry);
- entry.onclick=e=>{const tab=e.target.dataset.action;if(tab)openDesk(tab,root)};
+ entry.onclick=e=>{const tab=e.target.dataset.action;if(tab==='계산안')void showRatePreview(root);else if(tab)openDesk(tab,root)};
  return true;
 }
 const getBook=party=>workspaceRpc('mm_nt_lane_book',{p_party:party},{timeoutMs:18000});
@@ -406,4 +406,61 @@ function openDesk(start,parent,ctx={}){
  }
  async function show(){if(tab!=='자료')await load();if(!alive())return;render();if(ctx.match){const x=ctx.match;ctx.match=null;const v=x.rows[0];const src=all.find(r=>r.code===v.code&&r.month===v.month&&r.row===v.row&&r.file===v.file&&r.q===v.q&&txt(r.model)===txt(v.model)&&index.links[r.code]===ctx.target);if(src){compare({a:[src]});return}tell('대조 자료가 바뀌었습니다. 다시 조회하세요.',true)}}
  run(async()=>{await fetchIndex();await show()});
+}
+
+async function showRatePreview(parent){
+ const nonce=workspaceSession()?.nonce;
+ if(!can()||!nonce)return;
+ let guard,timer;
+ const {el,close}=openModal({size:'wide nt-desk',title:'매출 단가 미리보기',sub:'계산안 전용 · 기존 단가와 마감 금액은 변경되지 않습니다.',
+  body:'<section class="nt-preview"><p role="status">정산 권한과 배차 변경 여부를 확인하고 있습니다.</p></section>',
+  onClose:()=>{clearInterval(guard);clearInterval(timer)}});
+ const frame=el.querySelector('.nt-preview');
+ const valid=()=>el.isConnected&&parent.isConnected&&can()&&workspaceSession()?.nonce===nonce;
+ function shut(){frame.replaceChildren();clearInterval(timer);clearInterval(guard);if(el.isConnected)close()}
+ guard=setInterval(()=>{if(!valid())shut()},800);
+ timer=setInterval(()=>rpc('access').then(x=>{if(!x?.allowed)shut()}).catch(shut),60000);
+ try{
+ const data=await workspaceRpc('mm_nt_price_preview',{},{timeoutMs:23000});
+ if(!valid())return shut();
+ if(data?.changed){frame.textContent='상품차 중량표 또는 운송 장비 정보가 변경됐습니다. 단가 계산안을 다시 대조하세요.';return}
+ if(!Array.isArray(data?.rows)||!data.total)throw Error();
+ const all=data.rows.map(([day,row,party,model,id])=>({day,row,party,model,z:data.rules[id]}));
+ const chosen=new Map(),trucks=new Map();
+ for(const {z} of all)if(z[13])trucks.set(z[13],(trucks.get(z[13])||0)+1);
+ const read=x=>{const a=x.z,k=chosen.get(a[13]);return k?a[k]:a[0]};
+ const asMoney=v=>Number.isFinite(v)?money(v):'—';
+ const warning=data.total-all.length;
+ frame.innerHTML='<strong>12월 건별 계산안 · '+label(data.asof)+' 기준</strong><p>동일 조건 2건 이상에서 90% 이상 반복된 단가를 우선합니다. 벤츠는 상품차 2,500kg부터 중량차, 테슬라는 장비별로 구분합니다. 계약과 다른 금액은 확인필요로 표시합니다.</p>'+
+ '<p>산출 당시 기준입니다. 조회 전 변경·제외된 '+nf(warning)+'건과 이후 추가된 배차는 집계하지 않습니다. 정산 전 매출처와 실운송을 확인하세요.</p>'+
+ '<div class="ntp-tools"><label>거래처<select class="input" data-party>'+opt('','전체 거래처')+[...new Set(all.map(a=>a.party).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ko')).map(p=>opt(p,p)).join('')+'</select></label>'+
+ '<label>검토 구분<select class="input" data-filter>'+['전체','계약 차이','확인필요','장비 선택 전','기타 보류','과거 90%','계약표','장비 선택 후'].map(k=>opt(k,k)).join('')+'</select></label>'+
+ '<label>운송일<select class="input" data-day>'+opt('','전체 일자')+[...new Set(all.map(a=>a.day))].sort().reverse().map(d=>opt(d,d)).join('')+'</select></label>'+
+ '<label>차종·지역·장비·사유<input class="input" type="search" data-search placeholder="검색어"></label></div>'+
+ '<details><summary>장비별 일괄 확인 · '+nf(trucks.size)+'대</summary><p>같은 그룹 전체 운송분에 적용해 봅니다. 끝번호가 같아도 그룹을 구분하세요. 화면을 닫으면 선택은 초기화됩니다.</p><div class="ntp-tools">'+
+ [...trucks].sort().map(([k,n])=>'<label>'+label(k)+' ('+nf(n)+'건)<select class="input" data-truck="'+label(k)+'">'+opt('','미선택')+opt('11','카캐리어')+opt('12','셀프로더')+'</select></label>').join('')+'</div></details>'+
+ '<p data-count role="status"></p><div class="ntp-grid"><table><thead><tr>'+['운송일 / 행','거래처 · 차종','비교 지역','조건 · 중량','계산안','계약표','표시 · 근거','최빈 / 표본','계약 출처','장비 후보'].map(x=>'<th>'+x+'</th>').join('')+'</tr></thead><tbody></tbody></table></div>'+
+ '<div class="ntp-tools"><button type="button" class="btn" data-prev>이전</button><span data-page></span><button type="button" class="btn" data-next>다음</button></div>';
+ const q=s=>frame.querySelector(s);
+ let page=0;
+ function draw(){
+ if(!valid())return shut();
+ const t=q('[data-search]').value.trim().toLowerCase().split(/\s+/),filter=q('[data-filter]').value,party=q('[data-party]').value,day=q('[data-day]').value;
+ const rows=all.filter(x=>{
+  const a=x.z,sel=chosen.has(a[13]);
+  if((day&&day!==x.day)||(party&&party!==x.party))return false;
+  if(filter!=='전체'&&!({'계약 차이':a[3]==='계약 차이','확인필요':a[2]==='확인필요'||sel,'장비 선택 전':!sel&&!!a[11],'기타 보류':!a[0]&&!a[11],'과거 90%':a[1]==='과거 90%','계약표':a[1]==='계약표','장비 선택 후':sel})[filter])return false;
+  const text=[x.model,x.party,x.day,...a].join(' ').toLowerCase();return t.every(k=>text.includes(k));
+ });
+ const pages=Math.max(1,Math.ceil(rows.length/60));page=Math.max(0,Math.min(page,pages-1));
+ q('[data-count]').textContent='조회 '+nf(rows.length)+'건 · 산출 '+nf(rows.filter(read).length)+'건 · 공급가 '+money(sum(rows,x=>read(x)||0))+' (장비 선택분 포함)';
+ q('[data-page]').textContent=(page+1)+' / '+pages;q('[data-prev]').disabled=!page;q('[data-next]').disabled=page===pages-1;
+ q('tbody').innerHTML=rows.slice(page*60,page*60+60).map(x=>{
+  const a=x.z,k=chosen.get(a[13]),price=read(x),ratio=k?a[k===11?18:19]||'계약표':a[9]?a[8]+' / '+a[9]:'—';
+  return '<tr><td>'+label(x.day)+'<br>'+label(x.row)+'행</td><td>'+label(x.party)+'<br>'+label(x.model)+'</td><td>'+label(a[14]||'원장 확인')+'</td><td>'+label(k?k===11?'카캐리어':'셀프로더':a[4])+'<br>'+label(a[5]?a[5]+' kg':a[13])+'</td><td><b>'+asMoney(price)+'</b></td><td>'+asMoney(a[6])+'</td><td class="'+(a[3]==='계약 차이'?'ntp-conflict':price?'':'ntp-hold')+'">'+label(k?'확인필요 · 장비 선택':a[2]+' · '+a[3])+'<br>'+label(k?'선택 미리보기':a[1])+'</td><td>'+label(ratio)+'</td><td>'+label(a[10]||'—')+'</td><td>'+(a[11]?'카캐리어 '+asMoney(a[11])+'<br>셀프로더 '+asMoney(a[12]):'—')+'</td></tr>'
+ }).join('')||'<tr><td colspan="10">해당 조건의 배차가 없습니다.</td></tr>';
+ }
+ frame.onchange=e=>{const t=e.target;if(t.dataset.truck){if(t.value)chosen.set(t.dataset.truck,+t.value);else chosen.delete(t.dataset.truck)}page=0;draw()};
+ q('[data-search]').oninput=()=>{page=0;draw()};q('[data-next]').onclick=()=>{page++;draw()};q('[data-prev]').onclick=()=>{page--;draw()};draw();
+ }catch{if(!valid())return shut();frame.textContent='계산안을 불러오지 못했습니다. 접근 권한을 확인한 뒤 창을 닫고 다시 조회하세요.'}
 }

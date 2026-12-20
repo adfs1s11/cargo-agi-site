@@ -1331,3 +1331,17 @@ table thead th[data-list-sort]:focus-visible { outline:2px solid #0865c1; outlin
 .nt-close [data-orders] .nt-proof{font-size:13px}
 .nt-close .nt-summary .btn:not(.btn-primary):hover,.nt-close>p .btn:not(.btn-primary):hover{background:#eef7fd}
 @media(max-width:760px){.nt-close>.form-grid,.nt-close .nt-filters .form-grid{grid-template-columns:minmax(0,1fr);gap:8px}}
+
+.nt-preview{color:#16354c;font-size:14px;line-height:1.55}
+.nt-preview .ntp-tools{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:12px 0}
+.nt-preview .ntp-tools label{display:grid;gap:4px;font-size:13px;font-weight:650;max-width:100%}
+.nt-preview summary{cursor:pointer;color:#075a80;font-weight:700;padding:10px;background:#edf6fc;border:1px solid #bbd6e9;border-radius:6px}
+.nt-preview details .ntp-tools{max-height:225px;overflow:auto}
+.nt-preview [data-count]{font-weight:700;color:#00675c}
+.nt-preview .ntp-grid{max-height:47vh;overflow:auto;border:1px solid #d1dfe8;border-radius:8px}
+.nt-preview table{width:100%;font-size:13px;border-collapse:separate;border-spacing:0}
+.nt-preview .ntp-grid :is(th,td){white-space:nowrap;padding:10px;border-bottom:1px solid #dae5ed;text-align:left}
+.nt-preview th{position:sticky;top:0;background:#133753;color:white;z-index:1}
+.nt-preview td.ntp-conflict{color:#942f0c;background:#fff0e2;font-weight:700}
+.nt-preview td.ntp-hold{color:#7f4c06;background:#fff8e6}
+.nt-preview .btn:disabled{opacity:.54;cursor:default}
