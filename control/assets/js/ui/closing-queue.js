@@ -8,6 +8,10 @@ function classify(row,entry,original,side){
   if(row.closed)return {status:'closed',amount:row.closed_amount,vat:row.closed_vat,reason:'기마감'};
   if(row.dispatchReview&&side==='purchase')return {status:'hold',blocked:true,reason:row.dispatchReview};
   const quote=entry?.[side];
+  if(side==='sale'&&quote?.match?.original){
+    const info=quote.match,ok=!quote.issues.length;
+    return {status:'hold',blocked:true,info,amount:ok?quote.amount:null,vat:ok?quote.vat:null,reason:[...info.flags,row.dispatchReview,...quote.issues].filter(Boolean).join(' · '),source:'review',rateIds:[]};
+  }
   if(!quote||entry.issues.includes('기사 미배정'))return {status:'hold',blocked:true,reason:quote?'기사 미배정 · 배차 확인 필요':'운송 원장 다시 조회 필요'};
   const reasons=[...quote.issues],info=quote.match;
   if(row.dispatchReview)reasons.unshift(row.dispatchReview);
@@ -43,7 +47,7 @@ export function renderClosingQueue(host,{privateView=false,rows,calculated,dispa
   }
   if(!purchase&&!privateView){
     const open=rows.filter(row=>!row.closed);
-    const linked=open.filter(row=>calculated.get(row.id)?.sale?.lines?.some(l=>l.kind==='base'&&l.rateId)).length;
+    const linked=open.filter(row=>calculated.get(row.id)?.sale?.match?.original||calculated.get(row.id)?.sale?.lines?.some(l=>l.kind==='base'&&l.rateId)).length;
     const coverage=document.createElement('p');
     coverage.className='insight';
     coverage.textContent=open.length?'조회한 미마감 '+nf(open.length)+'건 중 기본단가 연결 '+nf(linked)+'건 ('+(linked*100/open.length).toFixed(1)+'%) · 미연결 또는 확인 필요 '+nf(open.length-linked)+'건':'선택 범위의 미마감 건이 없습니다.';
@@ -75,6 +79,10 @@ export function renderClosingQueue(host,{privateView=false,rows,calculated,dispa
   function proof(r){
     const x=r.info;
     if(!privateView||!x)return '';
+    if(x.original){
+     const [net,vat,n,client,model,day,bill,tag,file,line]=x.receipt;
+     return '<details class="nt-proof"><summary>NTMS '+nf(net/n)+'원 · '+esc(tag)+'</summary><div>'+esc(client)+' · '+esc(model)+'<br>하차 '+esc(day)+' · 매출 '+esc(bill)+'<br>공급가 '+nf(net)+'원 · 부가세 '+nf(vat)+'원 · '+(file===1?'상반기':'하반기')+' #'+nf(line-1)+'</div></details>';
+    }
     const a=x.rows;
     const count=a.reduce((s,z)=>s+z.n,0);
     const header=x.approved?'승인 '+x.approved.starts+' · '+nf(x.approved.price)+'원':a.length?'과거 '+nf(count)+'건 대조':'';
