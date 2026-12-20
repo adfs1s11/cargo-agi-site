@@ -20,19 +20,18 @@ const sideOf=mode=>mode==='sale'?'sale':'purchase';
 import {openActualReview,actualForClosing,finalBasis} from './actual-review.js';
 import {renderClosingQueue} from './closing-queue.js';
 export async function renderPartyClosing(body,{month,side='sale',day=''}){
- const panel=document.createElement('section');panel.className='card card-pad';body.replaceChildren(panel);
+ const panel=document.createElement('section');panel.className='card card-pad'+(side==='sale'?' nt-close':'');body.replaceChildren(panel);
  const admin=workspaceProfile()?.role==='admin';
  const purchase=side==='purchase',partyKind=purchase?'company':'sale';
  const last=new Date(Number(month.slice(0,4)),Number(month.slice(5)),0).getDate();
- panel.innerHTML=`${partySteps(side,2)}<div data-empty hidden><strong>매출처를 먼저 등록하세요</strong> <a class="btn btn-primary" href="#/sale-parties">매출 거래처 등록</a></div><h3>${side==='sale'?'거래처별 마감 현황':'기사·소속회사별 매입 마감'}</h3><div class="form-grid">
+ panel.innerHTML=`${purchase?partySteps(side,2):'<div class="pd-steps" hidden></div>'}<div data-empty hidden><strong>매출처를 먼저 등록하세요</strong> <a class="btn btn-primary" href="#/sale-parties">매출 거래처 등록</a></div>${purchase?'<h3>기사·소속회사별 매입 마감</h3>':'<p class="nt-help">매출처와 운송 기간을 선택하면 배차판의 운송 건별로 금액을 대조합니다. 공급가는 부가세 별도입니다.</p>'}<div class="form-grid">
  <label ${purchase?'':'hidden'}>마감 구분<select class="select" data-mode>${options(Object.entries(modes).filter(([mode])=>sideOf(mode)===side))}</select></label>
- <label data-picker hidden>기사명 · 차량번호 검색<input class="input" type="search" list="closing-driver-options" data-search-driver autocomplete="off"><datalist id="closing-driver-options"></datalist><span data-driver-matches hidden></span></label><label data-target-label>마감 대상<select class="select" data-target></select></label>
+ <label data-picker hidden>기사명 · 차량번호 검색<input class="input" type="search" list="closing-driver-options" data-search-driver autocomplete="off"><datalist id="closing-driver-options"></datalist><span data-driver-matches hidden></span></label><label data-target-label>${purchase?"마감 대상":"매출처"}<select class="select" data-target></select></label>
  <label>운송 시작일<input class="input" type="date" data-from value="${esc(day||month+'-01')}"></label>
  <label>운송 종료일<input class="input" type="date" data-to value="${esc(day||month+'-'+last)}"></label></div>
- <p><button type="button" class="btn btn-primary" data-preview>기간 운송 조회</button> <button type="button" class="btn btn-primary" data-actual>실운송 검증</button> <button type="button" class="btn" data-history>기간 마감 이력</button></p>
- ${admin&&!purchase?'<details><summary>매출 마감 확정 취소</summary><p>선택한 매출처와 기간의 확정 건만 취소합니다.</p><label>취소 사유 <input class="input" maxlength="250" data-reopen-reason></label> <button class="btn btn-danger" data-reopen>취소 대상 확인</button><p role="status" data-reopen-status></p></details>':''}
+ <p><button type="button" class="btn btn-primary" data-preview>${purchase?"기간 운송 조회":"배차 조회"}</button> <button type="button" class="btn" data-actual>실운송 검증</button> ${purchase?'<button type="button" class="btn" data-history>기간 마감 이력</button>':'<a class="btn" href="#/sale-parties?tab=link">배차 거래처 연결</a>'}</p>
  <div class="${purchase?'closing-workspace':''}"><aside class="closing-overview" data-overview></aside><section class="closing-detail"><p role="status" data-msg></p><div data-result></div></section></div>
- <details data-recipient-box><summary>선택한 마감 거래처의 수신처 설정</summary>
+${purchase?"":'<details class="nt-more"><summary>마감 내역 · 정산서 · 관리</summary><button type="button" class="btn" data-history>기간 마감 이력</button><a class="btn" href="#/sale-parties">매출처 등록</a>'} <details data-recipient-box><summary>선택한 마감 거래처의 수신처 설정</summary>
  <p>거래처를 선택한 뒤 수신처를 조회하세요. 기사 개인의 이메일은 기사 관리에서 수정합니다. 입력한 수신처는 이후 확정하는 건부터 적용됩니다.</p>
  <button class="btn" data-contact-load>수신처 조회</button>
  <fieldset data-contact-fields disabled><label>담당자<input class="input" data-person maxlength="100"></label>
@@ -40,12 +39,13 @@ export async function renderPartyClosing(body,{month,side='sale',day=''}){
  <button type="button" class="btn" data-contact-save>선택 거래처 수신처 저장</button></fieldset><p role="status" data-contact-msg></p></details>
  <button class="btn" data-confirmed-export>${esc(month)} 전체 매출·매입 확정 엑셀</button><p role="status" data-export-msg></p>
  <section class="card card-pad" data-freight></section>
- ${admin?'<p><a class="btn btn-ghost" href="#/customer-share?tab=sms">배송 안내 거래처 설정</a></p>':''}`;
+ ${admin&&!purchase?'<details><summary>매출 마감 확정 취소</summary><p>선택한 매출처와 기간의 확정 건만 취소합니다.</p><label>취소 사유 <input class="input" maxlength="250" data-reopen-reason></label> <button class="btn btn-danger" data-reopen>취소 대상 확인</button><p role="status" data-reopen-status></p></details>':''}
+${purchase?"":"</details>"} ${admin&&purchase?'<p><a class="btn btn-ghost" href="#/customer-share?tab=sms">배송 안내 거래처 설정</a></p>':''}`;
  const el=key=>panel.querySelector('[data-'+key+']'),result=el('result'),msg=el('msg');
  let parties=[],version=0;
  bindConfirmedExport(el('confirmed-export'),el('export-msg'),month);
  const drivers=directoryOrder(directoryDrivers(state.drivers).filter(d=>d.id),d=>d.name,d=>d.vehicleNo);
- const ntAccess=purchase?null:import('./sales/nt-sales.js').then(async x=>({tools:x,ok:await x.bindSalesTools(panel)})).catch(()=>null);
+ const ntAccess=purchase?null:import('./sales/nt-sales.js').then(async x=>({tools:x,ok:await x.bindSalesTools(panel)})).catch(error=>({error}));
  const driverNames=new Map(),byLabel=new Map();
  for(const d of drivers){
    const base=d.name+' · '+(d.vehicleNo||'차량 미등록');
@@ -67,7 +67,7 @@ export async function renderPartyClosing(body,{month,side='sale',day=''}){
  };
  function targets(){
    const mode=el('mode').value;el('picker').hidden=mode!=='driver';el('target-label').hidden=mode==='driver';el('search-driver').value='';panel.querySelector('[data-driver-matches]').hidden=true;
-   el('target').innerHTML='<option value="">대상 선택</option>'+(mode==='driver'?driverOptions:options(parties.filter(p=>p.kind===mode).map(p=>[p.id,p.name])));
+   el('target').innerHTML=(purchase?'<option value="">대상 선택</option>':'<option value="">전체 현황 · 거래처 선택</option>')+(mode==='driver'?driverOptions:options(parties.filter(p=>p.kind===mode).map(p=>[p.id,p.name])));
  }
  async function registry(){
    parties=directoryOrder(await workspaceRpc('tms_billing_parties'),p=>p.name);
@@ -100,10 +100,11 @@ export async function renderPartyClosing(body,{month,side='sale',day=''}){
    }catch(e){if(ticket===version)el('contact-msg').textContent=e.message;}
    finally{if(ticket===version)el('contact-fields').disabled=false;}
  };
- const overview=bindClosingOverview(el('overview'),{state,side,period,promote:['admin','settlement'].includes(workspaceProfile()?.role)?linkOrderCustomer:null,selected:()=>el('mode').value==='driver'?el('target').value:'',
+ const overview=bindClosingOverview(el('overview'),{state,side,period,chooseParty(name){const found=parties.filter(p=>p.kind==='sale'&&p.name===name);if(found.length===1){el('target').value=found[0].id;el('target').dispatchEvent(new Event('change'));}},promote:['admin','settlement'].includes(workspaceProfile()?.role)?linkOrderCustomer:null,selected:()=>el('mode').value==='driver'?el('target').value:'',
    selectDriver(id){if(el('mode').value!=='driver'){el('mode').value='driver';el('mode').dispatchEvent(new Event('change'));}el('target').value=id;el('target').dispatchEvent(new Event('change'));}});
  el('mode').onchange=()=>{invalidate();targets();overview.draw();};
- el('target').onchange=()=>{if(el('mode').value==='driver')el('search-driver').value=el('target').value?el('target').selectedOptions[0].textContent:'';overview.draw();if(el('target').value)preview();else invalidate();};
+ const toggleSummary=()=>{if(!purchase)el('overview').hidden=!!el('target').value};
+ el('target').onchange=()=>{toggleSummary();if(el('mode').value==='driver')el('search-driver').value=el('target').value?el('target').selectedOptions[0].textContent:'';overview.draw();if(el('target').value)preview();else invalidate();};
  for(const key of ['from','to'])el(key).onchange=()=>{overview.refresh();if(el('target').value)preview();else invalidate();};
  function period(){
    const p_from=el('from').value,p_to=el('to').value;
@@ -133,7 +134,7 @@ export async function renderPartyClosing(body,{month,side='sale',day=''}){
    };
  }
  el('history').onclick=async()=>{
-   invalidate();const ticket=version;
+   invalidate();if(!purchase){el('overview').hidden=true;panel.querySelector('.nt-more').open=false;}const ticket=version;
    try{msg.textContent='마감 이력 조회 중…';const rows=(await workspaceRpc('tms_billing_history',period())).filter(r=>r.side===side);if(version!==ticket)return;
      msg.textContent='선택한 기간의 확정 내역 '+nf(rows.length)+'건';
      result.innerHTML=table(['구분','마감 대상','기간 내 운송일','건수','공급가','부가세'],rows.map(r=>[r.side==='sale'?'매출':'매입',r.party_name,r.first_day+' ~ '+r.last_day,nf(r.orders),nf(r.amount),nf(r.vat)]));
@@ -197,8 +198,11 @@ export async function renderPartyClosing(body,{month,side='sale',day=''}){
      const calculated=new Map(calculateSettlement(orders.filter(r=>ids.has(r.id)),data.rates,data.settlements,state.assignments,state.products).map(e=>[e.orderId,e]));
      const nt=await ntAccess;
      if(version!==ticket||!panel.isConnected)return;
-     const verifyNT=nt?.ok?await nt.tools.applyPrivatePrices(args.p_target,orders,calculated,true):null;
+     if(nt?.error&&nt.error.code!=='42501'&&nt.error.status!==403)throw Error('단가 이력 권한 조회 지연 · 다시 조회하세요.');
+     if(nt?.ok)msg.textContent='상품차량 기준표와 과거 마감 단가 대조 중…';
+     const verifyNT=nt?.ok?await nt.tools.applyPrivatePrices(args.p_target,orders,calculated,true,actual):null;
      if(version!==ticket||!panel.isConnected)return;
+     if(!allowed()||supabaseReviewBasis().revision!==args.p_revision)throw Error('조회 기준이 바뀌었습니다. 다시 조회하세요.');
      const listed=new Set(rows.map(r=>r.id));
      const dispatchById=new Map(orders.filter(r=>listed.has(r.id)).map(r=>[r.id,r]));
      const legacy=new Map();
@@ -220,7 +224,7 @@ export async function renderPartyClosing(body,{month,side='sale',day=''}){
      });
      const name=target.selectedOptions[0].text;
      msg.textContent=name+' · '+args.p_from+' ~ '+args.p_to+' · '+nf(rows.length)+'건';
-     renderClosingQueue(result,{rows:details,calculated,dispatchById,side,admin,subject:name,from:args.p_from,to:args.p_to,async save(lines,amount,vat){
+     renderClosingQueue(result,{privateView:!!verifyNT,rows:details,calculated,dispatchById,side,admin,subject:name,from:args.p_from,to:args.p_to,async save(lines,amount,vat){
        const settlementBasis=await finalBasis(name,side,lines,actual,amount,vat);
        if(!settlementBasis)return;
        if(version!==ticket||!panel.isConnected)return;
@@ -228,18 +232,19 @@ export async function renderPartyClosing(body,{month,side='sale',day=''}){
        const evidence=await loadDispatchReview(args.p_from,args.p_to);
        const picked=new Set(lines.map(line=>line.id));
        if(rows.some(r=>picked.has(r.id)&&reviewFor(r,evidence)))throw Error('배차 대조 결과가 변경됐습니다. 별도 확인 대상 운송을 확인하세요.');
-       if(verifyNT)await verifyNT(lines);
+       if(verifyNT){await verifyNT(lines);if(!allowed()||supabaseReviewBasis().revision!==args.p_revision)throw Error("조회 기준이 변경되었습니다.");}
        if(version!==ticket||!panel.isConnected)return;
        const saved=await workspaceRpc('tms_billing_period',{...args,p_lines:lines.map(line=>({...line,actualRef:actual.get(line.id).ref,checkedSide:side,settlementBasis}))});
        if(saved.count!==lines.length)throw Error('저장 건수를 확인하려면 다시 조회하세요.');
        if(panel.isConnected)overview.refresh();
        if(version===ticket){await preview();if(panel.isConnected)msg.textContent='선택한 '+nf(saved.count)+'건 마감 완료 · '+msg.textContent;}
      }});
+     if(verifyNT)nt.tools.drawAssist(result,panel,verifyNT,args.p_target,name,preview,allowed);
    }catch(e){if(ticket===version)msg.textContent=e.message;}
  }
  bindFreight(panel,drivers,{side,period,refresh:async()=>{invalidate();await registry();}});
  el('actual').onclick=()=>openActualReview(el('from').value,el('to').value,removed=>{if(removed){location.reload();return;}invalidate();msg.textContent='검증 내역이 변경됐습니다. 기간 운송을 다시 조회하세요.';});
- el('preview').onclick=()=>{overview.refresh();return preview();};
+ el('preview').onclick=()=>{overview.refresh();if(!purchase&&!el('target').value){invalidate();toggleSummary();msg.textContent='정산할 매출처를 선택하세요.';return}return preview();};
  targets();resetRecipient();overview.refresh();
  try{await registry();
    const preset=new URLSearchParams(location.hash.split('?')[1]).get('party');

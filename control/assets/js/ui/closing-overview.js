@@ -55,7 +55,7 @@ export function closingGroups(state,flags,from,to,side,nameOf=orderCustomer){
   return buckets;
 }
 
-export function bindClosingOverview(host,{state,side,period,selectDriver,selected,sourceChoices=()=>{},promote}){
+export function bindClosingOverview(host,{state,side,period,selectDriver,selected,sourceChoices=()=>{},chooseParty,promote}){
   let epoch=0,counts=null,fixed=[],problem='',onlyOpen=false,resolveParty=null,page=0;
   host.innerHTML=side==='purchase'?
     '<div class="row-between"><h3>고정 기사</h3><label><input type="checkbox" data-hide> 마감 완료 숨기기</label></div><p class="small muted">기사명 가나다순 · 선택 기간 기준</p><div data-summary></div>':
@@ -87,6 +87,7 @@ export function bindClosingOverview(host,{state,side,period,selectDriver,selecte
   }
   box.onclick=async e=>{
     const btn=e.target.closest('button');if(!btn)return;
+    if(btn.hasAttribute('data-target-party')){chooseParty?.(btn.dataset.targetParty);return;}
     if(btn.hasAttribute('data-promote')){btn.disabled=true;try{await promote(btn.dataset.promote);}finally{btn.disabled=false;}return;}
     if(btn.hasAttribute('data-driver'))selectDriver(btn.dataset.driver);
     if(btn.hasAttribute('data-step')){page+=Number(btn.dataset.step);draw();}
@@ -113,7 +114,7 @@ export function bindClosingOverview(host,{state,side,period,selectDriver,selecte
       const totals=rows.reduce((a,r)=>[a[0]+r.total,a[1]+r.closed],[0,0]);
       if(!resolveParty){box.textContent='등록 매출처와 기간 운송을 대조하고 있습니다…';return;}
       const matched=rows.reduce((sum,row)=>sum+(['미등록','연결 중복 확인','원본 표기 확인'].includes(resolveParty(row.customer))?0:row.total),0);
-      const cells=r=>'<tr><td>'+esc(r.day)+'</td><td>'+esc(displayBillingCustomer(r.customer)||'거래처 미입력')+'</td><td>'+(resolveParty(r.customer)==='미등록'&&validParty(r.customer)&&promote?'<button class="btn btn-sm" data-promote="'+esc(r.customer)+'">거래처 연결</button>':esc(resolveParty(r.customer)===r.customer?'연결 완료':resolveParty(r.customer)))+'</td><td>'+nf(r.total)+'</td><td>'+(r.closed?'<button class="btn btn-sm" data-sales="'+esc(saleGroupKey(r.day,r.customer))+'">'+nf(r.closed)+'건 보기</button>':'0')+'</td><td>'+nf(r.total-r.closed)+'</td></tr>';
+      const cells=r=>'<tr><td>'+esc(r.day)+'</td><td>'+esc(displayBillingCustomer(r.customer)||'거래처 미입력')+'</td><td>'+(resolveParty(r.customer)==='미등록'&&validParty(r.customer)&&promote?'<button class="btn btn-sm" data-promote="'+esc(r.customer)+'">거래처 연결</button>':chooseParty&&resolveParty(r.customer)===r.customer?'<button class="btn btn-sm" data-target-party="'+esc(r.customer)+'">정산 입력</button>':esc(resolveParty(r.customer)===r.customer?'연결 완료':resolveParty(r.customer)))+'</td><td>'+nf(r.total)+'</td><td>'+(r.closed?'<button class="btn btn-sm" data-sales="'+esc(saleGroupKey(r.day,r.customer))+'">'+nf(r.closed)+'건 보기</button>':'0')+'</td><td>'+nf(r.total-r.closed)+'</td></tr>';
       const pages=Math.ceil(rows.length/50);page=Math.max(0,Math.min(page,pages-1));
       box.innerHTML='<p>전체 '+nf(totals[0])+'건 · 매출처 연결 '+nf(matched)+'건 · 연결 확인 필요 '+nf(totals[0]-matched)+'건 · 마감 '+nf(totals[1])+'건 · 미마감 '+nf(totals[0]-totals[1])+'건</p><div class="closing-scroll"><table class="data"><thead><tr><th>운송일</th><th>거래처</th><th>매출처 연결</th><th>전체</th><th>마감</th><th>미마감</th></tr></thead><tbody>'+columnOrder.rows(rows,r=>[r.day,displayBillingCustomer(r.customer),resolveParty(r.customer)===r.customer?"연결 완료":resolveParty(r.customer),r.total,r.closed,r.total-r.closed]).slice(page*50,(page+1)*50).map(cells).join('')+'</tbody></table></div>'+(rows.length?'':'<p>선택한 기간에 해당 운송이 없습니다.</p>')+(pages>1?'<p><button class="btn" data-step="-1" '+(!page?'disabled':'')+'>이전</button> '+(page+1)+' / '+pages+' <button class="btn" data-step="1" '+(page+1===pages?'disabled':'')+'>다음</button></p>':'')+'<div data-closed-lines></div>';columnOrder.bind(box,()=>{page=0;draw();});
   return;
@@ -145,7 +146,7 @@ export function bindClosingOverview(host,{state,side,period,selectDriver,selecte
         box.textContent='1/2 · 일자별 서버 집계 중 (예상 1~12초)';
         const {groups,missing}=await workspaceRpc('mm_sale_overview_ui',{p_from,p_to});
         if(seq!==epoch||!host.isConnected)return;
-        void showEmptySaleRates(host.querySelector('[data-empty-rates]'),p_from,p_to,missing);
+        if(!chooseParty)void showEmptySaleRates(host.querySelector('[data-empty-rates]'),p_from,p_to,missing);
         box.textContent='2/2 · 거래처별 표시 준비 중';
         saleRows=groups;regroup();
         host.setAttribute('aria-label','서버 집계 완료 · '+Math.ceil((performance.now()-started)/1000)+'초');

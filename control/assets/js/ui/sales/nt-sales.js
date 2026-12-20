@@ -21,31 +21,119 @@ const partyHeaders=['거래처명','사업자등록번호','대표자','주소',
 const rateHeaders=['거래처코드','출발지','도착지','차종','대당 공급단가','적용일','변경 사유'];
 const money=n=>nf(n)+'원';
 function rateIndex(arr){return group(arr.sort((a,b)=>b.starts.localeCompare(a.starts)),r=>route(r.party,r.origin,r.dest,r.model))}
+import {catalog,lane,checkPattern,makeBook,txt} from './lane.js';
+import {state} from '../../core/data.js';
+import {ensureWorkspaceStores} from '../../core/supabase-cloud.js';
 export async function bindSalesTools(root,register=false){
  if(!can())return;
- const ok=await rpc('access').catch(()=>null);
+ const ok=await rpc('access');
  if(!root.isConnected||!ok?.allowed||!can())return;
- const entry=document.createElement('div');entry.className='nt-strip';
- entry.innerHTML='<strong>정산 전용</strong>'+(register?button('거래처','거래처 엑셀 등록·매칭',true):button('매출','거래처별 매출',true)+button('단가','구간 단가 검토')+button('이력','단가 변경 이력')+button('검증','오기입 점검')+button('자료','마감자료 업로드'));
- root.querySelector('.pd-steps')?.after(entry);
- entry.onclick=e=>{const tab=e.target.dataset.action;if(tab)openDesk(tab,root)};return true;
+ const entry=document.createElement('div');
+ entry.className=register?'nt-strip':'nt-nav';
+ entry.innerHTML=register?button('거래처','거래처 엑셀 등록·매칭',true):'<strong>배차 정산 입력</strong>'+button('단가','단가 이력')+button('자료','과거 자료 업로드');
+ (root.querySelector('.pd-steps')||root.firstElementChild)?.after(entry);
+ entry.onclick=e=>{const tab=e.target.dataset.action;if(tab)openDesk(tab,root)};
+ return true;
 }
-export async function applyPrivatePrices(target,orders,calculated,allowed){
- if(!can()||!allowed)return null;
- const list=await rpc('history',{party:target}),idx=rateIndex(list),used=new Map();
+const getBook=party=>workspaceRpc('mm_nt_lane_book',{p_party:party},{timeoutMs:18000});
+const signature=b=>JSON.stringify([b.index,b.prices]);
+export async function applyPrivatePrices(target,orders,calculated,allowed,actual=new Map()){
+ if(!can()||!allowed||!calculated.size)return null;
+ const book=await getBook(target);
+ if(!can())throw Error('정산 권한을 다시 확인하세요.');
+ const raw=book.rows.map(([code,o,d,model,q,a,v,n,first,last,month,file,row])=>({code,o,d,model,q,a,v,n,first,last,month,file,row}));
+ const linked=book.clients.filter(x=>x.linked);
+ const lookup=makeBook(target,raw,book.prices,state.products);
+ const map=new Map();
  for(const order of orders){
   const e=calculated.get(order.id),q=e?.sale;
-  if(!q||q.issues.length!==1||q.issues[0]!=='기본단가 없음'||q.lines.length||q.manual||e.source!=='rates'||e.otherCondition||e.note||order.note)continue;
-  const rows=idx.get(route(target,order.origin,order.destination,order.model));
-  const r=rows?.find(x=>x.starts<=order.date);
-  if(!r||!Number.isSafeInteger(e.count)||e.count!==1||!Number.isSafeInteger(+r.price)||+r.price<=0)continue;
-  q.amount=+r.price;q.vat=Math.round(q.amount/10);q.issues=[];q.lines=[{rateId:r.id}];q.nt=r.starts;used.set(order.id,r.id);
+  if(!q||!linked.length)continue;
+  const fact=actual.get(order.id);
+  const changed=fact?.done&&((fact.origin&&txt(fact.origin)!==txt(order.origin))||(fact.dest&&txt(fact.dest)!==txt(order.destination)));
+  const info=changed?{flags:['실운송 구간 차이'],rows:[]}:lookup(order,e.count);
+  const flags=[...info.flags];
+  if(linked.some(c=>c.conflict))flags.push('이력 사업자번호 충돌');
+  const missing=q.issues.length===1&&q.issues[0]==='기본단가 없음'&&!q.lines.length&&!q.manual&&e.source==='rates';
+  const auto=missing&&!e.otherCondition&&!e.note&&!order.note&&!order.otherCondition;
+  const amount=info.price*e.count;
+  if(info.price&&(!Number.isSafeInteger(amount)||amount>999999999999999))flags.push('합계 범위 확인');
+  if(!missing&&!q.issues.length&&info.price&&(q.amount!==amount||q.vat!==Math.round(amount/10)))flags.push('기존 금액 차이');
+  if(missing&&!auto)flags.push('특약·비고 확인');
+  const usable=info.price&&!flags.length&&auto;
+  const detail={...info,flags,order,ref:order.id,ready:!!usable,draft:!!usable&&!info.approved};
+  map.set(order.id,detail);q.match=detail;
+  if(usable){
+   q.amount=amount;q.vat=Math.round(amount/10);q.issues=[];
+   q.lines=[{rateId:info.approved?.id,kind:'base',basis:'vehicle',quantity:e.count,price:info.price,amount,vat:q.vat}];
+   q.nt=info.approved?.starts||'이력 입력안';
+  }
  }
- return async lines=>{
-  if(!lines.some(l=>used.has(l.id)))return;
-  if(JSON.stringify(list)!==JSON.stringify(await rpc('history',{party:target})))throw Error('구간 단가가 변경됐습니다. 기간을 다시 조회하세요.');
+ const check=async()=>{
+  if(!can()||signature(book)!==signature(await getBook(target)))throw Error('거래처·단가 이력이 변경됐습니다. 다시 조회하세요.');
+ };
+ return Object.assign(check,{book,map});
+}
+export function drawAssist(host,root,review,target,subject,refresh,alive){
+ if(!review)return;
+ const {book,map}=review,clients=book.clients,linked=clients.filter(x=>x.linked);
+ const wrap=document.createElement('div');wrap.className='nt-summary';
+ host.prepend(wrap);
+ const open=tab=>openDesk(tab,root,{target,refresh,alive});
+ host.querySelector('[data-orders]').addEventListener('click',ev=>{
+  const id=ev.target.closest('[data-nt-check]')?.dataset.ntCheck;
+  const match=map.get(id);
+  if(match?.rows.length&&alive())openDesk('단가',root,{target,refresh,alive,match});
+ });
+ if(!linked.length){
+  const best=clients.filter(x=>partyKey(x.nm)===partyKey(subject)&&!x.conflict);
+  wrap.innerHTML='<b>먼저 과거 매출처를 연결하세요</b><p>'+label(subject)+'의 단가를 불러오려면 과거 자료에서 같은 거래처를 한 번 지정하세요. 이름만으로 자동 연결하지 않습니다.</p>'+
+   (best.length===1?'<p>이름 일치 후보　'+label(best[0].nm)+' · '+label(best[0].num||'사업자번호 없음')+'</p>':'')+button('거래처','과거 매출처 연결',true);
+  wrap.querySelector('button').onclick=()=>open('거래처');return;
+ }
+ const rows=[...map.values()],drafts=rows.filter(x=>x.draft),flags=rows.filter(x=>x.flags.length);
+ const parts=new Map();
+ for(const x of drafts){
+  if(x.qty!==1||!x.name)continue;
+  if(!parts.has(x.key))parts.set(x.key,[]);
+  parts.get(x.key).push(x);
+ }
+ const groups=[...parts.values()].filter(a=>new Set(a.map(x=>x.price)).size===1);
+ wrap.innerHTML='<div><b>이력 입력안 '+nf(drafts.length)+'건</b>　승인단가 '+nf(rows.filter(x=>x.approved&&x.ready).length)+'건　대조 필요 '+nf(flags.length)+'건</div><p>연결된 이력　'+label(linked.map(x=>x.nm).join(' · '))+'　|　입력안은 저장 전입니다. 실운송 확인과 마감 확정은 별도입니다.</p>'+
+ (groups.length?button('batch','일치 단가 검토 · '+nf(groups.length)+'개 조건',true):'')+button('검증','이상 내역 확인')+button('거래처','이력 연결 관리');
+ wrap.onclick=e=>{
+  const k=e.target.dataset.action;
+  if(k==='batch')return approve(groups,review,target,subject,root,refresh,alive);
+  if(k)open(k);
  };
 }
+function approve(groups,review,target,subject,root,refresh,alive){
+ let busy=false;
+ const {el,close}=openModal({size:'wide nt-desk',title:subject+' · 이력 단가 확인',sub:'적용일 이후 같은 구간·대표 차종의 1대 운송에 사용합니다. 여러 대 묶음은 건별로 검토하세요.',
+ body:'<p>계약과 일치하는 조건만 선택하세요. 한 번에 최대 300개입니다. 마감이 확정되지는 않습니다.</p><div class="nt-grid"><table><thead><tr><th>선택</th><th>출발 → 도착</th><th>대표 차종</th><th>대당 공급가</th><th>과거 근거</th><th>조회 건수</th></tr></thead><tbody>'+
+ groups.map((a,i)=>{
+  const x=a[0],r=x.order;
+  return '<tr><td><input type="checkbox" aria-label="'+label(r.origin+' '+r.destination+' '+x.name)+'" value="'+i+'"></td><td>'+label(r.origin+' → '+r.destination)+'</td><td>'+label(x.name)+'</td><td>'+money(x.price)+'</td><td>'+nf(sum(x.rows,v=>v.n))+'건 · '+label(x.rows.map(v=>v.last).sort().at(-1))+'</td><td>'+nf(a.length)+'</td></tr>';
+ }).join('')+'</tbody></table></div><form class="nt-strip">'+box('적용 시작일','starts','','date')+box('확인 근거','why')+'<button class="btn btn-primary">선택 단가 승인</button></form><p data-note role="status"></p>',canDismiss:()=>!busy,onClose:()=>clearInterval(timer)});
+ const timer=setInterval(()=>{if(!alive()||!can()||!root.isConnected){busy=false;close()}},800);
+ const form=el.querySelector('form'),note=el.querySelector('[data-note]');
+ form.onsubmit=async ev=>{
+  ev.preventDefault();if(busy||!alive())return;
+  busy=true;form.inert=true;
+  try{
+   const {starts,why}=Object.fromEntries(new FormData(form));
+   const items=[...el.querySelectorAll('input[type=checkbox]:checked')].map(b=>{
+    const x=groups[+b.value][0],r=x.order;
+    return {party:target,origin:r.origin.trim(),dest:r.destination.trim(),model:x.name,starts,price:x.price,why:why.trim(),previous:null};
+   });
+   if(!items.length||items.length>300||why.trim().length<2||starts<'2026-12-01')throw Error('1~300개 조건과 적용일(2026년 12월 이후), 근거를 확인하세요.');
+   if(!await confirmBox(subject+' · '+items.length+'개 조건 · '+starts+'부터 적용합니다. 단가 승인 후 다시 조회하면 진행 중인 검토값은 초기화됩니다.',{title:'계약 단가 확인',ok:'승인'}))return;
+   await review();
+   if(!alive()||!el.isConnected)return;
+   await rpc('rates',{items});busy=false;close();if(alive())refresh();
+  }catch(e){note.textContent=e.message}finally{busy=false;form.inert=false}
+ };
+}
+
 async function download(title,headers,rows){
  const X=await loadWorkbookLibrary(),b=X.utils.book_new();
  const sh=X.utils.aoa_to_sheet([headers,...rows].map(r=>r.map(v=>String(v??''))));
@@ -61,11 +149,11 @@ async function inputSheet(file,headers){
  if(!rows.length||rows.length>300||JSON.stringify(head)!==JSON.stringify(headers))throw Error('다운로드한 양식의 머리글과 내용을 확인하세요.');
  return rows.map(r=>r.map(norm));
 }
-function openDesk(start,parent){
+function openDesk(start,parent,ctx={}){
  let worker,busy=false,changed=false,watch,timer;
  const sess=workspaceSession()?.nonce;
- const {el,close}=openModal({title:'매출 마감  /  정산 자료실',size:'wide nt-desk',sub:'단가와 매출은 공급가 기준입니다. 기존 확정 마감은 변경되지 않습니다.',
- body:'<div class="nt-tabs"></div><p role="status" data-msg>접근 권한 확인 중…</p><div data-main></div>',canDismiss:()=>!busy,onClose:()=>{clearInterval(watch);clearInterval(timer);worker?.terminate();if(changed&&parent.isConnected)window.dispatchEvent(new HashChangeEvent('hashchange'))}});
+ const {el,close}=openModal({title:start==='자료'?'과거 자료 업로드':start==='거래처'?'과거 매출처 연결':'단가 이력',size:'wide nt-desk',sub:'단가와 매출은 공급가 기준입니다. 기존 확정 마감은 변경되지 않습니다.',
+ body:'<div class="nt-tabs"></div><p role="status" data-msg>접근 권한 확인 중…</p><div data-main></div>',canDismiss:()=>!busy,onClose:()=>{clearInterval(watch);clearInterval(timer);worker?.terminate();if(changed&&ctx.alive?.())ctx.refresh();else if(changed&&parent.isConnected)window.dispatchEvent(new HashChangeEvent('hashchange'))}});
  const $=s=>el.querySelector(s),panel=$('[data-main]'),msg=$('[data-msg]'),tabs=$('.nt-tabs');
  const alive=()=>el.isConnected&&parent.isConnected&&can()&&workspaceSession()?.nonce===sess;
  function shut(){panel.replaceChildren();busy=false;if(el.isConnected)close()}
@@ -79,7 +167,7 @@ function openDesk(start,parent){
   finally{busy=panel.inert=tabs.inert=false}
  };
  let index,people,byId,prices,all=[],loaded=false,tab=start,filter='',ym='',search='',sources;
- const titles={매출:'거래처별 매출',거래처:'거래처 등록·매칭',단가:'구간별 단가',이력:'변경 이력',검증:'오기입 점검',자료:'업로드·양식'};
+ let resolve=()=>null;const titles={단가:'구간별 이력',검증:'변경·오류 의심',이력:'승인 내역',매출:'월별 매출',거래처:'매출처 연결'};
  const dir=id=>byId.get(id)?.name||'미연결';
  const fetchIndex=async()=>{
   [index,people,prices]=await Promise.all([rpc('index'),workspaceRpc('mm_billing_directory',{p_kind:'sale'}).then(x=>x.parties),rpc('history')]);
@@ -87,6 +175,7 @@ function openDesk(start,parent){
  };
  async function load(){
   if(loaded)return;
+  await ensureWorkspaceStores(['products']);resolve=catalog(state.products);
   let pos=0;const rows=[];
   for(let i=0;i<index.months.length;i+=3){
    const part=index.months.slice(i,i+3);const batches=await Promise.all(part.map(m=>rpc('month',{ym:m.ym})));
@@ -98,7 +187,7 @@ function openDesk(start,parent){
    for(const [code,name,num,o,d,model,q,a,v,n,first,last,file,row] of g)rows.push({code,name,num,o,d,model,q,a,v,n,first,last,file,row,month:m.ym});
   }
   }
-  all=rows;loaded=true;sources=[...group(rows,r=>r.code)].map(([code,list])=>({code,name:list[0].name,nums:[...new Set(list.map(x=>x.num).filter(Boolean))],names:[...new Set(list.map(x=>x.name))]})).sort((a,b)=>a.name.localeCompare(b.name,'ko'));
+  for(const x of rows)x.rep=resolve(x.model);all=rows;loaded=true;sources=[...group(rows,r=>r.code)].map(([code,list])=>({code,name:list[0].name,nums:[...new Set(list.map(x=>x.num).filter(Boolean))],names:[...new Set(list.map(x=>x.name))]})).sort((a,b)=>a.name.localeCompare(b.name,'ko'));
  }
  function table(headers,rows,events={},mount=$('[data-list]')){
   let page=0,col=-1,asc=1;
@@ -119,10 +208,11 @@ function openDesk(start,parent){
   draw();
  }
 
+ const keyFor=r=>lane(index.links[r.code]||r.code,r.o,r.d,r.rep||{key:'raw:'+txt(r.model)},r.q);
  function issues(r){
   const list=[];
   if(!r.o||!r.d||!r.model)list.push('구간·차종 누락');
-  if(!r.a)list.push('0원');
+  if(!r.rep)list.push('기준표 확인');if(!r.a)list.push('0원');
   if(r.q!==1)list.push('묶음 '+r.q+'대');
   if(r.a%r.q)list.push('대당 나눗셈 잔액');
   if(r.v!==Math.round(r.a/10))list.push('부가세 차이');
@@ -130,7 +220,7 @@ function openDesk(start,parent){
  }
  const candidate=r=>r.a>0&&r.q===1&&r.o&&r.d&&r.model&&r.v===Math.round(r.a/10);
  function render(){
-  tabs.innerHTML=Object.entries(titles).map(([id,t])=>button(id,t,id===tab)).join('');
+  tabs.hidden=tab==='자료';tabs.innerHTML=Object.entries(titles).map(([id,t])=>button(id,t,id===tab)).join('');
   tabs.onclick=e=>{const k=e.target.dataset.action;if(titles[k]){tab=k;ym=filter=search='';run(show)}};
   panel.onclick=null;
   tell('매출일 기준 · 대당 공급가와 부가세 별도 · 원본 마감 보존');
@@ -164,15 +254,15 @@ function openDesk(start,parent){
  function drawList(){
   const total=$('[data-total]');
   if(tab==='거래처'){
-   total.textContent='이력 코드 '+sources.length+'개 · 미연결 '+sources.filter(s=>!index.links[s.code]).length+'개. 사업자번호 일치 여부를 확인한 뒤 연결하세요.';
+   total.textContent=(ctx.target?'현재 선택 · '+dir(ctx.target)+'　|　':'')+'이력 코드 '+sources.length+'개 · 미연결 '+sources.filter(s=>!index.links[s.code]).length+'개. 사업자번호 일치 여부를 확인한 뒤 연결하세요.';
    return table(['코드','원본 거래처','사업자번호','매칭 근거','정산 거래처','확인'],sources.map(s=>{
     const p=index.links[s.code],num=s.nums.length===1?s.nums[0]:'';
     const same=people.filter(x=>num&&x.number===num),names=people.filter(x=>partyKey(s.name)===partyKey(x.name));
     const h=same.length===1?same[0]:names.length===1?names[0]:null;
-    return {cells:[s.code,s.names.join(' / '),s.nums.join(' / ')||'미입력',p?'연결 완료':same.length===1?'번호 일치':h?'이름 후보':'확인 필요',p?dir(p):h?.name||'—',...(p?['완료']:[])],action:p?'':'연결',s,h};
-   }).filter(x=>fits(x.cells)),{'연결':link});
+    return {rank:ctx.target&&h?.id===ctx.target&&!p?0:p?2:1,cells:[s.code,s.names.join(' / '),s.nums.join(' / ')||'미입력',p?'연결 완료':same.length===1?'번호 일치':h?'이름 후보':'확인 필요',p?dir(p):h?.name||'—',...(p?['완료']:[])],action:p?'':'연결',s,h};
+   }).filter(x=>fits(x.cells)).sort((a,b)=>a.rank-b.rank),{'연결':link});
   }
-  const rows=all.filter(r=>(!ym||r.month===ym)&&(!filter||r.code===filter)&&fits([r.code,r.name,r.o,r.d,r.model]));
+  const rows=all.filter(r=>(!ym||r.month===ym)&&(!filter||r.code===filter)&&fits([r.code,r.name,r.o,r.d,r.model,r.rep?.name]));
   const net=sum(rows,r=>r.a*r.n),tax=sum(rows,r=>r.v*r.n);
   total.textContent=nf(sum(rows,r=>r.n))+'건 · 원본 기재 '+nf(sum(rows,r=>r.q*r.n))+'대 · 공급가 '+money(net)+' · 부가세 '+money(tax)+' · 합계 '+money(net+tax);
   if(tab==='매출')return table(['매출월','거래처','정산 연결','건수','대수','공급가','부가세','합계','상세'],[...group(rows,r=>JSON.stringify([r.month,r.code]))].map(([,a])=>{
@@ -180,30 +270,30 @@ function openDesk(start,parent){
    return {cells:[r.month,r.name,dir(index.links[r.code]),sum(a,x=>x.n),sum(a,x=>x.n*x.q),net,vat,net+vat],action:'구간',r};
   }).sort((a,b)=>b.cells[0].localeCompare(a.cells[0])||b.cells[5]-a.cells[5]),{'구간':({r})=>{tab='단가';ym=r.month;filter=r.code;render()}});
   const list=[],idx=rateIndex(prices);
-  for(const a of group(rows,r=>route(r.code,r.o,r.d,r.model)).values()){
+  const full=group(all,keyFor);for(const a of group(rows,keyFor).values()){
    const r=a[0],values=new Set(a.map(x=>x.a/x.q)),p=index.links[r.code];
-   const hist=idx.get(route(p,r.o,r.d,r.model))||[];
+   const variants=checkPattern(full.get(keyFor(r))).filter(k=>k.includes('단가'));const title=r.rep?.name||r.model;const hist=r.q===1?idx.get(route(p,r.o,r.d,title))||[]:[];
    if(tab==='검증'){
     for(const x of a){
-     const flags=issues(x);if(values.size>1)flags.push('복수 단가');
+     const flags=issues(x);flags.push(...variants);
      const contract=hist.find(h=>h.starts<=x.first);
      if(contract&&x.q===1&&contract.price!==x.a)flags.push('적용 단가 차이');
      if(flags.length)list.push({cells:[flags.join(' · '),x.month,x.name,x.o,x.d,x.model,x.q,x.a,x.n,x.file+'번 파일 / NO '+(x.row-1)],action:'비교',a});
     }
-   }else list.push({cells:[r.name,r.o,r.d,r.model,sum(a,x=>x.n),Math.min(...values).toLocaleString('ko-KR')+(values.size>1?' ~ '+Math.max(...values).toLocaleString('ko-KR'):''),!p?'미연결':hist[0]?money(hist[0].price)+' / '+hist[0].starts:values.size>1?'복수 단가':'검토 전'],action:'비교',a});
+   }else list.push({cells:[r.name,r.o,r.d,title,r.q,sum(a,x=>x.n),Math.min(...values).toLocaleString('ko-KR')+(values.size>1?' ~ '+Math.max(...values).toLocaleString('ko-KR'):''),variants[0]||(!p?'미연결':hist[0]?money(hist[0].price)+' / '+hist[0].starts:issues(r)[0]||'단가 일치')],action:'비교',a});
   }
   if(tab==='검증')total.textContent='검토 후보 '+nf(sum(list,x=>x.cells[8]))+'건 · 동일 조건의 단가 차이는 계약 변경·추가 운임일 수 있습니다. NO는 집계의 첫 원본 번호입니다.';
-  table(tab==='검증'?['확인 사유','매출월','거래처','출발지','도착지','차종','대수','건당 공급가','건수','최초 근거','상세']:['거래처','출발지','도착지','차종','건수','대당 환산 범위','최근 확정 / 상태','상세'],list.sort((a,b)=>a.a[0].name.localeCompare(b.a[0].name,'ko')),{비교:compare});
+  table(tab==='검증'?['확인 사유','매출월','거래처','출발지','도착지','차종','대수','건당 공급가','건수','최초 근거','상세']:['거래처','출발지','도착지','대표 차종','건당 대수','건수','대당 환산 범위','최근 확정 / 상태','상세'],list.sort((a,b)=>a.a[0].name.localeCompare(b.a[0].name,'ko')),{비교:compare});
  }
  const back=()=>{$('[data-action=back]').onclick=render};
  function link({s,h}){
   panel.innerHTML=button('back','목록으로')+'<h3>'+label(s.names.join(' / '))+' · '+label(s.code)+'</h3><p>사업자번호 '+label(s.nums.join(' / ')||'미입력')+'</p><label>연결할 매출처<select class="select" data-party>'+opt('','직접 선택')+people.map(p=>opt(p.id,p.name+' / '+(p.number||'번호 없음'))).join('')+'</select></label>'+button('link','선택한 거래처와 연결',true)+'<p>사업자번호가 비어 있으면 계약서와 대조 후 연결하세요. 등록된 거래처가 없으면 거래처 등록 또는 엑셀 업로드를 이용하세요.</p>';
-  back();if(h&&h.number&&s.nums.length===1&&h.number===s.nums[0])$('[data-party]').value=h.id;
+  back();if(ctx.target&&byId.has(ctx.target))$('[data-party]').value=ctx.target;else if(h&&h.number&&s.nums.length===1&&h.number===s.nums[0])$('[data-party]').value=h.id;
   $('[data-action=link]').onclick=()=>run(async()=>{
-   const party=$('[data-party]').value;
+   const party=$('[data-party]').value;if(ctx.target&&party!==ctx.target)throw Error('선택한 정산 대상과 다릅니다. 거래처를 다시 선택하세요.');
    if(!party||s.nums.length>1)throw Error('거래처와 사업자번호를 확인하세요.');
    if(!await confirmBox(s.name+' → '+dir(party)+' · 기존 마감은 유지하고 이력 코드와 연결합니다. 중복 연결은 차단됩니다.',{title:'매출처 연결',ok:'연결 확정'}))return;
-   await rpc('link',{party,code:s.code});await fetchIndex();render();
+   await rpc('link',{party,code:s.code});changed=true;await fetchIndex();render();tell('연결 완료 · 창을 닫으면 배차 정산에 반영됩니다.');
   });
  }
  const previous=(p,o,d,m)=>rateIndex(prices).get(route(p,o,d,m))?.[0];
@@ -217,16 +307,16 @@ function openDesk(start,parent){
   await rpc('rates',{items});changed=true;await fetchIndex();tab='이력';render();
  }
  function compare({a}){
-  const r=a[0],party=index.links[r.code],old=previous(party,r.o,r.d,r.model);
-  const list=all.filter(x=>route(x.code,x.o,x.d,x.model)===route(r.code,r.o,r.d,r.model)).sort((a,b)=>b.last.localeCompare(a.last));
-  panel.innerHTML=button('back','목록으로')+'<h3>'+label([r.name,r.o+' → '+r.d,r.model].join(' · '))+'</h3><p>전체 매출월 이력 · 단건 대당 공급가 기준입니다. 묶음·세액 차이는 직접 확인하세요.</p><div data-list></div>'+
-   (party&&r.o&&r.d&&r.model?'<h3>'+label(dir(party))+' · '+(old?'직전 단가 '+money(old.price)+' ('+old.starts+')':'최초 확정')+'</h3><form class="nt-strip">'+box('배차판 출발지','origin',r.o)+box('배차판 도착지','dest',r.d)+box('배차판 차종','model',r.model)+box('적용 시작일','starts',todayStr(),'date')+box('대당 공급가 (원)','price','','number')+box('변경 근거','why')+'<button class="btn btn-primary">단가 확정</button></form><p>출발지·도착지·차종은 배차판 실제 표기와 같아야 합니다. 연식이 다르면 계약서와 대조하세요. 세액은 10%입니다. 운송일과 구간·차종이 일치하는 미마감 1대 건에 사용합니다. 기존 금액이 우선합니다.</p>':'<p>거래처 연결과 출발지·도착지·차종을 확인하세요.</p>');
+  const r=a[0],party=index.links[r.code],old=previous(party,r.o,r.d,r.rep?.name||r.model);
+  const list=all.filter(x=>keyFor(x)===keyFor(r)).sort((a,b)=>b.last.localeCompare(a.last));
+  panel.innerHTML=button('back','목록으로')+'<h3>'+label([r.name,r.o+' → '+r.d,r.rep?.name||r.model,r.q+'대'].join(' · '))+'</h3><p>전체 매출월 이력 · 단건 대당 공급가 기준입니다. 묶음·세액 차이는 직접 확인하세요.</p><div data-list></div>'+
+   (party&&r.o&&r.d&&r.model&&r.q===1?'<h3>'+label(dir(party))+' · '+(old?'직전 단가 '+money(old.price)+' ('+old.starts+')':'최초 확정')+'</h3><form class="nt-strip">'+box('배차판 출발지','origin',r.o)+box('배차판 도착지','dest',r.d)+box('대표 차종','model',r.rep?.name||r.model)+box('적용 시작일','starts',todayStr(),'date')+box('대당 공급가 (원)','price','','number')+box('변경 근거','why')+'<button class="btn btn-primary">단가 확정</button></form><p>상품차량 기준표상 같은 대표 차종에 적용합니다. 미등록 차종은 정확한 표기만 허용합니다. 세액은 10%입니다. 운송일과 구간·차종이 일치하는 미마감 1대 건에 사용합니다. 기존 금액이 우선합니다.</p>':'<p>묶음은 배차 정산 입력에서 건별로 검토하세요. 1대 건은 거래처 연결과 구간·차종을 확인하세요.</p>');
   back();
-  table(['매출월','하차일 범위','건당 대수','건당 공급가','건당 부가세','건수','후보'],list.map(x=>({cells:[x.month,x.first+' ~ '+x.last,x.q,x.a,x.v,x.n,...(candidate(x)&&party?[]:[issues(x).join(' · ')||'연결 필요'])],action:candidate(x)&&party?'선택':'',x})),{선택:({x})=>{$('[name=price]').value=x.a}});
+  table(['매출월','하차일 범위','원본 차종','건당 대수','건당 공급가','건당 부가세','건수','후보'],list.map(x=>({cells:[x.month,x.first+' ~ '+x.last,x.model,x.q,x.a,x.v,x.n,...(candidate(x)&&party?[]:[issues(x).join(' · ')||'연결 필요'])],action:candidate(x)&&party?'선택':'',x})),{선택:({x})=>{$('[name=price]').value=x.a}});
   const f=panel.querySelector('form');
   if(f)f.onsubmit=e=>{e.preventDefault();run(async()=>{
    const v=Object.fromEntries(new FormData(f)),item=priceItem(r.code,v.origin.trim(),v.dest.trim(),v.model.trim(),v.price,v.starts,v.why.trim());
-   if(route(party,r.o,r.d,r.model)!==route(party,item.origin,item.dest,item.model)&&!await confirmBox([item.origin+' → '+item.dest,item.model,money(item.price),item.starts].join(' · '),{title:'배차판 적용 조건 변경 확인',ok:'변경 확인'}))return;
+   if(route(party,r.o,r.d,r.rep?.name||r.model)!==route(party,item.origin,item.dest,item.model)&&!await confirmBox([item.origin+' → '+item.dest,item.model,money(item.price),item.starts].join(' · '),{title:'배차판 적용 조건 변경 확인',ok:'변경 확인'}))return;
    if(!list.some(x=>candidate(x)&&x.a===item.price)&&!await confirmBox(money(item.price)+'은 과거 단건 이력에 없습니다. 계약서를 확인하셨습니까?',{title:'단가 오기입 확인',ok:'계약 확인'}))return;
    await commitRates([item]);
   })};
@@ -291,8 +381,8 @@ function openDesk(start,parent){
   const pick=panel.querySelector('input');pick.onchange=()=>{$('[data-list]').replaceChildren()};
   $('[data-action=sample]').onclick=()=>run(()=>download('매출 구간 단가',rateHeaders,[]));
   $('[data-action=parties]').onclick=()=>run(()=>download('거래처 등록',partyHeaders,[]));
-  $('[data-action=rates]').onclick=()=>fileForm(true);
-  $('[data-action=business]').onclick=()=>fileForm(false);
+  $('[data-action=rates]').onclick=()=>run(async()=>{await load();if(alive())fileForm(true)});
+  $('[data-action=business]').onclick=()=>run(async()=>{await load();if(alive())fileForm(false)});
   $('[data-action=read]').onclick=()=>run(async()=>{
    pick.onchange();tell('파일 구조와 합계행 대조 중…');
    const result=await new Promise((ok,fail)=>{
@@ -310,10 +400,10 @@ function openDesk(start,parent){
    });
    table(['매출월','건수','대수','공급가','부가세','등록'],rows,{'월 등록':async({ym,g})=>{
     if(!await confirmBox(ym+' 전체 매출 자료가 맞습니까? 월별 집계만 저장하며 이후 중복 등록은 차단합니다.',{title:'월 마감 이력',ok:'저장'}))return;
-    await rpc('upload',{ym,groups:g});loaded=false;await fetchIndex();tab='매출';await show();
+    await rpc('upload',{ym,groups:g});changed=true;loaded=false;await fetchIndex();tab='매출';await show();
    }});
   });
  }
- async function show(){await load();if(alive())render()}
+ async function show(){if(tab!=='자료')await load();if(!alive())return;render();if(ctx.match){const x=ctx.match;ctx.match=null;const v=x.rows[0];const src=all.find(r=>r.code===v.code&&r.month===v.month&&r.row===v.row&&r.file===v.file&&r.q===v.q&&txt(r.model)===txt(v.model)&&index.links[r.code]===ctx.target);if(src){compare({a:[src]});return}tell('대조 자료가 바뀌었습니다. 다시 조회하세요.',true)}}
  run(async()=>{await fetchIndex();await show()});
 }
