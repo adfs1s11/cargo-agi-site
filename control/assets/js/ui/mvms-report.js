@@ -2,6 +2,7 @@ import {esc,openModal,loadWorkbookLibrary} from '../core/utils.js';
 import {workspaceRpc} from '../core/supabase-session.js';
 import {parseReport,sonaDay,sonaFreshness,vehiclesByRelease,locationOf,releaseStatus} from '../core/mvms-report.js';
 import {commissionKey} from '../core/mvms-sheet-rows.js';
+import {mountPls} from './pls-report.js';
 import {mountPh} from './tesla-ph.js';
 import {readYard} from './product-yard.js';
 import {yardIndex} from '../core/product-yard.js';
@@ -114,8 +115,8 @@ export function openMvms(day,orders,onUpdate=()=>{},review=false){
     '<p data-preview></p><label><input type="checkbox" data-all>선택한 일자의 전체 조회 결과와 대수를 확인했습니다.</label> <button class="btn btn-primary" data-apply disabled>공유 자료로 반영</button></details>';
   const returns=orders.filter(o=>o.date===day&&returnDepot(o)).sort((a,b)=>
     (a.formationSlot?.rank??Infinity)-(b.formationSlot?.rank??Infinity)||String(a.driver||'').localeCompare(b.driver||'','ko')||Number(a.turn||0)-Number(b.turn||0));
-  const tabs='<div class="toolbar" role="group" aria-label="출고장 선택"><button type="button" class="btn btn-primary" data-sona aria-pressed="true">벤츠 · SONA</button><button type="button" class="btn" data-ph aria-pressed="false">테슬라 · PH선광</button><button type="button" class="btn" data-returns aria-pressed="false">회송 '+returns.length+'건</button></div>';
-  openModal({title:'미출고 차량 조회',sub:day+' · 딜러도착일 기준',size:'wide',body:tabs+'<section data-benz>'+body+'</section><section data-tesla hidden></section><section data-return-list hidden></section>',foot:'<button class="btn" data-close>닫기</button>',onClose:()=>stopRefresh(),onMount(el,close){
+  const tabs='<div class="toolbar" role="group" aria-label="출고장 선택"><button type="button" class="btn btn-primary" data-sona aria-pressed="true">벤츠 · SONA</button><button type="button" class="btn" data-ph aria-pressed="false">테슬라 · PH선광</button><button type="button" class="btn" data-pls aria-pressed="false">PLS</button><button type="button" class="btn" data-returns aria-pressed="false">회송 '+returns.length+'건</button></div>';
+  openModal({title:'미출고 차량 조회',sub:day+' · 딜러도착일 기준',size:'wide',body:tabs+'<section data-benz>'+body+'</section><section data-tesla hidden></section><section data-pls-panel hidden></section><section data-return-list hidden></section>',foot:'<button class="btn" data-close>닫기</button>',onClose:()=>stopRefresh(),onMount(el,close){
     const benz=el.querySelector('[data-benz]'),tesla=el.querySelector('[data-tesla]');
     const q=s=>benz.querySelector(s),say=t=>{q('[data-msg]').textContent=t;};
     bindSonaReport(benz,day,reportUrl);
@@ -127,13 +128,14 @@ export function openMvms(day,orders,onUpdate=()=>{},review=false){
       q('[data-file]').focus();
       restore.scrollIntoView({block:'nearest'});
     };
-    const back=el.querySelector('[data-return-list]');
-    const buttons=[el.querySelector('[data-sona]'),el.querySelector('[data-ph]'),el.querySelector('[data-returns]')];
+    const back=el.querySelector('[data-return-list]'),pls=el.querySelector('[data-pls-panel]');
+    const buttons=[el.querySelector('[data-sona]'),el.querySelector('[data-ph]'),el.querySelector('[data-pls]'),el.querySelector('[data-returns]')];
     buttons.forEach((btn,i)=>btn.onclick=()=>{
       if(btn.getAttribute('aria-pressed')==='true')return;
-      benz.hidden=i!==0;tesla.hidden=i!==1;back.hidden=i!==2;
+      benz.hidden=i!==0;tesla.hidden=i!==1;pls.hidden=i!==2;back.hidden=i!==3;
       buttons.forEach(b=>{b.classList.toggle('btn-primary',b===btn);b.setAttribute('aria-pressed',String(b===btn));});
-      if(i===2){showReturns(back,returns);}
+      if(i===2){if(!pls.childElementCount)mountPls(pls,day);}
+      else if(i===3){showReturns(back,returns);}
       else if(i===1){ph??=mountPh(tesla,day,orders);ph.load();}
       else if(!snap)reload();
       else scheduledRead();
