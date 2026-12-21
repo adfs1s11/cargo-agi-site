@@ -121,7 +121,33 @@ function drawRoute(card,r,tab,act){
  };
 }
 
+function drawHourly(panel,payload,stats){
+ const hours=payload?.hours||[], gaps=payload?.gaps||[], pending=gaps.reduce((s,x)=>s+x.n,0);
+ if(!hours.length)throw Error('missing hours');
+ const span=h=>date(Date.parse(h.at)-3600000)+' ~ '+date(h.at).split(' ').pop();
+ const type=x=>esc([x.delivery||'운송일 미정',x.brand||'기타',routeNames[x.kind]||'기타'].join(' · '))+' <b>'+Number(x.n)+'건</b>';
+ const metric=(label,n)=>'<div>'+label+'<strong>'+Number(n)+'</strong></div>';
+ const late=!payload.through||Date.now()-Date.parse(payload.through)>25*60000;
+ const overdue=Date.now()-Date.parse(hours[0].at)>65*60000;
+ panel.innerHTML='<div class="mh-head"><h3>시간별 메일 보고서</h3><select class="select select-sm" aria-label="보고 시간대">'+hours.map((h,i)=>'<option value="'+i+'">'+esc(span(h))+' · '+Number(h.mails)+'통</option>').join('')+'</select></div>'+
+ '<p class="muted">공용 배차 메일 · 한국시간 매시 정각 갱신 · 최근 24시간</p><div data-window></div>'+
+ '<h4>현재 처리할 일</h4><div class="mh-metrics">'+metric('미확인 알림',stats.alerts)+metric('미해제 요청',stats.holds)+metric('배차 연결 확인',pending)+metric('문자 중지 차량',stats.blocked)+'</div>'+
+ (pending?'<details open><summary>배차 연결 확인 '+pending+'건 · 보류 관리에서 차량을 대조하세요</summary>'+gaps.map(x=>'<div>'+type(x)+'</div>').join('')+'</details>':'')+
+ '<div class="mf-line">'+btn('holds','보류 관리 열기')+btn('report','배차 이력 보기')+'</div>';
+ const select=panel.querySelector('select');
+ select.onchange=()=>{
+  const h=hours[+select.value], wait=!payload.through||Date.parse(payload.through)<Date.parse(h.at);
+  panel.querySelector('[data-window]').innerHTML=((wait||late||overdue)?'<p class="mf-warning">'+(overdue?'정시 집계 지연 · ':'')+(late?'공용 메일 수집 지연 · ':'')+(wait?'선택 시간대는 수집 중입니다. 다음 정시 집계에서 보완합니다.':'마지막 집계 기준입니다.')+'</p>':'')+
+  '<div class="mh-metrics">'+metric('신규 메일',h.mails)+metric('관련 차량',h.cars)+metric('취소·연기·차단',h.stop)+metric('배차 연결 기록',h.linked)+'</div>'+
+  '<p><b>'+(h.stop?'출고 전 보류 확인':h.changes||h.checks?'운송 변경 대조':h.mails?'업무 참고':wait?'집계 대기':'해당 시간 신규 배차 알림 없음')+'</b>　일정·배차 변경 '+Number(h.changes)+'건 · 재개 '+Number(h.resume)+'건 · 개별 확인 '+Number(h.checks)+'건</p>'+
+  (h.types.length?'<details open><summary>운송일·브랜드별 요청</summary>'+h.types.map(x=>'<div>'+type(x)+'</div>').join('')+(h.types.length===25?'<small>상위 25개 표시</small>':'')+'</details>':'')+
+  '<small>신규 메일은 수신 시각, 배차 연결은 처리 시각 기준입니다. 아래 현재 수치는 시간대 선택과 별개입니다.</small>';
+ };select.onchange();
+}
+
+
 export default async function render(view){
+ let digestAt=0;
  let range=period(),hours=168;
  let tab='alerts',offset=0,seq=0,rows=[],admin=false,sending=false;
  view.innerHTML='<div class="mf-shell"><section class="card card-pad"><h2>메일 특이사항</h2><p>공용 메일에서 배차가 한 건으로 확인되면 비고에 표시합니다. 취소·연기·출고 차단은 자동 안내 문자를 중지합니다. 운송일과 배차 원본은 유지됩니다.</p><div data-bar></div><p role="status"></p><input type="search" class="input" aria-label="현재 페이지 검색" placeholder="현재 페이지에서 브랜드·요약·VIN·도착지 찾기"></section><div data-items></div><div data-pages></div></div>';
@@ -205,6 +231,14 @@ export default async function render(view){
     status.textContent='메일 수신일과 배차 연결·조치 시각은 다를 수 있습니다. 기록 시각 기준으로 최대 31일까지 조회합니다.';
     showReport(items,res,range,search);return;
    }
+   if(admin&&tab==='alerts'&&!offset){
+    const panel=document.createElement('section');panel.className='mh-report';bar.prepend(panel);
+    panel.textContent='시간별 보고서 조회 중…';
+    const load=()=>{digestAt=Date.now();workspaceRpc('mm_mail_hourly_digest',{}).then(d=>{
+      if(n===seq&&panel.isConnected)drawHourly(panel,d,res);
+     }).catch(()=>{if(n===seq)panel.textContent='정시 보고서를 확인하지 못했습니다. 새로고침으로 다시 확인하세요.';});};
+    load();
+   }
    rows.forEach(r=>draw(r,n));filter();
    pages.innerHTML=(offset?btn('prev','이전'):'')+(res.rows.length>30?btn('next','다음'):'');
   }catch(err){if(n!==seq||!items.isConnected)return;
@@ -223,6 +257,6 @@ export default async function render(view){
  await refresh();
  const ticker=setInterval(()=>{
   if(!view.isConnected||!items.isConnected){clearInterval(ticker);return;}
-  if(!sending&&!document.hidden&&tab==='alerts'&&!search.value&&!items.contains(document.activeElement)&&!offset&&items.childElementCount===0)refresh();
+  if(!sending&&!document.hidden&&tab==='alerts'&&!search.value&&!items.contains(document.activeElement)&&!offset&&!bar.contains(document.activeElement)&&(items.childElementCount===0&&Date.now()-digestAt>300000||Math.floor((Date.now()-60000)/3600000)>Math.floor((digestAt-60000)/3600000)))refresh();
  },30000);
 }

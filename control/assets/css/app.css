@@ -1368,3 +1368,12 @@ table thead th[data-list-sort]:focus-visible { outline:2px solid #0865c1; outlin
 .nt-cross .ntp-grid .nx-diff{color:#954303;font-weight:650}
 .nt-close .nt-nav button[data-action=검증],.nt-close .nt-nav button[data-action=대조]{color:#075f54;background:#effaf8;border:1px solid #86bbaf}
 @media(max-width:650px){.nt-cross .nx-metrics{grid-template-columns:repeat(3,1fr);gap:5px}.nt-cross .nx-metrics div{padding:7px;font-size:12px}.nt-cross .nx-metrics b{font-size:17px}.nt-cross .ntp-tools label{min-width:0;flex:1 1 116px}.nt-cross nav .btn{font-size:12px;padding:7px}.nt-cross .ntp-grid table{min-width:710px}.nt-cross .nx-foot strong{width:100%}.nt-cross .ntp-grid{max-height:55vh}}
+
+.mf-shell .mh-report{margin:14px 0;padding:16px;border:1px solid #c8d8ea;border-radius:14px;background:#f6faff;color:#183651}
+.mh-report .mh-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
+.mh-report select{max-width:100%}.mh-report h3,.mh-report h4{margin:6px 0}.mh-report .mh-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:10px 0}
+.mh-report .mh-metrics div{background:white;padding:10px;border-radius:8px;font-weight:600;border:1px solid #dfebf7}
+.mh-report strong{display:block;font-size:21px;color:#074b82}.mh-report details{padding:9px 12px;background:white;border-radius:8px;margin:10px 0}
+.mh-report summary{cursor:pointer;font-weight:bold}.mh-report details div{padding:6px 0;border-top:1px solid #e5edf5}
+@media(max-width:690px){.mf-shell .mh-report{padding:10px}.mh-report .mh-metrics{grid-template-columns:1fr 1fr}}
+
