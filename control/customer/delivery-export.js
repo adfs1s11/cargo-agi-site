@@ -13,7 +13,7 @@ function loadWorkbookLibrary(){
 
 const columns=['운송일','도착 예정일','브랜드','차종','차대번호','출발지','도착지','대수','배송 상태','기사명','연락처'];
 
-export async function downloadDeliveries({endpoint,query,version,expected,current,onProgress}){
+export async function downloadDeliveries({read=fetch,endpoint,query,version,expected,current,onProgress}){
   const xlsx=await loadWorkbookLibrary();
   const sheet=xlsx.utils.aoa_to_sheet([columns]);
   const seen=new Set();
@@ -25,7 +25,7 @@ export async function downloadDeliveries({endpoint,query,version,expected,curren
     const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),60000);
     let result;
     try{
-      const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},
+      const response=await read(endpoint,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},
         body:JSON.stringify({action:'customer.read',payload}),cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',signal:controller.signal});
       result=await response.json();
       if(!response.ok||!result.ok){

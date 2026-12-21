@@ -20,10 +20,10 @@ function classify(row,entry,original,side){
   const notes=[original?.otherCondition,original?.note,entry.otherCondition,entry.note].map(v=>String(v||'').trim()).filter(Boolean);
   reasons.push(...new Set(notes));
   const rateIds=quote.lines.map(l=>l.rateId).filter(Boolean);
-  if(quote.manual||entry.source==='import'||quote.lines.some(l=>!l.rateId)&&!info?.draft)reasons.push('수기·가져온 금액 확인');
-  if(!reasons.length&&(!rateIds.length||!Number.isSafeInteger(quote.amount)||quote.amount<=0||!Number.isSafeInteger(quote.vat)||quote.vat<0))reasons.push('금액 확인 필요');
+  if(quote.manual||entry.source==='import'||quote.lines.some(l=>!l.rateId)&&!info?.draft&&!info?.contract)reasons.push('수기·가져온 금액 확인');
+  if(!reasons.length&&((!rateIds.length&&!info?.contract)||!Number.isSafeInteger(quote.amount)||quote.amount<=0||!Number.isSafeInteger(quote.vat)||quote.vat<0))reasons.push('금액 확인 필요');
   return {blocked:!!row.dispatchReview,info,status:reasons.length?'hold':'ready',amount:quote.issues.length?null:quote.amount,vat:quote.issues.length?null:quote.vat,
-    missingRate:quote.issues.includes('기본단가 없음'),reason:reasons.join(' · ')||(quote.nt?'구간 승인단가 · '+quote.nt:'단가표 적용'),source:quote.nt?'review':'rate',rateIds};
+    missingRate:quote.issues.includes('기본단가 없음'),reason:reasons.join(' · ')||(info?.contract?quote.nt:quote.nt?'구간 승인단가 · '+quote.nt:'단가표 적용'),source:quote.nt?'review':'rate',rateIds};
 }
 export function renderClosingQueue(host,{privateView=false,rows,calculated,dispatchById,side,admin,save,subject,from,to}){
   const items=rows.map(row=>({...row,...classify(row,calculated.get(row.id),dispatchById.get(row.id),side)}));
@@ -47,7 +47,7 @@ export function renderClosingQueue(host,{privateView=false,rows,calculated,dispa
   }
   if(!purchase&&!privateView){
     const open=rows.filter(row=>!row.closed);
-    const linked=open.filter(row=>calculated.get(row.id)?.sale?.match?.original||calculated.get(row.id)?.sale?.lines?.some(l=>l.kind==='base'&&l.rateId)).length;
+    const linked=open.filter(row=>calculated.get(row.id)?.sale?.match?.original||calculated.get(row.id)?.sale?.match?.contract||calculated.get(row.id)?.sale?.lines?.some(l=>l.kind==='base'&&l.rateId)).length;
     const coverage=document.createElement('p');
     coverage.className='insight';
     coverage.textContent=open.length?'조회한 미마감 '+nf(open.length)+'건 중 기본단가 연결 '+nf(linked)+'건 ('+(linked*100/open.length).toFixed(1)+'%) · 미연결 또는 확인 필요 '+nf(open.length-linked)+'건':'선택 범위의 미마감 건이 없습니다.';
@@ -79,6 +79,7 @@ export function renderClosingQueue(host,{privateView=false,rows,calculated,dispa
   function proof(r){
     const x=r.info;
     if(!privateView||!x)return '';
+    if(x.contract)return '<details class="nt-proof"><summary>'+esc(x.mark==='차이'?'계약 적용 · 확인필요':x.mark)+' · '+nf(x.price)+'원</summary><div>'+esc(x.mode)+' · '+esc(x.cell)+'<br>NTMS '+(x.hist==null?'—':nf(x.hist)+'원')+' · '+nf(x.repeats)+' / '+nf(x.samples)+'건</div></details>';
     if(x.original){
      const [net,vat,n,client,model,day,bill,tag,file,line]=x.receipt;
      return '<details class="nt-proof"><summary>NTMS '+nf(net/n)+'원 · '+esc(tag)+'</summary><div>'+esc(client)+' · '+esc(model)+'<br>하차 '+esc(day)+' · 매출 '+esc(bill)+'<br>공급가 '+nf(net)+'원 · 부가세 '+nf(vat)+'원 · '+(file===1?'상반기':'하반기')+' #'+nf(line-1)+'</div></details>';

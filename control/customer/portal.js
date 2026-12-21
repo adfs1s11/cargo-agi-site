@@ -72,7 +72,7 @@ async function query(more=false){if(busy||!endpoint||!token)return;busy=true;$('
  const requestToken=token;
  const progress=showQueryProgress($('status'),more?'다음 배송 목록 · 서버 응답 대기 중…':'배차 조회 · 서버 응답 대기 중…');
  try{if(!token)throw Error('운송 담당자에게 받은 고객 전용 링크가 필요합니다.');const p={...selected,token,limit:200,offset:more?next||0:0};if($('from').value)p.from=$('from').value;if($('to').value)p.to=$('to').value;p.q=$('q').value;p.brand=$('brand').value;if(more)Object.assign(p,lastQuery,{offset:next,revision});
-  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),60000);let result;try{const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'customer.read',payload:p}),cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',signal:controller.signal});progress.stage('배차 조회 결과를 받는 중…');result=await response.json();if(!response.ok){const error=Error(response.status===429?'조회 요청이 많습니다. 잠시 후 다시 조회하세요.':response.status>=500?'조회 서버 응답이 지연됩니다. 잠시 후 다시 조회하세요.':result.error||'링크가 만료되거나 해제되었을 수 있습니다. 운송 담당자에게 확인하세요.');error.accessDenied=[401,403].includes(response.status);throw error;}}finally{clearTimeout(timer);}if(!result.ok)throw Error(result.error||'조회에 실패했습니다.');const data=result.data;
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),60000);let result;try{const response=await (previewRead||fetch)(endpoint,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'customer.read',payload:p}),cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',signal:controller.signal});progress.stage('배차 조회 결과를 받는 중…');result=await response.json();if(!response.ok){const error=Error(response.status===429?'조회 요청이 많습니다. 잠시 후 다시 조회하세요.':response.status>=500?'조회 서버 응답이 지연됩니다. 잠시 후 다시 조회하세요.':result.error||'링크가 만료되거나 해제되었을 수 있습니다. 운송 담당자에게 확인하세요.');error.accessDenied=[401,403].includes(response.status);throw error;}}finally{clearTimeout(timer);}if(!result.ok)throw Error(result.error||'조회에 실패했습니다.');const data=result.data;
   progress.stage(`배송 목록 ${nf(data.rows.length)}건을 화면에 표시하는 중…`);
   await new Promise(resolve=>setTimeout(resolve,0));
   if(token!==requestToken)return;
@@ -120,7 +120,7 @@ $('export-excel').onclick=async()=>{
  exporting=true;updateExport();note.textContent='엑셀 준비 중…';
  try{
    const {downloadDeliveries}=await import('./delivery-export.js?v=20261201-review');
-   await downloadDeliveries({endpoint,query,version,expected,current,onProgress:n=>{
+   await downloadDeliveries({read:previewRead||fetch,endpoint,query,version,expected,current,onProgress:n=>{
      if(current())note.textContent='배송 리스트 준비 중 · '+nf(n)+' / '+nf(expected)+'행';
    }});
    note.textContent=nf(expected)+'행의 엑셀 다운로드를 시작했습니다.';
@@ -140,10 +140,41 @@ window.addEventListener('pageshow',e=>{if(e.persisted){checkExpiry();if(lastQuer
 document.querySelectorAll('.portal-nav a').forEach(a=>a.onclick=e=>{e.preventDefault();document.querySelector(a.getAttribute('href'))?.scrollIntoView({behavior:'smooth',block:'start'});});
 $('all-dates').onclick=()=>{if(!$('from').min)return;resetFacets();$('from').value=$('from').min;$('to').value=$('to').max;query(false);};
 $('filters').onsubmit=e=>{e.preventDefault();resetFacets();query(false);};$('brand').onchange=()=>{resetFacets();query(false);};$('load-more').onclick=()=>query(true);
-const endLogin=setupContactLogin(link,async session=>{
+const viewerId=params.get('preview');
+let previewRead=null,stopPreview=null;
+if(/^[-0-9a-f]{36}$/.test(viewerId||'')&&params.size===1&&window.BroadcastChannel){
+ const bus=new BroadcastChannel('customer-preview-'+viewerId),waiting=new Map();
+ const note=document.querySelector('header p');
+ let seen=Date.now(),finished=false;
+ const watchdog=setInterval(()=>{if(Date.now()-seen>20000)stopPreview();else bus.postMessage({ping:true});},4000);
+ stopPreview=()=>{
+  if(finished)return;
+  finished=true;clearInterval(watchdog);bus.postMessage({end:true});bus.close();
+  token='';clear(true);$('dispatch-panel').hidden=true;
+  for(const item of waiting.values())item.fail();
+  if(note)note.textContent='관리자 조회가 종료되었습니다. 관제의 고객 화면 바로보기에서 다시 열어 주세요.';
+ };
+ bus.onmessage=({data})=>{
+  if(data.end)return stopPreview();
+  seen=Date.now();
+  const w=waiting.get(data.req);
+  if(w)w.ok(new Response(JSON.stringify(data.body),{status:data.status}));
+ };
+ previewRead=(_url,init)=>new Promise((resolve,reject)=>{
+  if(finished)return reject(Error('관리자 조회 종료'));
+  const req=crypto.randomUUID(),done=()=>{waiting.delete(req);init.signal.removeEventListener('abort',fail)};
+  const fail=()=>{done();reject(Error('관제에서 고객 화면을 다시 열어 주세요.'))};
+  waiting.set(req,{ok:response=>{done();resolve(response)},fail});
+  init.signal.addEventListener('abort',fail,{once:true});
+  bus.postMessage({req,payload:JSON.parse(init.body).payload});
+ });
+ window.addEventListener('pagehide',stopPreview,{once:true});
+ $('contact-login').hidden=true;
+ if(note)note.textContent='관리자 미리보기 · 고객 전용 읽기 화면 · 관제 창을 열어 두세요.';
+}
+const endLogin=stopPreview||setupContactLogin(link,async session=>{
  clear(true);token=session;$('dispatch-panel').hidden=false;await query(false);
 },()=>{token='';$('dispatch-panel').hidden=true;clear(true);$('status').textContent='담당자 로그인이 필요합니다.';});
-try{const preparing=showQueryProgress($('status'),'고객 조회 연결 준비 중…');const connection=new AbortController(),timeout=setTimeout(()=>connection.abort(),15000);
+if(previewRead){token='preview';endpoint='preview';$('dispatch-panel').hidden=false;await query(false);}else try{const preparing=showQueryProgress($('status'),'고객 조회 연결 준비 중…');const connection=new AbortController(),timeout=setTimeout(()=>connection.abort(),15000);
  try{const response=await fetch('../shared-access.json',{cache:'no-store',signal:connection.signal});if(!response.ok)throw Error('조회 연결 정보를 불러오지 못했습니다. 새로고침해 주세요.');endpoint=customerEndpoint(await response.json());}finally{clearTimeout(timeout);preparing.stop();}
  $('contact-credentials').querySelector('button').disabled=false;}catch(e){$('status').className='error';$('contact-login').querySelector('[role=status]').textContent=e.name==='AbortError'?'조회 연결 시간이 초과됐습니다. 새로고침해 주세요.':e.message;$('query').disabled=true;}
-

@@ -30,16 +30,19 @@ export async function bindSalesTools(root,register=false){
  if(!root.isConnected||!ok?.allowed||!can())return;
  const entry=document.createElement('div');
  entry.className=register?'nt-strip':'nt-nav';
- entry.innerHTML=register?button('거래처','거래처 엑셀 등록·매칭',true):'<strong>배차 정산 입력</strong>'+button('단가','단가 이력')+button('자료','과거 자료 업로드')+button('계산안','12월 단가 미리보기',true)+button('실적','NTMS 건별 매출 단가')+button('검증','검증 결과')+button('대조','상호 대조');
+ entry.innerHTML=register?button('거래처','거래처 엑셀 등록·매칭',true):'<strong>배차 정산 입력</strong>'+button('단가','단가 이력')+button('자료','과거 자료 업로드')+button('계약','계약 단가 · 차이만 보기',true)+button('계산안','12월 이전 계산안')+button('실적','NTMS 건별 매출 단가')+button('검증','검증 결과')+button('대조','상호 대조');
  (root.querySelector('.pd-steps')||root.firstElementChild)?.after(entry);
- entry.onclick=e=>{const tab=e.target.dataset.action;if(tab==='검증'||tab==='대조')openCross(root,tab==='검증'?'report':'board');else if(tab==='실적')void showActualNT(root);else if(tab==='계산안')void showRatePreview(root);else if(tab)openDesk(tab,root)};
+ entry.onclick=e=>{const tab=e.target.dataset.action;if(tab==='계약')openContracts(root);else if(tab==='검증'||tab==='대조')openCross(root,tab==='검증'?'report':'board');else if(tab==='실적')void showActualNT(root);else if(tab==='계산안')void showRatePreview(root);else if(tab)openDesk(tab,root)};
  return true;
 }
 const getBook=party=>workspaceRpc('mm_nt_lane_book',{p_party:party},{timeoutMs:18000});
 const signature=b=>JSON.stringify([b.index,b.prices]);
 export async function applyPrivatePrices(target,orders,calculated,allowed,actual=new Map()){
  if(!can()||!allowed||!calculated.size)return null;
- const [book,originals]=await Promise.all([getBook(target),actualNTPrices(orders,calculated)]);
+ const december=orders.some(o=>calculated.has(o.id)&&o.date>='2026-12-01'&&o.date<='2026-12-21');
+ const contract=()=>december?workspaceRpc('mm_nt_dec_contract',{p_party:target},{timeoutMs:20000}):{};
+ const [book,originals,dec]=await Promise.all([getBook(target),actualNTPrices(orders,calculated),contract()]);
+ if(dec.changed)throw Error('상품차·장비 기준이 바뀌었습니다. 계약 단가를 다시 대조하세요.');
  if(!can())throw Error('정산 권한을 다시 확인하세요.');
  const raw=book.rows.map(([code,o,d,model,q,a,v,n,first,last,month,file,row])=>({code,o,d,model,q,a,v,n,first,last,month,file,row}));
  const linked=book.clients.filter(x=>x.linked);
@@ -58,6 +61,21 @@ export async function applyPrivatePrices(target,orders,calculated,allowed,actual
    map.set(order.id,detail);q.match=detail;
    if(use){q.amount=net;q.vat=vat;q.issues=[];q.nt='NTMS 기청구';q.lines=[{kind:'base',basis:'vehicle',quantity:n,price:net,amount:net,vat}]}
    continue;
+  }
+  const basis=dec[order.id];
+  if(Array.isArray(basis)){
+   const [amount,mark,hist,repeats,samples,cell,mode,date,vin,origin,dest,model,customer]=basis;
+   const fact=actual.get(order.id),same=(x,y)=>norm(x)===norm(y);
+   const valid=same(date,order.date)&&same(vin,order.vin)&&same(origin,order.origin)&&same(dest,order.destination)&&same(model,order.model)&&same(customer,order.customer)
+    &&(!fact?.done||((!fact.origin||same(origin,fact.origin))&&(!fact.dest||same(dest,fact.dest))));
+   const prior=lookup(order,e.count);
+   if(valid&&e.count===1&&!prior.approved&&!prior.flags.some(v=>v.includes('승인'))&&q.issues.length===1&&q.issues[0]==='기본단가 없음'&&!q.lines.length&&!q.manual&&e.source==='rates'&&Number.isSafeInteger(amount)&&amount>0){
+    const detail={contract:true,qty:1,price:amount,ready:true,draft:false,flags:[],ref:order.id,name:model,order,rows:[],mark,hist,repeats,samples,cell,mode};
+    map.set(order.id,detail);q.match=detail;
+    q.amount=amount;q.vat=Math.round(amount/10);q.issues=[];q.nt='계약 단가 · '+cell+' · '+mark;
+    q.lines=[{kind:'base',basis:'vehicle',quantity:1,price:amount,amount,vat:q.vat}];
+    continue;
+   }
   }
   if(!linked.length)continue;
   const fact=actual.get(order.id);
@@ -81,6 +99,8 @@ export async function applyPrivatePrices(target,orders,calculated,allowed,actual
   }
  }
  const check=async()=>{
+  const latest=await contract();
+  for(const x of map.values())if(x.contract&&JSON.stringify(latest[x.ref])!==JSON.stringify(dec[x.ref]))throw Error('계약 단가 또는 배차가 바뀌었습니다. 다시 조회하세요.');
   if(!can()||signature(book)!==signature(await getBook(target)))throw Error('거래처·단가 이력이 변경됐습니다. 다시 조회하세요.');
  };
  return Object.assign(check,{book,map,calcCount:calculated.size});
@@ -105,6 +125,9 @@ export function drawAssist(host,root,review,target,subject,refresh,alive){
   wrap.querySelector('button').onclick=()=>showActualNT(root);
   return;
  }
+ const applied=[...map.values()].filter(x=>x.contract);
+ if(applied.length){const text=document.createElement('p');text.textContent='계약 단가 입력 '+nf(applied.length)+'건 · 이력 차이 '+nf(applied.filter(x=>x.mark==='차이').length)+'건 · 마감 확정 전';wrap.before(text);}
+ if(!linked.length&&applied.length){wrap.innerHTML=button('계약','계약 단가 · 차이만 보기',true);wrap.querySelector('button').onclick=()=>openContracts(root);return;}
  if(!linked.length){
   const best=clients.filter(x=>partyKey(x.nm)===partyKey(subject)&&!x.conflict);
   wrap.innerHTML='<b>먼저 과거 매출처를 연결하세요</b><p>'+label(subject)+'의 단가를 불러오려면 과거 자료에서 같은 거래처를 한 번 지정하세요. 이름만으로 자동 연결하지 않습니다.</p>'+
@@ -452,7 +475,7 @@ async function showRatePreview(parent){
  const read=x=>{const a=x.z,k=chosen.get(a[13]);return k?a[k]:a[0]};
  const asMoney=v=>Number.isFinite(v)?money(v):'—';
  const warning=data.total-all.length;
- frame.innerHTML='<strong>12월 건별 계산안 · '+label(data.asof)+' 기준</strong><p>동일 조건 2건 이상에서 90% 이상 반복된 단가를 우선합니다. 벤츠는 상품차 2,500kg부터 중량차, 테슬라는 장비별로 구분합니다. 계약과 다른 금액은 확인필요로 표시합니다.</p>'+
+ frame.innerHTML='<strong>이력 우선 계산안 (참고용) · '+label(data.asof)+' 기준</strong><p>현재 입력액은 ‘계약 단가 · 차이만 보기’에서 확인하세요. 이 이전 계산안에서는 동일 조건 2건 이상에서 90% 이상 반복된 단가를 우선합니다. 벤츠는 상품차 2,500kg부터 중량차, 테슬라는 장비별로 구분합니다. 계약과 다른 금액은 확인필요로 표시합니다.</p>'+
  '<p>산출 당시 기준입니다. 조회 전 변경·제외된 '+nf(warning)+'건과 이후 추가된 배차는 집계하지 않습니다. 정산 전 매출처와 실운송을 확인하세요.</p>'+
  '<div class="ntp-tools"><label>거래처<select class="input" data-party>'+opt('','전체 거래처')+[...new Set(all.map(a=>a.party).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ko')).map(p=>opt(p,p)).join('')+'</select></label>'+
  '<label>검토 구분<select class="input" data-filter>'+['전체','계약 차이','확인필요','장비 선택 전','기타 보류','과거 90%','계약표','장비 선택 후'].map(k=>opt(k,k)).join('')+'</select></label>'+
@@ -614,4 +637,41 @@ function openCross(parent,initial){
  q('[data-prev]').onclick=()=>{page--;run()};q('[data-next]').onclick=()=>{page++;run()};
  grid.onclick=e=>{const btn=e.target.closest('[data-key]');if(btn)selectTab(mode==='board'?'nt':'board',btn.dataset.key,btn.parentElement.dataset.month||m.value)};
  selectTab(initial);
+}
+
+function openContracts(parent){
+ const nonce=workspaceSession()?.nonce;
+ if(!can()||!nonce)return;
+ const {el,close}=openModal({size:'wide nt-desk nt-cross',title:'12월 계약 단가 대조',sub:'12월 1~21일 운송분 · 공급가 기준 · 마감은 별도 확정',
+ body:'<div class="nt-preview"><strong data-count></strong><p>계약 단가를 먼저 입력했습니다. 차이는 계약 단가에서 NTMS 최빈 단가를 뺀 금액입니다. 일부 상이는 최빈 단가와 일치하지만 과거에 다른 금액도 있었던 건입니다.</p>'+
+ '<form class="ntp-tools"><label>대조 결과<select class="input" name="mode">'+['차이','일부 상이','최빈값 미확정','이력 없음','일치','전체'].map(s=>'<option>'+s+'</option>').join('')+'</select></label>'+
+ '<label class="nx-search">거래처 · 구간 · VIN · 차종<input class="input" name="search" type="search" maxlength="120"></label><button class="btn btn-primary">조회</button></form>'+
+ '<div class="nx-foot"><strong role="status"></strong><button class="btn" data-prev>이전</button><span data-pg></span><button class="btn" data-next>다음</button></div><div class="ntp-grid"></div></div>',foot:'<button class="btn" data-close>닫기</button>'});
+ let page=0,token=0;
+ const q=s=>el.querySelector(s),form=q('form'),alive=()=>parent.isConnected&&el.isConnected&&can()&&nonce===workspaceSession()?.nonce;
+ const shut=()=>{clearInterval(watch);clearInterval(guard);token++;if(el.isConnected){q('.nt-preview').replaceChildren();close()}};
+ const watch=setInterval(()=>{if(!alive())shut()},750);
+ const guard=setInterval(()=>rpc('access').then(v=>{if(!v?.allowed)shut()}).catch(shut),60000);
+ async function run(){
+  const seq=++token,grid=q('.ntp-grid'),msg=q('[role=status]');
+  grid.replaceChildren();q('[data-count]').textContent='';q('[data-pg]').textContent='';q('[data-prev]').disabled=q('[data-next]').disabled=true;
+  msg.textContent='계약표와 운송 이력을 대조하는 중…';
+  try{
+   const data=await workspaceRpc('mm_nt_dec_contract',{p_filter:form.elements.mode.value,p_find:form.elements.search.value,p_page:page});
+   if(!alive()||seq!==token)return;
+   if(data.changed){msg.textContent='상품차 또는 운송 장비 기준이 바뀌어 재대조가 필요합니다.';return;}
+   const {counts,total,stored,found,rows}=data;
+   q('[data-count]').textContent='현재 적용 대상 '+nf(total)+'건 · '+Object.entries(counts).map(([k,n])=>k+' '+nf(n)+'건').join(' · ')+(stored>total?' · 마감·변경 등 제외 '+nf(stored-total)+'건':'');
+   msg.textContent=found?'조회 '+nf(found)+'건':'해당하는 운송이 없습니다.';
+   q('[data-pg]').textContent=(page+1)+' / '+Math.max(1,Math.ceil(found/80));q('[data-prev]').disabled=!page;q('[data-next]').disabled=(page+1)*80>=found;
+   if(!rows.length)return;
+   grid.innerHTML='<table><thead><tr><th>운송일 / VIN</th><th>거래처 / 차종</th><th>운송 구간</th><th>분류 / 계약표</th><th>계약 입력</th><th>NTMS 최빈</th><th>차이</th><th>동일 / 전체 이력</th><th>판정</th></tr></thead><tbody>'+rows.map(([day,vin,client,model,o,d,amt,mark,hist,n,total,ref,mode,why])=>{
+    const gap=hist==null?'—':(amt>hist?'+':'')+money(amt-hist);
+    const title=mark==='차이'&&why!=='계약 차이'?'차이 · 표본 주의':mark;
+    return '<tr><td>'+esc(day)+'<br>'+esc(vin)+'</td><td>'+esc(client)+'<br>'+esc(model)+'</td><td>'+esc(o)+' → '+esc(d)+'</td><td>'+esc(mode)+'<br>'+esc(ref)+'</td><td><b>'+money(amt)+'</b></td><td>'+(hist==null?'—':money(hist))+'</td><td><strong>'+gap+'</strong></td><td>'+nf(n)+' / '+nf(total)+'</td><td>'+esc(title)+'</td></tr>';
+   }).join('')+'</tbody></table>';
+  }catch{if(seq===token&&alive())msg.textContent='대조 결과를 불러오지 못했습니다. 권한 확인 후 다시 조회하세요.'}
+ }
+ form.onsubmit=e=>{e.preventDefault();page=0;run()};form.elements.mode.onchange=()=>form.requestSubmit();
+ q('[data-prev]').onclick=()=>{page--;run()};q('[data-next]').onclick=()=>{page++;run()};run();
 }
