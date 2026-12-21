@@ -1,3 +1,4 @@
+import {urgentButton,openUrgent} from '../urgent-sms.js';
 import {mailTags,mailTag} from '../../core/mail-tags.js';
 function gmPhase(g){
   if(!g)return '';
@@ -251,6 +252,7 @@ export default async function renderBoard(view, ctx = {}) {
   const lastImport = state.imports[0];
   view.innerHTML = `
     ${pageHead('배차 편집 · 업로드', '', `
+      ${urgentButton()}
       ${!supabaseMode()||canOpenPacking(workspaceProfile()?.role,'formation')?`<button class="btn btn-primary" id="board-pack">배차 편성</button>`:''}
       ${yardAccess?'<button class="btn btn-primary" id="board-mvms">미출고 차량 조회</button> <button class="btn btn-primary" id="board-actual">실운송 검증</button> <button class="btn btn-danger" id="board-sona-conflict" hidden></button> <button class="btn btn-ghost" id="board-yard-upload">상품차량 위치 · 엑셀 업로드</button>':''}
       ${yardAccess?'<a class="btn btn-ghost" id="board-zeekr" href="#/customer-share?tab=showrooms&brand=ZEEKR&day='+base+'">지커 배정 문자</a>':''}
@@ -367,6 +369,7 @@ export default async function renderBoard(view, ctx = {}) {
   }).catch(()=>{if(line.isConnected)line.textContent='안전점검 건수 조회 지연';});}
   const yard=mountBoardYard(boardRoot,yardAccess,undefined,()=>ledger?.summary.counted||[]);
   const boardDay=()=>state.dispatch.find(r=>r.id===ui.selectedId)?.date||ui.to||base;
+  view.querySelector('#urgent-open')?.addEventListener('click',()=>openUrgent({date:boardDay(),brand:ui.brand||''}));
   const showMvms=(day,review=false)=>{
     if(!ledger || day<ui.from || day>ui.to)return toast('배차 조회를 먼저 완료하세요.','warn');
     const slots=new Map();

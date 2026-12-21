@@ -1,3 +1,4 @@
+import {urgentButton,openUrgent} from '../urgent-sms.js';
 import {directoryOrder} from '../../core/directory-sort.js';
 import {openDriverTransport} from '../driver-transport.js';
 import {matchMany} from '../../core/multi-search.js';
@@ -65,6 +66,7 @@ export default function renderDrivers(view,ctx={}) {
     ${pageHead('기사 관리', '기사 정보와 선호 권역, 평가등급, 사고 이력을 함께 관리합니다.', `
 
       ${canManageEquipment()?'<button class="btn btn-ghost" id="btn-master-workbook">표준 엑셀 일괄 등록</button><button class="btn btn-ghost" id="driver-integrity">기사·차량 일괄 보정</button>':''}
+      ${urgentButton(true)}
       <button class="btn btn-primary" id="btn-add">${icon('plus')} 기사 추가</button>
       ${workspaceProfile()?.role==='admin'?'<button class="btn btn-primary" id="driver-duplicates">중복·변경 확인</button>':''}<button class="btn btn-ghost" id="driver-changes">기사 변경 이력</button><a class="btn btn-ghost" href="#/schedule" data-link>기사 스케줄 · 가용 현황</a>
       ${canManageEquipment()?'<button class="btn btn-ghost" id="btn-directory">기사·차량 통합 검색 및 조직도</button>':''}
@@ -382,6 +384,7 @@ export default function renderDrivers(view,ctx={}) {
   view.querySelector('#btn-master-workbook')?.addEventListener('click',()=>import('../master-workbook.js').then(m=>m.openMasterWorkbook('drivers',()=>renderDrivers(view,ctx))).catch(e=>toast(e.message,'error')));
   $('#driver-duplicates')?.addEventListener('click',()=>openDirectoryReview(state.drivers,state.equipment,()=>renderDrivers(view,ctx)));
   $('#driver-changes').onclick=()=>openChangeHistory(state.drivers,'driver');
+  view.querySelector('#urgent-open')?.addEventListener('click',()=>openUrgent({all:true}));
   $('#btn-add').onclick = () => openEditor();
   if(ctx.params?.get('create')==='port'&&!view.querySelector('#btn-add').hidden)openEditor();
   $('#btn-auto').onclick = ()=>withDispatch(openAutoRegister);
