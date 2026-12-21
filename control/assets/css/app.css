@@ -1411,3 +1411,20 @@ table thead th[data-list-sort]:focus-visible { outline:2px solid #0865c1; outlin
   [data-pls-panel] .toolbar select{flex-basis:126px}
   [data-pls-grid] td:not(:first-child)>div{max-width:calc(100vw - 200px)}
 }
+
+/* Tesla field inspection */
+.agent-yard .ti,.agent-yard .ti-edit{min-width:0;overflow-wrap:anywhere;display:grid;gap:9px}
+ .agent-yard .ti :is(input,select),.agent-yard .ti-edit :is(input,textarea){width:100%;min-width:0;max-width:100%;box-sizing:border-box;font-size:16px;min-height:42px;padding:8px;border:1px solid #a5b9ce;border-radius:8px}
+ .agent-yard .ti p,.agent-yard .ti-edit p{margin:0;font-size:13px;line-height:1.55}
+ .agent-yard .ti summary{cursor:pointer;padding:7px 0;font-weight:700}
+ .agent-yard .ti [hidden],.agent-yard .ti-edit [hidden]{display:none!important}
+ .agent-yard .ti .ti-row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+ .agent-yard .ti .ti-row>*{flex:1 1 110px}
+ .ti-list{max-height:255px;overflow:auto;overscroll-behavior:contain}
+ .agent-yard .ti .ti-list button{display:block;text-align:left;width:100%;border:0;border-bottom:1px solid #dce4ec;background:white;color:#183652;padding:10px;white-space:normal}
+ .ti-list small{display:block;color:#47627a;margin-top:3px}
+ .ti-edit img{max-width:100%;border-radius:7px}
+ .ti-result{background:#edf5ff;color:#113f65;padding:10px;border-radius:9px}
+ .agent-yard .ti-edit label{display:block}
+ .agent-yard .ti-edit .ti-files{display:flex;flex-wrap:wrap;gap:8px}
+ .agent-yard .ti-edit .ti-files label{flex:1;text-align:center}

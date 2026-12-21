@@ -1,3 +1,4 @@
+import {mountInspection} from './tesla-inspection.js';
 import {esc} from '../core/utils.js';
 import {workspaceRpc} from '../core/supabase-session.js';
 
@@ -6,7 +7,7 @@ const cameraIcon='<svg width="26" height="26" viewBox="0 0 24 24" fill="none" st
 const zoneButton=(zone,selected)=>'<button type="button" class="btn" data-zone="'+zone+'" aria-pressed="'+(selected===zone)+'">'+zone+'</button>';
 
 export function mountAgentYard(host,request=args=>workspaceRpc('mm_agent_yard',args),sync=args=>workspaceRpc('mm_yard_refresh',args,{timeoutMs:10000})){
- host.innerHTML='<div class="role-card"><button class="btn btn-primary yard-camera" type="button" data-camera>'+cameraIcon+' QR 실시간 촬영</button><div data-live hidden><div class="yard-preview"><video muted playsinline autoplay></video><span aria-hidden="true"></span></div><button class="btn" type="button" data-stop>촬영 닫기</button></div><button class="btn" type="button" data-album>사진에서 QR 읽기</button><input data-photo type="file" accept="image/*" hidden><details><summary>차대번호 직접 입력</summary><form><label>차대번호 17자리<input autocomplete="off" autocapitalize="characters" maxlength="17" required></label><button class="btn" type="submit">배차 확인</button></form></details></div><p role="status" aria-live="polite"></p><div data-match></div><div data-picker></div>';
+ host.innerHTML='<div class="role-card"><button class="btn btn-primary yard-camera" type="button" data-camera>'+cameraIcon+' QR 실시간 촬영</button><div data-live hidden><div class="yard-preview"><video muted playsinline autoplay></video><span aria-hidden="true"></span></div><button class="btn" type="button" data-stop>촬영 닫기</button></div><button class="btn" type="button" data-album>사진에서 QR 읽기</button><input data-photo type="file" accept="image/*" hidden><details><summary>차대번호 직접 입력</summary><form><label>차대번호 17자리<input autocomplete="off" autocapitalize="characters" maxlength="17" required></label><button class="btn" type="submit">차량 확인</button></form></details></div><p role="status" aria-live="polite"></p><div data-match></div><div data-picker></div>';
  const q=s=>host.querySelector(s),status=q('[role=status]'),match=q('[data-match]'),picker=q('[data-picker]');
  let seq=0,vin='',orders=[],order=null,zone='',ten='',saving=false;
  const live=q('[data-live]'),video=q('video'),camera=q('[data-camera]');
@@ -16,6 +17,10 @@ export function mountAgentYard(host,request=args=>workspaceRpc('mm_agent_yard',a
  const panel=document.createElement('section');
  panel.className='role-card yard-sync';panel.hidden=true;
  picker.after(panel);
+ const inspection=mountInspection(host,{
+   clear:(message='')=>{reset(message);q('form').reset();},
+   open:raw=>lookup(raw,reset('')),draw
+ });
  const kst=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul'}).format(new Date());
  const workDay=offset=>{
   const date=new Date(kst()+'T00:00:00Z');
@@ -79,6 +84,7 @@ export function mountAgentYard(host,request=args=>workspaceRpc('mm_agent_yard',a
   if(!current(n))return;
   vin=raw.trim().toUpperCase();
   if(!vinPattern.test(vin)){status.textContent='차대번호 17자리를 확인하세요.';return;}
+  if(inspection.edit(vin,match,status,picker))return;
   status.textContent='배차판에서 차량 확인 중…';
   try{
    const rows=await request({p_vin:vin});if(!current(n))return;
@@ -91,23 +97,24 @@ export function mountAgentYard(host,request=args=>workspaceRpc('mm_agent_yard',a
  }
  function draw(){
   const digits=Array.from({length:10},(_,i)=>'<button class="btn" type="button" data-digit="'+i+'" '+(ten==='0'&&i===0?'disabled':'')+'>'+i+'</button>').join('');
-  picker.innerHTML='<section class="role-card"><h3>차량 위치</h3><p>번호 구역</p><div class="yard-keys">'+[...'ABCDEF'].map(z=>zoneButton(z,zone)).join('')+'</div><p>W 구역 · 누르면 ‘앞’으로 저장</p><div class="yard-keys">'+[...'ABCDEFG'].map(z=>zoneButton('W'+z,zone)).join('')+'</div>'+
-   (zone?'<h3>'+zone+(ten===''?' · 번호 첫째 자리':('-'+ten+'□ · 둘째 자리'))+'</h3><p>'+(ten===''?'01~99 중 첫째 자리를 누르세요.':'둘째 자리를 누르면 위치가 저장됩니다.')+'</p><div class="yard-keys">'+digits+'</div>':'')+'</section>';
+  picker.innerHTML='<section class="role-card"><h3>차량 위치</h3><p>번호 구역</p><div class="yard-keys">'+[...'ABCDEF'].map(z=>zoneButton(z,zone)).join('')+'</div><p>W 구역 · 누르면 ‘앞’으로 '+(inspection.active()?'입력':'저장')+'</p><div class="yard-keys">'+[...'ABCDEFG'].map(z=>zoneButton('W'+z,zone)).join('')+'</div>'+
+   (zone?'<h3>'+zone+(ten===''?' · 번호 첫째 자리':('-'+ten+'□ · 둘째 자리'))+'</h3><p>'+(ten===''?'01~99 중 첫째 자리를 누르세요.':inspection.active()?'둘째 자리 선택 후 검수 저장을 누르세요.':'둘째 자리를 누르면 위치가 저장됩니다.')+'</p><div class="yard-keys">'+digits+'</div>':'')+'</section>';
  }
  async function save(position){
+  if(inspection.fill(position))return;
   if(saving||!order)return;saving=true;
-  const n=seq;host.querySelectorAll('button,input').forEach(el=>el.disabled=true);status.textContent=position+' 저장 중…';
+  const n=seq;host.querySelectorAll('button,input,select').forEach(el=>el.disabled=true);status.textContent=position+' 저장 중…';
   try{
    const res=await request({p_vin:vin,p_day:order.day,p_order:order.id,p_revision:order.revision,p_position:position});
    if(!current(n))return;
    if(res?.position!==position)throw Error('저장 결과를 확인할 수 없습니다.');
    reset('배차판에 '+position+' 저장 완료 · 다음 차량의 QR을 촬영하세요.');q('form').reset();
   }catch(e){if(current(n))reset((e.message||'저장 결과 확인 필요')+' 차대번호를 다시 확인하세요.');}
-  finally{saving=false;camera.disabled=false;q('[data-album]').disabled=false;q('[data-photo]').disabled=false;q('form input').disabled=false;q('form button').disabled=false;}
+  finally{saving=false;host.querySelectorAll('.ti button,.ti input,.ti select').forEach(el=>el.disabled=false);camera.disabled=false;q('[data-album]').disabled=false;q('[data-photo]').disabled=false;q('form input').disabled=false;q('form button').disabled=false;}
  }
  const scanner=()=>import('../../../driver-app/port-work.js?v=20261208-yard-scan-r2');
  camera.onclick=async()=>{
-  if(saving)return;
+  if(saving||!inspection.allowReset())return;
   const n=reset('카메라를 여는 중…');
   let stream,timer,stopped=false;
   const observer=new MutationObserver(()=>{if(!video.isConnected)stop();});
@@ -129,7 +136,7 @@ export function mountAgentYard(host,request=args=>workspaceRpc('mm_agent_yard',a
    video.srcObject=stream;await video.play();
    const {scanYardFrame}=await scanner();
    if(stopped||!current(n))return;
-   status.textContent='네모 안에 차량 한 대의 QR을 맞추세요. 인식되면 자동으로 배차를 확인합니다.';
+   status.textContent='네모 안에 차량 한 대의 QR을 맞추세요. 인식되면 차량을 확인합니다.';
    async function frame(){
     if(stopped||!current(n))return;
     try{
@@ -145,7 +152,7 @@ export function mountAgentYard(host,request=args=>workspaceRpc('mm_agent_yard',a
    status.textContent=e.name==='NotAllowedError'?'카메라 권한을 허용하거나 사진에서 QR 읽기를 선택하세요.':'카메라를 열 수 없습니다. 사진에서 QR 읽기를 선택하세요.';
   }
  };
- q('[data-album]').onclick=()=>{if(!saving){reset('사진을 선택하세요.');q('[data-photo]').click();}};
+ q('[data-album]').onclick=()=>{if(!saving&&inspection.allowReset()){reset('사진을 선택하세요.');q('[data-photo]').click();}};
  q('[data-photo]').onchange=async e=>{
   const file=e.target.files[0];e.target.value='';if(!file||saving)return;
   const n=reset('QR 판독 중…');q('form').reset();
@@ -156,11 +163,11 @@ export function mountAgentYard(host,request=args=>workspaceRpc('mm_agent_yard',a
    await lookup(vins[0],n);
   }catch(e){if(current(n))status.textContent=e.message||'사진을 읽을 수 없습니다.';}
  };
- q('form input').oninput=()=>reset('');
- q('form').onsubmit=e=>{e.preventDefault();if(!saving)lookup(q('form input').value,reset(''));};
+ q('form input').oninput=()=>{if(!inspection.active())reset('');};
+ q('form').onsubmit=e=>{e.preventDefault();if(!saving&&inspection.allowReset())lookup(q('form input').value,reset(''));};
  match.onclick=e=>{const b=e.target.closest('[data-order]');if(b&&!saving)select(orders[Number(b.dataset.order)]);};
  picker.onclick=e=>{
-  const b=e.target.closest('button');if(!b||saving||!order)return;
+  const b=e.target.closest('button');if(!b||saving||(!order&&!inspection.active()))return;
   if(b.dataset.zone?.startsWith('W')){save(b.dataset.zone+' 앞');return;}
   if(b.dataset.zone){zone=b.dataset.zone;ten='';draw();return;}
   if(b.dataset.digit!==undefined){if(ten===''){ten=b.dataset.digit;draw();}else save(zone+'-'+ten+b.dataset.digit);}
