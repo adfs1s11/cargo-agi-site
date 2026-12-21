@@ -10,6 +10,42 @@ const filters=[
   ['미출고',isPending],['승인 후 미출고',r=>r.state==='pending'],['승인일 미기재',r=>r.state==='noApproval'],
   ['당일 출고',r=>r.state==='today'],['이전 출고',r=>r.state==='before'],['시각 확인',r=>r.state==='check'],['전체',()=>true]
 ];
+const columns=['편성 기사 · 회전 · 운송차량','차대번호 · 차종','일자 · 도착지','출고 여부 · 출고일','기사 대조 · T/P','배차 구간','딜러 · 외장','PDI 완료일 · 원본'];
+const lines=(...values)=>values.filter(Boolean).map(v=>esc(String(v))).join('<br>');
+const td=html=>'<td><div>'+(html||'—')+'</div></td>';
+function screenRow(r){
+  const badge='<span class="badge '+(isPending(r)?'amber':r.state==='check'?'red':'gray')+'">'+esc(plsStates[r.state])+'</span>';
+  const crew='<strong>'+esc(r.assigned||'기사 미연결')+'</strong>'+
+    (r.verified?'<br><span class="badge green">실운송 확인</span>':'');
+  const truck=lines(Number(r.turn)>0?r.turn+'회전':r.turn&&r.turn!=='0'&&r.turn,r.plate);
+  return '<tr>'+
+    td(crew+(truck?'<br>'+truck:''))+
+    td('<strong>'+esc(r.vin)+'</strong><br>'+lines(r.brand,r.model))+
+    td(lines(r.arrival,r.dest))+
+    td(badge+'<br>'+lines(r.approval&&'승인 '+r.approval,[r.release,r.time].filter(Boolean).join(' ')))+
+    td(lines(r.match,r.tp&&'PLS T/P '+r.tp,r.candidate&&'T/P 기사 후보 '+r.candidate))+
+    td(lines(r.boardOrigin,r.boardDest&&'→ '+r.boardDest))+
+    td(lines(r.dealer,r.color))+
+    td(lines(r.pdi,r.line&&'원본 '+r.line+'행'))+'</tr>';
+}
+
+function scrollControls(q){
+  const pane=q('grid'),bar=q('nav'),slider=q('slider'),left=q('left'),right=q('right');
+  function sync(){
+    const end=Math.max(0,pane.scrollWidth-pane.clientWidth);
+    bar.hidden=!end;
+    slider.max=end;slider.value=pane.scrollLeft;
+    left.disabled=pane.scrollLeft<=1;right.disabled=pane.scrollLeft>=end-1;
+  }
+  const step=dir=>{pane.scrollLeft+=dir*Math.max(90,pane.clientWidth-pane.querySelector('th').offsetWidth-32);};
+  left.onclick=()=>step(-1);right.onclick=()=>step(1);
+  slider.oninput=()=>{pane.scrollLeft=Number(slider.value);};
+  pane.addEventListener('scroll',sync,{passive:true});
+  const observer=new ResizeObserver(sync);
+  observer.observe(pane);observer.observe(pane.querySelector('table'));
+  return ()=>observer.disconnect();
+}
+
 export function mountPls(root,day,orders=[]){
   root.innerHTML=`
     <div class="toolbar">
@@ -18,8 +54,9 @@ export function mountPls(root,day,orders=[]){
       <input type="file" accept=".xlsx,.xls" hidden data-pls-file>
       <a class="btn" href="http://gspdi.plscorp.co.kr:8080/jsp/login/main" rel="noreferrer noopener" target="_blank">PLS 열기 · VPN 필요</a>
     </div>
+    <details><summary>수집 기준 · 제외 브랜드 · 엑셀 안내</summary>
     <p class="small">매일 06:00~17:00에 30분 간격으로 당일 자료를 자동 수집합니다. 최신 출고자료 조회는 저장된 보고서를 불러옵니다. 출력 후 45분이 지나면 당일 기록은 현재 미확인으로 표시합니다. 렉서스·아우디·토요타·폭스바겐은 제외합니다.</p>
-    <p class="small">딜러도착일 ${esc(day)} · 엑셀의 출고일과 시간 기준입니다. 직접 연 엑셀은 이 창에서만 보이며, 최신 출고자료 조회를 누르면 자동 수집 자료로 돌아갑니다.</p>
+    <p class="small">딜러도착일 ${esc(day)} · 엑셀의 출고일과 시간 기준입니다. 직접 연 엑셀은 이 창에서만 보이며, 최신 출고자료 조회를 누르면 자동 수집 자료로 돌아갑니다.</p></details>
     <p role="status" data-pls-msg></p>
     <div data-pls-view hidden>
       <div class="toolbar" data-pls-states role="group" aria-label="PLS 출고 상태"></div>
@@ -36,11 +73,19 @@ export function mountPls(root,day,orders=[]){
         <button class="btn btn-primary" type="button" data-pls-export>조회 결과 엑셀</button>
       </div>
       <p class="small" data-pls-summary></p><p data-pls-count aria-live="polite"></p>
-      <div class="table-scroll scroll-x"><table class="data"><thead><tr>${headings.map(h=>'<th>'+h+'</th>').join('')}</tr></thead><tbody></tbody></table></div>
+      <div data-pls-nav hidden>
+        <button class="btn" type="button" data-pls-left aria-label="표 왼쪽으로 이동">←</button>
+        <input data-pls-slider type="range" min="0" value="0" aria-label="표 가로 스크롤">
+        <button class="btn" type="button" data-pls-right aria-label="표 오른쪽으로 이동">→</button>
+      </div>
+      <div class="table-scroll" data-pls-grid tabindex="0" role="region" aria-label="PLS 출고 차량 목록 · 좌우 스크롤 가능">
+        <table class="data"><thead><tr>${columns.map(h=>'<th scope="col">'+h+'</th>').join('')}</tr></thead><tbody></tbody></table>
+      </div>
       <p class="small">같은 날짜·차대번호의 출고 배차를 대조합니다. 실운송 검증에서 확정한 기사만 실운송 확인 칸에 표시합니다. T/P 후보는 같은 날 출고장 배차의 운송차량 끝 4자리에 해당하는 단일 기사로, 확인이 필요합니다. 배차 변경 후에는 배차판을 새로 열어 주세요.<br>출고일과 시간이 모두 비면 미출고입니다. 출고 시각이 출력 시각보다 늦거나 날짜와 시간 중 하나만 있으면 시각 확인으로 분리합니다. 승인일 공란은 승인 거절을 뜻하지 않습니다.</p>
     </div>`;
   const q=k=>root.querySelector('[data-pls-'+k+']');
   const file=q('file'),msg=q('msg'),view=q('view'),brand=q('brand'),dest=q('dest'),find=q('find');
+  const stopScroll=scrollControls(q);
   let rows=[],shown=[],selected=0,lib;
   function options(select,label,field){
     select.replaceChildren(new Option(label,''));
@@ -79,7 +124,7 @@ export function mountPls(root,day,orders=[]){
       '표시 차량 중 배차 기사 연결 '+shown.filter(matches.assigned).length+'대 · 배차·T/P 일치 '+shown.filter(matches.tp).length+'대 · 실운송 확인 '+shown.filter(matches.verified).length+'대 · 재확인 필요 '+shown.filter(matches.review).length+'대';
     q('count').textContent=(stale?'이전 기록 · ':'')+filters[selected][0]+' '+shown.length+'대 · 검색 조건 내 '+base.length+'대 / 당사 전체 '+rows.length+'대';
     q('export').disabled=!shown.length;
-    root.querySelector('tbody').innerHTML=shown.map(r=>'<tr>'+cells(r).map((v,i)=>'<td>'+(i===0?'<span class="badge '+(isPending(r)?'amber':r.state==='check'?'red':'gray')+'">'+esc(v)+'</span>':esc(v||'—'))+'</td>').join('')+'</tr>').join('')||'<tr><td colspan="'+headings.length+'">조건에 맞는 차량이 없습니다.</td></tr>';
+    root.querySelector('tbody').innerHTML=shown.map(screenRow).join('')||'<tr><td colspan="'+columns.length+'">조건에 맞는 차량이 없습니다.</td></tr>';
   }
   function reset(){selected=0;matchFilter.value='all';brand.value=dest.value=find.value='';draw();}
   q('reset').onclick=reset;
@@ -160,5 +205,5 @@ export function mountPls(root,day,orders=[]){
   const timer=setInterval(()=>refresh(),60000);
   const visible=()=>refresh();
   document.addEventListener('visibilitychange',visible);
-  return {load:()=>refresh(),stop(){seq++;clearInterval(timer);document.removeEventListener('visibilitychange',visible);}};
+  return {load:()=>refresh(),stop(){stopScroll();seq++;clearInterval(timer);document.removeEventListener('visibilitychange',visible);}};
 }
