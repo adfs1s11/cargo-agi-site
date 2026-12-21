@@ -31,7 +31,7 @@ import {workspaceStoresReady,ensureWorkspaceStores,enableFastWorkspaceStart} fro
 import {bootSharedWorkspace,startSharedWorkspace} from './core/cloud.js';
 import { $, esc, icon, todayStr, toast } from './core/utils.js';
 import { state, initData } from './core/data.js';
-import { initShell, parseHash, renderRoute, setRouteHandler, setPageMeta, relatedMenu, renderSidebar, updateWorkdateLabel, setTopbarActions, applyWorkdate } from './ui/shell.js';
+import { initShell, parseHash, renderRoute, setRouteHandler, setPageMeta, menuEntry, renderSidebar, updateWorkdateLabel, setTopbarActions, applyWorkdate } from './ui/shell.js';
 
 import renderBoard,{mountBoardTabs} from './ui/board-views.js';
 
@@ -92,7 +92,7 @@ const renderEngine=loadPage(()=>import('./ui/pages/engine.js'));
 const PAGES = {
  ...Object.fromEntries([['port-import','입항차 보세운송'],['port-export','KGM 수출운송'],['port-closing','보세·수출운송 마감']].map(([id,title])=>[id,{render:(view,options)=>renderPortTransport(view,{...options,section:id}),title,sub:'별도 운송 일정 · 매출·매입 마감 · 주간 실적'}])),
  executive:{render:loadPage(()=>import('./executive-dashboard.js')),title:'경영진 대시보드',sub:'운송·손익·장비 및 사업계획'},
- 'work-menu':{render:renderWorkMenu,title:'업무 메뉴 찾기',sub:'업무명이나 예전 메뉴 이름으로 검색해 바로 이동하세요.'},
+ 'work-menu':{render:renderWorkMenu,title:'전체 메뉴 찾기',sub:'업무명이나 예전 메뉴 이름으로 검색해 바로 이동하세요.'},
  'load-efficiency':{render:renderLoadEfficiency,title:'적재 대수별 운영 효율',sub:'장비 정원·상품차종별 배차 실적과 2대 장비 전환 검토'},
  'safety-training':{render:renderTraining,title:'안전교육·자료',sub:'일정·교육내용·참석 확인·자료·사진·계획서 연결'},
  'monthly-history':{render:renderMonthlyHistory,title:'월별 운송이력',sub:'과거 배차판 대조 · 누락분 등록 · 기사별 검토'},
@@ -280,8 +280,8 @@ function route({ path, segments, params }) {
   const page = PAGES[id];
   const menuId = flow ? 'formation' : id;
   renderSidebar(menuId);
-  const menuDescription = relatedMenu(view,menuId);
-  setPageMeta(flow ? '배차 편성' : page.title, flow ? '편성을 만들고 저장한 초안을 회전별로 검토·확정합니다.' : (menuDescription || page.sub));
+  const entry = menuEntry(menuId);
+  setPageMeta(flow ? '배차 편성' : (entry?.label || page.title), flow ? '편성을 만들고 저장한 초안을 회전별로 검토·확정합니다.' : (entry?.description || page.sub));
   updateWorkdateLabel();
   topbarFor(id);
   mountMailAttention();

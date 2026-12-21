@@ -43,7 +43,7 @@ export function visibleMenuGroups(){
 
 // Preserve the selected dispatch day when switching between the board and planning.
 const isKgmPage=id=>['kgm','kgm-import','kgm-notify','kgm-resources'].includes(id);
-function taskHash(item, current) {
+export function taskHash(item, current) {
   const target=item.hash==='#/board'&&supabaseMode()?'#/board?view=manage':item.hash;
   if(isKgmPage(item.id)&&isKgmPage(current.path)&&validDate(current.params.get('date'))){
     return target+(target.includes('?')?'&':'?')+'date='+current.params.get('date');
@@ -59,51 +59,53 @@ function taskHash(item, current) {
   if (!validDate(day)) return target;
   return target + (target.includes('?') ? '&' : '?') + 'date=' + day;
 }
-export function relatedMenu(view, id) {
-  const context = activeTask(visibleMenuGroups(), id, parseHash().params);
-  if (!context) return;
-  const {group,task,item} = context;
-  if (task.items.length > 1 && !['kgm','forwarding'].includes(group.workspace)) {
-    const nav = document.createElement('nav');
-    nav.id = 'related-work-menu';
-    nav.className = 'wm-related no-print';
-    nav.dataset.area = group.workspace;
-    nav.setAttribute('aria-label',task.label);
-    const current = parseHash();
-    const entries=id==='board'?task.items.filter(entry=>entry.id!=='board'||!entry.hash.includes('view=period')):task.items;
-    nav.innerHTML = entries.map(entry => `<a data-link href="${esc(taskHash(entry,current))}" title="${esc(entry.description)}" ${entry===item?'aria-current="page"':''}>${esc(entry.label)}</a>`).join('');
-    const boardTabs = document.getElementById('board-view-switch');
-    (boardTabs || view).before(nav);
-  }
-  return item.description;
+export function menuEntry(id) {
+  return activeTask(visibleMenuGroups(),id)?.item;
 }
-const foldedGroups=new Set();
+const foldedGroups=new Set(), knownGroups=new Set();
+let lastPage;
 export function renderSidebar(active) {
   if (['engine','assign'].includes(active)) active = 'formation';
   const badges = navBadges();
   const nav = $('#nav');
   const groups=visibleMenuGroups();
   const current = parseHash();
-  const area=groups.find(g=>g.items.some(i=>i.id===active));
+  const context=activeTask(groups,active);
+  const area=context?.group;
   const top=document.querySelector('.topbar-title');
   if(top){
     let crumb=top.querySelector('.wm-breadcrumb');
     if(!crumb){crumb=document.createElement('small');crumb.className='wm-breadcrumb';top.prepend(crumb);}
-    crumb.textContent=area?.group||'직원 업무';top.dataset.area=area?.workspace||'office';
+    crumb.textContent=context ? area.group+' › '+context.task.label : '직원 업무';
+    top.dataset.area=area?.workspace||'office';
   }
-  nav.innerHTML = '<a class="wm-directory-link'+(active==='work-menu'?' active':'')+'" href="#/work-menu" data-link '+(active==='work-menu'?'aria-current="page"':'')+'>'+icon('menu')+' 업무 메뉴 찾기</a>'+groups.map((group) => `
-    <section class="nav-section ${group.workspace?'nav-operations':''} ${group.planned?'is-planned':''}" data-workspace="${esc(group.workspace||'')}" aria-label="${esc(group.group)}">
-    ${group.planned?'<div class="nav-group">':'<button type="button" class="nav-group" data-fold aria-expanded="'+(!foldedGroups.has(group.workspace))+'">'}${esc(group.group)}${group.planned?`<span class="nav-stage">${esc(group.planned)}</span>`:''}${group.planned?'</div>':'<span aria-hidden="true" class="wm-fold"></span></button>'}
-    <div data-items ${foldedGroups.has(group.workspace)?'hidden':''}>${group.tasks.map(task => {
-      const item = task.items[0];
-      const selected = task.items.some(entry => entry.id === active);
-      const label = task.items.length === 1 ? item.label : task.label;
-      const badgeItem = task.items.find(entry => badges[entry.id]);
-      const badge = badgeItem ? `<span class="nav-badge" title="${esc(badgeItem.label)}">${badges[badgeItem.id]}</span>` : '';
-      return `<a class="nav-item ${selected?'active':''}" href="${esc(taskHash(item,current))}" ${selected?'aria-current="location"':''} title="${esc(task.items.map(entry=>entry.label).join(' · '))}" data-link>${icon(item.icon)}<span>${esc(label)}</span>${badge}</a>`;
-    }).join('')}
-    </div></section>
-  `).join('');
+  const directoryAllowed=!supabaseMode()||canOpenPage(workspaceProfile()?.role,'work-menu');
+  const directory=directoryAllowed ? `<a class="wm-directory-link ${active==='work-menu'?'active':''}" href="#/work-menu" data-link ${active==='work-menu'?'aria-current="page"':''}>${icon('menu')} 전체 메뉴 찾기</a>` : '';
+  const changed=lastPage!==active;
+  lastPage=active;
+  nav.innerHTML=directory+groups.map(group=>{
+    const key=group.workspace;
+    if(!knownGroups.has(key)||(changed&&area)){
+      if(group!==area && groups.length>1)foldedGroups.add(key);
+      knownGroups.add(key);
+    }
+    if(changed&&group===area)foldedGroups.delete(key);
+    const open=!foldedGroups.has(key);
+    const alerts=group.items.filter(i=>badges[i.id]).map(i=>i.label+' '+badges[i.id]);
+    return `<section class="nav-section nav-operations" data-workspace="${esc(key)}" aria-label="${esc(group.group)}">
+      <button type="button" class="nav-group" data-fold aria-expanded="${open}" aria-controls="items-${esc(key)}">
+        ${esc(group.group)}${alerts.length?`<span class="wm-alert" title="${esc(alerts.join(' · '))}" aria-label="${esc(alerts.join(' · '))}"></span>`:''}<span aria-hidden="true" class="wm-fold"></span>
+      </button>
+      <div id="items-${esc(key)}" data-items ${open?'':'hidden'}>${group.tasks.map(task=>`
+        <div class="wm-branch" role="group" aria-label="${esc(task.label)}"><div class="wm-stage">${esc(task.label)}</div>
+        ${task.items.map(item=>{
+          const selected=item.id===active;
+          const badge=badges[item.id]?`<span class="nav-badge">${badges[item.id]}</span>`:'';
+          return `<a class="nav-item ${selected?'active':''}" href="${esc(taskHash(item,current))}" ${selected?'aria-current="page"':''} title="${esc(item.description)}" data-link>${icon(item.icon)}<span>${esc(item.label)}</span>${badge}</a>`;
+        }).join('')}</div>`).join('')}
+      </div></section>`;
+  }).join('');
+  if(changed && area)nav.querySelector('.nav-item.active')?.scrollIntoView({block:'nearest'});
   const directoryButton=$('[data-action="open-settings"]');
   if(directoryButton){directoryButton.hidden=supabaseMode()&&!canOpenPage(workspaceProfile()?.role,'settings');}
   $('#foot-icon').innerHTML = icon('mobile');
@@ -124,7 +126,7 @@ export function renderSidebar(active) {
   ];
   const accessible = new Set(groups.flatMap(group => group.items.map(item => item.id)));
   const mobile = mobileItems.filter(item => accessible.has(item.id));
-  mobile.push({id:'work-menu',label:'전체 메뉴',icon:'menu'});
+  if(directoryAllowed)mobile.push({id:'work-menu',label:'전체 메뉴',icon:'menu'});
   $('#mobile-nav').innerHTML = mobile.map(item => {
     const selected = item.id===active || (item.id==='board' && active==='formation');
     return `<a href="${esc(taskHash({...item,hash:'#/'+item.id},current))}" data-link class="${selected?'active':''}" ${selected?'aria-current="location"':''}>${icon(item.icon)}<span>${esc(item.label)}</span></a>`;

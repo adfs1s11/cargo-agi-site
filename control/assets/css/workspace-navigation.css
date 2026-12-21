@@ -91,3 +91,28 @@ body.auth-pending #mobile-nav,body.auth-pending #modal-root,body.auth-pending #s
 .monthly-review { margin-top:22px; }
 .monthly-tools { margin:14px 0; }
 .monthly-table { min-width:760px; }
+
+/* 업무 분류와 화면 찾기 */
+[data-area="notice"],[data-workspace="notice"]{--wm-ink:#44559a;--wm-soft:#eff2ff;--wm-line:#98a9e5;--wm-dark:#cdd6ff}
+#nav .nav-group{display:flex;align-items:center;gap:8px;min-height:38px;justify-content:flex-start}
+#nav .wm-fold{margin-left:auto}
+#nav .wm-stage{font-size:12px;line-height:1.5;font-weight:700;color:var(--wm-dark);padding:10px 10px 2px}
+#nav .wm-branch .nav-item{white-space:normal;line-height:1.4;min-height:36px;gap:8px;padding:7px 8px 7px 13px;word-break:keep-all}
+#nav .wm-branch svg{flex-shrink:0;width:16px;height:16px}
+#nav .wm-alert{width:7px;height:7px;border-radius:50%;background:#ffbe61}
+#nav [aria-expanded=true] .wm-alert{display:none}
+.wm-filter{display:flex;flex-wrap:wrap;gap:6px;margin:14px 0 8px}
+.wm-filter button{background:white;color:#204159;border:1px solid #bbccd9;padding:8px 12px;border-radius:7px;font:inherit;cursor:pointer;font-weight:600}
+.wm-filter button:hover{background:#edf6fb}
+.wm-filter button[aria-pressed=true]{background:#125781;color:#fff;border-color:#125781}
+.wm-filter [data-clear]{margin-left:auto;text-decoration:underline;border-color:transparent;background:none}
+.wm-home .wm-shortcuts{margin:8px 0 14px}
+.wm-home [data-wm-count]{font-size:13px;color:#455c72;margin:10px 0}
+.wm-home .wm-task h4{font-size:13px;line-height:1.5;background:var(--wm-soft);color:var(--wm-ink);padding:5px 9px;margin:10px 0 3px;border-radius:4px}
+.wm-home .wm-dept svg{flex-shrink:0}
+.wm-home .wm-dept a{word-break:keep-all;overflow-wrap:anywhere}
+@media(min-width:920px){
+ .wm-home .wm-dept:only-child{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}
+ .wm-home .wm-dept:only-child h3{grid-column:1/-1;margin:0}
+}
+.wm-home .wm-dept .wm-task a[href]{text-decoration:none}.wm-home .wm-dept .wm-task a:hover b{text-decoration:underline}

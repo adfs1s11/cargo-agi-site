@@ -1,6 +1,7 @@
 import {matchMany} from '../core/multi-search.js';
 import {esc,icon} from '../core/utils.js';
-import {visibleMenuGroups,parseHash} from './shell.js';
+import {visibleMenuGroups,parseHash,taskHash} from './shell.js';
+import {tabLinks} from './menu-catalog.js';
 import {state} from '../core/data.js';
 import {validDate} from '../core/schedule.js';
 
@@ -9,32 +10,42 @@ const shortcuts = [
   ['board','날짜 변경·이연','change=dateChanged'], ['board','배정 해제','change=assignmentCleared'],
   ['board','운송 취소','change=cancelled'], ['board','편성 묶음','view=groups'],
   ['board','가용 기사·장비','view=available','formation'],
-  ['formation','동선으로 편성','tab=packing'], ['formation','초안 검토·확정','tab=review'],
-  ['vehicle-safety','안전작업계획서 작성','plans=1'],
+  ['formation','초안 검토·확정','tab=review'],
+  ...tabLinks.map(({id,label,hash})=>[id,label,hash.split('?')[1]]),
 ];
 const searchable = value => value.normalize('NFKC').replace(/\s+/g,'').toLocaleLowerCase('ko');
 export function renderWorkMenu(view) {
   const groups = visibleMenuGroups().filter(group => group.items.length);
-  const allowed = new Set(groups.flatMap(group => group.items.map(item => item.id)));
+  let area='';
   const day = parseHash().params.get('date') || state.workdate;
-  view.innerHTML = `<section class="wm-home"><label class="wm-search">메뉴 검색
-    <input class="input" type="search" placeholder="예: 가배차, 구청 점검, 매입 마감" autocomplete="off"></label>
-    <p role="status" data-wm-count></p><div class="wm-grid" data-wm-groups></div>
-    <details class="wm-shortcuts"><summary>자주 쓰는 조회 조건</summary><div></div></details></section>`;
+  view.innerHTML = `<section class="wm-home"><label class="wm-search">업무명 또는 이전 메뉴명으로 검색
+    <input class="input" type="search" placeholder="미출고, 긴급 문자, 검수, 매입 마감 등" autocomplete="off"></label>
+    <div class="wm-filter" role="group" aria-label="대분류 선택">
+      <button type="button" data-dept="">전체</button>
+      ${groups.map(g=>`<button type="button" data-dept="${esc(g.workspace)}">${esc(g.group)}</button>`).join('')}
+      <button type="button" data-clear>초기화</button>
+    </div>
+    <p role="status" data-wm-count></p>
+    <details class="wm-shortcuts"><summary>조회 조건·화면 안의 탭 바로가기</summary><div></div></details>
+    <div class="wm-grid" data-wm-groups></div></section>`;
   const input = view.querySelector('input'), quick = view.querySelector('.wm-shortcuts');
   function draw() {
     const q = input.value.trim();
     let count = 0;
-    const sections = groups.map(group => {
+    const selected=groups.filter(g=>!area||area===g.workspace);
+    const allowed=new Set(selected.flatMap(g=>g.items.map(i=>i.id)));
+    view.querySelectorAll('[data-dept]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.dept===area)));
+    const current=parseHash();
+    const sections = selected.map(group => {
       const blocks = group.tasks.map(task => {
         const oldNames={'drivers':'기사 관리·평가','evaluation':'기사 관리·평가','fleet':'가용 차량·스케줄','schedule':'가용 차량·스케줄','customer-share':'고객 안내·도착 권역','destination-regions':'고객 안내·도착 권역','vehicle-safety':'차량 점검·안전계획서','safety':'차량 점검·안전계획서'};
         const items = task.items.filter(item =>
-          matchMany(searchable([group.group,task.label,item.label,item.description,oldNames[item.id]].join(' ')), q));
+          matchMany(searchable([group.group,task.label,item.label,item.description,item.keywords,oldNames[item.id]].join(' ')), q));
         count += items.length;
         if (!items.length) return '';
-        const title = task.items.length > 1 ? `<h4>${esc(task.label)}</h4>` : '';
+        const title = `<h4>${esc(task.label)}</h4>`;
         return `<div class="wm-task">${title}${items.map(item =>
-          `<a data-link href="${esc(item.hash)}">${icon(item.icon)}<span><b>${esc(item.label)}</b><small>${esc(item.description)}</small></span></a>`
+          `<a data-link href="${esc(taskHash(item,current))}">${icon(item.icon)}<span><b>${esc(item.label)}</b><small>${esc(item.description)}</small></span></a>`
         ).join('')}</div>`;
       }).join('');
       return blocks ? `<section class="wm-dept" data-area="${esc(group.workspace)}"><h3>${esc(group.group)}</h3>${blocks}</section>` : '';
@@ -49,9 +60,16 @@ export function renderWorkMenu(view) {
       if (validDate(day) && ['board','formation'].includes(id)) params.set('date',day);
       return `<a data-link href="#/${id}?${esc(params.toString())}">${esc(label)}</a>`;
     }).join('');
-    view.querySelector('[data-wm-count]').textContent = !q ? '' : count || matches.length
-      ? `메뉴 ${count}개 · 바로가기 ${matches.length}개` : '일치하는 메뉴가 없습니다. 다른 업무명으로 검색하세요.';
+    view.querySelector('[data-wm-count]').textContent = count || matches.length
+      ? `메뉴 ${count}개 · 바로가기 ${matches.length}개` : '일치하는 메뉴가 없습니다. 대분류를 전체로 바꾸거나 검색어를 줄여 보세요.';
   }
+  view.querySelector('.wm-filter').addEventListener('click',e=>{
+    const btn=e.target.closest('button');
+    if(!btn)return;
+    area=btn.dataset.dept||'';
+    if(btn.hasAttribute('data-clear')){input.value='';input.focus();}
+    draw();
+  });
   input.addEventListener('input',draw);
   draw();
 }
