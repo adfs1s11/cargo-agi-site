@@ -120,7 +120,7 @@ export function openMvms(day,orders,onUpdate=()=>{},review=false){
     const benz=el.querySelector('[data-benz]'),tesla=el.querySelector('[data-tesla]');
     const q=s=>benz.querySelector(s),say=t=>{q('[data-msg]').textContent=t;};
     bindSonaReport(benz,day,reportUrl);
-    let ph,shownStale;
+    let ph,plsView,shownStale;
     const restore=q('[data-restore]');
     q('[data-health]').after(restore);
     q('[data-rescue]').onclick=()=>{
@@ -134,7 +134,7 @@ export function openMvms(day,orders,onUpdate=()=>{},review=false){
       if(btn.getAttribute('aria-pressed')==='true')return;
       benz.hidden=i!==0;tesla.hidden=i!==1;pls.hidden=i!==2;back.hidden=i!==3;
       buttons.forEach(b=>{b.classList.toggle('btn-primary',b===btn);b.setAttribute('aria-pressed',String(b===btn));});
-      if(i===2){if(!pls.childElementCount)mountPls(pls,day);}
+      if(i===2){plsView??=mountPls(pls,day);plsView.load();}
       else if(i===3){showReturns(back,returns);}
       else if(i===1){ph??=mountPh(tesla,day,orders);ph.load();}
       else if(!snap)reload();
@@ -276,7 +276,7 @@ export function openMvms(day,orders,onUpdate=()=>{},review=false){
     const timer=setInterval(scheduledRead,60000);
     document.addEventListener('visibilitychange',scheduledRead);
     window.addEventListener('hashchange',close,{once:true});
-    stopRefresh=()=>{ph?.stop();window.removeEventListener('hashchange',close);closed=true;clearInterval(timer);document.removeEventListener('visibilitychange',scheduledRead);};
+    stopRefresh=()=>{ph?.stop();plsView?.stop();window.removeEventListener('hashchange',close);closed=true;clearInterval(timer);document.removeEventListener('visibilitychange',scheduledRead);};
     reload();
   }});
 }
