@@ -134,7 +134,7 @@ export function openMvms(day,orders,onUpdate=()=>{},review=false){
       if(btn.getAttribute('aria-pressed')==='true')return;
       benz.hidden=i!==0;tesla.hidden=i!==1;pls.hidden=i!==2;back.hidden=i!==3;
       buttons.forEach(b=>{b.classList.toggle('btn-primary',b===btn);b.setAttribute('aria-pressed',String(b===btn));});
-      if(i===2){plsView??=mountPls(pls,day);plsView.load();}
+      if(i===2){plsView??=mountPls(pls,day,orders);plsView.load();}
       else if(i===3){showReturns(back,returns);}
       else if(i===1){ph??=mountPh(tesla,day,orders);ph.load();}
       else if(!snap)reload();
