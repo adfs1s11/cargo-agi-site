@@ -69,7 +69,7 @@ const COLS = {
   billed: { label: '청구', w: 84, num: true },
   note: { label: '비고', w: 130 },
 };
-const PAGE_SIZE = 50;
+const PAGE_SIZE = 100;
 function monthRange(month) {
   const [year, number] = month.split('-').map(Number);
   const lastDay = new Date(Date.UTC(year, number, 0)).getUTCDate();
@@ -82,12 +82,12 @@ const loadPrefs = () => {
     const p = JSON.parse(localStorage.getItem(PREF_KEY) || '{}');
     return {
       density: p.density === 'compact' ? 'compact' : 'normal',
-      split: typeof p.split === 'boolean' ? p.split : window.innerWidth >= 1600,
+      split: p.split === true,
       mobileTable:p.mobileTable===true,
       cols: Array.isArray(p.cols)&&p.cols.length?p.cols.filter(k=>Object.hasOwn(COLS,k)):initialColumns(),
     };
   } catch {
-    return { density: 'normal', split: window.innerWidth >= 1600, cols: initialColumns() };
+    return { density: 'normal', split: false, cols: initialColumns() };
   }
 };
 const savePrefs = (ui) => {
@@ -293,7 +293,7 @@ export default async function renderBoard(view, ctx = {}) {
           <button class="btn btn-sm btn-ghost" id="board-mobile-toggle">${ui.mobileTable?'카드 보기':'표 보기'}</button>
           <button class="btn btn-sm btn-ghost" id="btn-columns" title="목록에 표시할 열 선택">${icon('columns')} 표시할 열</button>
           <button class="btn btn-sm btn-ghost" id="btn-density" title="행 높이를 보통 또는 조밀하게 변경">행 높이 ${icon('rows')} <span>${ui.density === 'compact' ? '조밀' : '보통'}</span></button>
-          <button class="btn btn-sm btn-ghost ${ui.split ? 'btn-soft' : ''}" id="btn-split" title="목록 옆에 배차 상세를 나란히 표시">${icon('split')} 분할</button>
+          <button type="button" class="btn btn-sm btn-ghost" id="btn-split">${icon('split')} <span>분할 보기</span></button>
           <button class="btn btn-sm btn-ghost" id="btn-full" title="메뉴를 접고 배차판을 넓게 표시">${icon('maximize')} 집중</button>
         </div>
       </div>
@@ -313,6 +313,7 @@ export default async function renderBoard(view, ctx = {}) {
         <div class="board-actionbar">
           <div class="row layout-gap-7px-0b797e">
             <button class="btn btn-sm btn-ghost" id="btn-select-unassigned">${icon('check')} 섭외 대상 선택</button>
+            <span id="board-page-top"></span>
             <button class="btn btn-sm btn-ghost" id="btn-export">${icon('download')} 내보내기</button>
           </div>
           <div class="row layout-gap-6px-3f0497">
@@ -344,7 +345,7 @@ export default async function renderBoard(view, ctx = {}) {
           <div class="table-foot" id="board-foot"></div>
         </div>
       </div>
-      <aside class="board-side" id="board-side" hidden></aside>
+      <aside class="board-side" id="board-side" aria-label="배차 상세" hidden></aside>
     </div>
     <details class="section import-history">
       <summary>${icon('database')} 가져오기 이력 <span class="tiny muted">파일 단위로 되돌리기</span></summary>
@@ -358,6 +359,9 @@ export default async function renderBoard(view, ctx = {}) {
   `;
 
   const boardRoot=view.querySelector('#board-work');
+  const splitButton=view.querySelector('#btn-split');
+  const splitWidth=matchMedia('(min-width: 960px)');
+  const splitActive=()=>ui.split && splitWidth.matches;
   boardRoot.classList.toggle('mobile-table',!!ui.mobileTable);
   $('#board-mobile-toggle').onclick=()=>{
     ui.mobileTable=!ui.mobileTable;savePrefs(ui);
@@ -909,9 +913,31 @@ export default async function renderBoard(view, ctx = {}) {
   const renderFoot = () => {
     const total=allRows.length, pages=Math.max(1,Math.ceil(total/PAGE_SIZE));
     const start=ui.page*PAGE_SIZE;
-    $('#board-foot').innerHTML='<div class="table-foot"><span aria-live="polite">전체 '+nf(total)+'건 · '+(total?nf(start+1)+'–'+nf(Math.min(start+PAGE_SIZE,total))+'건 표시':'0건 표시')+'</span><div><button type="button" class="btn btn-sm" id="board-prev" '+(ui.page===0?'disabled':'')+'>이전</button> '+(ui.page+1)+' / '+pages+'쪽 <button type="button" class="btn btn-sm" id="board-next" '+(ui.page+1>=pages?'disabled':'')+'>다음</button></div></div>';
-    $('#board-prev').onclick=()=>showPage(ui.page-1);
-    $('#board-next').onclick=()=>showPage(ui.page+1);
+    const options=Array.from({length:pages},(_,i)=>
+      `<option value="${i+1}" ${ui.page===i?'selected':''}>${i+1}</option>`
+    ).join('');
+    const jump=id=>`<label class="board-jump">페이지 <select class="select select-sm" id="${id}" aria-label="이동할 페이지" ${pages===1?'disabled':''}>${options}</select> / ${nf(pages)}</label>`;
+    const foot=$('#board-foot'), quick=$('#board-page-top');
+    quick.innerHTML=pages>1?jump('board-quick-page'):'';
+    foot.innerHTML=`<span aria-live="polite">전체 ${nf(total)}건 · ${total?nf(start+1)+'–'+nf(Math.min(start+PAGE_SIZE,total)):'0'}건 표시</span>
+      <div class="board-pager">
+        <button type="button" class="btn btn-sm" id="board-prev" ${ui.page===0?'disabled':''}>이전</button>
+        ${jump('board-page')}
+        <button type="button" class="btn btn-sm" id="board-next" ${ui.page+1>=pages?'disabled':''}>다음</button>
+      </div>`;
+    const move=(page,id)=>{
+      showPage(page);
+      const scroll=$('#board-scroll');
+      const tall=scroll.clientHeight>window.innerHeight;
+      const target=tall?$('#board-quick-page'):$('#'+id);
+      (target?.disabled?$('#board-page'):target)?.focus({preventScroll:true});
+      if(tall)boardRoot.scrollIntoView({block:'start'});
+    };
+    $('#board-prev').onclick=()=>move(ui.page-1,'board-prev');
+    $('#board-next').onclick=()=>move(ui.page+1,'board-next');
+    for(const el of [$('#board-page'),$('#board-quick-page')]){
+      if(el)el.onchange=()=>move(Number(el.value)-1,el.id);
+    }
   };
   function showPage(page){
     ui.page=Math.max(0,Math.min(page,Math.ceil(allRows.length/PAGE_SIZE)-1));
@@ -920,7 +946,7 @@ export default async function renderBoard(view, ctx = {}) {
     yard.connect($('#tbody'));
     if($('#board-scroll').scrollTop)$('#board-scroll').scrollTop=0;
     if(!slice.some(row=>row.id===ui.selectedId))ui.selectedId=null;
-    if(ui.split)renderSide(slice.find(row=>row.id===ui.selectedId));
+    renderSide(slice.find(row=>row.id===ui.selectedId));
     renderFoot();
     syncSelection();
   }
@@ -956,6 +982,7 @@ export default async function renderBoard(view, ctx = {}) {
       showPage(ui.page);
       if(focused)view.querySelector('#tbody tr[data-id="'+CSS.escape(focused)+'"]')?.focus({preventScroll:true});
     } else {
+      ui.page = 0;
       ui.selectedId = null;
       const waiting=(ui.closing||ui.evidence||ui.assign==='closed')&&!closingReady;
       const waitingReview=ui.assign==='sourceMissing'&&!reviewBasis;
@@ -1142,7 +1169,7 @@ export default async function renderBoard(view, ctx = {}) {
     if(readOnly)root.querySelectorAll('#side-incident,#side-assign,#side-safety').forEach(el=>el.remove());
     root.querySelector('#side-close')?.addEventListener('click', () => {
       if (close) close();
-      else { ui.selectedId=null; renderSide(null); syncSelection(); }
+      else closeSplit();
     });
     root.querySelector('#side-copy')?.addEventListener('click', async () => {
       const raw = state.dispatch.find((x) => x.id === ui.selectedId),r=raw?effectiveRow(raw):null;
@@ -1186,19 +1213,44 @@ export default async function renderBoard(view, ctx = {}) {
     });
   };
 
-  const renderSide = (r) => {
-    const side = $('#board-side');
-    if (!side) return;
-    const visible=!!(ui.split && r);
-    $('#board-work').classList.toggle('with-side',visible);
+  function closeSplit(){
+    ui.selectedId=null;
+    ui.split=false;
+    savePrefs(ui);
+    renderSide(null);
+    syncSelection();
+    splitButton.focus({preventScroll:true});
+  }
+  function renderSide(r) {
+    const side=boardRoot.querySelector('#board-side');
+    const visible=splitActive();
+    const wide=splitWidth.matches;
+    splitButton.querySelector('span').textContent=wide ? (visible?'분할 닫기':'분할 보기') : '상세 보기';
+    splitButton.title=wide ? (visible?'상세창을 닫고 목록 넓히기':'목록과 배차 상세 나란히 보기') : '현재 행 또는 이 페이지 첫 배차의 상세 열기';
+    splitButton.classList.toggle('btn-soft',visible);
+    if(wide){
+      splitButton.setAttribute('aria-controls','board-side');
+      splitButton.setAttribute('aria-expanded',String(visible));
+    }else{
+      splitButton.removeAttribute('aria-controls');
+      splitButton.removeAttribute('aria-expanded');
+    }
+    boardRoot.classList.toggle('with-side',visible);
     side.hidden=!visible;
-    if (!visible) { side.replaceChildren(); return; }
-    side.innerHTML = sideHtml(r);
+    if(!visible){side.replaceChildren();return;}
+    side.scrollTop=0;
+    if(!r){
+      side.innerHTML='<div class="side-head"><strong>배차 상세</strong><button type="button" class="icon-btn" id="side-close" aria-label="분할 닫기">'+icon('close')+'</button></div>'+
+        (allRows.length?sideHtml(null):'<p class="side-empty">조회 조건에 맞는 배차가 없습니다.</p>');
+      side.querySelector('#side-close').onclick=closeSplit;
+      return;
+    }
+    side.innerHTML=sideHtml(r);
     bindSide(side);
-  };
+  }
 
   const openDetail = (r) => {
-    if (ui.split && !matchMedia('(max-width:680px)').matches) {
+    if (splitActive()) {
       ui.selectedId = r.id;
       syncSelection();
       renderSide(r);
@@ -1360,8 +1412,9 @@ export default async function renderBoard(view, ctx = {}) {
     }
     if (!['ArrowDown', 'ArrowUp', 'Enter', 'Escape'].includes(e.key)) return;
     if (e.key === 'Escape') {
-      if (ui.full) setFull(false); else ui.selectedId = null;
-      renderSide(null); syncSelection();
+      if(ui.full){setFull(false);return;}
+      if(splitActive()){closeSplit();return;}
+      ui.selectedId=null;syncSelection();
       return;
     }
     e.preventDefault();
@@ -1503,12 +1556,30 @@ export default async function renderBoard(view, ctx = {}) {
     $('#tbl').classList.toggle('normal', ui.density !== 'compact');
     savePrefs(ui);
   };
-  $('#btn-split').onclick = () => {
-    ui.split = !ui.split;
-    $('#btn-split').classList.toggle('btn-soft', ui.split);
+  splitButton.onclick = () => {
+    const row=allRows.find(r=>r.id===ui.selectedId)||allRows[ui.page*PAGE_SIZE];
+    if(!splitWidth.matches){
+      if(!row)return toast('조회 조건에 맞는 배차가 없습니다.','warn');
+      ui.selectedId=row.id;
+      syncSelection();
+      return openDetail(row);
+    }
+    if(ui.split){closeSplit();return;}
+    ui.split=true;
     savePrefs(ui);
-    renderSide(state.dispatch.find((r) => r.id === ui.selectedId));
+    if(row)selectRow(row.id);
+    else renderSide(null);
+    const side=boardRoot.querySelector('#board-side');
+    if(side.getBoundingClientRect().top>window.innerHeight-120)side.scrollIntoView({block:'start'});
   };
+  let wasWide=splitWidth.matches;
+  const boardSize=new ResizeObserver(()=>{
+    if(!boardRoot.isConnected){boardSize.disconnect();return;}
+    if(wasWide===splitWidth.matches)return;
+    wasWide=splitWidth.matches;
+    renderSide(allRows.find(r=>r.id===ui.selectedId));
+  });
+  boardSize.observe(boardRoot);
   $('#btn-columns').onclick = openColumns;
   const setFull = (v) => {
     ui.full = v;

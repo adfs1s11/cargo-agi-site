@@ -1458,3 +1458,29 @@ table thead th[data-list-sort]:focus-visible { outline:2px solid #0865c1; outlin
 .urgent-people span{border-bottom:1px solid #c9dbe7;padding:5px}
 .urgent-box [role=status]{font-weight:650;color:#a23518}
 .urgent-box [role=status]:empty{display:none}
+
+/* 수입차 배차판 상세 보기 */
+#btn-split[aria-expanded="true"]{background:#155887;color:white;border-color:#155887}
+#board-work #board-side[hidden]{display:none}
+#board-work #board-side{scroll-margin-top:86px;min-width:0;overflow-wrap:anywhere}
+#board-side .side-head strong{flex:1}
+@media(min-width:960px) and (max-width:1180px){
+  #board-work.with-side{grid-template-columns:minmax(0,1fr) 328px}
+  #board-work.with-side #board-side:not([hidden]){display:block;position:sticky;max-height:calc(100vh - 92px)}
+  body.board-focus #board-work.with-side #board-side:not([hidden]){max-height:calc(100vh - 18px)}
+}
+
+/* 조회 결과의 쪽 선택 */
+#board-foot{flex-wrap:wrap;gap:8px}
+#board-work .board-pager,#board-work .board-jump{display:inline-flex;align-items:center;flex-wrap:wrap;gap:6px}
+#board-work .board-jump{font-size:12px;font-weight:600;color:#33506b;white-space:nowrap}
+#board-work .board-jump select{width:auto;min-width:58px;font-variant-numeric:tabular-nums;cursor:pointer}
+#board-page-top{display:none}
+@media(max-width:760px){
+  #board-page-top:not(:empty){display:block}
+  #board-work{scroll-margin-top:78px}
+  #board-work .board-pager{gap:4px}
+  #board-work .board-jump{gap:4px}
+  #board-work .board-jump select{min-width:50px}
+  #board-foot{padding-inline:6px}
+}
