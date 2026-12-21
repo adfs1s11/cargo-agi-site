@@ -72,6 +72,7 @@ export const catalog = [
   group('office','공지·시스템 관리',
     task('공지·기사 앱',item('driver-notices','공지 관리','mobile','사고 전파와 브랜드별 주의사항을 게시하고 확인 현황을 봅니다.'),
       item('dispatch-advice','거점·브랜드 관리','route','거점별 주의사항과 기사 정기 공지를 관리합니다.'),
+      item('agent-app-admin','주재원용 앱 관리','mobile','테슬라 검수 엑셀을 업로드하고 검수 현황과 위치 반영 결과를 확인합니다.'),
       item('driver-app-admin','기사 앱 관리','mobile','기사별 앱 계정과 차량·배차 연결을 관리합니다.'),
       item('mobile','현장 모바일','mobile','기사·주재원·고객의 모바일 화면으로 이동합니다.')),
     task('직원 계정 관리',item('staff-accounts','직원 계정 관리','users','휴대폰 아이디와 임시 비밀번호 발급, 권한과 사용 상태를 관리합니다.')),

@@ -1,6 +1,5 @@
-import {esc,loadWorkbookLibrary} from '../core/utils.js';
-import {workspaceRpc,workspaceProfile} from '../core/supabase-session.js';
-import {inspectionRows,inspectionSheets} from '../core/tesla-inspection.js';
+import {esc} from '../core/utils.js';
+import {workspaceRpc} from '../core/supabase-session.js';
 
 const fmt=v=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}).format(new Date(v));
 const state={hold:'일괄 반영 대기',waiting:'배차 대기',ambiguous:'배차 중복',conflict:'위치 충돌',sent:'위치 반영'};
@@ -19,7 +18,7 @@ const photo=async file=>{
   throw Error('사진 용량을 줄여 주세요.');
  }finally{image.close();}
 };
-export function mountInspection(host,api,call=(p_action,p_day,p_data={})=>workspaceRpc('mm_tesla_inspection',{p_action,p_day,p_data}),manager=['admin','dispatch'].includes(workspaceProfile()?.role)){
+export function mountInspection(host,api,call=(p_action,p_day,p_data={})=>workspaceRpc('mm_tesla_inspection',{p_action,p_day,p_data})){
  const box=document.createElement('section');box.className='role-card ti';
  host.prepend(box);
  box.innerHTML=`
@@ -30,7 +29,7 @@ export function mountInspection(host,api,call=(p_action,p_day,p_data={})=>worksp
  <div class="ti-row"><input data-key type="search" placeholder="차대번호·위치" aria-label="차대번호 또는 위치 검색">
  <select data-filter aria-label="검수 상태"><option value="">전체</option><option value="todo">미검수</option><option value="done">검수 완료</option><option value="issue">사진·리마크</option><option value="wait">배차 대기</option><option value="review">충돌·중복</option><option value="sent">반영 완료</option></select></div>
  <p data-result></p><div class="ti-list"></div><button class="btn" type="button" data-more>더 보기</button></details>
- ${manager?'<details data-upload><summary>검수 엑셀 등록</summary><p>Daily Inspection List에서 한 시트를 선택하세요. 기존 검수 기록은 유지하고 새 차량만 추가합니다. 배차 오더는 생성되지 않습니다.</p><input type="file" accept=".xlsx" data-book><select hidden data-sheet aria-label="검수 시트"></select><p data-preview></p><button type="button" class="btn btn-primary" data-import hidden>검수 목록에 등록</button></details>':''}`;
+`;
  const q=s=>box.querySelector(s),sel=q('[data-days]'),info=q('[data-info]'),report=q('[data-report]'),search=q('[data-search]'),list=q('.ti-list');
  const now=()=>fmt(Date.now()).slice(0,10);
  let days=[],day='',rows=[],loading=true,busy=false,failed=false,seq=0,limit=40,editor=null,changed=false;
@@ -49,7 +48,7 @@ export function mountInspection(host,api,call=(p_action,p_day,p_data={})=>worksp
   list.innerHTML=found.slice(0,limit).map(r=>'<button type="button" data-car="'+esc(r.vin)+'"><b>'+esc(r.vin.slice(-7))+'</b> · '+esc(r.position||'미검수')+' · '+esc(r.checked?state[r.sync]:'위치 미입력')+'<small>'+esc(r.vin)+' · 예정 '+esc(r.planned||'없음')+(r.photos?' · 사진 '+r.photos:'')+(r.remark?' · '+esc(r.remark):'')+'</small></button>').join('');
   q('[data-more]').hidden=found.length<=limit;
  }
- async function refresh(want,notice=''){
+ async function refresh(want){
   const token=++seq;loading=true;failed=false;box.dataset.ready='no';rows=[];report.hidden=search.hidden=true;sel.disabled=true;
   info.textContent='검수 목록 확인 중…';
   try{
@@ -59,10 +58,10 @@ export function mountInspection(host,api,call=(p_action,p_day,p_data={})=>worksp
    sel.innerHTML=days.map(x=>'<option value="'+esc(x.day)+'">검수 '+esc(x.inspect.slice(5))+' · 운송 '+esc(x.day)+'</option>').join('')+'<option value="">기존 배차 직접 조회</option>';
    if(day&&!days.some(x=>x.day===day))throw Error('선택한 검수일이 없습니다.');
    sel.value=day;
-   if(!day){info.textContent=days.length?'기존 배차에 직접 저장합니다. 사전 검수는 위에서 날짜를 선택하세요.':'등록된 검수 목록이 없습니다. 기존 배차를 조회할 수 있습니다.';return;}
+   if(!day){info.textContent=days.length?'기존 배차에 직접 저장합니다. 사전 검수는 위에서 날짜를 선택하세요.':'검수 목록이 없습니다. 웹의 주재원용 앱 관리에서 등록 후 새로고침하세요. 기존 배차도 조회할 수 있습니다.';return;}
    const data=await call('list',day);if(token!==seq)return;rows=data.rows;
    const done=rows.filter(r=>r.checked).length,sent=rows.filter(r=>r.sync==='sent').length,review=rows.filter(r=>['ambiguous','conflict'].includes(r.sync)).length;
-   info.textContent=(notice?notice+' · ':'')+(data.released?'일괄 반영 시작 · '+(data.reason==='complete'?'전체 검수 완료':'마감 시각 경과'):'전체 검수 완료 또는 '+fmt(data.cutoff)+'에 위치 일괄 반영');
+   info.textContent=(data.released?'일괄 반영 시작 · '+(data.reason==='complete'?'전체 검수 완료':'마감 시각 경과'):'전체 검수 완료 또는 '+fmt(data.cutoff)+'에 위치 일괄 반영');
    report.hidden=search.hidden=false;
    report.innerHTML='<div class="ti-result"><b>검수 '+done+' / '+rows.length+'대 · 미검수 '+(rows.length-done)+'대</b><p>위치 반영 '+sent+' · 대기 '+(done-sent-review)+' · 확인 필요 '+review+'</p><p>'+(data.last?'최근 대조 '+fmt(data.last):'실제 배차와 연결된 차량의 위치만 반영됩니다.')+'</p></div>';
    showList();
@@ -75,45 +74,6 @@ export function mountInspection(host,api,call=(p_action,p_day,p_data={})=>worksp
  q('[data-filter]').onchange=q('[data-key]').oninput=()=>{limit=40;showList();};
  q('[data-more]').onclick=()=>{limit+=40;showList();};
  list.onclick=e=>{const b=e.target.closest('[data-car]');if(b&&!busy&&allowReset()){search.open=false;api.open(b.dataset.car);}};
- if(manager){
-  const file=q('[data-book]'),sheet=q('[data-sheet]'),preview=q('[data-preview]'),send=q('[data-import]');
-  let book,options,selected;
-  function previewSheet(){
-   selected=null;send.hidden=true;
-   try{
-    const meta=options[Number(sheet.value)],items=inspectionRows(book.Sheets[meta.name]);
-    selected={...meta,rows:items};
-    preview.textContent='검수일 '+meta.inspect+' · 운송일 '+meta.day+' · '+items.length+'대. 연도와 운송일을 확인하세요. 예정 위치는 자동 확정되지 않습니다.';
-    send.hidden=false;
-   }catch(e){preview.textContent=e.message;}
-  }
-  file.onchange=async()=>{
-   selected=null;send.hidden=sheet.hidden=true;const f=file.files[0];if(!f)return;
-   lock();preview.textContent='시트 확인 중…';
-   try{
-    if(!/\.xlsx$/i.test(f.name)||f.size>15000000)throw Error('15MB 이하의 xlsx 파일을 선택하세요.');
-    const X=await loadWorkbookLibrary();
-    book=X.read(await f.arrayBuffer(),{type:'array',cellHTML:false});
-    options=inspectionSheets(book,now());
-    if(!options.length)throw Error('검수일·출고일과 차대번호 열이 있는 시트를 확인하세요.');
-    sheet.innerHTML=options.map((x,i)=>'<option value="'+i+'">'+esc(x.name)+' → '+esc(x.day)+'</option>').join('');
-    sheet.selectedIndex=options.length-1;sheet.hidden=false;previewSheet();
-   }catch(e){preview.textContent=e.message;}finally{unlock();}
-  };
-  sheet.onchange=previewSheet;
-  send.onclick=async()=>{
-   if(!selected||busy)return;
-   const s=selected;
-   if(!confirm(s.day+' 운송분 '+s.rows.length+'대를 검수 전용 목록에 등록할까요?')||!allowReset())return;
-   api.clear();lock();
-   try{
-    const r=await call('import',s.day,{inspect:s.inspect,rows:s.rows});
-    file.value='';send.hidden=sheet.hidden=true;book=selected=null;
-    preview.textContent='신규 '+r.added+'대 · 기존 '+r.existing+'대 유지';q('[data-upload]').open=false;
-    await refresh(s.day,preview.textContent);
-   }catch(e){preview.textContent=e.message;}finally{unlock();}
-  };
- }
  function edit(vin,area,status,picker){
   if(loading||busy||failed){status.textContent=failed?'검수 목록을 먼저 새로고침하세요.':'목록 확인 후 다시 시도하세요.';return true;}
   if(!day)return false;

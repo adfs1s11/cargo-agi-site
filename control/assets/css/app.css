@@ -1428,3 +1428,17 @@ table thead th[data-list-sort]:focus-visible { outline:2px solid #0865c1; outlin
  .agent-yard .ti-edit label{display:block}
  .agent-yard .ti-edit .ti-files{display:flex;flex-wrap:wrap;gap:8px}
  .agent-yard .ti-edit .ti-files label{flex:1;text-align:center}
+
+/* Web-only field inspection administration */
+.inspection-admin{display:grid;gap:18px;max-width:1120px}
+.inspection-admin .card{min-width:0}
+.inspection-admin label{display:grid;gap:7px;font-weight:600;min-width:0}
+.inspection-admin :is(input,select){width:100%;min-width:0;max-width:100%;padding:9px;border:1px solid #b6c7da;background:#fff;color:#143451;border-radius:8px;min-height:42px}
+.inspection-admin .ia-controls,.inspection-admin .ia-stats{display:grid;gap:12px;margin:16px 0;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr))}
+.inspection-admin .ia-stats{grid-template-columns:repeat(auto-fit,minmax(min(168px,100%),1fr))}
+.inspection-admin .ia-stats div{display:grid;gap:6px;background:#f1f6fc;padding:14px;border-radius:10px;color:#234465}
+.inspection-admin .ia-stats strong{font-size:17px;color:#103659}
+.inspection-admin .ia-actions{display:flex;gap:12px;flex-wrap:wrap;align-items:center;color:#126547}
+.inspection-admin [data-error]{color:#ac271d}
+.inspection-admin [hidden]{display:none!important}
+.inspection-admin p{margin:12px 0;line-height:1.6}

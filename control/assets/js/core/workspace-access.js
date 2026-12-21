@@ -25,6 +25,7 @@ function restricted(role,page){
  return blockedMenus.has(main)||(main==='mail-flags'&&blockedMenus.has(role==='settlement'?'sale-closing':'dispatch-reference'));
 }
 export function canOpenPage(role,page){
+ if(page==='agent-app-admin')return ['admin','dispatch'].includes(role)&&!restricted(role,'mobile')&&!restricted(role,page);
  if(page==='lotte-board')return ['admin','dispatch'].includes(role)&&!restricted(role,'board')&&!restricted(role,page);
  return roleAllowsPage(role,page)&&!restricted(role,page);
 }

@@ -119,6 +119,7 @@ const PAGES = {
   formation:{render:renderFormation,title:'배차 편성',sub:'적재 한도 검토·동일 회전 1배차로 편성'},
   'dispatch-advice': {render:loadPage(()=>import('./ui/pages/dispatch-advice.js')),title:'거점·브랜드 관리',sub:'배차별 주의사항과 기사 정기 공지'},
   'driver-notices': {render:renderNoticeAdmin,title:'공지 관리',sub:'사고 전파·브랜드별 출고 주의사항·기사 확인 현황'},
+  'agent-app-admin': {render:loadPage(()=>import('./ui/pages/agent-app-admin.js')),title:'주재원용 앱 관리',sub:'테슬라 검수 엑셀 등록 및 검수 진행 현황'},
   'driver-app-admin': {render:renderDriverAppAdmin,title:'기사 앱 관리',sub:'기사 인증·공지·점검·차량 위치'},
   'driver-safety': {render:renderDriverSafety,title:'기사 모바일 장비점검',sub:'고객사 양식·기사 접속·접수·리포트'},
   'vehicle-safety': { render:renderVehicleSafety,title:'차량 안전관리',sub:'차량별 점검표·작업계획서·조치 이력' },
