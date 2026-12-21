@@ -7,9 +7,9 @@ export const catalog = [
       {"id":"dispatch-reference","hash":"#/dispatch-reference","icon":"board","label":"순번표·배차 기준","description":"고정차량 순번표와 권역별 배정 조건을 확인합니다.","keywords":"수입차 운영 배차 참고자료 배차 참고자료 고정차량 참고자료"},
     ]},
     {label:'오더와 배차',items:[
-      {"id":"partner-orders","hash":"#/partner-orders","icon":"truck","label":"협력사 오더","description":"업체별 전달·회신·배차팀 확인 건을 조회합니다.","keywords":"수입차 운영 협력사 오더 관리 협력사 오더 관리"},
       {"id":"board","hash":"#/board","icon":"board","label":"배차판","description":"배차 목록을 편집하고 미출고 조회, 기사 긴급 문자, 운송 이력 조회를 엽니다.","keywords":"수입차 운영 배차판·편성 배차판 미출고 출고 조회 PLS PH선광 SONA 긴급 문자 뷰익 GM 실운송 가용 기사 배차 편집 업로드 운송 이력 조회"},
       {"id":"formation","hash":"#/formation?tab=packing","icon":"route","label":"배차 편성","description":"가용 장비와 기사를 확인하고 동선별로 편성한 뒤 초안을 검토합니다.","keywords":"수입차 운영 배차판·편성 배차 편성 동선별 가배차 초안 검토 확정"},
+      {"id":"partner-orders","hash":"#/partner-orders","icon":"truck","label":"협력사 오더","description":"업체별 전달·회신·배차팀 확인 건을 조회합니다.","keywords":"수입차 운영 협력사 오더 관리 협력사 오더 관리"},
     ]},
     {label:'별도 운송',items:[
       {"id":"lotte-board","hash":"#/lotte-board","icon":"truck","label":"롯데렌터카 상행","description":"경부선 상행 중심의 월별 물량을 출발일·도착일과 계산서 기준일로 구분합니다.","keywords":"수입차 운영 롯데렌터카 상행 배차 롯데렌터카 상행 배차"},
