@@ -20,11 +20,13 @@ export const catalog = [
       {"id":"load-efficiency","hash":"#/load-efficiency","icon":"chart","label":"장비별 적재 효율","description":"장비 정원별 실적과 2대 적재 장비의 활용 가능 구간을 봅니다.","keywords":"수입차 운영 운송이력·분석 적재 대수별 운영 효율"},
     ]},
   ]},
-  {workspace:'commercial',group:'상용트럭·KGM',tasks:[
+  {workspace:'commercial',group:'상용트럭',tasks:[
     {label:'상용트럭 운송',items:[
       {"id":"commercial-trucks","hash":"#/commercial-trucks","icon":"truck","label":"벤츠 트럭","description":"벤츠 상용트럭의 입항부터 도착까지 단계별 진행을 확인합니다.","keywords":"상용트럭 운영 상용트럭 운송 Mercedes-Benz 트럭 상용트럭 바코드 도착 보고"},
       {"id":"commercial-volvo","hash":"#/commercial-volvo","icon":"truck","label":"볼보 트럭","description":"볼보 상용트럭의 운송 단계와 완료 내역을 확인합니다.","keywords":"상용트럭 운영 상용트럭 운송 Volvo 트럭"},
     ]},
+  ]},
+  {workspace:'kgm',group:'KGM',tasks:[
     {label:'KGM 내수',items:[
       {"id":"kgm-import","hash":"#/kgm-import","icon":"upload","label":"배차표 불러오기","description":"구글시트 붙여넣기 또는 엑셀 업로드로 저녁·주간 배차를 비교합니다.","keywords":"KGM 운영 KGM 배차 관리 배차표 불러오기"},
       {"id":"kgm-resources","hash":"#/kgm-resources","icon":"truck","label":"KGM 가용 기사·차량","description":"KGM 배차에 쓸 기사와 차량을 확인합니다.","keywords":"KGM 운영 KGM 배차 관리 가용 기사·차량"},
