@@ -1,3 +1,4 @@
+import {assignedDriver} from './dispatch-metrics.js';
 import {returnDepot} from './release-return.js';
 
 const clean=v=>String(v??'').normalize('NFKC').trim();
@@ -24,10 +25,11 @@ export function matchPls(rows,orders,actual){
     const a=checks.get(o.id);
     const changed=actual!==null&&(!a||a.day!==o.date||vin(a.vin)!==vin(o.vin)||clean(a.origin)!==clean(o.origin)||clean(a.dest)!==clean(o.destination));
     const ok=a&&!changed;
-    const person=driver(ok?a.driver:o.driver||o.formationSlot?.driver);
+    const record=ok?a:o;
+    const person=assignedDriver(record)?driver(record.driver):'';
     const plate=clean(ok?a.truck:o.vehicleNo);
     const conflict=!!(ok&&(a.plans>1||a.stale||a.decision==='hold'));
-    const entry={person,plate,turn:clean(o.formationSlot?.turn||o.turn),changed,conflict,
+    const entry={person,driverId:clean(record.driverId),plate,turn:clean(o.formationSlot?.turn||o.turn),changed,conflict,
       confirmed:!!(ok&&a.done&&!a.blocked&&!conflict&&person&&plate),
       route:yard(o.origin),dest:clean(o.destination),origin:clean(o.origin)};
     add(byVin,vin(o.vin),entry);
@@ -38,7 +40,7 @@ export function matchPls(rows,orders,actual){
     const proven=legs.filter(o=>o.confirmed),same=legs.filter(o=>tp&&truck(o.plate)===tp);
     const o=legs.length===1?legs[0]:proven.length===1?proven[0]:!proven.length&&same.length===1?same[0]:null;
     const pool=byTp.get(tp)||[];
-    const unique=pool.length&&pool.every(v=>v.person&&!v.changed&&!v.conflict)&&new Set(pool.map(v=>norm(v.plate)+'|'+norm(v.person))).size===1?pool[0]:null;
+    const unique=pool.length&&pool.every(v=>v.person&&!v.changed&&!v.conflict)&&new Set(pool.map(v=>JSON.stringify([norm(v.plate),norm(v.person),v.driverId]))).size===1?pool[0]:null;
     const mismatch=!!(tp&&o&&truck(o.plate).length===4&&truck(o.plate)!==tp);
     const checks=[];
     if(!tp&&!['pending','noApproval'].includes(r.state))checks.push('T/P 확인');
