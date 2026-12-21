@@ -12,7 +12,7 @@ import {changeBadges,dashboardChangeLinks} from '../dispatch-change-view.js';
 import {koreaTime,showRevisionTime,showStartupSheets} from '../../core/workspace-freshness.js';
 import {showQueryProgress} from '../../core/query-progress.js';
 import {createDispatchLedger,carrierAssigned} from '../../core/dispatch-metrics.js';
-import {transportBrand} from '../../core/brand-policy.js';
+import {boardBrand as transportBrand} from '../../core/board-brand.js';
 import { icon, nf, num, dateLabel, addDays, todayStr, round, esc, regionOf, shortDate, confirmBox, toast } from '../../core/utils.js';
 import { state, hasDriver, isCounted, plannedOverlay, clearDemoData, saveSettings, setWorkdate } from '../../core/data.js';
 import { pageHead, kpi, barChart, statTile } from '../components.js';
@@ -74,12 +74,12 @@ function dailyRowsPreview(rows,date){
     <a class="btn btn-sm" data-link href="#/board?date=${esc(date)}">같은 날짜 배차판 전체 보기</a>`;
 }
 
-export const dashboardBrand=transportBrand;
+export const dashboardBrand=r=>{const b=transportBrand(r);return ['MBK','TESLA','VOLVO','POLSTAR','BYD','ZEEKR','KGM','GM','GM 뷰익'].includes(b)?b:'기타';};
 
 export const DASHBOARD_REGIONS=REGIONS;
 export const dashboardRegion=destinationRegion;
 export function dashboardBrandRegions(rows,overlay=new Map(),assignedIds=null){
- const brands=['MBK','TESLA','VOLVO','POLSTAR','BYD','ZEEKR','KGM','GM','기타'].map(name=>({name,regions:Object.fromEntries(DASHBOARD_REGIONS.map(region=>[region,{total:0,allocated:0,pending:0}]))}));
+ const brands=['MBK','TESLA','VOLVO','POLSTAR','BYD','ZEEKR','KGM','GM','GM 뷰익','기타'].map(name=>({name,regions:Object.fromEntries(DASHBOARD_REGIONS.map(region=>[region,{total:0,allocated:0,pending:0}]))}));
  const totals=Object.fromEntries(DASHBOARD_REGIONS.map(region=>[region,{total:0,allocated:0,pending:0}]));
  for(const r of rows.filter(isCounted)){const units=num(r.count)||1,region=dashboardRegion(r),b=brands.find(b=>b.name===dashboardBrand(r)),allocated=assignedIds?assignedIds.has(r.id):hasDriver(r)||carrierAssigned(r)||overlay.has(r.id);for(const cell of [b.regions[region],totals[region]]){cell.total+=units;cell[allocated?'allocated':'pending']+=units;}}
  return {brands,totals};
@@ -190,7 +190,7 @@ export default async function renderDashboard(view,{refreshSummary=false}={}) {
   }));
   const coverage = orders ? (assigned / orders) * 100 : 0;
   const assignedIds=new Set(assignedRows.map(r=>r.id));
-  const brands=['MBK','TESLA','VOLVO','POLSTAR','BYD','ZEEKR','KGM','GM','기타'].map(name=>{
+  const brands=['MBK','TESLA','VOLVO','POLSTAR','BYD','ZEEKR','KGM','GM','GM 뷰익','기타'].map(name=>{
     const entries=counted.filter(r=>dashboardBrand(r)===name);
     const total=entries.reduce((n,r)=>n+(num(r.count)||1),0);
     const allocated=entries.filter(r=>assignedIds.has(r.id)).reduce((n,r)=>n+(num(r.count)||1),0);

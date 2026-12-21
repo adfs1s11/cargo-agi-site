@@ -4,7 +4,7 @@ import {showDayWork,mayReadDayWork} from './day-work.js';
 import {esc,nf,addDays,normalizePlate,openModal,dateLabel} from '../core/utils.js';
 import {REGIONS,destinationRegion} from '../core/destination-regions.js';
 import {loadRegionMappings} from '../core/destination-regions-store.js';
-import {transportBrand} from '../core/brand-policy.js';
+import {boardBrand as transportBrand,boardBrands} from '../core/board-brand.js';
 import {pendingReview,loadDispatchReview} from '../core/dispatch-review.js';
 import {indexDispatchDrivers,assignedDriver,carrierAssigned,createDispatchLedger,dispatchOrigin} from '../core/dispatch-metrics.js';
 import {needsAttention} from '../core/dispatch-changes.js';
@@ -19,7 +19,7 @@ import {yardIndex,yardMatch} from '../core/product-yard.js';
 import {sonaDay,sonaOrder} from '../core/mvms-report.js';
 import {retryWorkspaceRead,requireSameRevision} from '../core/workspace-read-recovery.js';
 
-const brands=['TESLA','MBK','BYD','VOLVO','POLSTAR','GM','ZEEKR','KGM','기타'];
+const brands=boardBrands;
 const units=rows=>rows.reduce((n,r)=>n+Number(r.count),0);
 const href=(page,params={})=>'#/'+page+(Object.keys(params).length?'?'+new URLSearchParams(params):'');
 const link=(url,label)=>'<a href="'+esc(url)+'">'+esc(String(label))+'</a>';
@@ -34,7 +34,7 @@ export function trendChart(rows,date){
  }).join('')+'</nav>';
 }
 export function matrixHtml(rows,assigned,date,focus){
- const matrix=new Map([...brands,'합계'].map(b=>[b,{total:0,assigned:0,cells:new Map()}]));
+ const matrix=new Map([...new Set([...brands,...rows.map(transportBrand)]),'합계'].map(b=>[b,{total:0,assigned:0,cells:new Map()}]));
  for(const row of rows){
   const reg=destinationRegion(row),n=Number(row.count),done=assigned.has(row.id);
   for(const key of [transportBrand(row),'합계']){

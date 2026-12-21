@@ -1,3 +1,4 @@
+import {boardBrand,boardBrands,boardQueryBrand} from '../../core/board-brand.js';
 import {urgentButton,openUrgent} from '../urgent-sms.js';
 import {mailTags,mailTag} from '../../core/mail-tags.js';
 function gmPhase(g){
@@ -24,7 +25,7 @@ import {operatingBadges,operatingLegend} from '../operating-status-view.js';
 import {destinationRegion} from '../../core/destination-regions.js';
 import {regionLoadError} from '../../core/destination-regions-store.js';
 import {dispatchChanges,CHANGE_FILTERS,needsAttention} from '../../core/dispatch-changes.js';
-import {transportBrand,brandSearchText} from '../../core/transport-brands.js';
+import {brandSearchText} from '../../core/transport-brands.js';
 import {changeBadges} from '../dispatch-change-view.js';
 import {createDispatchLedger,dispatchUnits,dispatchOrigin,carrierAssigned} from '../../core/dispatch-metrics.js';
 import {supabaseMode,workspaceProfile,workspaceRpc} from '../../core/supabase-session.js';
@@ -232,7 +233,7 @@ export default async function renderBoard(view, ctx = {}) {
     status: '',
     change:CHANGE_FILTERS.some(([k])=>k===params.get('change'))?params.get('change'):'',
     assign:['effective','attention','deskReview','pendingAll','unassigned','followup','sourceMissing','carrier','assigned','planned','exception','review','duplicate','closed'].includes(params.get('assign'))?params.get('assign'):'',
-    mobileTable:prefs.mobileTable, closing:['sale','purchase','both','open','closed'].includes(params.get('closing'))?params.get('closing'):'', evidence:['yes','no'].includes(params.get('evidence'))?params.get('evidence'):'', origin:params.get('origin')||'', region: params.get('region')||'',brand:params.get('brand')||'',
+    mobileTable:prefs.mobileTable, closing:['sale','purchase','both','open','closed'].includes(params.get('closing'))?params.get('closing'):'', evidence:['yes','no'].includes(params.get('evidence'))?params.get('evidence'):'', origin:params.get('origin')||'', region: params.get('region')||'',brand:boardQueryBrand(params.get('brand'))||params.get('brand')||'',client:params.get('client')||'',
     sort: safeSort(params.get('sort')),
     dir: params.get('dir')==='desc'?'desc':'asc',
     page: 0,
@@ -369,7 +370,7 @@ export default async function renderBoard(view, ctx = {}) {
   }).catch(()=>{if(line.isConnected)line.textContent='안전점검 건수 조회 지연';});}
   const yard=mountBoardYard(boardRoot,yardAccess,undefined,()=>ledger?.summary.counted||[]);
   const boardDay=()=>state.dispatch.find(r=>r.id===ui.selectedId)?.date||ui.to||base;
-  view.querySelector('#urgent-open')?.addEventListener('click',()=>openUrgent({date:boardDay(),brand:ui.brand||''}));
+  view.querySelector('#urgent-open')?.addEventListener('click',()=>openUrgent({date:ui.from||boardDay(),end:ui.to||boardDay(),brand:ui.brand||boardQueryBrand(ui.q),client:ui.client}));
   const showMvms=(day,review=false)=>{
     if(!ledger || day<ui.from || day>ui.to)return toast('배차 조회를 먼저 완료하세요.','warn');
     const slots=new Map();
@@ -478,7 +479,7 @@ export default async function renderBoard(view, ctx = {}) {
     const from=$('#f-from').value,to=$('#f-to').value;
     if(!validDate(from)||!validDate(to)||from>to)return toast('조회 시작일과 종료일을 확인하세요.','warn');
     const dates=relative&&from===rangeStart&&to===base?{follow:relative.mode}:{date:to,from};
-    const params=new URLSearchParams({...dates,view:'manage',sort:ui.sort,dir:ui.dir,closing:ui.closing,evidence:ui.evidence,q:ui.q,assign:ui.assign,change:ui.change,region:ui.region,brand:ui.brand,origin:ui.origin});
+    const params=new URLSearchParams({...dates,view:'manage',sort:ui.sort,dir:ui.dir,closing:ui.closing,evidence:ui.evidence,q:ui.q,assign:ui.assign,change:ui.change,region:ui.region,brand:ui.brand,client:ui.client,origin:ui.origin});
     if(mailOnly)params.set('mail','1');else params.delete('mail');
     history.replaceState(null,'','#/board?'+params);
     renderBoard(view,{...ctx,params,refreshRange:true});
@@ -486,9 +487,15 @@ export default async function renderBoard(view, ctx = {}) {
   $('#f-assign').value=ui.assign;
   const brandFilter=document.createElement('select');
   brandFilter.className='select select-sm';brandFilter.setAttribute('aria-label','브랜드');
-  for(const name of ['','TESLA','MBK','BYD','VOLVO','POLSTAR','GM','ZEEKR','KGM','기타'])brandFilter.add(new Option(name||'전체 브랜드',name));
+  for(const name of ['',...new Set([...boardBrands,...state.dispatch.map(boardBrand)])])brandFilter.add(new Option(name||'전체 브랜드',name));
   brandFilter.value=ui.brand;ui.brand=brandFilter.value;
-  $('#f-region').before(brandFilter);
+  const clientFilter=document.createElement('select');
+  clientFilter.className='select select-sm';clientFilter.setAttribute('aria-label','거래처');
+  clientFilter.add(new Option('전체 거래처',''));
+  for(const c of [...new Set([ui.client,...state.dispatch.map(r=>String(r.customer||'').trim())].filter(Boolean))].sort())clientFilter.add(new Option(c,c));
+  clientFilter.value=ui.client;
+  clientFilter.onchange=()=>{ui.client=clientFilter.value;resetView();};
+  $('#f-region').before(brandFilter,clientFilter);
   if(ui.origin){
     const chip=document.createElement('button');
     chip.dataset.originChip='';chip.type='button';chip.className='btn btn-sm btn-ghost';
@@ -679,7 +686,8 @@ export default async function renderBoard(view, ctx = {}) {
     const tokens = ui.q.trim().toLowerCase().split(/\s+/).filter(Boolean);
     let rows = mailOnly ? period.rows.filter(r=>mailEntries(r).length) : period.rows.slice();
     if(ui.origin)rows=rows.filter(r=>dispatchOrigin(r)===ui.origin);
-    if(ui.brand)rows=rows.filter(r=>transportBrand(r)===ui.brand);
+    if(ui.brand)rows=rows.filter(r=>boardBrand(r)===ui.brand);
+    if(ui.client)rows=rows.filter(r=>String(r.customer||'').trim()===ui.client);
     if(ui.assign==='attention')rows=rows.filter(r=>needsAttention(r,ledger.byId.get(r.id)));
     if(ui.assign==='effective')rows=rows.filter(r=>{const item=ledger.byId.get(r.id);return !item?.duplicate&&['assigned','pending'].includes(item?.kind);});
     if(ui.assign==='deskReview')rows=rows.filter(r=>{const item=ledger.byId.get(r.id);return !item?.duplicate&&((item?.kind==='assigned'&&carrierAssigned(effectiveRow(r)))||(item?.kind==='pending'&&queueReason(r)));});
@@ -701,7 +709,7 @@ export default async function renderBoard(view, ctx = {}) {
     if (ui.region) rows = rows.filter((r) => (destinationRegion(r)) === ui.region);
     if(tokens.length)rows=rows.filter(r=>{
       const effective=effectiveRow(r);
-      const text=[r.customer,orderCustomer(r.customer),r.destination,r.vin,effective.driver,effective.vehicleNo,r.model,r.origin,r.brand,transportBrand(r),brandSearchText(r)].filter(Boolean).join(' ').toLowerCase();
+      const text=[r.customer,orderCustomer(r.customer),r.destination,r.vin,effective.driver,effective.vehicleNo,r.model,r.origin,r.brand,boardBrand(r),boardBrand(r)==='GM 뷰익'?'GM BUICK':'',brandSearchText(r)].filter(Boolean).join(' ').toLowerCase();
       return matchMany(text, ui.q);
     });
     const positions=ui.sort==='yard'?new Map(rows.map(r=>[r.id,yard.position(r)])):null;
@@ -868,7 +876,7 @@ export default async function renderBoard(view, ctx = {}) {
 
     switch (k) {
       case 'date': return `<td class="nowrap ${COLS[k].sticky ? 'sticky-col' : ''}" ${COLS[k].sticky ? `data-fixed-column="${k}"` : ''}><div class="t-title num">${shortDate(r.date)}</div>${r.arrivalDate?`<div class="tiny muted">도착 ${esc(r.arrivalDate)}</div>`:''}<div class="tiny muted">${esc(r.sheet || '')}</div></td>`;
-      case 'customer': return `<td class="${COLS[k].sticky ? 'sticky-col' : ''}" ${COLS[k].sticky ? `data-fixed-column="${k}"` : ''}><div class="t-title ellipsis layout-max-width-146px-a74ab3">${hl(orderCustomer(r.customer) || '-', ui.q)}</div><div class="tiny muted">${esc(brandOf(r)==='지커'?'지커':r.brand || brandOf(r))}</div></td>`;
+      case 'customer': return `<td class="${COLS[k].sticky ? 'sticky-col' : ''}" ${COLS[k].sticky ? `data-fixed-column="${k}"` : ''}><div class="t-title ellipsis layout-max-width-146px-a74ab3">${hl(orderCustomer(r.customer) || '-', ui.q)}</div><div class="tiny muted">${esc(boardBrand(r)==='GM 뷰익'||boardBrand(r)==='GM'?boardBrand(r):brandOf(r)==='지커'?'지커':r.brand || brandOf(r))}</div></td>`;
       case 'route': return `<td title="${esc([r.origin,r.destination].join(' → '))}"><div class="muted">${hl(r.origin||'-',ui.q)}</div><b>→ ${hl(r.destination||'-',ui.q)}</b></td>`;
       case 'yard': return '<td>'+yard.slot(r)+'</td>';
       case 'vehicle': return `<td title="${esc([r.model,r.vin].filter(Boolean).join(' · '))}"><div class="small ellipsis layout-max-width-180px-ce4214">${esc(r.model || '-')}</div><div class="tiny muted mono ellipsis layout-max-width-180px-ce4214">${hl(r.vin || '', ui.q)}</div></td>`;
@@ -954,11 +962,11 @@ export default async function renderBoard(view, ctx = {}) {
       $('#tbody').innerHTML=`<tr><td colspan="${ui.cols.size+1}"><div class="empty"><h4>${mailOnly&&mailCount===null?(mailError?'메일 조회 지연 · 상단의 다시 확인을 눌러 주세요.':'메일 특이사항을 대조하는 중입니다…'):mailOnly&&!mailCount?'조회 기간에 메일 특이사항이 연결된 배차가 없습니다.':waitingReview?(reviewUnavailable?'구글시트 원본 대조 실패 · 배차 조회를 다시 눌러 주세요.':'구글시트 원본 대조 중…'):waiting?'마감 상태를 아직 확인하지 못했습니다':'조건에 맞는 배차가 없습니다. 기간과 검색어를 확인하세요.'}</h4><button class="btn btn-primary" id="board-reset">필터 초기화</button> ${ui.q||vinBatch?'<button class="btn" id="board-relax-search">검색어 지우기</button>':''}</div></td></tr>`;
       $('#board-reset').onclick=()=>{
         mailOnly=false;ui.selected.clear();clearBatch();
-        for(const key of ['q','change','assign','region','brand','origin','status','closing','evidence'])ui[key]='';
-        for(const el of [searchBox,brandFilter,$('#f-assign'),$('#f-region'),$('#f-close'),$('#f-evidence')])el.value='';
+        for(const key of ['q','change','assign','region','brand','client','origin','status','closing','evidence'])ui[key]='';
+        for(const el of [searchBox,brandFilter,clientFilter,$('#f-assign'),$('#f-region'),$('#f-close'),$('#f-evidence')])el.value='';
         view.querySelector('[data-origin-chip]')?.remove();
         const url=new URLSearchParams(location.hash.split('?')[1]);
-        for(const k of ['q','change','assign','region','brand','origin','status','closing','evidence'])url.delete(k);
+        for(const k of ['q','change','assign','region','brand','client','origin','status','closing','evidence'])url.delete(k);
         url.delete('mail');history.replaceState(null,'','#/board?'+url);resetView();
       };
       const relax=$('#board-relax-search');if(relax)relax.onclick=()=>{clearBatch();searchBox.value=ui.q='';resetView();};
@@ -1030,7 +1038,7 @@ export default async function renderBoard(view, ctx = {}) {
     return `
       <div class="side-head">
         <div data-ui-layout="layout-flex-1-286372">
-          <div class="row layout-gap-6px-3f0497"><span class="badge ${meta.cls}">${meta.label}</span><span class="tag">${esc(brandOf(r)==='지커'?'지커':r.brand || brandOf(r))}</span><span class="tag">${esc(destinationRegion(r))}</span></div>
+          <div class="row layout-gap-6px-3f0497"><span class="badge ${meta.cls}">${meta.label}</span><span class="tag">${esc(boardBrand(r)==='GM 뷰익'||boardBrand(r)==='GM'?boardBrand(r):brandOf(r)==='지커'?'지커':r.brand || brandOf(r))}</span><span class="tag">${esc(destinationRegion(r))}</span></div>
           <h3 data-ui-layout="layout-font-size-17px-fef184">${esc(orderCustomer(r.customer) || '거래처 미상')}</h3>
           <div class="small muted">${dateLabel(r.date, true)} · ${esc(r.origin || '-')} → ${esc(r.destination || '-')}</div>
         </div>
