@@ -3,7 +3,7 @@ import {workspaceRpc,workspaceProfile} from '../core/supabase-session.js';
 import {directoryOrder} from '../core/directory-sort.js';
 
 const rpc=p=>workspaceRpc('mm_truck_dispatch',{p},{timeoutMs:15000});
-const time=s=>s?new Date(s).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}):'';
+const time=s=>s?new Date(s).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}):'';
 const driverName=d=>d?d.name+' · '+d.last+(d.active?'':' (중지)'):'미배정';
 const admin=()=>workspaceProfile()?.role==='admin';
 
@@ -34,16 +34,16 @@ function changeBl(r,load){
 
 export function truckDesk(view,reload){
  const trigger=view.querySelector('[data-crew-accounts]');
- let canIssue=false,drivers=[],roster=new Map(),runs=new Map(),available=false;
+ let motion=false,canIssue=false,drivers=[],roster=new Map(),runs=new Map(),available=false;
  const status=view.querySelector('[data-crew-note]');
  async function refresh(){
   available=false;canIssue=false;if(trigger)trigger.hidden=true;
   try{
    const data=await rpc({action:'list'});
    drivers=directoryOrder(data.drivers,d=>d.name,d=>d.last);roster=new Map(drivers.map(d=>[d.id,d]));runs=new Map(data.runs.map(r=>[r.truck,r]));
-   available=true;canIssue=admin()||data.canIssue===true;
+   motion=data.motion===true;available=true;canIssue=admin()||data.canIssue===true;
    if(trigger)trigger.hidden=!canIssue;
-   status.textContent='사전 배정은 선택 사항입니다. 입항 목록의 차량을 촬영해 출발을 확정한 기사가 실제 운송 기사로 기록됩니다. 직원 단계 체크는 별도로 관리합니다.';
+   status.textContent=motion?'입항 등록 차량은 공동 배차입니다. 실제 적재한 기사가 바코드로 보고하거나 담당자가 차량을 선택해 출발을 체크하세요. 실제 도착 후 도착 확인을 저장하세요.':'운행 기록 기능을 준비 중입니다.';
   }catch{status.textContent='기사 배정·보고 조회 지연 · 새로고침해 주세요.';}
  }
  function accounts(){
@@ -74,23 +74,47 @@ export function truckDesk(view,reload){
     });
    }});
  }
- function assign(row){
-  const run=runs.get(row.id),current=roster.get(run?.driver);
-  if(!available)return toast('새로고침 후 시도하세요.','error');
-  formDialog('상용트럭 기사 배정',row.vin+' · '+driverName(current),
-   `<label>기사명 · 휴대폰 끝자리<select class="select" name="driver" required><option value="">전용 계정 선택</option>${drivers.filter(d=>d.active&&d.id!==run?.driver&&d.name!=='테스트'&&!d.name.endsWith('(상용 테스트)')).map(d=>`<option value="${esc(d.id)}">${esc(driverName(d))}</option>`).join('')}${run?'<option value="remove">배정 해제</option>':''}</select></label><p>사전 배정한 기사에게 차대번호와 구간이 표시됩니다. 현장에서 다른 기사가 촬영 후 출발을 확정하면 실제 기사로 변경하고 이력을 남깁니다.</p>`,
-   f=>row.vin+' · '+(f.driver==='remove'?'배정을 해제할까요?':driverName(roster.get(f.driver))+' 기사에게 배정할까요?'),
-   f=>({action:f.driver==='remove'?'unassign':'assign',truck:row.id,revision:row.revision,run:run?.rev,driver:f.driver==='remove'?null:f.driver}),reload);
+ function details(row){
+  const run=runs.get(row.id),s=row.stages||{};
+  const start=run?.start||s.운송?.recordedAt,end=run?.end||s.도착?.recordedAt;
+  const name=run?.start?roster.get(run.driver)?.name:'';
+  const waiting=!s.도착&&!s.운송&&!start&&!end;
+  const moving=!s.도착&&!end&&!!(start||(s.운송&&!s.운송.skipped));
+  const unknown=!run?.start&&s.운송?.reason==='담당자 확인'&&s.운송.recordedAt;
+  const label=s.도착?.skipped?'도착 생략':s.도착||end?'도착 완료':moving?'운송 중':waiting?'공동 배차':'운송 생략';
+  return {label,run,start,end,name,waiting,moving,unknown};
+ }
+ function report(action,chosen){
+  if(!available||!motion)return toast('운행 기록을 새로고침하세요.','error');
+  if(!chosen.length||chosen.length>500)return toast('처리할 차량을 1~500대 선택하세요.');
+  const title={depart:'출발 체크',arrive:'도착 확인',identify:'실기사 기록'}[action];
+  const state={depart:'waiting',arrive:'moving',identify:'unknown'}[action];
+  const blocked=chosen.filter(r=>!details(r)[state]);
+  if(blocked.length)return toast(blocked.length+'대는 '+title+' 대상이 아닙니다. 선택을 확인하세요.','error');
+  const items=chosen.map(r=>({id:r.id,revision:r.revision,run:runs.get(r.id)?.rev||null}));
+  const hint=action==='depart'?'실제 출발한 차량만 체크하세요. 저장 시각부터 운송 중으로 표시합니다. 기사가 다르면 나누어 저장하거나 실기사 기록을 나중에 추가하세요.':
+    action==='arrive'?'실제 도착한 차량만 확인하세요. 저장 시각이 도착 시각으로 기록됩니다.':'출발 시각을 유지하고 실제로 운송한 기사만 기록합니다.';
+  const people=drivers.filter(d=>d.active&&d.name!=='테스트'&&!d.name.endsWith('(상용 테스트)'));
+  const picker=action==='arrive'?'':`<label>실제 운송 기사<select class="select" name="driver" ${action==='identify'?'required':''}><option value="">${action==='identify'?'기사 선택':'미확인 · 나중에 기록'}</option>${people.map(d=>'<option value="'+esc(d.id)+'">'+esc(driverName(d))+'</option>').join('')}</select></label>`;
+  const summary=chosen.map(r=>'<li>'+esc(r.vin)+' · '+esc(r.destination||'도착지 미입력')+' '+esc(details(r).name)+'</li>').join('');
+  formDialog(title+' · '+chosen.length+'대',hint,picker+'<ol class="table-scroll">'+summary+'</ol>',
+   f=>chosen.length+'대 · '+(f.driver?driverName(roster.get(f.driver))+' · ':'')+title+' 내역을 저장할까요?',
+   f=>({action,rows:items,...(f.driver?{driver:f.driver}:{})}),reload);
  }
  view.querySelector('[data-crew-accounts]')?.addEventListener('click',accounts);
- return {refresh,cell(row){
-  if(!available)return '조회 미확인';
-  const run=runs.get(row.id);
-  const lock=run?.start||row.stages?.운송||row.stages?.도착;
-  const who=run?(run.start?'실운송 · ':'사전 배정 · ')+driverName(roster.get(run.driver)):lock?'기사 보고 없음':'현장 상차 대기';
-  return `${esc(who)}${run?.start?'<br>출발 '+time(run.start):''}${run?.end?'<br>도착 '+time(run.end):''}${lock?'':`<br><button class="btn btn-sm" data-crew="${esc(row.id)}">${run?'배정 변경':'사전 배정'}</button>`}`;
+ return {refresh,report,details,cell(row){
+  if(!available)return '보고 조회 미확인';
+  const d=details(row);
+  const source=s=>s?.recordedAt&&s.reason==='담당자 확인'?'담당자 확인':'기사 보고';
+  const action=d.waiting?'depart':d.moving?'arrive':'';
+  const btn=(a,label)=>motion?`<button class="btn btn-sm" data-trip="${a}" data-truck="${esc(row.id)}">${label}</button>`:'';
+  return '<strong>'+esc(d.label)+'</strong>'+(d.name?' · '+esc(d.name):d.unknown?' · 기사 미확인':'')+
+   (d.start?'<br>출발 '+time(d.start)+' · '+source(row.stages?.운송):'')+
+   (d.end?'<br>도착 '+time(d.end)+' · '+source(row.stages?.도착):'')+
+   (action?'<br>'+btn(action,d.waiting?'출발 체크':'도착 확인'):'')+
+   (d.unknown?' '+btn('identify','실기사 기록'):'');
  },bind(rows){
-  view.querySelectorAll('[data-crew]').forEach(b=>b.onclick=()=>assign(rows.find(r=>r.id===b.dataset.crew)));
+  view.querySelectorAll('[data-trip]').forEach(b=>b.onclick=()=>report(b.dataset.trip,[rows.find(r=>r.id===b.dataset.truck)]));
   view.querySelectorAll('[data-bl-edit]').forEach(b=>b.onclick=()=>changeBl(rows.find(r=>r.id===b.dataset.blEdit),reload));
  }};
 }
