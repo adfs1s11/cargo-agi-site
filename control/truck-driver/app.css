@@ -23,3 +23,13 @@ small{font-size:13px;color:#436079}span{border-radius:7px;padding:5px 8px;font-s
 summary{cursor:pointer;color:#165e93;font-weight:700;padding:12px 0}
 details{margin:16px 0}#scan{min-height:56px;font-size:18px}
 .match #cancel-preview{color:#284b60;background:transparent;border:1px solid #a1b9c0;margin-top:8px}
+.arrivals{margin:12px 0 18px}
+.arrivals>p{font-size:14px;background:white;padding:12px;border-radius:10px}
+.arrivals .row button{font-size:14px;padding:7px 10px}
+.moving{border:2px solid #14768b;padding:15px}
+.confirm-trip{margin-top:12px;background:#edf7fb;border-radius:10px;padding:12px;overflow-wrap:anywhere}
+.decision{display:grid;grid-template-columns:1fr 2fr;gap:8px}
+.decision button{padding:9px 5px}
+#status.saved{background:#e1f7ec;color:#07533e;border-color:#6dba9c}
+#status:not(:empty){z-index:2}
+@media(max-width:370px){h1{font-size:19px}.vin{letter-spacing:0}.arrivals h2{font-size:16px}}
