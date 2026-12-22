@@ -6,7 +6,7 @@ import {brandSearchText} from '../core/transport-brands.js';
 import {driverDisplayName} from '../core/driver-master.js';
 import {openProductYard,readYard} from './product-yard.js';
 import {yardIndex,yardMatch} from '../core/product-yard.js';
-import {loadDispatchReview,reviewNotice} from '../core/dispatch-review.js';
+import {separatedOrder,loadDispatchReview,reviewNotice} from '../core/dispatch-review.js';
 import {addDays,esc,nf} from '../core/utils.js';
 import {retryWorkspaceRead} from '../core/workspace-read-recovery.js';
 import {readServerPeriod} from '../core/supabase-cloud.js';
@@ -133,6 +133,12 @@ export function renderDailyBoard(view,date,params=new URLSearchParams()){
      if(!root.isConnected)return;
      orderCustomer=await readOrderNames(workspaceProfile(),workspaceRpc);
      if(!root.isConnected)return;
+     const excluded=period.records.dispatch.filter(r=>separatedOrder(r,reviews)).length;
+     if(excluded){
+       const link=document.createElement('a');link.className='btn';link.textContent='원본 대조 제외 '+excluded+'건 보기';
+       link.href='#/board?view=manage&from='+date+'&to='+date+'&assign=sourceMissing&date='+date;
+       el('[data-progress]').after(link);
+     }
      items=reportRows(period.records.dispatch,masters.assignments,masters.drivers,[],reviews);
      ready=true;draw();void refreshRegions();if(yardAccess)void refreshYards([date]);
    }catch(e){

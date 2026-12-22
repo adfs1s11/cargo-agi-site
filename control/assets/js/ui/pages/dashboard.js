@@ -1,6 +1,6 @@
 import {orderCustomer} from '../../core/billing-names.js';
 import {retryDashboardRead} from '../../core/workspace-read-recovery.js';
-import {loadDispatchReview,pendingReview} from '../../core/dispatch-review.js';
+import {separatedOrder,loadDispatchReview,pendingReview} from '../../core/dispatch-review.js';
 import {brandTable,financePanel,loadFinanceTrend} from '../dashboard-performance.js';
 import {periodView} from '../../core/operating-status.js';
 import {loadClosingStatus} from '../../core/closing-status.js';
@@ -152,21 +152,22 @@ export default async function renderDashboard(view,{refreshSummary=false}={}) {
     }finally{tracker.stop();}
   }
   const availableDates=dayOnly?canonical.trend.filter(r=>r.rawRecords>0).map(r=>r.date).reverse():[...new Set(state.dispatch.map(r=>r.date).filter(Boolean))].sort().reverse();
-  const dailyView=periodView(data,date,date),rows=dailyView.rows;
+  const reviewBasis=await loadDispatchReview(date,date);
+  const separated=data.dispatch.some(r=>r.date===date&&separatedOrder(r,reviewBasis));
+  const dailyView=periodView(separated?{...data,dispatch:data.dispatch.filter(r=>!separatedOrder(r,reviewBasis))}:data,date,date),rows=dailyView.rows;
   const sourceTimes=[...rows.map(r=>r.sourceAssignmentRefreshedAt),...state.imports.filter(i=>i.source==='googleSheet'&&((i.dates||[]).includes(date)||(i.checkedFrom&&i.checkedFrom<=date&&i.checkedTo>=date))).map(i=>i.importedAt)].filter(Boolean).sort();
   const sourceChecked=[canonical?.ledger.sourceChecked,...sourceTimes].filter(v=>Number.isFinite(Date.parse(v))).sort((a,b)=>Date.parse(b)-Date.parse(a))[0];
   const options={assignments:state.assignments,drivers:state.drivers};
-  const metrics=canonicalMetrics||dailyView.ledger.summary;
+  const metrics=separated?dailyView.ledger.summary:(canonicalMetrics||dailyView.ledger.summary);
   const counted=metrics.counted;
   const overlay = plannedOverlay(date);
   const orders = counted.reduce((s, r) => s + (num(r.count) || 1), 0);
   const assignedRows=metrics.assigned;
   const assigned = assignedRows.reduce((s, r) => s + (num(r.count) || 1), 0);
   const carrierUnits=assignedRows.filter(carrierAssigned).reduce((n,r)=>n+num(r.count),0);
-  const reviewBasis=await loadDispatchReview(date,date);
   const unassignedRows=metrics.pending.filter(r=>!pendingReview(r,reviewBasis));
   const followup=metrics.pending.filter(r=>pendingReview(r,reviewBasis)).reduce((n,r)=>n+Number(r.count),0);
-  const changes=canonical?.changes||summarizeDispatchChanges(rows,unassignedRows);
+  const changes=(!separated&&canonical?.changes)||summarizeDispatchChanges(rows,unassignedRows);
   const unassigned = unassignedRows.reduce((s, r) => s + (num(r.count) || 1), 0);
   const plannedCount = counted.filter(r=>r.confirmedPlanId).reduce((s, r) => s + (num(r.count) || 1), 0);
   const driverLoads = new Map();
@@ -201,7 +202,7 @@ export default async function renderDashboard(view,{refreshSummary=false}={}) {
   const regionCell=c=>`<b>${nf(c.total)}대</b>${c.total?`<div class="tiny muted">배정 ${nf(c.allocated)} · <span class="${c.pending?'text-amber':''}">배정 미확정 ${nf(c.pending)}</span></div>`:''}`;
 
   const recentDays = Array.from({ length: 14 }, (_, i) => addDays(date, i - 13));
-  const trend = canonical?canonical.trend.map(r=>({label:shortDate(r.date),value:r.units,dim:r.date!==date})):recentDays.map((d) => {
+  const trend = canonical?canonical.trend.map(r=>({label:shortDate(r.date),value:r.date===date?orders:r.units,dim:r.date!==date})):recentDays.map((d) => {
     const rs = state.dispatch.filter((r) => r.date === d && isCounted(r));
     return { label: shortDate(d), value:createDispatchLedger(rs,{assignments:state.assignments,drivers:state.drivers}).summary.units, dim:d!==date };
   });

@@ -2,6 +2,11 @@ import {assignedDriver,carrierAssigned,dispatchMemo,providerOnly} from './dispat
 import {norm} from './utils.js';
 import {workspaceRpc,supabaseMode} from './supabase-session.js';
 
+export function separatedOrder(row,reviews){
+ const basis=reviews?.[row.date],reason=basis?.separate?.[row.id];
+ if(row.date<'2026-12-23'||!['sourceMissing','routeChanged'].includes(reason)||row.confirmedPlanId||row.departedAt||row.arrivedAt||row.completedAt||Date.parse(row.updatedAt)>Date.parse(basis.at))return '';
+ return reason;
+}
 export const reviewLabels={
  sourceMissing:'원본에서 빠짐 · 운송 여부 확인',
  routeChanged:'원본 운송정보 변경 · 대조 필요',

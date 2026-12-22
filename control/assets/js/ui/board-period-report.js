@@ -2,7 +2,7 @@ import {listOrder} from './column-order.js';
 import {matchMany} from '../core/multi-search.js';
 import {driverExportFields} from '../core/driver-master.js';
 import {orderCustomer,readOrderNames} from '../core/billing-names.js';
-import {loadDispatchReview,pendingReview,reviewLabels,reviewNotice} from '../core/dispatch-review.js';
+import {separatedOrder,loadDispatchReview,pendingReview,reviewLabels,reviewNotice} from '../core/dispatch-review.js';
 import {isZeekr} from '../core/brand-policy.js';
 import {brandOf, esc, exportXlsx, nf, norm} from '../core/utils.js';
 import {state} from '../core/data.js';
@@ -43,7 +43,7 @@ function ledgerRows(records,assignments,drivers,source,reviews){
   });
 }
 export function reportRows(dispatch, assignments, drivers, history=[], reviews={}) {
-  const items=ledgerRows(dispatch,assignments,drivers,'운영 배차',reviews);
+  const items=ledgerRows(dispatch.filter(r=>!separatedOrder(r,reviews)),assignments,drivers,'운영 배차',reviews);
   if(history.length){
     const operationalKeys=new Set(dispatch.map(transportKey).filter(Boolean));
     const operationalRoutes=new Set(dispatch.map(transportRouteKey).filter(Boolean));
