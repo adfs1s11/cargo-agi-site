@@ -58,16 +58,6 @@ export function sonaClocks(sync,snap,now=Date.now(),day=kstInput(now).slice(0,10
   return {clocks,warnings,attention:current.stale||(!direct&&warnings.length>0)};
 }
 
-function nextReadAt(now){
-  const start=kstStart(now);
-  for(let m=360;m<=1020;m+=30){
-    for(const offset of (m%60?[1,6]:[1,6,16])){
-      const t=start+(m+offset)*minute;
-      if(t>now)return t;
-    }
-  }
-  return start+(1440+361)*minute;
-}
 const cell=value=>esc(value||'—');
 function lines(values){return values.filter(Boolean).map(esc).join('<br>')||'—';}
 function showReturns(root,rows){
@@ -108,7 +98,7 @@ export function openMvms(day,orders,onUpdate=()=>{},review=false){
   const body='<div class="toolbar"><button type="button" class="btn btn-primary" data-reload>최신 출고자료 조회</button><a class="btn" data-sona-link target="_blank" rel="noreferrer noopener" href="'+reportUrl+'">SONA 출고 리포트 열기</a><button type="button" class="btn btn-ghost" data-sync>구글시트 다시 확인</button></div>'+
     '<div class="row"><label class="check"><input type="checkbox" data-sona-local> 이 PC에서 SONA 자동 로그인 사용</label> <a data-sona-web hidden target="_blank" rel="noreferrer noopener" href="'+reportUrl+'">일반 창으로 열기</a></div>'+
     '<p data-sona-help class="small muted" hidden>전용 연결 프로그램을 설치한 PC에서만 사용하세요. 열기 요청을 허용하면 선택일로 조회합니다. 창이 열리지 않으면 일반 창을 이용하세요.</p>'+
-    '<p data-summary aria-live="polite"></p><p role="status" data-msg></p><p data-clocks class="small"></p><p data-health role="status"></p><div data-recovery hidden><button type="button" data-rescue class="btn btn-primary">최신 엑셀로 복구</button></div><p class="small">당일 SONA 수집 예정 · 매일 06:00~17:00, 30분 간격 (한국시간). 최신 출고자료 조회는 관제에 저장된 보고서를 불러옵니다. 원본 조회 후 45분이 지나면 현재 미확인으로 표시합니다.<br>딜러도착일 기준으로 반출일이 비어 있으면 미출고입니다. 배차판은 직접 입력한 위치를 우선하고, SONA 위치는 지역 / 위치 / 번호 순서로 표시합니다.</p><div class="toolbar" data-filters></div><div data-table class="scroll-x"></div>'+
+    '<p data-summary aria-live="polite"></p><p role="status" data-msg></p><p data-clocks class="small"></p><p data-health role="status"></p><div data-recovery hidden><button type="button" data-rescue class="btn btn-primary">최신 엑셀로 복구</button></div><p class="small">당일 SONA 수집 예정 · 매일 06:00~17:00 (한국시간). 미출고가 있으면 5분마다, 전부 출고되면 30분마다 수집합니다. 오늘 자료는 이 탭을 보는 동안 1분마다 다시 읽습니다. 최신 출고자료 조회는 관제에 저장된 보고서를 불러옵니다. 원본 조회 후 45분이 지나면 현재 미확인으로 표시합니다.<br>딜러도착일 기준으로 반출일이 비어 있으면 미출고입니다. 배차판은 직접 입력한 위치를 우선하고, SONA 위치는 지역 / 위치 / 번호 순서로 표시합니다.</p><div class="toolbar" data-filters></div><div data-table class="scroll-x"></div>'+
     '<details data-audit><summary>전체 배차 대조 및 변경 내역</summary><div data-audit-body></div></details>'+
     '<details data-restore><summary>최신 출고 리포트 등록</summary><p>SONA에서 딜러도착일 시작·종료를 '+esc(day)+'로 맞추고 출고유무와 그 외 조건을 전체로 조회한 뒤 엑셀을 내려받으세요. 반출일이 비어 있으면 미출고로 표시합니다.</p>'+
     '<label>SONA 엑셀 <input data-file type="file" accept=".xls,.xlsx"></label> <label>원본 조회 시각 (한국시간) <input data-time type="datetime-local"></label>'+
@@ -208,10 +198,19 @@ export function openMvms(day,orders,onUpdate=()=>{},review=false){
       snap=s;locations=y.rows;yardFailed=!!y.failed;
       if(!yardFailed)onUpdate(day,snap,locations);
     }
-    async function reload(){
+    async function reload(auto=false){
       if(busy)return;busy=true;controls();say('출고 자료 조회 중…');
       try{
+        const before=snap,oldLocations=locations,oldFailed=yardFailed;
         await readLatest();if(closed)return;
+        if(auto===true){
+          if(before) {
+            const list=q('[data-table]'),left=list.scrollLeft,top=list.scrollTop;
+            if(oldFailed===yardFailed&&JSON.stringify(oldLocations)===JSON.stringify(locations)&&before.at===snap.at&&before.source===snap.source&&before.revision===snap.revision&&JSON.stringify(before.rows)===JSON.stringify(snap.rows))paintClocks();
+            else {paint();list.scrollLeft=left;list.scrollTop=top;}
+            say('');return;
+          }
+        }
         plan=null;q('[data-all]').checked=false;q('[data-preview]').textContent='';q('[data-file]').value='';
         paint();say('');
       }catch(e){if(snap)paint();say('저장 자료 조회 실패 · '+(snap?.at?'마지막 확인 자료를 표시합니다. ':'')+'다시 조회하세요. '+e.message);}
@@ -264,16 +263,17 @@ export function openMvms(day,orders,onUpdate=()=>{},review=false){
         plan=null;q('[data-preview]').textContent='';q('[data-file]').value='';q('[data-all]').checked=false;restore.open=false;paint();say(snap.source==='sheet'?'최신 구글시트가 우선 표시됩니다.':'출고 자료를 반영했습니다.');
       }catch(e){say(e.message);}finally{busy=false;controls();}
     };
-    let nextRead=nextReadAt(Date.now());
-    function scheduledRead(){
+    let lastRead=Date.now();
+    function scheduledRead(fromTimer=false){
       if(!el.isConnected){stopRefresh();return;}
       if(benz.hidden||document.hidden||busy)return;
       if(snap&&shownStale!==sonaFreshness(day,snap).stale)paint();else paintClocks();
-      if(q('[data-file]').files.length||Date.now()<nextRead)return;
-      nextRead=nextReadAt(Date.now());
-      reload();
+      if(q('[data-file]').files.length||plan||day!==kstInput(Date.now()).slice(0,10))return;
+      if(fromTimer!==true&&Date.now()-lastRead<55000)return;
+      lastRead=Date.now();
+      reload(true);
     }
-    const timer=setInterval(scheduledRead,60000);
+    const timer=setInterval(()=>scheduledRead(true),60000);
     document.addEventListener('visibilitychange',scheduledRead);
     window.addEventListener('hashchange',close,{once:true});
     stopRefresh=()=>{ph?.stop();plsView?.stop();window.removeEventListener('hashchange',close);closed=true;clearInterval(timer);document.removeEventListener('visibilitychange',scheduledRead);};
