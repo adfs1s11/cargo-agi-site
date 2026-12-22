@@ -70,10 +70,11 @@ export function openKgmGrid(view,data,day,save,reload,options={}){
   if(patch[id]?.fields?.destination!==undefined)row.stop=stops.get(row.destination.trim());
   return row;
  };
- const locationLabel=row=>{
+ function locationBadge(row){
   const loc=placement(row,data.planning),seq=destinationSequence(row);
-  return loc.zone+' · '+(seq?'도착지 '+seq+'번':data.fallback?'순번 조회 실패':'순번 미확인')+(loc.conflict?' · 코드 확인':'');
- };
+  const label=loc.zone+' · '+(seq?'도착지 '+seq+'번':data.fallback?'순번 조회 실패':'순번 미확인')+(loc.conflict?' · 코드 확인':'');
+  return '<small class="kgm-geo'+(loc.conflict?' kg-code-conflict':'')+'" title="'+esc(label)+'" aria-label="'+esc(label)+'">'+(seq?'#'+seq:data.fallback?'조회 실패':'순번 미확인')+'</small>';
+ }
  const free=id=>freeOrder(base.get(id))&&editable(id);
  const visible=()=>ids.filter(id=>{
   const r=rowFor(id),st=stateField.value;
@@ -115,8 +116,26 @@ export function openKgmGrid(view,data,day,save,reload,options={}){
   const index=new Map(ids.map((id,i)=>[id,i+1]));
   find('tbody').innerHTML=matched.slice(page*KGM_PAGE_SIZE,(page+1)*KGM_PAGE_SIZE).map(id=>{
    const r=base.get(id),op=patch[id]?.op,can=editable(id),stage=({cancel:'취소 예정',resume:'해제 예정',remove:'삭제 예정'})[op]||KGM_STATUS[actualStage(r)]||'';
-   const code=esc(locationLabel(rowFor(id)));
-   return '<tr data-id="'+esc(id)+'" class="'+bandClass(bands.get(id))+(op?' kg-touched':'')+'"><td><input type="checkbox" aria-label="'+index.get(id)+'행 선택" '+(checks.has(id)?'checked':'')+'></td><td draggable="true" tabindex="0" data-handle title="드래그 또는 붙여넣을 행 지정">'+index.get(id)+'</td><td>'+bandLabel(bands.get(id))+esc(r.source?.carriedTo?'이월 → '+r.source.carriedTo:r.draft?'편성 대기':stage)+(r.turn?' · '+Number(r.turn)+'회전':'')+'<br>'+esc([r.assignment?.driverName||r.sourceDriver,r.assignment?.tp||r.sourceTp].filter(Boolean).join(' / '))+'</td><td><span class="kg-model" title="'+esc(r.model)+'">'+esc(r.model)+'</span> <b>'+esc(r.chassis)+'</b><small class="kgm-geo">'+code+'</small></td>'+layout.order().map(j=>{const [k,name]=cols[j];return '<td data-cell="'+j+'" '+(layout.hidden(j)?'hidden ':'')+(j===0?releaseCell(r,day,true):'>')+'<input data-col="'+j+'" aria-label="'+index.get(id)+'행 '+name+'" value="'+esc(value(id,k))+'" '+(can?'':'readonly')+' class="'+(patch[id]?.fields?.[k]!==undefined?'kg-changed':'')+'"></td>';}).join('')+'</tr>';
+   const status=r.source?.carriedTo?'이월 → '+r.source.carriedTo:r.draft?'편성 대기':stage;
+   const shortStatus=status==='배차 확정'?'확정':status==='배송 완료'?'완료':status;
+   const driver=r.assignment?.driverName||r.sourceDriver,tp=r.assignment?.tp||r.sourceTp;
+   const trip=r.turn?Number(r.turn)+'회전':'';
+   const crew=[driver,tp].filter(Boolean).join(' / ');
+   const full=[status,trip,crew].filter(Boolean).join(' · ');
+   const cells=layout.order().map(j=>{
+    const [k,name]=cols[j];
+    const label=index.get(id)+'행 '+name;
+    const display=value(id,k).replace(/[\r\n]+/g,' ');
+    const input='<input data-col="'+j+'" aria-label="'+label+'" value="'+esc(display)+'" '+(can?'':'readonly')+' class="'+(patch[id]?.fields?.[k]!==undefined?'kg-changed':'')+'">';
+    const content=k==='destination'?'<div class="kg-stop-line">'+locationBadge(rowFor(id))+input+'</div>':input;
+    return '<td data-cell="'+j+'" '+(layout.hidden(j)?'hidden ':'')+(k==='releaseTime'?releaseCell(r,day,true):'>')+content+'</td>';
+   });
+   return '<tr data-id="'+esc(id)+'" class="'+bandClass(bands.get(id))+(op?' kg-touched':'')+'">'+
+    '<td><input type="checkbox" aria-label="'+index.get(id)+'행 선택" '+(checks.has(id)?'checked':'')+'></td>'+
+    '<td draggable="true" tabindex="0" data-handle title="드래그 또는 붙여넣을 행 지정">'+index.get(id)+'</td>'+
+    '<td title="'+esc(full)+'"><div class="kg-crew-line">'+bandLabel(bands.get(id))+'<span class="kg-stage">'+esc(shortStatus)+'</span><b>'+esc(driver||'')+'</b><span class="kg-tp">'+esc(tp||'')+'</span><small>'+esc(trip)+'</small></div></td>'+
+    '<td title="'+esc([r.model,r.chassis].join(' · '))+'"><div class="kg-car-line"><span class="kg-model">'+esc(r.model)+'</span><b>'+esc(r.chassis)+'</b></div></td>'+
+    cells.join('')+'</tr>';
   }).join('');
   find('[data-removed]').innerHTML=[...removed.values()].map(r=>'<div>'+esc([r.model,r.chassis,r.destination].join(' · '))+' <button type="button" class="btn btn-sm" data-restore="'+esc(r.id)+'">'+(patch[r.id]?'복원 취소':'복원')+'</button></div>').join('');
   highlight();status();
@@ -177,7 +196,7 @@ export function openKgmGrid(view,data,day,save,reload,options={}){
   if(!editable(id))return;
   const j=+t.dataset.col;record();edit(id,j,t.value);t.value=value(id,cols[j][0]);
   if(['region','destination'].includes(cols[j][0])){
-   t.closest('tr').querySelector('.kgm-geo').textContent=locationLabel(rowFor(id));
+   t.closest('tr').querySelector('.kgm-geo').outerHTML=locationBadge(rowFor(id));
   }
   t.classList.toggle('kg-changed',patch[id]?.fields?.[cols[j][0]]!==undefined);status();
  };
@@ -185,7 +204,7 @@ export function openKgmGrid(view,data,day,save,reload,options={}){
   const field=e.target;
   if(field.matches('input[data-col]'))field.title=field.scrollWidth>field.clientWidth?field.value:'';
  };
- body.oninput=e=>{if(e.target.hasAttribute('data-col')){find('[data-do=save]').disabled=false;view.dataset.kgmDirty='true';}};
+ body.oninput=e=>{if(e.target.hasAttribute('data-col')){e.target.title=e.target.value;find('[data-do=save]').disabled=false;view.dataset.kgmDirty='true';}};
  body.onpaste=e=>{
   const t=e.target,txt=e.clipboardData?.getData('text/plain')||'';
   if(!t.hasAttribute('data-col')||!/[\n\r\t]/.test(txt))return;

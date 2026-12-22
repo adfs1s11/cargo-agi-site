@@ -29,7 +29,11 @@ export function releaseCell(r,day,editor=false){
  const level=gap===null?'unknown':gap<0?'future':Math.min(7,gap);
  const hint=gap===null?(date?'날짜 확인':'출고일 미입력'):gap<0?'날짜 확인':gap===0?'당일':gap+'일 전';
  const clock=releaseClock(r.releaseTime)||r.releaseTime||'시간 미입력';
- return `class="kg-release kg-age-${level}"><span class="kg-stamp">${esc(date||'')}${editor?'':' '+esc(clock)} <b>${hint}</b></span>`;
+ if(editor){
+  const label=validDay(date)?(date.slice(0,4)===day.slice(0,4)?date.slice(5):date):'';
+  return `class="kg-release kg-age-${level}"><span class="kg-stamp" title="${esc([date,hint].filter(Boolean).join(' · '))}">${esc(label)} <b>${hint}</b></span>`;
+ }
+ return `class="kg-release kg-age-${level}"><span class="kg-stamp">${esc(date||'')} ${esc(clock)} <b>${hint}</b></span>`;
 }
 
 export const KGM_PAGE_SIZE=50;

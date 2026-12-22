@@ -33,19 +33,19 @@
 .kg-scroll .kg-touched td,.kg-scroll .kg-changed{background:#fff1bd}
 .kg-scroll input[data-col]{border:1px solid transparent;background:transparent;width:100%;min-width:calc(var(--kg-field) * var(--kg-scale));color:#122f51;padding:8px 4px;font:inherit}
 /* 배차표 편집 · 숫자와 코드 열은 좁게, 여유 공간은 입력란에 배분 */
-.kg-grid .kg-scroll{--kg-check:29px;--kg-index:39px;--kg-driver:108px;--kg-id:150px;--kg-scale:1}
-.kg-grid[data-density="1"] .kg-scroll{--kg-scale:.86;--kg-driver:104px;--kg-id:138px}
-.kg-grid[data-density="2"] .kg-scroll{--kg-scale:1.28;--kg-driver:142px;--kg-id:193px;--kg-index:46px}
-.kg-grid .kg-scroll [data-cell="0"]{width:11%;--kg-field:102px}
+.kg-grid .kg-scroll{--kg-check:29px;--kg-index:39px;--kg-driver:212px;--kg-id:172px;--kg-scale:1}
+.kg-grid[data-density="1"] .kg-scroll{--kg-scale:.86;--kg-driver:197px;--kg-id:157px}
+.kg-grid[data-density="2"] .kg-scroll{--kg-scale:1.28;--kg-driver:260px;--kg-id:222px;--kg-index:46px}
+.kg-grid .kg-scroll [data-cell="0"]{width:14%;--kg-field:50px}
 .kg-grid .kg-scroll [data-cell="1"]{width:11%;--kg-field:76px}
 .kg-grid .kg-scroll [data-cell="2"]{width:9%;--kg-field:60px}
 .kg-grid .kg-scroll [data-cell="3"]{width:10%;--kg-field:74px}
-.kg-grid .kg-scroll [data-cell="4"]{width:20%;--kg-field:132px}
+.kg-grid .kg-scroll [data-cell="4"]{width:13%;min-width:calc(126px * var(--kg-scale));max-width:calc(150px * var(--kg-scale))}
 .kg-grid .kg-scroll [data-cell="5"]{width:6%;--kg-field:42px}
-.kg-grid .kg-scroll [data-cell="6"]{width:16%;--kg-field:100px}
+.kg-grid .kg-scroll [data-cell="6"]{width:20%;--kg-field:140px}
 .kg-grid .kg-scroll [data-cell="7"]{width:8%;--kg-field:55px}
 .kg-grid .kg-scroll [data-cell="8"]{width:9%;--kg-field:65px}
-.kg-grid .kg-scroll table:has(th[hidden]) td:is([data-cell="4"],[data-cell="6"]){width:auto}
+.kg-grid .kg-scroll table:has(th[hidden]) td[data-cell="6"]{width:auto}
 .kg-scroll input[readonly]{color:#52667a;background:#edf1f6}
 .kg-scroll input:focus-visible{outline:2px solid #0262be;background:white}
 .kg-scroll :is(td,th):nth-child(-n+3){position:sticky;z-index:1;left:0;width:var(--kg-fixed);min-width:var(--kg-fixed);max-width:var(--kg-fixed);overflow:hidden;text-overflow:ellipsis}
@@ -128,7 +128,7 @@ button.kc-tile:is(:hover,[aria-pressed=true]):not(:disabled){background:#eef7ff;
 .kg-grid[data-density="1"] .kg-scroll table{font-size:12px}
 .kg-grid[data-density="1"] .kg-scroll td{padding:1px 2px;line-height:1.25}
 .kg-grid[data-density="1"] .kg-scroll input[data-col]{padding:3px 2px}
-.kg-grid[data-density="1"] .kg-scroll .kgm-geo{display:none}
+
 .kgm-dialog.kg-grid[data-density="2"][open]{height:99dvh;max-height:99dvh;padding-block:12px}
 .kg-grid[data-density="2"] .kg-scroll table{font-size:17px}
 .kg-grid[data-density="2"] .kg-scroll input[data-col]{font-size:17px}
@@ -245,13 +245,31 @@ button.kc-tile:is(:hover,[aria-pressed=true]):not(:disabled){background:#eef7ff;
 .kg-grid .kg-scroll{min-height:180px;overscroll-behavior:contain;scroll-padding-top:32px}
 .kg-grid .kg-scroll thead th{padding:3px 1px}
 .kg-grid .kg-scroll td{padding:1px;line-height:1.24}
-.kg-grid .kg-scroll input[data-col]{min-height:0;height:27px;line-height:1.2;padding:2px 1px}
+.kg-grid .kg-scroll input[data-col]{min-height:0;height:23px;line-height:1.2;padding:1px;vertical-align:middle;text-overflow:ellipsis}
 .kg-grid .kg-scroll .kg-stamp{line-height:1.2}
 .kg-grid .kg-scroll td.kg-release input[data-col]{height:21px;min-height:0;padding-block:1px}
-.kg-grid .kg-scroll td:nth-child(4){white-space:normal}
-.kg-grid .kg-scroll td:nth-child(4) b{display:inline-block;max-width:100%;overflow-wrap:anywhere}
-.kg-grid .kg-model{display:inline;overflow-wrap:anywhere}
-.kg-grid .kg-scroll td .kgm-geo{overflow-wrap:anywhere}
+/* One row per vehicle, including the driver, destination rank and release time. */
+.kg-grid .kg-scroll td{white-space:nowrap;vertical-align:middle}
+.kg-grid .kg-scroll input[data-col]:focus{background:#fff;text-overflow:clip}
+.kg-grid .kg-scroll input[type=checkbox]{margin:0;vertical-align:middle}
+.kg-grid .kg-scroll :is(.kg-crew-line,.kg-car-line,.kg-stop-line){display:flex;align-items:center;gap:4px;white-space:nowrap;min-width:0;overflow:hidden}
+.kg-grid .kg-crew-line,.kg-grid .kg-car-line{padding:0 3px}
+.kg-grid .kg-crew-line>*{flex:none}
+.kg-grid .kg-crew-line b,.kg-grid .kg-crew-line span,.kg-grid .kg-car-line>*{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.kg-grid .kg-crew-line b{flex-shrink:1}
+.kg-grid .kg-crew-line .kg-tp{font-size:.93em;max-width:32%}
+.kg-grid .kg-crew-line .kg-stage{font-size:.9em;color:#405772;flex-shrink:0;max-width:33%}
+.kg-grid .kg-crew-line small{margin-left:auto;color:#405772;font-size:.9em}
+.kg-grid .kg-crew-line .kg-group-no{overflow:visible;padding:0 3px;font-size:11px;line-height:17px}
+.kg-grid .kg-car-line .kg-model{flex:1;text-align:left}
+.kg-grid .kg-car-line b{max-width:81%;font-size:.94em;letter-spacing:-.25px}
+.kg-grid .kg-stop-line{gap:2px}
+.kg-grid .kg-scroll .kg-stop-line input[data-col]{min-width:0;width:0;flex:1}
+.kg-grid .kg-stop-line .kgm-geo{display:block;flex:none;color:#126b56;font-size:11px;padding-left:2px;font-variant-numeric:tabular-nums}
+.kg-grid .kg-stop-line .kg-code-conflict{color:#ad4206;text-decoration:underline dotted}
+.kg-grid .kg-scroll .kg-stamp{display:inline-block;vertical-align:middle;margin-inline:2px;font-size:12px}
+.kg-grid .kg-scroll td.kg-release input[data-col]{width:calc(52px * var(--kg-scale));text-align:center}
+.kg-grid .kg-scroll [data-cell="6"] input{color:#172f49}
 .kg-grid[data-density="2"] .kg-scroll input[data-col]{height:30px;padding:2px}
 .kg-grid[data-density="1"] .kg-scroll input[data-col]{height:22px}
 .kg-grid[data-density="1"] .kg-scroll td.kg-release input[data-col]{height:19px}
@@ -277,7 +295,7 @@ button.kc-tile:is(:hover,[aria-pressed=true]):not(:disabled){background:#eef7ff;
  .kg-grid .kg-scroll :is(td,th):nth-child(3){left:auto}
 }
 
-.kg-grid .kg-scroll td:nth-child(3){white-space:normal;overflow-wrap:anywhere}
+
 .kg-grid .kg-scroll{scroll-padding-inline-start:calc(var(--kg-check) + var(--kg-index) + var(--kg-driver) + 2px)}
 .kg-grid .kg-scroll th:nth-child(4) button{font-size:12px}
 .kg-grid .kg-scroll input[type=checkbox]{margin-inline:0}

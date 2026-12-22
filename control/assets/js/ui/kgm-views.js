@@ -45,6 +45,8 @@ export function installViews(root,cols,redraw){
   if(layouts[v?.layout]&&Number.isInteger(v.layout))layout=v.layout;
   if(Array.isArray(v?.order)&&v.order.length===cols.length&&new Set(v.order).size===cols.length&&v.order.every(k=>index(k)>=0))order=v.order.map(index);
   if(Array.isArray(v?.hidden))hidden=cols.map(([k],i)=>v.hidden.includes(k)?i:-1).filter(i=>i>=0);
+  // Restore notes once for older layouts without discarding other preferences.
+  if(!v?.singleLine)hidden=hidden.filter(i=>i!==index('note'));
  }catch{}
  if(hidden.length===cols.length)hidden=[];
  function apply(persist=true){
@@ -59,7 +61,7 @@ export function installViews(root,cols,redraw){
    root.querySelectorAll('tbody [data-cell="'+i+'"]').forEach(td=>td.hidden=!b.checked);
   });
   btn.textContent='열 선택·이동 · '+(cols.length-hidden.length);
-  if(persist)try{localStorage.setItem(preference,JSON.stringify({layout,hidden:hidden.map(i=>cols[i][0]),order:order.map(i=>cols[i][0])}));}catch{}
+  if(persist)try{localStorage.setItem(preference,JSON.stringify({singleLine:true,layout,hidden:hidden.map(i=>cols[i][0]),order:order.map(i=>cols[i][0])}));}catch{}
  }
  function align(){
   for(const i of order){
