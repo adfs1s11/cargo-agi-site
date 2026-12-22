@@ -9,6 +9,18 @@ const dayKST=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul'}).format
 const timeKST=v=>new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',hour:'2-digit',minute:'2-digit',second:'2-digit'}).format(new Date(v));
 const label=d=>d.name+' · '+(d.plates||'연결 차량 없음');
 const key=s=>String(s).toLowerCase().replace(/[\s-]/g,'');
+function boardComparison(rows,esc){
+ const field=(v,fallback='—')=>esc(String(v||fallback));
+ return `<details class="board-check" open>
+  <summary>배차판에만 있는 차량 ${rows.length}대</summary>
+  <p>기사명과 차량번호가 명부와 일치합니다. 기사 앱에 공개하려면 ‘계정·배차·공지 → 배차 연결 확인’에서 검토하세요.</p>
+  <ol>${rows.map(r=>`<li>
+   <div>${field(r.vehicleNo)} · ${r.turn?field(r.turn)+'회전':'회전 미지정'}</div>
+   <strong>${field(r.origin)} → ${field(r.destination)}</strong>
+   <div>${field(r.model,'차종 미입력')} · ${field(r.vin,'차대번호 미입력')}</div>
+  </li>`).join('')}</ol>
+ </details>`;
+}
 export async function showDriverScreen(host,rpc,esc){
  const root=host.attachShadow({mode:'open'});
  const release=new URL(document.querySelector('script[type="module"][src]')?.src||location.href).searchParams.get('v');
@@ -63,9 +75,9 @@ export async function showDriverScreen(host,rpc,esc){
   try{
    const result=await rpc('mm_admin_driver_preview',{p_driver:id,p_date:day});
    if(seq!==ticket||!host.isConnected)return;
-   if(result.driver!==id||result.day!==day||!Array.isArray(result.orders)||!Array.isArray(result.notices))throw Error();
+   if(result.driver!==id||result.day!==day||!Array.isArray(result.orders)||!Array.isArray(result.notices)||!Array.isArray(result.boardOnly))throw Error();
    current=result;draw();
-   msg.textContent=timeKST(result.checkedAt)+' 조회 · 배차 '+result.orders.length+'대 · 현재 게시 공지 '+result.notices.length+'건';
+   msg.textContent=timeKST(result.checkedAt)+' 조회 · 기사 앱 '+result.orders.length+'대 · 배차판 미연결 '+result.boardOnly.length+'대 · 공지 '+result.notices.length+'건';
   }catch{
    if(seq!==ticket||!host.isConnected)return;
    msg.textContent='조회 실패 · 관리자 인증, 기사 연결 상태와 운송일(90일 전~31일 후)을 확인하세요.';
@@ -102,6 +114,14 @@ export async function showDriverScreen(host,rpc,esc){
   content.innerHTML=ordersView(esc(data.day));
   touchFields(content);
   displayOrders(content,data.orders,esc,true,true,true);
+  if(data.boardOnly.length){
+   q('.run-day').insertAdjacentHTML('afterend',boardComparison(data.boardOnly,esc));
+   if(!data.orders.length){
+    q('#run-count').textContent='기사 앱 0대 · 미연결 '+data.boardOnly.length+'대';
+    q('#order-list').textContent='연결을 완료하면 기사 앱에 배차가 표시됩니다.';
+   }
+  }
+  const counter=q('#run-count').textContent,board=q('.board-check');
   bindDeliveryAdvice(q('#delivery-attention'),{getDay:()=>data.day,snapshot:data.advice||[]});
   q('#vin-photo').disabled=true;
   q('#shoot').title='차대번호 촬영은 기사 본인만 가능합니다.';
@@ -110,8 +130,9 @@ export async function showDriverScreen(host,rpc,esc){
   q('#day').oninput=()=>{
    const changed=q('#day').value!==data.day;
    q('#find-vehicles').hidden=q('#order-list').hidden=changed;
+   if(board)board.hidden=changed;
    q('#compare').disabled=changed;
-   q('#run-count').textContent=changed?'조회 버튼을 눌러 주세요':'실차 확인 '+data.orders.filter(r=>r.vinCheckedAt).length+' / '+data.orders.length+'대';
+   q('#run-count').textContent=changed?'조회 버튼을 눌러 주세요':counter;
    answer.replaceChildren();
   };
   input.oninput=()=>{answer.replaceChildren();paintMatches(content,data.orders);};

@@ -21,3 +21,10 @@
  .picker label{margin:8px 0}
  .idle{min-height:90px}
 }
+.device .board-check{margin:12px 0;padding:0 12px;border:1px solid #e8c47e;border-radius:10px;background:#fff9ea;color:#563810}
+.device .board-check[hidden]{display:none}
+.device .board-check summary{padding:10px 0;font-size:16px;font-weight:750;cursor:pointer;color:#774305}
+.device .board-check p{font-size:14px;line-height:1.5;margin:0 0 10px;color:#62471f;word-break:keep-all}
+.device .board-check ol{padding:0;margin:0;list-style:none}
+.device .board-check li{padding:9px 0;border-top:1px solid #eddab6;font-size:13px;line-height:1.5;color:#43586c;overflow-wrap:anywhere}
+.device .board-check strong{display:block;font-size:15px;color:#153553;margin:2px 0}
