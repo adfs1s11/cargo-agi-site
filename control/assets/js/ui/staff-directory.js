@@ -39,6 +39,7 @@ export async function mountStaffDirectory(root,{rpc,call,recover,initial}){
     <div class="row-between"><h2>직원 목록</h2><button type="button" class="btn" data-refresh>새로고침</button></div>
     <div class="row staff-toolbar">
       <button type="button" class="btn btn-primary" data-open="phones">휴대폰 등록 · 임시 비밀번호 일괄 발급</button>
+      <button type="button" class="btn btn-primary" data-open="executives">경영진 일괄 발급</button>
       <button type="button" class="btn" data-open="register">신규 직원 등록</button>
       <button type="button" class="btn" data-open="test">테스트 계정</button>
       <button type="button" class="btn" data-open="history">초대 내역</button>
@@ -47,6 +48,14 @@ export async function mountStaffDirectory(root,{rpc,call,recover,initial}){
     <p data-status role="status"></p><p data-error role="alert" class="text-danger"></p>
     <div class="staff-panel" hidden>
       <div class="row-between"><h3 data-title></h3><button type="button" class="btn btn-sm" data-close>닫기</button></div>
+      <div data-panel="executives" hidden>
+        <p>휴대폰 번호로 로그인하면 운송·손익·장비·사업계획을 조회할 수 있습니다. 본인 번호가 맞는지 확인하세요.</p>
+        <p class="small muted">임시 비밀번호는 개별 문자로만 전달되며 24시간 유효합니다. 최초 로그인 시 문자 인증 후 본인이 비밀번호를 설정합니다.</p>
+        <div class="scroll-x"><table class="data"><thead><tr><th>대상자</th><th>휴대폰</th><th>권한</th><th>상태</th></tr></thead><tbody data-exec-queue></tbody></table></div>
+        <p role="status" data-progress-intake></p>
+        <div class="row"><button class="btn btn-primary" type="button" data-approve-intake disabled>승인 및 발송</button>
+        <button class="btn" type="button" data-refresh-intake>상태 다시 확인</button></div>
+      </div>
       <div data-panel="phones" hidden>
         <p>① 휴대폰 아이디 확인 → ② 직원 선택 → ③ 발급 후 개별 전달 → ④ 직원 본인이 문자 인증 후 비밀번호 설정</p>
         <p>기존 휴대폰 로그인은 비밀번호를 재발급하면 중지됩니다. 새 번호는 저장 후 임시 비밀번호를 발급하세요.</p>
@@ -419,4 +428,45 @@ export async function mountStaffDirectory(root,{rpc,call,recover,initial}){
     });
   };
   await work(async()=>{status.textContent='직원 목록 조회 중…';try{await load(initial);}finally{status.textContent='';}});
+  const launch=find('[data-open="executives"]');
+  const startBtn=find('[data-approve-intake]'), progress=find('[data-progress-intake]');
+  const stateText={ready:'승인 대기',working:'등록 확인 중',sending:'전송 확인 중',accepted:'문자 접수 · 첫 로그인 대기',unknown:'처리 결과 확인 필요 · 재전송 보류',duplicate:'중복 · 발급 제외',expired:'기한 만료 · 초기화 필요',rejected:'문자 거절 · 관리자 확인 필요',complete:'본인 인증 완료'};
+  let queue=[];
+  async function intakeList(){
+    queue=[];startBtn.disabled=true;
+    const table=find('[data-exec-queue]');table.replaceChildren();
+    progress.textContent='명단 조회 중…';
+    const items=await rpc('mm_exec_intake');
+    for(const item of items){
+      const row=table.insertRow();
+      cell(row,item.name+' '+item.title);cell(row,'끝 '+item.tail);cell(row,'경영진');
+      const detail=cell(row,stateText[item.state]||'확인 필요');
+      if(item.state==='ready')queue.push({item,detail});
+    }
+    startBtn.disabled=!queue.length;
+    startBtn.textContent=queue.length?'대기 '+queue.length+'명 승인 및 초기 문자 발송':'발급 대기 없음';
+    progress.textContent=items.length?'승인 대기 대상만 발급합니다. 접수 후에는 각 직원의 로그인 완료 여부를 확인하세요.':'등록된 승인 대상이 없습니다.';
+  }
+  launch.onclick=()=>work(async()=>{openPanel('executives');await intakeList();});
+  find('[data-refresh-intake]').onclick=()=>work(intakeList);
+  startBtn.onclick=()=>work(async()=>{
+    if(!queue.length||!confirm(queue.map(({item:r})=>r.name+' '+r.title+' · 끝 '+r.tail).join('\n')+
+      '\n\n위 직원에게 경영진 권한을 부여하고 각자 등록된 휴대폰으로 최초 로그인용 유료 문자 한 건씩을 보낼까요?'))return;
+    startBtn.disabled=true;
+    const current=queue;queue=[];
+    for(const {item,detail} of current){
+      if(!section.isConnected)return;
+      progress.textContent=item.name+' 계정 등록 및 문자 발송 중…';
+      try{
+        const result=await call('staff-first-login',{id:item.id});
+        detail.textContent=stateText[result.state]||'처리 상태 재조회 필요';
+      }catch(e){
+        detail.textContent='처리 상태 재조회 필요';
+        if(e.status===401||e.status===403||e.code==='42501')throw e;
+      }
+    }
+    await intakeList();
+    await load();
+  });
+  if(location.hash==='#/staff-accounts?setup=executive')await work(async()=>{openPanel('executives');await intakeList();});
 }
