@@ -200,3 +200,69 @@ button.kc-tile:is(:hover,[aria-pressed=true]):not(:disabled){background:#eef7ff;
 .kg-stamp{display:block;white-space:nowrap;line-height:1.6;font-size:12px;font-variant-numeric:tabular-nums}
 .kg-stamp b{font-weight:800}
 .kg-scroll td.kg-release input[data-col]:not(:focus,.kg-changed){background:#ffffffed;color:#213957;padding-block:3px}
+
+/* KGM 배차 · 편집과 주문 목록에서 동일한 페이지 표시 */
+.kg-pages{display:flex;align-items:center;gap:3px;flex-wrap:wrap;font-size:13px;color:#36536c;font-variant-numeric:tabular-nums}
+.kg-pages .kg-range{font-weight:700;color:#143e61;margin-right:6px}
+.kg-pages .kg-pageno{margin:0 6px}
+.kgm-workspace .kg-pages button{border-radius:5px;border:1px solid #cad9e6;background:#fff;min-width:29px;height:28px;min-height:28px;padding:1px 7px;font:inherit;font-weight:600;color:#164f7c;cursor:pointer}
+.kgm-workspace .kg-pages button:disabled{opacity:.48;cursor:default}
+.kgm-workspace .kg-pages button:hover:enabled{background:#e4f4ff}
+.kgm-workspace .kg-pages button[aria-current=page]{background:#12588e;border-color:#12588e;color:white}
+.kg-orders .kg-pages{margin-block:8px}
+.kg-orders .kgm-table-wrap{max-height:calc(100dvh - 160px);min-height:0}
+.kg-orders .kgm-table td{padding:4px 7px;line-height:1.3}
+.kg-orders .kgm-table th{padding:6px 7px}
+.kg-orders .kgm-table small{margin-top:1px}
+.kgm-dialog.kg-grid[open]{height:98dvh;max-height:98dvh;width:99vw;max-width:99vw;gap:5px;padding:8px 11px}
+.kg-grid :is(header,footer) p,.kg-grid footer .kgm-actions{margin:0}
+.kg-grid header>div:first-child{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 14px}
+.kg-grid header p{font-size:12px;color:#4b657c}
+.kg-grid .kg-buttons,.kg-grid .kg-filterline,.kg-grid .kg-sortline{gap:4px}
+.kg-grid .kg-sortline{padding-block:3px}
+.kg-grid .kg-sortline .kg-sort-help{font-size:12px;color:#526881;margin-left:auto}
+.kg-grid .kg-aux [data-num]{margin-right:auto;white-space:nowrap}
+.kg-grid :is(header,footer,.kg-filterline,.kg-sortline,.kg-aux,.kg-columns) :is(.btn,select,input:not([type=checkbox])){font-size:13px;min-height:28px;height:29px;padding:2px 8px;border-radius:6px}
+.kg-grid .kg-buttons [aria-pressed=true]{background:#174e79;color:white}
+.kg-grid footer{gap:4px}
+.kg-grid footer .kgm-actions{margin-left:auto}
+.kg-grid footer [data-reason]{width:min(235px,52vw)}
+.kg-grid .kc-tile{padding:3px 7px;gap:0 7px;line-height:1.25}
+.kg-grid .kc-tile strong{font-size:15px}
+.kg-grid .kc-tile b{flex-basis:auto;font-size:14px}
+.kg-grid .kg-scroll{min-height:180px;overscroll-behavior:contain;scroll-padding-top:32px}
+.kg-grid .kg-scroll thead th{padding:3px 4px}
+.kg-grid .kg-scroll td{padding:1px 4px;line-height:1.24}
+.kg-grid .kg-scroll input[data-col]{min-height:0;height:27px;line-height:1.2;padding:2px 3px}
+.kg-grid .kg-scroll .kg-stamp{line-height:1.2}
+.kg-grid .kg-scroll td.kg-release input[data-col]{height:21px;min-height:0;padding-block:1px}
+.kg-grid .kg-scroll :is(td,th):nth-child(3){width:185px;min-width:185px;max-width:185px}
+.kg-grid .kg-scroll td:nth-child(3){white-space:normal}
+.kg-grid .kg-scroll td:nth-child(3) b{display:inline-block;max-width:100%;overflow-wrap:anywhere}
+.kg-grid .kg-model{display:inline;overflow-wrap:anywhere}
+.kg-grid .kg-scroll td .kgm-geo{overflow-wrap:anywhere}
+.kg-grid[data-density="2"] .kg-scroll input[data-col]{height:30px;padding:2px 4px}
+.kg-grid[data-density="2"] .kg-scroll :is(td,th):nth-child(3){width:235px;min-width:235px;max-width:235px}
+.kg-grid[data-density="1"] .kg-scroll input[data-col]{height:22px}
+.kg-grid[data-density="1"] .kg-scroll td.kg-release input[data-col]{height:19px}
+.kg-grid.kg-focus :is(.kc-tiles,.kg-sortline,header p){display:none}
+@media(max-width:1260px){.kg-grid header p,.kg-grid .kg-sortline .kg-sort-help{display:none}}
+@media(max-width:1030px){
+ .kg-grid .kg-layout-tools{margin-left:0}
+ .kg-grid :is(.kg-filterline,.kg-sortline,.kg-aux,.kg-buttons){flex-wrap:nowrap;white-space:nowrap}
+ .kg-grid :is(.kg-filterline,.kg-sortline,.kg-buttons){overflow-x:auto;flex-shrink:0}
+ .kg-grid .kg-layout-tools{flex-wrap:nowrap}
+ .kg-grid .kg-aux{flex-wrap:wrap}
+ .kg-grid .kg-aux .kg-range,.kg-grid .kg-aux .kg-pageno{display:inline}
+}
+@media(max-width:740px){
+ .kg-grid .kg-scroll{min-height:55dvh}
+ .kg-pages button[data-kg-page]:not([aria-current]):nth-child(n+4):nth-last-child(n+4){display:none}
+ .kg-grid header,.kg-grid footer{gap:3px}
+ .kg-grid header b{font-size:15px}
+ .kg-grid footer p{font-size:12px}
+ .kg-grid .kg-buttons{max-width:100%}
+ .kg-grid .kg-aux{gap:3px 6px}
+ .kg-grid .kg-aux .kg-pages{flex-basis:100%}
+ .kg-grid .kg-scroll :is(td,th):nth-child(3){left:auto}
+}

@@ -1,4 +1,4 @@
-import {sortButton,sortIndicator,orderBands,bandClass,bandLabel,releaseCell} from './kgm-display.js';
+import {KGM_PAGE_SIZE,kgmPager,sortButton,sortIndicator,orderBands,bandClass,bandLabel,releaseCell} from './kgm-display.js';
 import {gridControls,installViews} from './kgm-views.js';
 import {zoneStrip} from './kgm-capacity.js';
 import {freeOrder,orderZone} from '../core/kgm-capacity.js';
@@ -23,26 +23,31 @@ export function syncSummary(sync,day='',saved=0){
 export function openKgmGrid(view,data,day,save,reload,options={}){
  const base=new Map(data.orders.map(o=>[o.id,o])),removed=new Map((data.removed||[]).map(r=>[r.id,r]));
  const bands=orderBands(data);
- let sortKey='',sortDesc=false;
+ let sortKey='',sortDesc=false,page=options.position?.page??options.page??0,matched=[];
  const initial=[...base.keys()],checks=new Set(options.selection||[]),undo=[],redo=[];
  let ids=initial.slice(),patch={},drag=null,cut=[],anchor='',target='',saving=false,previous=null;
  const dialog=document.createElement('dialog');
  dialog.className='kgm-workspace kgm-dialog kg-grid';
  dialog.innerHTML=`<header><div><b>배차표 편집 · ${esc(day)}</b><p>${options.capacity?'1회전 가용 기준 · ':''}순번 드래그 또는 Ctrl+X, Ctrl+V로 이동 · Shift로 구간 선택</p></div>
- <div class="kg-buttons"><button class="btn btn-sm" data-do="group">기사 매칭</button>
+ <div class="kg-buttons"><button type="button" class="btn btn-sm" data-do="focus-table" aria-pressed="false">표 넓게</button><button class="btn btn-sm" data-do="group">기사 매칭</button>
  ${options.capacity?'<button class="btn btn-primary" data-do="capacity">CAPA 묶음 편성</button>':''}
  <button class="btn" data-do="close">닫기</button></div></header>
  ${options.capacity?zoneStrip(data,1,true):''}
  ${gridControls(cols)}
- <div class="kg-aux"><strong data-num></strong><span>정렬은 체크 행 → 필터 결과 → 전체 순으로 적용</span>
+ <div class="kg-aux"><div class="kg-pages" role="group" aria-label="배차표 편집 페이지"></div><strong data-num></strong>
  <button class="btn btn-sm" data-do="cancel">배차 취소</button><button class="btn btn-sm" data-do="resume">취소 해제</button>
  <button class="btn btn-sm" data-do="remove">삭제</button>
  <details><summary>삭제 이력 · ${removed.size}건</summary><div data-removed></div></details></div>
- <div class="kg-scroll"><table><thead><tr><th><input type="checkbox" data-all-rows aria-label="표시 행 모두 선택"></th><th>${sortButton('index','순번')}</th><th>${sortButton('model','차종 · 차대번호')}</th><th>${sortButton('driver','배차 · 기사 / TP')}</th>${cols.map(([k,name],i)=>'<th data-column-head="'+i+'">'+sortButton(k==='region'?'code':k,name)+'</th>').join('')}</tr></thead><tbody></tbody></table></div>
+ <div class="kg-scroll"><table><thead><tr><th><input type="checkbox" data-all-rows aria-label="현재 페이지 모두 선택"></th><th>${sortButton('index','순번')}</th><th>${sortButton('model','차종 · 차대번호')}</th><th>${sortButton('driver','배차 · 기사 / TP')}</th>${cols.map(([k,name],i)=>'<th data-column-head="'+i+'">'+sortButton(k==='region'?'code':k,name)+'</th>').join('')}</tr></thead><tbody></tbody></table></div>
  <footer><p role="status"></p><div class="kgm-actions"><input class="input" maxlength="500" data-reason placeholder="변경 사유 (필수)" aria-label="변경 사유"><button type="button" class="btn btn-primary" data-do="save">변경 확인 후 저장</button></div></footer>`;
  view.append(dialog);
  const find=s=>dialog.querySelector(s),info=m=>find('[role=status]').textContent=m;
  const layout=installViews(dialog,cols);
+ find('.kg-sortline').insertAdjacentHTML('beforeend','<span class="kg-sort-help">정렬 범위 · 선택 → 필터 결과 → 전체</span>');
+ find('[data-do=pick-free]').textContent='이 페이지 미편성';
+ find('[data-do=invert]').textContent='이 페이지 반전';
+ find('[data-do=release]').textContent='전체 선택 해제';
+ find('[data-do=sort]').title='체크한 행이 있으면 선택 행끼리, 없으면 필터에 맞는 전체 행을 정렬합니다.';
  const sorted=()=>ids.some((id,i)=>id!==initial[i]);
  const dirty=()=>sorted()||!!Object.keys(patch).length;
  const state=()=>({ids:[...ids],patch:structuredClone(patch)});
@@ -71,7 +76,8 @@ export function openKgmGrid(view,data,day,save,reload,options={}){
   const all=find('[data-all-rows]');all.checked=count>0&&count===rows.length;all.indeterminate=count>0&&count<rows.length;
  }
  function status(){
-  find('[data-num]').textContent='표시 '+find('tbody').rows.length+' / '+ids.length+'건 · 선택 '+checks.size+'건';
+  const outside=checks.size-shown().filter(id=>checks.has(id)).length;
+  find('[data-num]').textContent=(filtered()?'전체 '+ids.length+'건 · ':'')+'선택 '+checks.size+'건'+(outside?' (다른 페이지 '+outside+'건)':'');
   dialog.querySelectorAll('[data-filter-card]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.filterCard===zoneField.value)));
   if(options.capacity)find('[data-do=capacity]').textContent=(dirty()?'저장 후 ':'')+'CAPA 묶음 편성';
   find('[data-do=paste]').disabled=!cut.length||!target;
@@ -84,13 +90,17 @@ export function openKgmGrid(view,data,day,save,reload,options={}){
   find('[data-do=undo]').disabled=!undo.length;find('[data-do=redo]').disabled=!redo.length;
   info((cut.length?'잘라낸 '+cut.length+'행 · 붙일 위치의 순번 선택 · ':'')+'선택 '+checks.size+'건 · 변경 '+Object.keys(patch).length+'건'+(sorted()?' · 순서 변경':'')+' · 삭제 복원 및 취소 해제 시 미배차로 돌아갑니다.');
  }
- function draw(){
+ function draw(follow=''){
+  matched=visible();
+  if(follow&&matched.includes(follow))page=Math.floor(matched.indexOf(follow)/KGM_PAGE_SIZE);
+  page=Math.max(0,Math.min(page,Math.ceil(matched.length/KGM_PAGE_SIZE)-1));
+  find('.kg-pages').innerHTML=kgmPager(matched.length,page);
   const index=new Map(ids.map((id,i)=>[id,i+1]));
-  find('tbody').innerHTML=visible().map(id=>{
+  find('tbody').innerHTML=matched.slice(page*KGM_PAGE_SIZE,(page+1)*KGM_PAGE_SIZE).map(id=>{
    const r=base.get(id),op=patch[id]?.op,can=editable(id),stage=({cancel:'취소 예정',resume:'해제 예정',remove:'삭제 예정'})[op]||KGM_STATUS[actualStage(r)]||'';
    const loc=placement(rowFor(id),data.planning);
    const code=esc(loc.zone)+' · '+esc(loc.sequence||'순번 없음')+(loc.stop?' / '+esc(loc.stop):'')+(loc.conflict?' · 코드 확인':'');
-   return '<tr data-id="'+esc(id)+'" class="'+bandClass(bands.get(id))+(op?' kg-touched':'')+'"><td><input type="checkbox" aria-label="'+index.get(id)+'행 선택" '+(checks.has(id)?'checked':'')+'></td><td draggable="true" tabindex="0" data-handle title="드래그 또는 붙여넣을 행 지정">'+index.get(id)+'</td><td>'+esc(r.model)+'<br><b>'+esc(r.chassis)+'</b><small class="kgm-geo">'+code+'</small></td><td>'+bandLabel(bands.get(id))+esc(r.source?.carriedTo?'이월 → '+r.source.carriedTo:r.draft?'편성 대기':stage)+(r.turn?' · '+Number(r.turn)+'회전':'')+'<br>'+esc([r.assignment?.driverName||r.sourceDriver,r.assignment?.tp||r.sourceTp].filter(Boolean).join(' / '))+'</td>'+cols.map(([k,name],j)=>'<td data-cell="'+j+'" '+(layout.hidden(j)?'hidden ':'')+(j===0?releaseCell(r,day,true):'>')+'<input data-col="'+j+'" aria-label="'+index.get(id)+'행 '+name+'" value="'+esc(value(id,k))+'" '+(can?'':'readonly')+' class="'+(patch[id]?.fields?.[k]!==undefined?'kg-changed':'')+'"></td>').join('')+'</tr>';
+   return '<tr data-id="'+esc(id)+'" class="'+bandClass(bands.get(id))+(op?' kg-touched':'')+'"><td><input type="checkbox" aria-label="'+index.get(id)+'행 선택" '+(checks.has(id)?'checked':'')+'></td><td draggable="true" tabindex="0" data-handle title="드래그 또는 붙여넣을 행 지정">'+index.get(id)+'</td><td><span class="kg-model" title="'+esc(r.model)+'">'+esc(r.model)+'</span> <b>'+esc(r.chassis)+'</b><small class="kgm-geo">'+code+'</small></td><td>'+bandLabel(bands.get(id))+esc(r.source?.carriedTo?'이월 → '+r.source.carriedTo:r.draft?'편성 대기':stage)+(r.turn?' · '+Number(r.turn)+'회전':'')+'<br>'+esc([r.assignment?.driverName||r.sourceDriver,r.assignment?.tp||r.sourceTp].filter(Boolean).join(' / '))+'</td>'+cols.map(([k,name],j)=>'<td data-cell="'+j+'" '+(layout.hidden(j)?'hidden ':'')+(j===0?releaseCell(r,day,true):'>')+'<input data-col="'+j+'" aria-label="'+index.get(id)+'행 '+name+'" value="'+esc(value(id,k))+'" '+(can?'':'readonly')+' class="'+(patch[id]?.fields?.[k]!==undefined?'kg-changed':'')+'"></td>').join('')+'</tr>';
   }).join('');
   find('[data-removed]').innerHTML=[...removed.values()].map(r=>'<div>'+esc([r.model,r.chassis,r.destination].join(' · '))+' <button type="button" class="btn btn-sm" data-restore="'+esc(r.id)+'">'+(patch[r.id]?'복원 취소':'복원')+'</button></div>').join('');
   highlight();status();
@@ -103,13 +113,22 @@ export function openKgmGrid(view,data,day,save,reload,options={}){
  function close(){if(saving||dirty()&&!confirm('저장하지 않은 변경을 모두 버릴까요?'))return;view.dataset.kgmDirty='false';dialog.close();dialog.remove();}
  dialog.oncancel=e=>{e.preventDefault();close();};
  function reset(){checks.clear();cut=[];anchor='';target='';drag=null;}
- function filterChanged(){reset();draw();find('.kg-scroll').scrollTop=0;}
+ function switchPage(next){
+  page=next;anchor='';target='';drag=null;extend=false;
+  draw();find('.kg-scroll').scrollTop=0;
+ }
+ function filterChanged(){reset();switchPage(0);}
  search.oninput=filterChanged;zoneField.onchange=stateField.onchange=filterChanged;
  dialog.querySelectorAll('[data-filter-card]').forEach(b=>{
   if(b.dataset.filterCard==='미지정'){b.disabled=true;return;}
   b.onclick=()=>{zoneField.value=zoneField.value===b.dataset.filterCard?'':b.dataset.filterCard;filterChanged();};
  });
- find('[data-all-rows]').onchange=e=>{reset();if(e.target.checked)for(const id of shown())checks.add(id);highlight();status();};
+ function selectPage(test){
+  anchor='';cut=[];target='';extend=false;
+  for(const id of shown())test(id)?checks.add(id):checks.delete(id);
+  highlight();status();
+ }
+ find('[data-all-rows]').onchange=e=>selectPage(()=>e.target.checked);
  function rowCut(){
   if(filtered())return info('이동 전 검색과 필터를 지우고 전체 순서를 확인하세요.');
   if(!checks.size)return info('왼쪽에서 옮길 행을 체크하세요.');
@@ -120,7 +139,7 @@ export function openKgmGrid(view,data,day,save,reload,options={}){
   if(!group?.length||to&&group.includes(to))return info('선택 외의 행을 지정하세요.');
   const next=moveRows(ids,group,to,after);
   if(next.some((x,i)=>ids[i]!==x)){record();ids=next;}
-  reset();group.forEach(id=>checks.add(id));draw();
+  reset();group.forEach(id=>checks.add(id));draw(group[0]);
   find('tbody tr.kgm-picked')?.scrollIntoView({block:'nearest'});
  }
  function mark(id){target=id;highlight();status();}
@@ -152,9 +171,10 @@ export function openKgmGrid(view,data,day,save,reload,options={}){
   const t=e.target,txt=e.clipboardData?.getData('text/plain')||'';
   if(!t.hasAttribute('data-col')||!/[\n\r\t]/.test(txt))return;
   e.preventDefault();const rows=txt.replace(/\r\n?/g,'\n').replace(/\n$/,'').split('\n').map(s=>s.split('\t'));
-  const list=shown(),columns=layout.columns(),start=list.indexOf(t.closest('tr').dataset.id),j=columns.indexOf(+t.dataset.col);
+  const list=matched,columns=layout.columns(),start=list.indexOf(t.closest('tr').dataset.id),j=columns.indexOf(+t.dataset.col);
   if(j<0||rows.length>500||rows.some((a,i)=>a.length+j>columns.length||!list[start+i]||!editable(list[start+i])||a.length!==rows[0].length))return info('범위를 벗어나거나 잠긴 행이 포함되어 붙여넣지 않았습니다.');
-  if(!confirm(rows.length+'행 × '+rows[0].length+'열을 표시된 순서로 붙여넣을까요? 빈칸은 기존 값을 지웁니다.'))return;
+  const extra=Math.floor((start+rows.length-1)/KGM_PAGE_SIZE)-page;
+  if(!confirm((extra>0?'다음 '+extra+'페이지까지 이어집니다.\n':'')+rows.length+'행 × '+rows[0].length+'열을 표시된 순서로 붙여넣을까요? 빈칸은 기존 값을 지웁니다.'))return;
   record();rows.forEach((a,i)=>a.forEach((v,c)=>edit(list[start+i],columns[j+c],v)));draw();
  };
  let over;
@@ -193,13 +213,26 @@ export function openKgmGrid(view,data,day,save,reload,options={}){
   if((e.ctrlKey||e.metaKey)&&['z','y'].includes(e.key.toLowerCase())&&!e.target.matches('[data-query],[data-reason]')){
    e.preventDefault();e.target.blur();if(e.shiftKey||e.key.toLowerCase()==='y')revert(redo,undo);else revert(undo,redo);
   }else if(e.key==='Enter'&&e.target.hasAttribute('data-col')){
-   e.preventDefault();const t=e.target;t.blur();t.closest('tr').nextElementSibling?.querySelector('[data-col="'+t.dataset.col+'"]')?.focus();
+   e.preventDefault();const t=e.target,selector='[data-col="'+t.dataset.col+'"]';
+   t.blur();
+   let next=t.closest('tr').nextElementSibling;
+   if(!next&&(page+1)*KGM_PAGE_SIZE<matched.length){switchPage(page+1);next=body.rows[0];}
+   next?.querySelector(selector)?.focus();
   }
  };
  dialog.onclick=async e=>{
   const heading=e.target.closest('[data-kg-sort]')?.dataset.kgSort;
   const key=heading?'sort':e.target.dataset.do,restore=e.target.dataset.restore;
   if(saving)return;
+  const to=e.target.closest('[data-kg-page]');
+  if(to){
+   switchPage(Number(to.dataset.kgPage));
+   find('[aria-current=page]')?.focus({preventScroll:true});return;
+  }
+  if(key==='focus-table'){
+   const on=dialog.classList.toggle('kg-focus');
+   e.target.setAttribute('aria-pressed',String(on));e.target.textContent=on?'도구 펼치기':'표 넓게';return;
+  }
   if(restore){record();if(patch[restore])delete patch[restore];else patch[restore]={id:restore,revision:removed.get(restore).revision,op:'restore'};draw();return;}
   if(!key)return;
   if(key==='close')return close();
@@ -208,8 +241,7 @@ export function openKgmGrid(view,data,day,save,reload,options={}){
   if(key==='cut')return rowCut();
   if(key==='reset-filter'){zoneField.value=stateField.value=search.value='';filterChanged();return;}
   if(key==='pick-free'||key==='invert'){
-   const old=new Set(checks);reset();for(const id of shown())if(key==='pick-free'?free(id):!old.has(id))checks.add(id);
-   highlight();status();return;
+   selectPage(id=>key==='pick-free'?free(id):!checks.has(id));return;
   }
   if(['columns','show-columns','main-columns'].includes(key))return;
   if(key==='release'){reset();highlight();status();return;}
@@ -222,7 +254,7 @@ export function openKgmGrid(view,data,day,save,reload,options={}){
    }
    const mode=find('[data-sort]').value;
    if(['zone','code'].includes(mode)&&!data.planning?.regions)return info('지역 코드표를 불러오지 못했습니다. 서버 새로고침 후 다시 시도하세요.');
-   const subset=checks.size?ids.filter(id=>checks.has(id)):shown(),set=new Set(subset);
+   const subset=checks.size?ids.filter(id=>checks.has(id)):visible(),set=new Set(subset);
    if(subset.length<2)return info('두 행 이상을 선택하거나 선택을 해제한 후 정렬하세요.');
    sortKey=mode;sortDesc=find('[data-direction]').value==='desc';
    const original=initial.filter(id=>set.has(id));
@@ -230,11 +262,11 @@ export function openKgmGrid(view,data,day,save,reload,options={}){
    const missing=subset.filter(k=>!placement(rowFor(k),data.planning).sequence).length;
    let j=0;const next=ids.map(id=>set.has(id)?sortedIds[j++]:id);
    if(next.some((id,i)=>ids[i]!==id)){record();ids=next;}
-   cut=[];target='';draw();sortIndicator(dialog,sortKey,sortDesc);
+   cut=[];target='';if(!checks.size)switchPage(0);else draw();sortIndicator(dialog,sortKey,sortDesc);
    return info((checks.size?'선택 행끼리 ':filtered()?'표시 행끼리 ':'전체 ')+subset.length+'건 정렬 · 저장 전까지 실행 취소 가능'+(mode==='code'?' · 코드 미확인 '+missing+'건은 뒤에 유지':''));
   }
   const toCapacity=key==='capacity'&&options.capacity,toGroup=key==='group'||!!toCapacity;
-  const groupIds=checks.size?ids.filter(id=>checks.has(id)):toCapacity&&filtered()?shown():[];
+  const groupIds=checks.size?ids.filter(id=>checks.has(id)):toCapacity&&filtered()?visible():[];
   const nextScreen=toCapacity?options.capacity:options.group;
   if(toCapacity){
     if(!groupIds.length&&filtered())return info('현재 필터에 편성할 차량이 없습니다.');
@@ -270,11 +302,13 @@ export function openKgmGrid(view,data,day,save,reload,options={}){
    if([...checks].some(id=>locked(base.get(id))||!!patch[id]||(key==='resume')!==(base.get(id).status==='cancelled')&&key!=='remove'))return info('운송 상태 또는 아직 저장하지 않은 변경이 있습니다. 선택한 행을 확인하세요.');
    record();for(const id of checks)patch[id]={id,revision:base.get(id).revision,op:key};checks.clear();
   }
-  draw();
+  const follow=['up','down'].includes(key)?shown().find(id=>checks.has(id)):null;
+  draw(follow);
+  if(follow)find('tbody tr.kgm-picked')?.scrollIntoView({block:'nearest'});
  };
  function position(){
   const scroller=find('.kg-scroll');
-  return {selection:[...checks],zone:zoneField.value,stage:stateField.value,query:search.value,top:scroller.scrollTop,left:scroller.scrollLeft};
+  return {page,selection:[...checks],zone:zoneField.value,stage:stateField.value,query:search.value,top:scroller.scrollTop,left:scroller.scrollLeft};
  }
  if(options.position){search.value=options.position.query;zoneField.value=options.position.zone||'';stateField.value=options.position.stage||'';}
  draw();dialog.showModal();
