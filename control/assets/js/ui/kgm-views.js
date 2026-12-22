@@ -21,7 +21,7 @@ export function gridControls(cols){
  <div class="kg-columns" hidden>${cols.map(([,title],i)=>'<span class="kg-choice"><label><input type="checkbox" data-column="'+i+'">'+esc(title)+'</label><button type="button" data-move="-1" aria-label="'+esc(title)+' 열 왼쪽으로">‹</button><button type="button" data-move="1" aria-label="'+esc(title)+' 열 오른쪽으로">›</button></span>').join('')}
  <button type="button" class="btn btn-sm" data-default-order>기본 순서</button><button class="btn btn-sm" data-do="show-columns">전체 표시</button><button class="btn btn-sm" data-do="main-columns">핵심 열만</button><button class="btn btn-sm" data-do="columns">닫기</button></div>
  <div class="kg-sortline">
-  <select data-sort aria-label="정렬 기준">${opts([['code','전지역 코드 순번'],['index','기존 순번'],['zone','권역 → 지역'],['local','지역 → 도착지'],['driver','기사명'],['tp','TP 번호'],['model','차종'],['chassis','차대번호'],['status','배차 상태'],['turn','회전'],...cols])}</select>
+  <select data-sort aria-label="정렬 기준">${opts([['code','전지역 코드 순번'],['index','기존 순번'],['zone','권역 → 지역'],['local','지역 → 도착지'],['driver','기사명'],['tp','TP 번호'],['model','차종'],['chassis','차대번호'],['status','배차 상태'],['turn','회전'],...cols.map(c=>c[0]==='destination'?['destination','도착지 순번 (엑셀)']:c)])}</select>
   <select data-direction aria-label="정렬 방향"><option value="asc">오름차순</option><option value="desc">내림차순</option></select>
   <button class="btn btn-sm" data-do="sort">정렬 미리보기</button>
   <button class="btn btn-sm" data-do="cut">행 잘라내기</button><button class="btn btn-sm" data-do="paste">위에 붙이기</button>

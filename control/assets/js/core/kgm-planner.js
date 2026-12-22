@@ -23,13 +23,20 @@ export function placement(row,dict){
  return {region,zone:code?.zone||'미분류',sequence:code?.sequence,stop:matches?dst.sequence:null,
   conflict:!!(dst&&!matches),destination:text(row.destination)};
 }
+// The destination sheet's sequence is global, independent of the area code.
+export function destinationSequence(row){
+ const destination=String(row.destination??'').trim(),stop=row.stop;
+ if(!destination||destination!==String(stop?.destination??'').trim())return null;
+ return rank(stop.sequence)===Number.MAX_SAFE_INTEGER?null:stop.sequence;
+}
 export function ordered(ids,read,mode,dict,descending=false){
- const index=new Map(ids.map(id=>[id,placement(read(id),dict)]));
+ const index=new Map(ids.map(id=>[id,mode==='destination'?destinationSequence(read(id)):placement(read(id),dict)]));
  const dir=descending?-1:1;
  const compare=(x,y)=>x&&y?dir*cmp(x,y):cmp(x,y);
  const byRank=(x,y)=>rank(x)===Number.MAX_SAFE_INTEGER||rank(y)===Number.MAX_SAFE_INTEGER?rank(x)-rank(y):dir*(x-y);
  return ids.slice().sort((i,j)=>{
   const a=index.get(i),b=index.get(j);
+  if(mode==='destination')return byRank(a,b);
   if(mode==='releaseTime'){
    const x=read(i),y=read(j);
    return compare(validDay(x.releaseDate)?x.releaseDate:'',validDay(y.releaseDate)?y.releaseDate:'')||
@@ -42,7 +49,7 @@ export function ordered(ids,read,mode,dict,descending=false){
    const diff=compare(az,bz);if(diff)return diff;
   }else if(mode!=='local'){
    const key=r=>mode==='driver'?r.assignment?.driverName||r.sourceDriver:mode==='tp'?r.assignment?.tp||r.sourceTp:r[mode];
-   const secondary={model:'chassis',customer:'customerName',destination:'region',driver:'sourceTp'}[mode];
+   const secondary={model:'chassis',customer:'customerName',driver:'sourceTp'}[mode];
    const second=r=>mode==='driver'?r.assignment?.tp||r.sourceTp:r[secondary];
    return compare(text(key(read(i))),text(key(read(j))))||(secondary?compare(text(second(read(i))),text(second(read(j)))):0);
   }
