@@ -2,10 +2,8 @@ import {actualStage,placement,ordered} from './kgm-planner.js';
 
 export const ZONES=['수도권','호남','경상','기타'];
 export function orderZone(row,planning){
- const loc=placement(row,planning);
- if(loc.conflict)return '코드 확인';
- if(ZONES.includes(loc.zone))return loc.zone;
- return ['제주','강원','충청'].includes(loc.zone)?'기타':'코드 확인';
+ const {zone}=placement(row,planning);
+ return ZONES.includes(zone)?zone:'코드 확인';
 }
 export const freeOrder=o=>o.status==='pending'&&!o.draft&&!o.trip;
 const activeOrders=['assigned','transit','completed'];
@@ -62,8 +60,10 @@ export function splitOrders(data,ids,regions,byCode=false){
  const batches=[],left=[],counts={};
  const areas=new Map([...ZONES,'코드 확인'].map(z=>[z,[]]));
  for(const o of sorted){
-  const seq=placement(o,data.planning).sequence;
-  const area=byCode&&(!Number.isInteger(seq)||seq<1)?'코드 확인':orderZone(o,data.planning);
+  const {zone,sequence}=placement(o,data.planning);
+  // External moves have no factory destination sequence.
+  const missing=byCode&&zone!=='기타'&&(!Number.isInteger(sequence)||sequence<1);
+  const area=!missing&&ZONES.includes(zone)?zone:'코드 확인';
   areas.get(area).push(o);
  }
  for(const [zone,items] of areas){

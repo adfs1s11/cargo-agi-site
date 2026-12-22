@@ -1,3 +1,4 @@
+import {zoneLabel} from '../core/kgm-planner.js';
 import {esc} from '../core/utils.js';
 import {ZONES} from '../core/kgm-capacity.js';
 
@@ -7,7 +8,7 @@ export function gridControls(cols){
  const opts=arr=>arr.map(([key,label])=>'<option value="'+key+'">'+label+'</option>').join('');
  return `<div class="kg-filterline">
   <input class="input" type="search" data-query placeholder="기사 · 차량 · 차대번호 · 도착지" aria-label="배차표 검색">
-  <select data-zone-filter aria-label="권역 필터"><option value="">전체 권역</option>${[...ZONES,'코드 확인'].map(z=>'<option>'+z+'</option>').join('')}</select>
+  <select data-zone-filter aria-label="권역 필터"><option value="">전체 권역</option>${[...ZONES,'코드 확인'].map(z=>'<option value="'+z+'">'+zoneLabel(z)+'</option>').join('')}</select>
   <select data-order-filter aria-label="진행 상태">${opts([['','전체 상태'],['free','미편성'],['pending','미배차 전체'],['draft','편성 대기'],['assigned','배차 확정'],['transit','운송 중'],['completed','완료'],['hold','보류'],['cancelled','취소']])}</select>
   <button class="btn btn-sm" data-do="pick-free">미편성 선택</button>
   <button class="btn btn-sm" data-do="invert">선택 반전</button>

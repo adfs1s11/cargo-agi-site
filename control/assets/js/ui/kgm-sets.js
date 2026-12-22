@@ -2,7 +2,7 @@ import {orderBands,bandClass,bandLabel} from './kgm-display.js';
 import {inventory} from '../core/kgm-capacity.js';
 import {esc} from '../core/utils.js';
 import {KGM_STATUS as STATUS,KGM_AVAILABILITY as AVAIL} from '../core/kgm-model.js';
-import {actualStage,groupsFor,useOf} from '../core/kgm-planner.js';
+import {zoneLabel,actualStage,groupsFor,useOf} from '../core/kgm-planner.js';
 import {matchMany} from '../core/multi-search.js';
 const find=(arr,id)=>arr.find(x=>x.id===id);
 const canPick=o=>['pending','assigned'].includes(actualStage(o));
@@ -53,7 +53,7 @@ export function openSets(view,data,chosen,api){
   q('[data-turn]').value=cap()?.turn||g.turn||1;q('[data-turn]').disabled=!!cap();q('[data-fleet-query]').value='';draw();
  }
  const statuses=list=>Object.entries(STATUS).map(([k,l])=>{const n=list.filter(o=>actualStage(o)===k).length;return n?l+' '+n:'';}).filter(Boolean).join(' · ');
- const groupLabel=g=>g.rows[0]?.draft?.plan?[g.rows[0].draft.plan.zone,g.rows[0].draft.plan.turn+'회전','CAPA '+g.rows[0].draft.plan.limit+'대'].join(' · '):g.draft?'미지정 · 편성 대기':g.turn?g.driver+' · '+g.turn+'회전':(g.driver||'기사 확인')+' · 회전 미지정';
+ const groupLabel=g=>g.rows[0]?.draft?.plan?[zoneLabel(g.rows[0].draft.plan.zone),g.rows[0].draft.plan.turn+'회전','CAPA '+g.rows[0].draft.plan.limit+'대'].join(' · '):g.draft?'미지정 · 편성 대기':g.turn?g.driver+' · '+g.turn+'회전':(g.driver||'기사 확인')+' · 회전 미지정';
  function left(){
   for(const b of dialog.querySelectorAll('[data-tab]'))b.setAttribute('aria-pressed',String(tab===b.dataset.tab));
   if(tab==='sets'){
@@ -87,12 +87,12 @@ export function openSets(view,data,chosen,api){
   const slot=cap();
   const eligible=slot?new Set(inventory(data,slot.turn).stats.filter(v=>v.zone===slot.zone&&v.free===slot.limit).map(v=>v.r.id)):null;
   const filtered=resources.filter(r=>(!eligible||eligible.has(r.id))&&withText([r.driverName,r.vehicleNo,r.tp],val));
-  q('[data-fleet-title]').innerHTML=slot?'<b>'+esc(slot.zone)+' · '+slot.turn+'회전 · CAPA '+slot.limit+'대</b><small>매칭 가능 '+eligible.size+'대</small>':'<b>고정 차량 · '+resources.length+'대</b><small>'+resources.filter(r=>r.availability==='available').length+'대 가용</small>';
+  q('[data-fleet-title]').innerHTML=slot?'<b>'+esc(zoneLabel(slot.zone))+' · '+slot.turn+'회전 · CAPA '+slot.limit+'대</b><small>매칭 가능 '+eligible.size+'대</small>':'<b>고정 차량 · '+resources.length+'대</b><small>'+resources.filter(r=>r.availability==='available').length+'대 가용</small>';
   q('[data-fleet]').innerHTML=filtered.map(r=>{
    const m=useOf(data,r,rows,turn());
    return `<article><button data-rid="${esc(r.id)}" aria-pressed="${r.id===resource?.id}" class="kg-unit">
     <span><b>${esc(r.driverName)} · ${esc(r.vehicleNo||'차량 미연결')}</b><strong class="${r.availability==='available'?'kg-free':'kg-wait'}">${esc(AVAIL[r.availability])}</strong></span>
-    <small>${esc(r.zone||'권역 미지정')} · TP ${esc(r.tp)} · 한도 ${esc(r.capacity)}대 · ${r.app?'앱 연결':'앱 미연결'}</small>
+    <small>${esc(zoneLabel(r.zone)||'권역 미지정')} · TP ${esc(r.tp)} · 한도 ${esc(r.capacity)}대 · ${r.app?'앱 연결':'앱 미연결'}</small>
     <span>배차 ${m.assigned} · 운송 중 ${m.transit} · 완료 ${m.completed}${m.unplanned?' · 회전 확인 '+m.unplanned:''}</span>
     ${m.turns.length?'<small>편성 회전 '+m.turns.join(', ')+'</small>':''}</button>
     ${r.availability==='unknown'&&data.canWrite?'<button class="btn btn-sm btn-primary" data-available="'+esc(r.id)+'">'+esc(day.slice(5).replace('-','.'))+' 가용 확인</button>':''}</article>`;

@@ -3,7 +3,7 @@ import {gridControls,installViews,bindKgmScroll} from './kgm-views.js';
 import {zoneStrip} from './kgm-capacity.js';
 import {freeOrder,orderZone} from '../core/kgm-capacity.js';
 import {actualStage} from '../core/kgm-planner.js';
-import {moveRows,ordered,placement,destinationSequence} from '../core/kgm-planner.js';
+import {zoneLabel,moveRows,ordered,placement,destinationSequence} from '../core/kgm-planner.js';
 import {esc} from '../core/utils.js';
 import {KGM_STATUS} from '../core/kgm-model.js';
 import {matchMany} from '../core/multi-search.js';
@@ -72,7 +72,7 @@ export function openKgmGrid(view,data,day,save,reload,options={}){
  };
  function locationBadge(row){
   const loc=placement(row,data.planning),seq=destinationSequence(row);
-  const label=loc.zone+' · '+(seq?'도착지 '+seq+'번':data.fallback?'순번 조회 실패':'순번 미확인')+(loc.conflict?' · 코드 확인':'');
+  const label=zoneLabel(loc.zone)+' · '+(seq?'도착지 '+seq+'번':data.fallback?'순번 조회 실패':'순번 미확인')+(loc.conflict?' · 코드 확인':'');
   return '<small class="kgm-geo'+(loc.conflict?' kg-code-conflict':'')+'" title="'+esc(label)+'" aria-label="'+esc(label)+'">'+(seq?'#'+seq:data.fallback?'조회 실패':'순번 미확인')+'</small>';
  }
  const free=id=>freeOrder(base.get(id))&&editable(id);

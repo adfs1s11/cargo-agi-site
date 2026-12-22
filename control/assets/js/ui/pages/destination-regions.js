@@ -1,3 +1,4 @@
+import {mountKgmRegions} from '../kgm-regions.js';
 import {listOrder} from '../column-order.js';
 import {matchMany} from '../../core/multi-search.js';
 import {state} from '../../core/data.js';
@@ -96,18 +97,29 @@ function mountRegionReview(view,{getRows,getRevision,commit,editing,busy}) {
  }
  search.oninput=()=>{page=0;draw();};prev.onclick=()=>{if(page)page--;draw();};next.onclick=()=>{page++;draw();};
  reload.onclick=()=>refresh(true);
- const timer=setInterval(()=>{if(!panel.isConnected){clearInterval(timer);return;}if(!document.hidden)refresh();},10000);
+ const timer=setInterval(()=>{if(!panel.isConnected){clearInterval(timer);return;}if(!document.hidden&&!panel.closest('[hidden]'))refresh();},10000);
  return {draw,refresh};
 }
 
 export default async function renderDestinationRegions(view){
- const editable=['admin','dispatch'].includes(workspaceProfile()?.role),token=Symbol();view.regionRequest=token;
+ const role=workspaceProfile()?.role,editable=['admin','dispatch'].includes(role),token=Symbol();
+ const kgmAccess=editable||role==='settlement';view.regionRequest=token;
  let review=null,reviewEditing=false;
  let rows=[],revision=0,dirty=false,q='',filter='',page=0,busy=false;
- view.innerHTML=pageHead('도착지·권역 전환표','거래처별 도착지 이름을 찾아 공통 권역으로 자동 분류합니다.')+`${editable?`<section id="region-review" class="card card-pad layout-margin-bottom-16px-bf4a21"><h2>확인 필요 · 신규 도착지</h2><p data-summary role="status">운영 배차 대조 중…</p><div class="row layout-gap-10px-010670"><input class="input" aria-label="신규 도착지 검색" placeholder="거래처·도착지 검색" data-ui-layout="layout-max-width-390px-24332f"><button class="btn" data-refresh>목록 새로고침</button></div><p data-status class="small muted"></p><div class="scroll-x"><table class="data"><thead><tr><th>거래처</th><th>도착지</th><th>배차 기록</th><th>최근 운송일</th><th>권역 지정</th></tr></thead><tbody></tbody></table></div><div class="row layout-gap-10px-297096"><button class="btn" data-prev>이전</button><span data-page></span><button class="btn" data-next>다음</button></div></section>`:''}<section class="card card-pad"><h2>등록된 권역 기준</h2><p>적용 순서: <b>거래처별 전환표 → 공통 전환표 → 도착지의 시·도/시·군 명칭</b>. 공백·영문 대소문자만 무시하고 도착지 전체 이름을 비교합니다.</p><p>원본 도착지·차대번호·금액·마감본은 변경하지 않습니다. 확인필요·사용안함은 기타/미확인으로 표시합니다.</p><div class="row layout-gap-8px-19678f"><button class="btn" id="region-reload">서버 조회</button>${editable?'<button class="btn" id="region-history">과거 참고 이력도 추가</button><button class="btn" id="region-new">직접 추가</button><button class="btn" id="region-upload">엑셀 업로드</button>':''}<button class="btn" id="region-download">전환표 다운로드</button><button class="btn" id="region-template">업로드 양식</button>${editable?'<button class="btn btn-primary" id="region-save">공용 전환표 저장</button>':''}<input type="file" id="region-file" accept=".xlsx,.xls" hidden></div><p id="region-message" role="status">전환표 조회 중…</p><div class="row layout-gap-10px-010670"><input class="input" id="region-query" aria-label="전환표 검색" placeholder="거래처·도착지·검토 메모 검색" data-ui-layout="layout-max-width-420px-df5afa"><select class="select" id="region-filter" aria-label="전환표 상태"><option value="">전체 상태</option>${REGION_STATES.map(x=>`<option>${x}</option>`).join('')}</select></div><p id="region-summary"></p><div class="scroll-x"><table class="data"><thead><tr><th>거래처 (빈칸=공통)</th><th>원본 도착지</th><th>권역</th><th>적용상태</th><th>검토 메모</th><th>관리</th></tr></thead><tbody id="region-body"></tbody></table></div><div class="row layout-gap-12px-c32df1"><button class="btn" id="region-prev">이전</button><span id="region-page"></span><button class="btn" id="region-next">다음</button></div></section>`;
- const $=s=>view.querySelector(s),message=t=>{if(view.isConnected&&$('#region-message'))$('#region-message').textContent=t;};
+ view.innerHTML=pageHead('도착지·권역 전환표',kgmAccess?'공용 전환표와 KGM 도착지 코드 기준을 구분해 조회합니다.':'거래처별 도착지 이름을 찾아 공통 권역으로 자동 분류합니다.')+`${kgmAccess?`<nav class="tabs" aria-label="도착지 전환표 선택"><button type="button" class="active" data-table="common" aria-pressed="true">공용 전환표</button><button type="button" data-table="kgm" aria-pressed="false">KGM 전용 도착 전환표</button></nav><section class="card card-pad" id="kgm-regions" hidden></section>`:''}<div id="common-regions">${editable?`<section id="region-review" class="card card-pad layout-margin-bottom-16px-bf4a21"><h2>확인 필요 · 신규 도착지</h2><p data-summary role="status">운영 배차 대조 중…</p><div class="row layout-gap-10px-010670"><input class="input" aria-label="신규 도착지 검색" placeholder="거래처·도착지 검색" data-ui-layout="layout-max-width-390px-24332f"><button class="btn" data-refresh>목록 새로고침</button></div><p data-status class="small muted"></p><div class="scroll-x"><table class="data"><thead><tr><th>거래처</th><th>도착지</th><th>배차 기록</th><th>최근 운송일</th><th>권역 지정</th></tr></thead><tbody></tbody></table></div><div class="row layout-gap-10px-297096"><button class="btn" data-prev>이전</button><span data-page></span><button class="btn" data-next>다음</button></div></section>`:''}<section class="card card-pad"><h2>등록된 권역 기준</h2><p>적용 순서: <b>거래처별 전환표 → 공통 전환표 → 도착지의 시·도/시·군 명칭</b>. 공백·영문 대소문자만 무시하고 도착지 전체 이름을 비교합니다.</p><p>원본 도착지·차대번호·금액·마감본은 변경하지 않습니다. 확인필요·사용안함은 기타/미확인으로 표시합니다.</p><div class="row layout-gap-8px-19678f"><button class="btn" id="region-reload">서버 조회</button>${editable?'<button class="btn" id="region-history">과거 참고 이력도 추가</button><button class="btn" id="region-new">직접 추가</button><button class="btn" id="region-upload">엑셀 업로드</button>':''}<button class="btn" id="region-download">전환표 다운로드</button><button class="btn" id="region-template">업로드 양식</button>${editable?'<button class="btn btn-primary" id="region-save">공용 전환표 저장</button>':''}<input type="file" id="region-file" accept=".xlsx,.xls" hidden></div><p id="region-message" role="status">전환표 조회 중…</p><div class="row layout-gap-10px-010670"><input class="input" id="region-query" aria-label="전환표 검색" placeholder="거래처·도착지·검토 메모 검색" data-ui-layout="layout-max-width-420px-df5afa"><select class="select" id="region-filter" aria-label="전환표 상태"><option value="">전체 상태</option>${REGION_STATES.map(x=>`<option>${x}</option>`).join('')}</select></div><p id="region-summary"></p><div class="scroll-x"><table class="data"><thead><tr><th>거래처 (빈칸=공통)</th><th>원본 도착지</th><th>권역</th><th>적용상태</th><th>검토 메모</th><th>관리</th></tr></thead><tbody id="region-body"></tbody></table></div><div class="row layout-gap-12px-c32df1"><button class="btn" id="region-prev">이전</button><span id="region-page"></span><button class="btn" id="region-next">다음</button></div></section></div>`;
+ const common=view.querySelector('#common-regions');
+ if(kgmAccess){
+  const kgm=view.querySelector('#kgm-regions'),showKgm=mountKgmRegions(kgm);
+  const tabs=view.querySelectorAll('[data-table]');
+  for(const tab of tabs)tab.onclick=()=>{
+   common.hidden=tab.dataset.table==='kgm';kgm.hidden=!common.hidden;
+   for(const t of tabs){t.classList.toggle('active',t===tab);t.setAttribute('aria-pressed',String(t===tab));}
+   if(common.hidden)showKgm();else review?.draw();
+  };
+ }
+ const $=s=>common.querySelector(s),message=t=>{if(view.isConnected&&$('#region-message'))$('#region-message').textContent=t;};
  const columnOrder=listOrder();
-  function lock(value){busy=value;for(const b of view.querySelectorAll('button'))b.disabled=value;if(!value)draw();}
+  function lock(value){busy=value;for(const b of common.querySelectorAll('button'))b.disabled=value;if(!value)draw();}
  function draw(){
   if(!view.isConnected||view.regionRequest!==token)return;
   view.dataset.regionDirty=String(dirty||reviewEditing);
@@ -140,7 +152,7 @@ export default async function renderDestinationRegions(view){
   $('#region-save').onclick=()=>run(async()=>{const data=await saveRegionMappings(rows,revision);revision=data.revision;rows=data.rows;dirty=false;message(`서버 ${revision}차 저장 완료 · 기존 배차 조회와 앞으로 불러오는 배차에 같은 기준을 적용합니다.`);});
  }
  if(editable){
-   review=mountRegionReview(view,{getRows:()=>rows,getRevision:()=>revision,busy:()=>busy,
+   review=mountRegionReview(common,{getRows:()=>rows,getRevision:()=>revision,busy:()=>busy,
      editing:open=>{reviewEditing=open;view.dataset.regionDirty=String(dirty||open);},
      commit:async(candidate,region)=>{
        if(!REGIONS.includes(region)||region==='기타/미확인')throw Error('도착 권역을 선택하세요.');

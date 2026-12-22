@@ -14,14 +14,25 @@ const collate=new Intl.Collator('ko',{numeric:true,sensitivity:'base'});
 const cmp=(a,b)=>a&&b?collate.compare(a,b):a?-1:b?1:0;
 const rank=x=>Number.isInteger(x)&&x>0?x:Number.MAX_SAFE_INTEGER;
 
+// Keep the persisted fleet key '경상' and use the same label on all KGM screens.
+export const zoneLabel=zone=>zone==='경상'?'경상권':zone;
+const factory=new Set(['공장','KGM','KGM공장','KGM평택공장','평택공장','KGM출고장','출고장','출고']);
+function externalMove(value){
+ const route=value.replace(/\s/g,'').replaceAll('->','→');
+ return /^[가-힣A-Za-z]{1,24}→[가-힣A-Za-z]{1,24}$/.test(route)&&!factory.has(route.split('→')[0].toUpperCase());
+}
 export function placement(row,dict){
  const key=text(row.region),entry=dict?.regions?.[key];
  const dst=row.stop?.destination===row.destination?row.stop:null;
  const matches=dst&&(!key||text(dst.region)===key);
  const region=key||(matches?dst.region:'');
  const code=entry||dict?.regions?.[region];
- return {region,zone:code?.zone||'미분류',sequence:code?.sequence,stop:matches?dst.sequence:null,
-  conflict:!!(dst&&!matches),destination:text(row.destination)};
+ const external=externalMove(key),conflict=!external&&!!(dst&&!matches);
+ const zone=external?'기타':conflict?'미분류':
+  ['수도권','충청','강원'].includes(code?.zone)?'수도권':
+  ['호남','제주'].includes(code?.zone)?'호남':code?.zone==='경상'?'경상':'미분류';
+ return {region,zone,sequence:code?.sequence,stop:matches?dst.sequence:null,
+  conflict,destination:text(row.destination)};
 }
 // The destination sheet's sequence is global, independent of the area code.
 export function destinationSequence(row){
