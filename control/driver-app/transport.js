@@ -8,7 +8,7 @@ export function tripControls(row){
  (row.gate&&!row.departedAt?'<small>경비실 QR 촬영으로 출발</small>':row.arrivedAt?'':('<button type="button" data-trip="'+esc(row.id)+'" data-action="'+(row.departedAt?'arrive':'depart')+'">'+(row.departedAt?'도착 완료 처리':'출발 처리')+'</button>'))+'</div>';
 }
 export function renderFreight(view,{rpc,demo,today}){
- view.innerHTML='<section><h1>내 정산</h1><label>운송 월<input type="month" data-month></label><p>개인·소속회사 마감 중 본인에게 확정된 운송을 조회합니다. 회사별 공개 설정에 따라 금액이 표시됩니다.</p><div data-list role="status"></div><button data-download disabled>조회 내역 엑셀 다운로드</button></section>';
+ view.innerHTML='<section><h1>내 정산</h1><label>운송 월<input type="month" data-month></label><p>개인·소속회사 마감 중 본인에게 확정된 운송을 조회합니다. 협력사 관리에 등록된 소속 기사에게는 운송 내역만 표시됩니다.</p><div data-list role="status"></div><button data-download disabled>조회 내역 엑셀 다운로드</button></section>';
  const month=view.querySelector('[data-month]'),list=view.querySelector('[data-list]'),download=view.querySelector('[data-download]');let ticket=0,rows=[];
  month.value=today.slice(0,7);
  async function load(){const seq=++ticket;rows=[];download.disabled=true;list.textContent='정산 조회 중…';

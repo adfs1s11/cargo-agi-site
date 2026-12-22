@@ -1,3 +1,4 @@
+import {weeklyReport} from './weekly-review.js';
 import {partySteps,linkOrderCustomer} from './party-steps.js';
 import {directoryOrder} from '../core/directory-sort.js';
 import {matchMany} from '../core/multi-search.js';
@@ -29,7 +30,7 @@ export async function renderPartyClosing(body,{month,side='sale',day=''}){
  <label data-picker hidden>기사명 · 차량번호 검색<input class="input" type="search" list="closing-driver-options" data-search-driver autocomplete="off"><datalist id="closing-driver-options"></datalist><span data-driver-matches hidden></span></label><label data-target-label>${purchase?"마감 대상":"매출처"}<select class="select" data-target></select></label>
  <label>운송 시작일<input class="input" type="date" data-from value="${esc(day||month+'-01')}"></label>
  <label>운송 종료일<input class="input" type="date" data-to value="${esc(day||month+'-'+last)}"></label></div>
- <p><button type="button" class="btn btn-primary" data-preview>${purchase?"기간 운송 조회":"배차 조회"}</button> <button type="button" class="btn" data-actual>실운송 검증</button> ${purchase?'<button type="button" class="btn" data-history>기간 마감 이력</button>':'<a class="btn" href="#/sale-parties?tab=link">배차 거래처 연결</a>'}</p>
+ <p><button type="button" class="btn btn-primary" data-preview>${purchase?"기간 운송 조회":"배차 조회"}</button> <button type="button" class="btn" data-actual>실운송 검증</button> <button type="button" class="btn" data-weekly>주간 대조 · 마감</button> ${purchase?'<button type="button" class="btn" data-history>기간 마감 이력</button>':'<a class="btn" href="#/sale-parties?tab=link">배차 거래처 연결</a>'}</p>
  <div class="${purchase?'closing-workspace':''}"><aside class="closing-overview" data-overview></aside><section class="closing-detail"><p role="status" data-msg></p><div data-result></div></section></div>
 ${purchase?"":'<details class="nt-more"><summary>마감 내역 · 정산서 · 관리</summary><button type="button" class="btn" data-history>기간 마감 이력</button><a class="btn" href="#/sale-parties">매출처 등록</a>'} <details data-recipient-box><summary>선택한 마감 거래처의 수신처 설정</summary>
  <p>거래처를 선택한 뒤 수신처를 조회하세요. 기사 개인의 이메일은 기사 관리에서 수정합니다. 입력한 수신처는 이후 확정하는 건부터 적용됩니다.</p>
@@ -243,6 +244,9 @@ ${purchase?"":"</details>"} ${admin&&purchase?'<p><a class="btn btn-ghost" href=
    }catch(e){if(ticket===version)msg.textContent=e.message;}
  }
  bindFreight(panel,drivers,{side,period,refresh:async()=>{invalidate();await registry();}});
+ el('weekly').onclick=()=>weeklyReport({actual:openActualReview,period(from,to){
+   el('from').value=from;el('to').value=to;el('to').dispatchEvent(new Event('change'));
+ }});
  el('actual').onclick=()=>openActualReview(el('from').value,el('to').value,removed=>{if(removed){location.reload();return;}invalidate();msg.textContent='검증 내역이 변경됐습니다. 기간 운송을 다시 조회하세요.';});
  el('preview').onclick=()=>{overview.refresh();if(!purchase&&!el('target').value){invalidate();toggleSummary();msg.textContent='정산할 매출처를 선택하세요.';return}return preview();};
  targets();resetRecipient();overview.refresh();

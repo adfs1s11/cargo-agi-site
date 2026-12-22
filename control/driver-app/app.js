@@ -10,7 +10,9 @@ import {touchFields} from './touch-controls.js';
 import {driverMenu,bindMenu} from './touch-menu.js?v=20261211-gm-load';
 import {renderGwangmyeong} from './gwangmyeong.js?v=20261211-gm-turns';
 import {renderPortWork} from './port-work.js?v=20261207-port-crew';
-import {renderFreight,tripControls,eventChoice,saveEvent,eventPoint} from './transport.js?v=20261204-zeekr-gate';
+import {watchWeek,weeklyFreight} from './weekly-freight.js?v=20261222-week';
+let selectedWeek;
+import {renderFreight,tripControls,eventChoice,saveEvent,eventPoint} from './transport.js?v=20261222-week';
 import {renderRegistration} from './registration.js?v=20261203-touch';
 import {scanPortPhoto} from './port-work.js?v=20261211-gm-load';
 import {ordersView,displayOrders,paintMatches} from './route-card.js';
@@ -78,8 +80,11 @@ function login(){deliveryAdvice?.stop();registrationController?.abort();epoch++;
  document.querySelector('#camera-only').onclick=()=>{demo=false;data=null;page='photos';shell();};
 }
 async function load(){data=await api.rpc('tms_driver_home');shell();}
-function shell(){deliveryAdvice?.stop();if(page==='orders'&&data?.features?.orders!==true)page='notices';registrationController?.abort();epoch++;cleanPhoto();root.innerHTML=`${demo?'<p class="notice">체험 화면 · 아래 자료는 가상 예시이며 제출·확인은 서버에 저장되지 않습니다.</p>':''}<p class="driver-identity"><strong>${esc(data?.name||'워터마크 사진 도구')}</strong> <span class="tag">${data?'기사 전용':'사진은 이 휴대폰에서만 처리'}</span></p>${driverMenu(data,demo,page)}<div id="notice-attention"></div><div id="delivery-attention"></div><div id="credential-attention"></div><div id="content" data-screen="${esc(page)}"></div><p id="message" role="alert" class="error"></p><button id="exit" class="secondary">${data?'로그아웃':'처음으로'}</button>`;
+function shell(){deliveryAdvice?.stop();if(page==='orders'&&data?.features?.orders!==true)page='notices';registrationController?.abort();epoch++;cleanPhoto();root.innerHTML=`${demo?'<p class="notice">체험 화면 · 아래 자료는 가상 예시이며 제출·확인은 서버에 저장되지 않습니다.</p>':''}<p class="driver-identity"><strong>${esc(data?.name||'워터마크 사진 도구')}</strong> <span class="tag">${data?'기사 전용':'사진은 이 휴대폰에서만 처리'}</span></p>${driverMenu(data,demo,page)}<div id="week-attention" role="status"></div><div id="notice-attention"></div><div id="delivery-attention"></div><div id="credential-attention"></div><div id="content" data-screen="${esc(page)}"></div><p id="message" role="alert" class="error"></p><button id="exit" class="secondary">${data?'로그아웃':'처음으로'}</button>`;
  bindMenu(root);
+ if(data&&!demo)watchWeek(document.querySelector('#week-attention'),api.rpc,issue=>{
+   selectedWeek=issue;root.querySelector('[data-page="freight"]')?.click();selectedWeek=undefined;
+ });
  document.querySelectorAll('[data-page]').forEach(button=>{button.setAttribute('aria-current',(button.dataset.page===page||button.dataset.page==='notices'&&page==='plans')?'page':'false');button.onclick=()=>{if(dirty&&!confirm('작성 중인 화면을 닫을까요? 입력은 임시 저장 상태를 확인하세요.'))return;dirty=false;page=button.dataset.page;shell();window.scrollTo(0,0);};});
  if(data&&!demo)deliveryAdvice=bindDeliveryAdvice(document.querySelector('#delivery-attention'),{rpc:api.rpc,getDay:()=>page==='orders'?date:today(),showRouteWarnings:page==='orders'});
  updateNoticeIndicator();if(data&&!demo){const generation=epoch;api.rpc('tms_driver_tasks').then(result=>{if(generation===epoch)updateTaskIndicator(result);}).catch(()=>{const nav=document.querySelector('#task-nav');if(nav&&generation===epoch)nav.querySelector('.menu-label').textContent='내 할 일·결과 확인';});}
@@ -108,7 +113,7 @@ function shell(){deliveryAdvice?.stop();if(page==='orders'&&data?.features?.orde
   renderHub(document.querySelector('#content'),{page,demo,signal:registrationController.signal,onDirty:v=>{if(generation===epoch)dirty=v}});
  }
  else if(page==='review'){renderReview(document.querySelector('#content'),{demo,today:today(),request:api.myReview});}
- else if(page==='freight'){renderFreight(document.querySelector('#content'),{rpc:api.rpc,demo,today:today()});}
+ else if(page==='freight'){const view=document.querySelector('#content');renderFreight(view,{rpc:api.rpc,demo,today:today()});if(!demo)weeklyFreight(view,api.rpc,selectedWeek);}
  else if(page==='tasks'){const generation=epoch;renderDriverTasks(document.querySelector('#content'),{data,demo,onDirty:value=>{if(generation===epoch)dirty=value;},onCount:result=>{if(generation===epoch)updateTaskIndicator(result);}}).catch(error=>{if(generation===epoch)alert(error.message);});}
  else if(page==='plans'){renderSafetyPlans(document.querySelector('#content'),{demo,onTasks:()=>{page='tasks';shell();},onReport:()=>{page='reports';shell();}});}
  else if(page==='reports'){const generation=epoch;renderEquipmentReports(document.querySelector('#content'),{data,demo,onDirty:value=>{if(generation===epoch)dirty=value;}}).catch(error=>{if(generation===epoch)alert(error.message);});}

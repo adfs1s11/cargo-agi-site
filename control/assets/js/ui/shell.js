@@ -1,3 +1,4 @@
+import {weeklyAlerts} from './weekly-review.js';
 import {allowedGroups,activeTask} from './menu-catalog.js';
 import {validDate} from '../core/schedule.js';
 import {dispatchWorkflow,workflowHash} from './dispatch-workflow.js';
@@ -105,6 +106,7 @@ export function renderSidebar(active) {
         }).join('')}</div>`).join('')}
       </div></section>`;
   }).join('');
+  if(supabaseMode())weeklyAlerts(nav);
   if(changed && area)nav.querySelector('.nav-item.active')?.scrollIntoView({block:'nearest'});
   const directoryButton=$('[data-action="open-settings"]');
   if(directoryButton){directoryButton.hidden=supabaseMode()&&!canOpenPage(workspaceProfile()?.role,'settings');}

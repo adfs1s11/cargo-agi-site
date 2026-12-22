@@ -1,3 +1,4 @@
+import {weeklyReport} from './weekly-review.js';
 import {listOrder} from './column-order.js';
 import {matchMany} from '../core/multi-search.js';
 import {esc,nf,openModal,confirmBox,todayStr,toast} from '../core/utils.js';
@@ -36,7 +37,7 @@ export function openActualReview(from,to=from,after=()=>{}){
     body:`<div class="form-grid"><label>운송 시작일<input class="input" type="date" data-a="from" value="${esc(from||todayStr())}"></label><label>종료일 · 최대 31일<input type="date" class="input" data-a="to" value="${esc(to||from||todayStr())}"></label>
     <label>검증 상태<select class="select" data-a="filter"><option value="wait">미확인 전체</option><option value="multi">중복 · 구간 대조</option><option value="ready">일반 확인 대상</option><option value="done">확인 완료</option><option value="archive">제외 이력</option><option value="all">전체 운송</option></select></label>
     <label>검색<input type="search" class="input" data-a="search" placeholder="기사·차량·VIN·거래처·도착지"></label></div>
-    <p><button class="btn btn-primary" data-a="read">기간 조회</button> <strong data-a="sum"></strong></p>
+    <p><button class="btn btn-primary" data-a="read">기간 조회</button> <button type="button" class="btn" data-a="weekly">주간 대조 · 마감</button> <strong data-a="sum"></strong></p>
     <div data-a="controls" hidden><label>실운송 확인 근거 또는 제외 사유<input class="input" maxlength="300" data-a="reason" placeholder="기사 회신, 인수증 등 근거와 요청지 변경 사유를 기재하세요"></label>
     <p><button class="btn" data-a="page">이 페이지 일반 건 선택</button> <button class="btn btn-primary" data-a="save">선택 건 확인</button></p></div>
     <p role="status" data-a="status"></p><div data-a="table" class="table-wrap"></div>
@@ -105,6 +106,7 @@ export function openActualReview(from,to=from,after=()=>{}){
       for(const k of ['filter','search'])get(k).oninput=reset;
       for(const k of ['from','to'])get(k).oninput=()=>{rows=[];excluded=[];role='';reset();status.textContent='기간 조회를 눌러주세요.';};
       get('prev').onclick=()=>{page--;picked.clear();draw();};get('next').onclick=()=>{page++;picked.clear();draw();};
+      get('weekly').onclick=()=>weeklyReport({actual:openActualReview});
       get('read').onclick=load;load();
     }
   });
