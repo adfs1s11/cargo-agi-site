@@ -333,3 +333,30 @@ button.kc-tile:is(:hover,[aria-pressed=true]):not(:disabled){background:#eef7ff;
 .kg-grid .kg-scroll tr.kg-found.kgm-picked td:not(.kg-release){background:#bfe9ed}
 .kg-grid .kg-scroll tr.kg-locate-hit td{border-block:1px solid #0b71b8}
 .kg-grid .kg-scroll tr.kg-locate-hit .kg-car-line{color:#004c8f;font-weight:700}
+
+.kgm-panel .kg-locate{display:flex;align-items:center;flex-wrap:wrap;gap:4px 9px;padding:4px 7px;background:#edf6ff;border:1px solid #c4daed;border-radius:7px;color:#123c69;font-size:13px}
+.kgm-panel .kg-locate label{display:inline-flex;gap:5px;align-items:center;margin:0;font-weight:700}
+.kgm-panel .kg-locate kbd{font:11px system-ui;border:1px solid #b6cde5;background:white;padding:0 3px;border-radius:3px}
+.kgm-panel .kg-locate input,.kgm-panel .kg-locate select{height:30px;min-height:0;padding:2px 6px;border:1px solid #86aace;border-radius:5px;background:white;color:#123c69}
+.kgm-panel .kg-locate input{width:151px;font:700 16px system-ui;font-variant-numeric:tabular-nums}
+.kgm-panel .kg-locate input::placeholder{font-size:13px;font-weight:400}
+.kgm-panel .kg-locate select{width:min(350px,88vw);font-size:13px}
+.kgm-panel .kg-locate [data-feedback]{flex:1 1 145px;word-break:keep-all}
+.kgm-panel .kg-locate .kg-warn{color:#982f0d;font-weight:700}
+.kgm-panel .kg-locate button{min-height:27px}
+.kgm-workspace .kg-orders .kgm-table-wrap .kg-found-cell{width:113px;min-width:110px;font-size:12px}
+.kgm-workspace .kg-orders .kgm-table-wrap td.kg-found-cell{color:#61768b}
+.kgm-workspace .kg-orders .kgm-table-wrap tr.kg-found td:not(.kg-release){background:#dcf6e8;color:#075c44}
+.kgm-workspace .kg-orders .kgm-table-wrap tr.kg-found td:first-child{box-shadow:inset 4px 0 #11835f}
+.kgm-workspace .kg-orders .kgm-table-wrap tr.kg-found .kg-found-cell button{background:#117552;color:white;border:0;border-radius:4px;font-size:12px;line-height:19px;padding:0 6px;cursor:pointer}
+.kgm-workspace .kg-orders .kgm-table-wrap tr.kg-found .kg-found-cell small{font-size:11px}
+.kgm-workspace .kg-orders .kgm-table-wrap tr.kg-found.kgm-picked td:not(.kg-release){background:#bfe9ed}
+.kgm-workspace .kg-orders .kgm-table-wrap tr.kg-locate-hit td{border-block:1px solid #0b71b8}
+.kgm-workspace .kg-orders .kgm-table-wrap tr.kg-locate-hit .kg-car-line{color:#004c8f;font-weight:700}
+.kgm-workspace .kg-locate input[data-locate-code]{width:73px}
+.kgm-workspace .kg-locate input:focus{outline:2px solid #0871a6;outline-offset:1px;background:#fff9d8}
+.kgm-workspace .kg-locate input:disabled{background:#e5eaf0}
+.kgm-workspace .kg-await{color:#904700;background:#fff1cf;padding:2px 4px;border-radius:4px}
+.kgm-workspace .kg-orders td.kg-found-cell{white-space:nowrap}
+.kgm-workspace .kg-orders .kg-found-cell small{display:inline;color:white}
+.kgm-workspace .kg-locate [hidden]{display:none}

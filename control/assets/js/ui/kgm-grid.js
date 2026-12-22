@@ -1,4 +1,4 @@
-import {locateBar,mountLocate} from './kgm-locate.js';
+import {locateBar,mountLocate,matchKgmOrder} from './kgm-locate.js';
 import {KGM_PAGE_SIZE,kgmPager,sortButton,sortIndicator,orderBands,bandClass,bandLabel,releaseCell} from './kgm-display.js';
 import {gridControls,installViews,bindKgmScroll} from './kgm-views.js';
 import {zoneStrip} from './kgm-capacity.js';
@@ -7,7 +7,6 @@ import {actualStage} from '../core/kgm-planner.js';
 import {zoneLabel,moveRows,ordered,placement,destinationSequence} from '../core/kgm-planner.js';
 import {esc} from '../core/utils.js';
 import {KGM_STATUS} from '../core/kgm-model.js';
-import {matchMany} from '../core/multi-search.js';
 const cols=[['releaseTime','출고일시'],['customer','매출처'],['customerName','고객명'],['salesOffice','영업소'],['destination','세부 도착지'],['region','코드'],['note','비고'],['spec','스팩'],['color','컬러']];
 const locked=r=>!!r.source?.carriedTo||!!r.trip||['transit','completed'].includes(r.status);
 export function syncSummary(sync,day='',saved=0){
@@ -83,7 +82,7 @@ export function openKgmGrid(view,data,day,save,reload,options={}){
   const r=rowFor(id),st=stateField.value;
   if(zoneField.value&&orderZone(r,data.planning)!==zoneField.value)return false;
   if(st&&(st==='free'?!free(id):st==='draft'?!r.draft:actualStage(r)!==st))return false;
-  return !search.value||matchMany([r.model,r.chassis,r.assignment?.driverName,r.assignment?.vehicleNo,r.sourceDriver,r.sourceTp,r.assignment?.tp,r.releaseDate,...cols.map(([k])=>r[k])].join(' '),search.value);
+  return !search.value||matchKgmOrder(r,[r.model,r.chassis,r.assignment?.driverName,r.assignment?.vehicleNo,r.sourceDriver,r.sourceTp,r.assignment?.tp,r.releaseDate,...cols.map(([k])=>r[k])],search.value);
  });
  const shown=()=>Array.from(find('tbody').rows,r=>r.dataset.id);
  function highlight(){

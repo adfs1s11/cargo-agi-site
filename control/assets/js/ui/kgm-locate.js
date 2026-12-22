@@ -1,12 +1,23 @@
+import {matchMany} from '../core/multi-search.js';
 import {esc} from '../core/utils.js';
 
 const bandPattern=/^[1-9]\d?00$/;
 const chassis=r=>String(r.chassis??'').trim();
 const tail=r=>/^[A-Za-z0-9]{3,17}$/.test(chassis(r))&&/^\d+$/.test(chassis(r).slice(-6))?chassis(r).slice(-6).padStart(6,'0'):'';
+// The sheet may store 012345 as 12345. Compare VIN suffixes without changing the original key.
+const clean=v=>String(v??'').normalize('NFKC').trim().replace(/^[‘’']|[\s\u200b-\u200d\ufeff-]/g,'').toUpperCase();
+const suffix=v=>/^\d{5,6}$/.test(v)?v.padStart(6,'0'):/^[A-Z0-9]{11}\d{6}$/.test(v)?v.slice(-6):'';
+export function matchKgmOrder(row,fields,query){
+ const key=tail(row);
+ const alt=String(query).split(/[,，;；|\t\r\n]+/).map(clean);
+ if(key&&alt.some(v=>suffix(v)===key&&(v.length<=6||chassis(row).length<=6||clean(chassis(row))===v)))return true;
+ return matchMany(fields.join(' '),query);
+}
 const clock=v=>new Date(v).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit',hourCycle:'h23',timeZone:'Asia/Seoul'});
 export const locateBar=`<div class="kg-locate" aria-label="차량 색출">
- <label>색출 <kbd>F2</kbd> <input type="text" autocomplete="off" inputmode="numeric" aria-label="색출 시간대 또는 차대번호" placeholder="100 또는 차대번호" data-locate-input></label>
- <b data-band>시간대 미지정</b>
+ <label>색출 <kbd>F2</kbd> <input type="text" autocomplete="off" inputmode="numeric" aria-label="색출 시간대 또는 차대번호" placeholder="차대번호 → Tab" data-locate-input></label>
+ <label>시간대 <input data-locate-code type="text" autocomplete="off" inputmode="numeric" aria-label="색출 시간대" placeholder="100" disabled></label>
+ <b data-band hidden></b>
  <select data-matches aria-label="색출 차량 선택" hidden></select>
  <button type="button" class="btn btn-sm btn-primary" data-confirm-locate disabled>확인 ↵</button>
  <span data-feedback aria-live="polite">색출 이력 조회 중…</span>
@@ -15,6 +26,7 @@ export const locateBar=`<div class="kg-locate" aria-label="차량 색출">
 
 export function mountLocate(dialog,base,day,rpc,reveal,eligible){
  const get=s=>dialog.querySelector(s),bar=get('.kg-locate'),input=get('[data-locate-input]'),select=get('[data-matches]');
+ const codeInput=get('[data-locate-code]');
  const feedback=get('[data-feedback]'),confirmBtn=get('[data-confirm-locate]'),refresh=get('[data-reload-locate]');
  const groups=new Map(),positions=new Map();
  let events=new Map(),band='',ready=false,saving=false,loading=false,ticket=0,hits=[],selected='',last='';
@@ -26,12 +38,13 @@ export function mountLocate(dialog,base,day,rpc,reveal,eligible){
  }
  const group=r=>groups.get(tail(r))||[];
  const say=(s,error=false)=>{feedback.textContent=s;feedback.classList.toggle('kg-warn',error);};
- const hint=()=>last||(band?'차대번호 입력 → Enter 확인 · 200 등으로 시간대 변경':'100 등 시간대 입력 → Enter → 차대번호 6자리 → Enter');
+ const hint=()=>last||(band?'차대번호 입력 → Enter 확인 · 200 등으로 시간대 변경':'차대번호 → Tab → 시간대 → Tab 저장 · 연속 입력은 100 등 시간대 먼저 입력 후 Enter');
  const focus=()=>{input.focus({preventScroll:true});input.select();};
  function cell(id){
   if(!positions.has(id))return '—';
   if(!ready)return '미조회';
   const ev=events.get(id);
+  if(!ev?.band&&id===selected&&eligible(id))return '<strong class="kg-await">색출 확인 · 대기</strong>';
   return ev?.band?`<button type="button" data-undo-locate title="색출 확인 취소 · ${clock(ev.at)} 확인" aria-label="${esc(chassis(base.get(id)))} 색출 확인 취소">✓ ${esc(ev.band)} <small>${clock(ev.at)}</small></button>`:'미색출';
  }
  function paint(){
@@ -40,6 +53,7 @@ export function mountLocate(dialog,base,day,rpc,reveal,eligible){
   get('[data-located-count]').textContent=ready?n+'/'+positions.size:'';
   for(const tr of dialog.querySelectorAll('tbody tr[data-id]')){
    const id=tr.dataset.id,td=tr.querySelector('.kg-found-cell');
+   tr.classList.toggle('kg-locate-hit',id===selected);
    tr.classList.toggle('kg-found',ready&&!!events.get(id)?.band);
    if(td)td.innerHTML=cell(id);
   }
@@ -62,23 +76,28 @@ export function mountLocate(dialog,base,day,rpc,reveal,eligible){
  }
  function preview(){
   const s=input.value.trim(),row=base.get(selected);
+  const can=ready&&!saving&&row&&!events.get(row.id)?.band&&eligible(row.id);
+  codeInput.disabled=!can;
   confirmBtn.disabled=true;
   if(!ready)return;
   if(saving)return;
   if(!s){say(hint());return;}
   if(bandPattern.test(s)){say('Enter로 시간대 '+s+' 적용');confirmBtn.disabled=false;return;}
-  if(!/^\d{5,6}$/.test(s)){say('시간대 100·200… 또는 차대번호 6자리 입력');return;}
+  if(!suffix(clean(s))){say('시간대 100·200… 또는 차대번호 6자리 입력');return;}
   if(!hits.length){say('해당 운송일에 일치하는 차량이 없습니다.',true);return;}
-  if(!row){say('같은 번호 '+hits.length+'건 · ↑↓로 선택 후 Enter',true);return;}
+  if(!row){say('같은 번호 '+hits.length+'건 · ↑↓로 차량 선택 후 Tab',true);return;}
   const ev=events.get(row.id);
   if(ev?.band){say('이미 색출완료 · '+ev.band+' · '+clock(ev.at));return;}
   if(!eligible(row.id)){say('해당 행의 편집을 먼저 저장하거나 취소하세요.',true);return;}
-  if(!band){say('먼저 시간대를 입력하세요. 예) 100 + Enter',true);return;}
+  if(codeInput.value){confirmBtn.disabled=!bandPattern.test(codeInput.value.trim());say(confirmBtn.disabled?'100·200·300 등 100 단위 입력':'Tab으로 색출 저장',confirmBtn.disabled);return;}
+  if(!band){say('Tab → 시간대 입력 → Tab 저장');return;}
   say('Enter로 확인');confirmBtn.disabled=false;
  }
  function search(){
   const s=input.value.trim();
-  hits=/^\d{5,6}$/.test(s)?groups.get(s.padStart(6,'0'))||[]:[];
+  codeInput.value='';
+  const v=clean(s);
+  hits=(groups.get(suffix(v))||[]).filter(r=>v.length!==17||chassis(r).length<=6||clean(chassis(r))===v);
   selected=hits.length===1?hits[0].id:'';
   select.replaceChildren();
   if(hits.length>1)select.add(new Option('차량 선택 · '+hits.length+'건',''));
@@ -88,18 +107,20 @@ export function mountLocate(dialog,base,day,rpc,reveal,eligible){
   }
   select.hidden=!hits.length;select.value=selected;
   if(selected)reveal(selected);
-  preview();
+  paint();preview();
  }
  function choose(){
-  selected=select.value;if(selected)reveal(selected);preview();
+  selected=select.value;codeInput.value='';if(selected)reveal(selected);paint();preview();
  }
  async function record(r,undo=false){
   if(saving||!ready||!r||!eligible(r.id))return;
   const prior=events.get(r.id);
   if(undo&&(!prior?.band||!confirm(chassis(r)+' · '+r.model+' · '+r.destination+'\n'+prior.band+' 색출 확인만 취소할까요?')))return;
-  const code=undo?null:band;
+  const code=undo?null:(codeInput.value.trim()||band);
+  if(!undo&&(prior?.band||!bandPattern.test(code)))return;
   ++ticket;saving=true;loading=false;refresh.disabled=confirmBtn.disabled=true;
   select.disabled=true;last='';say(chassis(r)+' 저장 중…');
+  codeInput.disabled=true;
   if(!undo){input.value='';search();focus();}
   let failure=false;
   try{
@@ -126,29 +147,55 @@ export function mountLocate(dialog,base,day,rpc,reveal,eligible){
   if(confirmBtn.disabled){focus();return;}
   const s=input.value.trim();
   if(bandPattern.test(s)){
-   band=s;get('[data-band]').textContent='시간대 '+band;input.value='';last='';search();focus();return;
+   band=s;get('[data-band]').hidden=false;get('[data-band]').textContent='Enter 연속 '+band;input.value='';last='';search();focus();return;
   }
   record(base.get(selected));
  }
+ codeInput.oninput=preview;
  input.oninput=search;select.onchange=choose;confirmBtn.onclick=submit;refresh.onclick=load;
  bar.onkeydown=e=>{
   e.stopPropagation();
   if(e.isComposing)return;
   if(e.key==='Escape'){e.preventDefault();input.value='';last='';search();focus();return;}
+  if(e.target===codeInput){
+   if((e.key==='Tab'&&!e.shiftKey)||e.key==='Enter'){
+    if(e.ctrlKey||e.metaKey||e.altKey)return;
+    if(!codeInput.value&&e.key==='Tab'){say('시간대 미입력 · 저장하지 않았습니다.');return;}
+    e.preventDefault();
+    if(e.repeat||saving)return;
+    if(!bandPattern.test(codeInput.value.trim())){say('시간대는 100·200·300 등으로 입력하세요.',true);codeInput.select();return;}
+    submit();
+   }
+   return;
+  }
   if(e.target!==input&&e.target!==select)return;
+  if(e.key==='Tab'&&!e.shiftKey&&!e.ctrlKey&&!e.metaKey&&!e.altKey){
+   preview();
+   if(saving&&input.value){e.preventDefault();say('저장 중 · 잠시 후 Tab을 다시 누르세요.');return;}
+   if(!codeInput.disabled){e.preventDefault();codeInput.focus();codeInput.select();}
+   else if(!selected&&hits.length>1&&e.target===input){e.preventDefault();select.focus();}
+   return;
+  }
   if(e.key==='Enter'){e.preventDefault();if(!e.repeat)submit();}
   if(hits.length>1&&['ArrowDown','ArrowUp'].includes(e.key)){
    e.preventDefault();const i=select.selectedIndex+(e.key==='ArrowDown'?1:-1);
    select.selectedIndex=i<1?hits.length:i>hits.length?1:i;choose();
   }
  };
- dialog.addEventListener('keydown',e=>{if(e.key==='F2'){e.preventDefault();focus();}},{capture:true});
+ const hotkey=e=>{
+  if(e.key!=='F2'||!bar.isConnected||e.defaultPrevented)return;
+  if(!dialog.matches('dialog')&&document.querySelector('dialog[open]'))return;
+  e.preventDefault();bar.scrollIntoView({block:'nearest'});focus();
+ };
+ const owner=dialog.matches('dialog')?dialog:document;
+ owner.addEventListener('keydown',hotkey,true);
  dialog.addEventListener('click',e=>{
   const btn=e.target.closest('[data-undo-locate]');
   if(btn)record(base.get(btn.closest('tr').dataset.id),true);
  });
- const timer=setInterval(()=>{if(!dialog.isConnected)clearInterval(timer);else if(!document.hidden)load();},30000);
- dialog.addEventListener('close',()=>clearInterval(timer),{once:true});
+ const dispose=()=>{clearInterval(timer);owner.removeEventListener('keydown',hotkey,true);};
+ const timer=setInterval(()=>{if(!bar.isConnected)dispose();else if(!document.hidden)load();},30000);
+ dialog.addEventListener('close',dispose,{once:true});
  load();
- return {paint,busy:()=>saving};
+ return {paint,load,busy:()=>saving};
 }
