@@ -34,7 +34,7 @@ export function gridControls(cols){
 export function installViews(root,cols,redraw){
  const btn=root.querySelector('[data-do=columns]'),panel=root.querySelector('.kg-columns');
  const controls=[...panel.querySelectorAll('[data-column]')];
- const initial=['destination','releaseTime','customer','note','customerName','salesOffice','region','spec','color'];
+ const initial=['destination','customer','releaseTime','note','customerName','salesOffice','region','spec','color'];
  const index=k=>cols.findIndex(([key])=>key===k);
  const headers=cols.map((_,i)=>root.querySelector('[data-column-head="'+i+'"]'));
  const choices=controls.map(b=>b.closest('.kg-choice'));
@@ -46,6 +46,12 @@ export function installViews(root,cols,redraw){
   if(layouts[v?.layout]&&Number.isInteger(v.layout))layout=v.layout;
   if(Array.isArray(v?.order)&&v.order.length===cols.length&&new Set(v.order).size===cols.length&&v.order.every(k=>index(k)>=0))order=v.order.map(index);
   if(Array.isArray(v?.hidden))hidden=cols.map(([k],i)=>v.hidden.includes(k)?i:-1).filter(i=>i>=0);
+  if(!v?.releaseBeforeNote){
+   const release=index('releaseTime');
+   order=order.filter(i=>i!==release);
+   order.splice(order.indexOf(index('note')),0,release);
+   hidden=hidden.filter(i=>i!==release&&i!==index('note'));
+  }
   // Restore notes once for older layouts without discarding other preferences.
   if(!v?.singleLine)hidden=hidden.filter(i=>i!==index('note'));
  }catch{}
@@ -62,7 +68,7 @@ export function installViews(root,cols,redraw){
    root.querySelectorAll('tbody [data-cell="'+i+'"]').forEach(td=>td.hidden=!b.checked);
   });
   btn.textContent='열 선택·이동 · '+(cols.length-hidden.length);
-  if(persist)try{localStorage.setItem(preference,JSON.stringify({singleLine:true,layout,hidden:hidden.map(i=>cols[i][0]),order:order.map(i=>cols[i][0])}));}catch{}
+  if(persist)try{localStorage.setItem(preference,JSON.stringify({singleLine:true,releaseBeforeNote:true,layout,hidden:hidden.map(i=>cols[i][0]),order:order.map(i=>cols[i][0])}));}catch{}
  }
  function align(){
   for(const i of order){

@@ -312,3 +312,24 @@ button.kc-tile:is(:hover,[aria-pressed=true]):not(:disabled){background:#eef7ff;
 .kg-orders .kgm-table :is(td,th):first-child{width:31px}
 .kg-orders .kgm-table td:nth-child(3){min-width:106px}
 @media(max-width:600px){.kg-grid .kg-scroll{scroll-padding-inline-start:70px}}
+
+/* KGM field confirmations are independent of the editable order fields. */
+.kg-grid .kg-locate{display:flex;align-items:center;flex-wrap:wrap;gap:4px 9px;padding:4px 7px;background:#edf6ff;border:1px solid #c4daed;border-radius:7px;color:#123c69;font-size:13px}
+.kg-grid .kg-locate label{display:inline-flex;gap:5px;align-items:center;margin:0;font-weight:700}
+.kg-grid .kg-locate kbd{font:11px system-ui;border:1px solid #b6cde5;background:white;padding:0 3px;border-radius:3px}
+.kg-grid .kg-locate input,.kg-grid .kg-locate select{height:30px;min-height:0;padding:2px 6px;border:1px solid #86aace;border-radius:5px;background:white;color:#123c69}
+.kg-grid .kg-locate input{width:151px;font:700 16px system-ui;font-variant-numeric:tabular-nums}
+.kg-grid .kg-locate input::placeholder{font-size:13px;font-weight:400}
+.kg-grid .kg-locate select{width:min(350px,88vw);font-size:13px}
+.kg-grid .kg-locate [data-feedback]{flex:1 1 145px;word-break:keep-all}
+.kg-grid .kg-locate .kg-warn{color:#982f0d;font-weight:700}
+.kg-grid .kg-locate button{min-height:27px}
+.kg-grid .kg-scroll .kg-found-cell{width:113px;min-width:110px;font-size:12px}
+.kg-grid .kg-scroll td.kg-found-cell{color:#61768b}
+.kg-grid .kg-scroll tr.kg-found td:not(.kg-release){background:#dcf6e8;color:#075c44}
+.kg-grid .kg-scroll tr.kg-found td:first-child{box-shadow:inset 4px 0 #11835f}
+.kg-grid .kg-scroll tr.kg-found .kg-found-cell button{background:#117552;color:white;border:0;border-radius:4px;font-size:12px;line-height:19px;padding:0 6px;cursor:pointer}
+.kg-grid .kg-scroll tr.kg-found .kg-found-cell small{font-size:11px}
+.kg-grid .kg-scroll tr.kg-found.kgm-picked td:not(.kg-release){background:#bfe9ed}
+.kg-grid .kg-scroll tr.kg-locate-hit td{border-block:1px solid #0b71b8}
+.kg-grid .kg-scroll tr.kg-locate-hit .kg-car-line{color:#004c8f;font-weight:700}

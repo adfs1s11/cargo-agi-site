@@ -1,3 +1,4 @@
+import {locateBar,mountLocate} from './kgm-locate.js';
 import {KGM_PAGE_SIZE,kgmPager,sortButton,sortIndicator,orderBands,bandClass,bandLabel,releaseCell} from './kgm-display.js';
 import {gridControls,installViews,bindKgmScroll} from './kgm-views.js';
 import {zoneStrip} from './kgm-capacity.js';
@@ -37,14 +38,16 @@ export function openKgmGrid(view,data,day,save,reload,options={}){
  <button class="btn" data-do="close">닫기</button></div></header>
  ${options.capacity?zoneStrip(data,1,true):''}
  ${gridControls(cols)}
+ ${options.locate?locateBar:''}
  <div class="kg-aux"><div class="kg-pages" role="group" aria-label="배차표 편집 페이지"></div><strong data-num></strong>
  <button class="btn btn-sm" data-do="cancel">배차 취소</button><button class="btn btn-sm" data-do="resume">취소 해제</button>
  <button class="btn btn-sm" data-do="remove">삭제</button>
  <details><summary>삭제 이력 · ${removed.size}건</summary><div data-removed></div></details></div>
- <div class="kg-scroll" tabindex="0" aria-label="배차표 가로·세로 스크롤"><table><thead><tr><th><input type="checkbox" data-all-rows aria-label="현재 페이지 모두 선택"></th><th>${sortButton('index','순번')}</th><th>${sortButton('driver','배차 · 기사 / TP')}</th><th>${sortButton('model','차종 · 차대번호')}</th>${cols.map(([k,name],i)=>'<th data-column-head="'+i+'">'+sortButton(k==='region'?'code':k,name)+'</th>').join('')}</tr></thead><tbody></tbody></table></div>
+ <div class="kg-scroll" tabindex="0" aria-label="배차표 가로·세로 스크롤"><table><thead><tr><th><input type="checkbox" data-all-rows aria-label="현재 페이지 모두 선택"></th><th>${sortButton('index','순번')}</th><th>${sortButton('driver','배차 · 기사 / TP')}</th><th>${sortButton('model','차종 · 차대번호')}</th>${options.locate?'<th class="kg-found-cell">색출완료 <span data-located-count></span></th>':''}${cols.map(([k,name],i)=>'<th data-column-head="'+i+'">'+sortButton(k==='region'?'code':k,name)+'</th>').join('')}</tr></thead><tbody></tbody></table></div>
  <footer><p role="status"></p><div class="kgm-actions"><input class="input" maxlength="500" data-reason placeholder="변경 사유 (필수)" aria-label="변경 사유"><button type="button" class="btn btn-primary" data-do="save">변경 확인 후 저장</button></div></footer>`;
  view.append(dialog);
  const find=s=>dialog.querySelector(s),info=m=>find('[role=status]').textContent=m;
+ let locate;
  const layout=installViews(dialog,cols,draw);
  bindKgmScroll(find('.kg-scroll'),find('.kg-aux'));
  find('.kg-sortline').insertAdjacentHTML('beforeend','<span class="kg-sort-help">정렬 범위 · 선택 → 필터 결과 → 전체</span>');
@@ -135,17 +138,17 @@ export function openKgmGrid(view,data,day,save,reload,options={}){
     '<td draggable="true" tabindex="0" data-handle title="드래그 또는 붙여넣을 행 지정">'+index.get(id)+'</td>'+
     '<td title="'+esc(full)+'"><div class="kg-crew-line">'+bandLabel(bands.get(id))+'<span class="kg-stage">'+esc(shortStatus)+'</span><b>'+esc(driver||'')+'</b><span class="kg-tp">'+esc(tp||'')+'</span><small>'+esc(trip)+'</small></div></td>'+
     '<td title="'+esc([r.model,r.chassis].join(' · '))+'"><div class="kg-car-line"><span class="kg-model">'+esc(r.model)+'</span><b>'+esc(r.chassis)+'</b></div></td>'+
-    cells.join('')+'</tr>';
+    (options.locate?'<td class="kg-found-cell"></td>':'')+cells.join('')+'</tr>';
   }).join('');
   find('[data-removed]').innerHTML=[...removed.values()].map(r=>'<div>'+esc([r.model,r.chassis,r.destination].join(' · '))+' <button type="button" class="btn btn-sm" data-restore="'+esc(r.id)+'">'+(patch[r.id]?'복원 취소':'복원')+'</button></div>').join('');
-  highlight();status();
+  locate?.paint();highlight();status();
  }
  function edit(id,j,v){
   const key=cols[j][0];const fields={...patch[id]?.fields,[key]:v.trim()};
   if(fields[key]===String(base.get(id)[key]??''))delete fields[key];
   if(Object.keys(fields).length)patch[id]={id,revision:base.get(id).revision,op:'edit',fields};else delete patch[id];
  }
- function close(){if(saving||dirty()&&!confirm('저장하지 않은 변경을 모두 버릴까요?'))return;view.dataset.kgmDirty='false';dialog.close();dialog.remove();}
+ function close(){if(locate?.busy())return info('색출 결과 저장 중입니다.');if(saving||dirty()&&!confirm('저장하지 않은 변경을 모두 버릴까요?'))return;view.dataset.kgmDirty='false';dialog.close();dialog.remove();}
  dialog.oncancel=e=>{e.preventDefault();close();};
  function reset(){checks.clear();cut=[];anchor='';target='';drag=null;}
  function switchPage(next){
@@ -262,6 +265,7 @@ export function openKgmGrid(view,data,day,save,reload,options={}){
   const heading=e.target.closest('[data-kg-sort]')?.dataset.kgSort;
   const key=heading?'sort':e.target.dataset.do,restore=e.target.dataset.restore;
   if(saving)return;
+  if(locate?.busy()&&['capacity','group','save','close'].includes(key))return info('색출 결과 저장 중입니다.');
   const to=e.target.closest('[data-kg-page]');
   if(to){
    switchPage(Number(to.dataset.kgPage));
@@ -350,6 +354,15 @@ export function openKgmGrid(view,data,day,save,reload,options={}){
   return {page,order:sorted()?'':sortKey,descending:sortDesc,selection:[...checks],zone:zoneField.value,stage:stateField.value,query:search.value,top:scroller.scrollTop,left:scroller.scrollLeft};
  }
  if(options.position){search.value=options.position.query;zoneField.value=options.position.zone||'';stateField.value=options.position.stage||'';}
+ if(options.locate)locate=mountLocate(dialog,base,day,options.locate,id=>{
+  if(!visible().includes(id)){
+   search.value='';stateField.value='';zoneField.value='';
+  }
+  draw(id);
+  const row=Array.from(find('tbody').rows).find(tr=>tr.dataset.id===id);
+  row?.classList.add('kg-locate-hit');
+  row?.querySelector('.kg-found-cell')?.scrollIntoView({block:'center',inline:'center'});
+ },id=>!patch[id]&&!saving);
  draw();syncSort();dialog.showModal();
  if(options.position)find('.kg-scroll').scrollTo(options.position.left,options.position.top);
 }
