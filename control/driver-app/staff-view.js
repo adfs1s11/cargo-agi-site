@@ -1,7 +1,9 @@
-import {displayOrders} from './route-card.js';
+import {ordersView,displayOrders,paintMatches} from './route-card.js';
 import {renderNoticeCenter} from './notices.js';
-import {noticeList} from './notice-model.js';
-import {icon} from './touch-controls.js';
+import {renderDriverShell,paintNoticeIndicator} from './driver-shell.js';
+import {bindDeliveryAdvice} from './delivery-advice.js';
+import {compareVin} from './domain.js';
+import {touchFields} from './touch-controls.js';
 
 const dayKST=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul'}).format(new Date());
 const timeKST=v=>new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',hour:'2-digit',minute:'2-digit',second:'2-digit'}).format(new Date(v));
@@ -10,7 +12,7 @@ const key=s=>String(s).toLowerCase().replace(/[\s-]/g,'');
 export async function showDriverScreen(host,rpc,esc){
  const root=host.attachShadow({mode:'open'});
  const release=new URL(document.querySelector('script[type="module"][src]')?.src||location.href).searchParams.get('v');
- for(const file of ['app','renew','journey','staff-view']){
+ for(const file of ['app','renew','journey','company','staff-view']){
   const link=document.createElement('link');
   link.rel='stylesheet';link.href='driver-app/'+file+'.css'+(release?'?v='+encodeURIComponent(release):'');root.append(link);
  }
@@ -18,20 +20,20 @@ export async function showDriverScreen(host,rpc,esc){
  wrap.className='peek';
  wrap.innerHTML=`<section class="picker">
  <h2>기사 화면 조회</h2>
- <p>실제 배차와 공지를 읽기 전용으로 봅니다. 공지를 열어도 기사 확인 기록은 바뀌지 않습니다.</p>
+ <p>선택한 기사의 앱 화면입니다. 배차와 공지만 조회할 수 있으며, 촬영·확인·보고는 기사 본인만 가능합니다.</p>
  <label>기사명 또는 차량번호<input type="search" autocomplete="off" placeholder="이름 또는 차량번호 끝자리" disabled></label>
  <label>기사 선택<select disabled></select></label>
  <label>운송일<input type="date" required></label>
  <button data-reload>새로고침</button>
  <p class="state" role="status"></p></section>
- <div class="device" id="app"><div class="idle">기사를 선택하면 로그인 후 화면이 표시됩니다.</div></div>`;
+ <div class="device"><div class="idle">기사를 선택하면 로그인 후 화면이 표시됩니다.</div></div>`;
  root.append(wrap);
- const get=s=>wrap.querySelector(s),search=get('[type=search]'),select=get('select'),date=get('[type=date]'),msg=get('.state'),app=get('#app'),refresh=get('[data-reload]');
+ const get=s=>wrap.querySelector(s),search=get('[type=search]'),select=get('select'),date=get('[type=date]'),msg=get('.state'),device=get('.device'),refresh=get('[data-reload]');
  date.value=dayKST();
  let drivers=[],ticket=0,page='orders',current=null;
  function clear(note){
   ticket++;current=null;
-  const idle=document.createElement('div');idle.className='idle';idle.textContent=note;app.replaceChildren(idle);
+  const idle=document.createElement('div');idle.className='idle';idle.textContent=note;device.replaceChildren(idle);
  }
  function filter(){
   const term=key(search.value),rows=drivers.filter(d=>key(label(d)).includes(term));
@@ -71,26 +73,59 @@ export async function showDriverScreen(host,rpc,esc){
   }
  }
  function draw(first=false){
-  const data=current,unread=noticeList(data.notices,{unread:true}),must=unread.filter(n=>n.important).length;
-  app.innerHTML=`<p class="driver-identity"><strong>${esc(data.name)}</strong><span class="tag">읽기 전용</span></p>
-   <nav class="driver-menu"><div class="driver-tabs">
-   <button class="menu-tile" data-go="orders" aria-current="${page==='orders'?'page':'false'}">${icon('truck')} 내 배차·운행</button>
-   <button class="menu-tile" data-go="notices" aria-current="${page==='notices'?'page':'false'}">${icon('bell')} 공지함${unread.length?' '+unread.length:''}</button></div></nav>
-   ${page==='orders'&&unread.length?`<button id="notice-open" class="${must?'urgent':''}"><span>${must?'필독 '+must:'미확인 '+unread.length}건</span><strong>${esc(unread[0].title)}</strong><b>›</b></button>`:''}
-   <div id="content"></div>`;
-  for(const btn of app.querySelectorAll('[data-go]'))btn.onclick=()=>{page=btn.dataset.go;draw();};
-  const banner=get('#notice-open');if(banner)banner.onclick=()=>{page='notices';draw(true);};
-  const content=get('#content');
+  const data=current,body=document.createElement('body');
+  body.className='mm-driver';body.innerHTML=`<header><div class="brand-inner"><img class="brand-logo" src="assets/logo.png" alt=""><strong>M&amp;M통운(주)<span class="mm-divider">통합관제</span></strong><span>기사 앱</span></div></header><main id="app" aria-live="polite"></main>`;
+  device.replaceChildren(body);
+  device.scrollTop=0;
+  const app=body.querySelector('#app'),q=s=>app.querySelector(s);
+  renderDriverShell(app,{...data,features:{orders:true}},false,page,esc,true);
+  const open=(id,jump=false)=>{if(!app.isConnected||current!==data)return;page=id;draw(jump);};
+  const explain=()=>{q('#message').textContent='기사 본인 전용 메뉴입니다. 관리자 화면에서는 배차와 공지 내용을 확인할 수 있습니다.';};
+  q('[data-page=gwangmyeong]').hidden=!data.gwangmyeong;
+  const hint=q('#message');
+  q('.driver-menu').after(hint);
+  hint.className='peek-hint';
+  for(const b of app.querySelectorAll('[data-page]')){
+   const id=b.dataset.page;
+   if(id==='orders'||id==='notices')b.onclick=()=>open(id);
+   else{b.title='기사 본인 전용';b.onclick=explain;}
+  }
+  const exit=q('#exit');
+  exit.disabled=true;
+  exit.insertAdjacentHTML('beforebegin','<span class="pair-back" aria-disabled="true">PC에서 휴대폰 로그인 연결</span>');
+  paintNoticeIndicator(app,data,page,esc,()=>open('notices',true));
+  const content=q('#content');
   if(page==='notices'){
-   renderNoticeCenter(content,{data,startUnread:first,readOnly:true,onReload:load});
+   renderNoticeCenter(content,{data,startUnread:first,readOnly:true,onReload:load,onPlans:explain});
    return;
   }
-  content.innerHTML=`<section class="run-sheet"><div class="run-top"><h1>내 배차</h1><span id="run-count"></span></div><p class="peek-day">${esc(data.day)} · ${data.orders.length}대</p><div id="find-vehicles"></div><div id="order-list"></div></section>`;
+  content.innerHTML=ordersView(esc(data.day));
+  touchFields(content);
   displayOrders(content,data.orders,esc,true,true,true);
+  bindDeliveryAdvice(q('#delivery-attention'),{getDay:()=>data.day,snapshot:data.advice||[]});
+  q('#vin-photo').disabled=true;
+  q('#shoot').title='차대번호 촬영은 기사 본인만 가능합니다.';
+  const answer=q('#vin-result'),input=q('#vin');
+  q('#query').onclick=()=>{date.value=q('#day').value;load();};
+  q('#day').oninput=()=>{
+   const changed=q('#day').value!==data.day;
+   q('#find-vehicles').hidden=q('#order-list').hidden=changed;
+   q('#compare').disabled=changed;
+   q('#run-count').textContent=changed?'조회 버튼을 눌러 주세요':'실차 확인 '+data.orders.filter(r=>r.vinCheckedAt).length+' / '+data.orders.length+'대';
+   answer.replaceChildren();
+  };
+  input.oninput=()=>{answer.replaceChildren();paintMatches(content,data.orders);};
+  q('#compare').onclick=()=>{
+   if(q('#day').value!==data.day)return;
+   const result=compareVin(input.value,data.orders);
+   paintMatches(content,data.orders,result.matches);
+   answer.innerHTML=`<div class="${result.status}">${esc(result.message)}${(result.matches||[]).map(r=>`<p>${esc(r.origin)} → ${esc(r.destination)} · ${esc(r.position||'위치 미입력')}</p>`).join('')}</div>`;
+   if(result.matches?.length)answer.append('조회 전용 · 실차 확인은 저장되지 않습니다.');
+  };
  }
  search.oninput=filter;
- search.onkeydown=e=>{if(e.key==='Enter'&&select.options.length===2){e.preventDefault();select.selectedIndex=1;load();}};
- select.onchange=load;
+ search.onkeydown=e=>{if(e.key==='Enter'&&select.options.length===2){e.preventDefault();select.selectedIndex=1;select.onchange();}};
+ select.onchange=()=>{page='orders';load();};
  date.oninput=()=>{if(select.value){clear('운송일을 선택하세요.');msg.textContent='';}};
  date.onchange=()=>{if(select.value)load();};
  refresh.onclick=()=>select.value?load():list();

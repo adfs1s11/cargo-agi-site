@@ -1,0 +1,89 @@
+/* M&M field app. Both the actual page and its read-only rendering use these rules. */
+body.mm-driver:has(#app){
+ --ink:#112d50;--blue:#005db2;--line:#a7c2df;--paper:#fff;
+ color:var(--ink);background:white;font:16px/1.55 "Noto Sans KR","Malgun Gothic",sans-serif;
+ letter-spacing:-.035em;word-break:keep-all;container-type:inline-size;container-name:driver;
+}
+body.mm-driver:has(#app) header{color:var(--ink);background:white;border:none}
+body.mm-driver:has(#app) .brand-inner{max-width:760px;border-bottom:2px solid #102e53;gap:10px;min-height:58px;padding:9px 12px}
+body.mm-driver:has(#app) .brand-inner .brand-logo{width:68px;padding:0;border-radius:0;display:block}
+body.mm-driver:has(#app) .brand-inner strong{color:var(--ink);font-weight:800;font-size:14px;white-space:nowrap}
+.mm-driver .brand-inner .mm-divider{display:inline-block;margin:0 0 0 8px;padding-left:8px;border-left:1px solid #112d50;font-size:14px;line-height:1.1;color:var(--ink)}
+body.mm-driver:has(#app) .brand-inner>span:last-child{display:block;max-width:none;margin:0 0 0 auto;white-space:nowrap;color:var(--blue);font-weight:800;font-size:14px}
+.mm-driver main#app{max-width:760px;padding:12px 14px 28px}
+.mm-driver #app .driver-identity{color:white;background:#112e51;border-radius:7px;min-height:44px;margin:0 0 10px;padding:9px 12px;gap:8px;font-weight:700;font-size:15px;flex-wrap:wrap}
+.mm-driver #app .driver-identity strong{font-size:16px;max-width:100%;letter-spacing:-.02em}
+.mm-driver .mm-current{color:#ffda5a}
+.mm-driver #app .driver-identity .tag{border:0;background:transparent;margin-left:auto;padding:0;color:#fff}
+.mm-driver #app h1{font-weight:850;color:var(--ink);font-size:25px;line-height:1.28;letter-spacing:-.052em}
+.mm-driver #app h2{color:var(--ink);font-size:19px;font-weight:800;letter-spacing:-.042em}
+.mm-driver #app a{color:var(--blue);text-underline-offset:3px}
+.mm-driver #app button,.mm-driver #app input:not([type=checkbox]):not([type=radio]),.mm-driver #app select,.mm-driver #app textarea{border-radius:7px}
+.mm-driver #app button{box-shadow:none}
+.mm-driver #app .driver-menu .menu-tile{min-height:68px;font-size:14px;border-color:#b5cbe3;padding:7px 2px}
+.mm-driver #app .driver-menu .menu-tile[aria-current=page],.mm-driver #app #verify,.mm-driver #app #nc-ack,.mm-driver #app [data-screen=vehiclePhotos] button:not(.secondary),.mm-driver #app #shoot{background:#075dab;color:#fff;border-color:#075dab;box-shadow:none}
+.mm-driver #app .driver-menu .menu-switch:not([aria-expanded=true]),.mm-driver #app button.secondary:not([aria-pressed=true]){background:#edf5ff;color:#005197}
+.mm-driver #app .driver-shortcuts .menu-tile,.mm-driver #app .driver-group .menu-tile{min-height:46px;font-size:14px;flex-direction:row}
+.mm-driver #app .driver-menu .more-menu{background:#edf5ff;border-radius:7px}
+.mm-driver #app .driver-menu{margin-bottom:12px}
+.mm-driver #app section,.mm-driver #app article{box-shadow:none;border-radius:8px}
+.mm-driver #app #content>section:not(.nc-hero),.mm-driver #app .login-card,.mm-driver #app.notice-center>section:not(.nc-hero){
+ background:white;padding:13px 0 16px;border:0;border-top:2px solid #102f55;border-radius:0;margin:12px 0}
+.mm-driver #app .login-card{max-width:500px;margin:2vh auto;padding:0;border:0}
+.mm-driver #app .login-card h1{font-size:30px;margin:12px 0 6px}
+.mm-driver #app .login-card h1+p,.mm-driver #app .nc-summary,.mm-driver #app .pair-back{background:#edf5ff;padding:11px 13px;border:0;border-radius:6px}
+.mm-driver #app .login-card .check{margin:12px 0}
+.mm-driver #app .notice,.mm-driver #app .route-note,.mm-driver #app .vin-warning,.mm-driver #app #notice-open.urgent,.mm-driver #app .nc-required{
+ background:#fff8dc;color:#112d50;border:0;border-left:5px solid #ffd23f;border-radius:0;box-shadow:none}
+.mm-driver #app #notice-open{background:#edf5ff;border:0;border-radius:6px;min-height:46px;margin:10px 0;padding:8px 10px;color:#112d50}
+.mm-driver #app #notice-open span{background:#075dab;color:white;border-radius:5px}
+.mm-driver #app #notice-open.urgent span{background:#ffd23f;color:#112d50}
+.mm-driver #app #notice-open.urgent strong{color:#112d50}
+.mm-driver #app #notice-open b{color:var(--blue)}
+.mm-driver #app .run-top{margin:0 0 10px}
+.mm-driver #app .run-top h1{margin:0}
+.mm-driver #app #run-count{font-size:15px;color:var(--blue)}
+.mm-driver #app .run-top h1:before,.mm-driver #app .nc-toolbar h2:before,.mm-driver #app .vp-panel h2:before,.mm-driver #app .vp-history h2:before{
+ display:inline-block;padding:3px 7px;margin-right:8px;vertical-align:middle;border-radius:5px;background:#075dab;color:#fff;
+ font-weight:800;font-size:14px;line-height:1.35;letter-spacing:0}
+.mm-driver #app .nc-toolbar h2:before,.mm-driver #app .vp-panel .vp-sub h2:before{content:"01"}
+.mm-driver #app .vp-panel>h2:before{content:"02"}
+.mm-driver #app .vp-history h2:before{content:"03"}
+.mm-driver #app .run-day input{padding:9px 11px}
+.mm-driver #app .yard-find{border-radius:7px;border-color:#a7c2df}
+.mm-driver #app #order-list{counter-reset:vehicle}
+.mm-driver #app #order-list .run-card{counter-increment:vehicle;background:white;border:0;border-radius:0;border-top:2px solid #102f55;padding:12px 0;margin:12px 0 20px}
+.mm-driver #app .run-meta{font-weight:750;color:var(--blue);padding-bottom:9px;border-bottom:1px solid var(--line)}
+.mm-driver #app .run-meta>span:before{content:counter(vehicle,decimal-leading-zero);display:inline-block;background:#075dab;color:white;letter-spacing:0;padding:2px 7px;margin-right:8px;border-radius:5px}
+.mm-driver #app #order-list .run-card.is-checked{border-color:#067853}
+.mm-driver #app #order-list .is-candidate{border-color:#d8a200;background:#fff8dc}
+.mm-driver #app #order-list .goods-model{margin:10px 0 4px;color:#112d50}
+.mm-driver #app #order-list .goods-vin{font-size:clamp(15px,4.4cqi,21px);letter-spacing:0}
+.mm-driver #app #order-list .location{background:#edf5ff;border:0;border-radius:6px;padding:12px}
+.mm-driver #app #order-list .location strong{font-size:clamp(20px,5.7cqi,28px)}
+.mm-driver #app .trip-progress{border-top:1px solid #a7c2df}
+.mm-driver #app .nc-hero{background:#112e51;color:white;border:0;border-radius:7px;padding:15px}
+.mm-driver #app .nc-hero .nc-eyebrow{color:#ffda5a;font-weight:750}
+.mm-driver #app .nc-hero h1{color:white;font-size:21px;margin:5px 0 14px}
+.mm-driver #app .nc-hero p{color:white}
+.mm-driver #app .nc-stats button{background:#1c446f;color:white;border:1px solid #6687a8}
+.mm-driver #app .nc-stats button[aria-pressed=true]{background:#ffda5a;color:#112d50;border-color:#ffda5a}
+.mm-driver #app .nc-card{padding:13px}
+.mm-driver #app .nc-card h3{color:#112d50}
+.mm-driver #app .nc-body{font-size:16px;line-height:1.55}
+.mm-driver #app .vp-panel button,.mm-driver #app .vp-history button{border-radius:7px}
+@container driver (max-width:480px){
+ .mm-driver main#app{padding:10px 12px 24px}
+ .mm-driver #app .driver-group>div,.mm-driver #app .nc-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .mm-driver #app .nc-filters{grid-template-columns:1fr;gap:0}
+ .mm-driver #app .nc-stats{gap:5px}
+}
+@container driver (max-width:365px){
+ body.mm-driver:has(#app) .brand-inner{gap:6px}
+ .mm-driver .brand-inner .mm-divider{display:none}
+ .mm-driver #app .quick-menu{gap:4px}
+ .mm-driver #app .quick-menu .menu-tile{font-size:12px}
+ .mm-driver #app .driver-group .menu-tile{font-size:13px}
+ .mm-driver #app #run-count{font-size:13px}
+ .mm-driver #app .run-top h1{font-size:21px}
+}

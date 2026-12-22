@@ -6,6 +6,7 @@ const pages=[
  ['safety','장비 현황 조사','scan'],['reports','고장 신고','tool'],['photos','워터마크 사진','camera'],
  ['vehiclePhotos','차량·안전 사진','camera'],['credentials','서류 촬영·갱신','list'],['registration','등록증 OCR','scan'],['freight','내 정산','money']
 ];
+export const pageTitle=id=>id==='plans'?'안전작업계획서':pages.find(p=>p[0]===id)?.[1]||'기사 앱';
 export function driverMenu(data,demo,page){
  const visible=pages.filter(([id])=>{
    if(!data)return id==='photos';

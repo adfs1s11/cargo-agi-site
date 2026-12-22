@@ -1,3 +1,4 @@
+import {noticeLabel,noticeOptions} from './notice-choices.js';
 import {workspaceProfile,workspaceRpc} from '../../core/supabase-session.js';
 import {esc,openModal} from '../../core/utils.js';
 
@@ -18,14 +19,15 @@ export default function dispatchAdvice(view){
  const orderButton=view.querySelector('[data-order]');if(orderButton)orderButton.disabled=true;
  function edit(record,defaults={}){
   const d=record?.settings||{kind:'route',start:today(),period:'once',...defaults};
-  const input=(name,label,type='text',value=d[name]||'')=>'<label class="field">'+label+'<input class="input" name="'+name+'" type="'+type+'" '+(['origin','destination'].includes(name)?'list="advice-place-names"':'')+' maxlength="120" value="'+esc(value)+'"></label>';
-  const targets=d.kind==='route'?input('origin','출발지 · 선택')+input('destination','도착지 · 선택')+input('brand','브랜드 · 선택 (예: MBK, 테슬라)'):d.kind==='order'?'<p>'+esc([d.day,d.origin,d.destination].filter(Boolean).join(' · '))+'</p>'+input('departure','지정 출발 일시 (한국시간)','datetime-local')+input('arrival','지정 도착 일시 (한국시간)','datetime-local'):'<p>로그인한 모든 기사에게 표시합니다. 자료 제출 요청·주의사항·사고 사례를 등록할 수 있습니다.</p>';
+  const input=(name,label,type='text',value=d[name]||'')=>'<label class="field">'+label+'<input class="input" name="'+name+'" type="'+type+'" '+(['origin','destination'].includes(name)?'list="advice-place-names"':name==='brand'?'list="advice-brand-names"':'')+' maxlength="120" value="'+esc(value)+'"></label>';
+  const targets=d.kind==='route'?input('origin','출발지 · 선택')+input('destination','도착지 · 선택')+input('brand','브랜드 · GM과 GM 뷰익은 별도입니다')+'<datalist id="advice-brand-names" data-notice-options></datalist><small role="status" data-choice-status></small>':d.kind==='order'?'<p>'+esc([d.day,d.origin,d.destination].filter(Boolean).join(' · '))+'</p>'+input('departure','지정 출발 일시 (한국시간)','datetime-local')+input('arrival','지정 도착 일시 (한국시간)','datetime-local'):'<p>로그인한 모든 기사에게 표시합니다. 자료 제출 요청·주의사항·사고 사례를 등록할 수 있습니다.</p>';
   const id=record?.id||crypto.randomUUID();
   openModal({title:kinds[d.kind]+' 안내 '+(record?'수정':'작성'),size:'wide',body:'<form class="form-grid" data-form><datalist id="advice-place-names"></datalist>'+targets+input('title','제목')+'<label class="field full">기사 안내 내용<textarea class="input" name="body" maxlength="3000" rows="5">'+esc(d.body||'')+'</textarea></label>'+ (d.kind==='order'?'':input('start','게시 시작일','date')+input('end','게시 종료일 · 선택','date')+'<label class="field">확인 후 다시 알림<select name="period">'+Object.entries(periods).map(([v,label])=>'<option value="'+v+'" '+(d.period===v?'selected':'')+'>'+label+'</option>').join('')+'</select></label>')+'<label class="check"><input type="checkbox" name="urgent" '+(d.urgent?'checked':'')+'>긴급 · 먼저 표시</label></form><p data-error role="alert"></p>',foot:'<button class="btn" data-close>취소</button><button class="btn btn-primary" data-publish>기사 앱에 게시</button>',onMount(el,close){
    const form=el.querySelector('form');form.onsubmit=e=>e.preventDefault();
-   if(d.kind==='route'){places??=call('places').catch(()=>{places=null;return [];});places.then(names=>{if(el.isConnected)el.querySelector('datalist').innerHTML=names.map(n=>'<option value="'+esc(n)+'"></option>').join('');});}
+   if(d.kind==='route'){noticeOptions(el,workspaceRpc,[d.brand],true);places??=call('places').catch(()=>{places=null;return [];});places.then(names=>{if(el.isConnected)el.querySelector('datalist').innerHTML=names.map(n=>'<option value="'+esc(n)+'"></option>').join('');});}
    el.querySelector('[data-publish]').onclick=async e=>{const b=e.currentTarget;if(b.disabled)return;b.disabled=true;
     try{const value={...d,...Object.fromEntries([...new FormData(form)].map(([k,v])=>[k,String(v).trim()])),urgent:form.elements.urgent.checked};
+     if(value.kind==='route')value.brand=noticeLabel(value.brand);
      await call('save',{id,version:record?.version||0,settings:value});close();await load();
     }catch(err){el.querySelector('[data-error]').textContent=err.message;}finally{b.disabled=false;}};
   }});

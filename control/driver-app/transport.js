@@ -5,7 +5,7 @@ const channels={sms:'회사 문자 안내',external:'고객사 자체 프로그�
 export function tripControls(row,readOnly=false){
  const stage=row.arrivedAt?'도착 완료':row.departedAt?'운송 중':'출발 대기';
  return '<div class="trip-progress"><strong>'+stage+'</strong><small>'+esc(channels[row.channel]||channels.unset)+'</small>'+
- (row.gate&&!row.departedAt?'<small>경비실 QR 촬영으로 출발</small>':readOnly||row.arrivedAt?'':('<button type="button" data-trip="'+esc(row.id)+'" data-action="'+(row.departedAt?'arrive':'depart')+'">'+(row.departedAt?'도착 완료 처리':'출발 처리')+'</button>'))+'</div>';
+ (row.gate&&!row.departedAt?'<small>경비실 QR 촬영으로 출발</small>':row.arrivedAt?'':('<button type="button" '+(readOnly?'disabled title="기사 본인만 처리할 수 있습니다" ':'')+'data-trip="'+esc(row.id)+'" data-action="'+(row.departedAt?'arrive':'depart')+'">'+(row.departedAt?'도착 완료 처리':'출발 처리')+'</button>'))+'</div>';
 }
 export function renderFreight(view,{rpc,demo,today}){
  view.innerHTML='<section><h1>내 정산</h1><label>운송 월<input type="month" data-month></label><p>개인·소속회사 마감 중 본인에게 확정된 운송을 조회합니다. 협력사 관리에 등록된 소속 기사에게는 운송 내역만 표시됩니다.</p><div data-list role="status"></div><button data-download disabled>조회 내역 엑셀 다운로드</button></section>';

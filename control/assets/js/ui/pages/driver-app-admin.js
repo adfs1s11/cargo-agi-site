@@ -1,4 +1,4 @@
-import {showDriverScreen} from '../../../../driver-app/staff-view.js';
+import {showDriverScreen} from '../../../../driver-app/staff-view.js?v=20261222-shared-shell';
 import {renderOfficePhotos} from '../../../../driver-app/vehicle-photos.js';
 import {openDriverOrderLinks} from './driver-order-links.js';
 import {renderDriverOffice} from './driver-hub-admin.js';

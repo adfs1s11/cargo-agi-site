@@ -1,7 +1,7 @@
 const escape=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
 // The server returns only notices applicable to the signed-in driver.
-export function bindDeliveryAdvice(host,{rpc,getDay,showRouteWarnings=false}){
+export function bindDeliveryAdvice(host,{rpc,getDay,showRouteWarnings=false,snapshot=null}){
  let stopped=false,busy=false,pending=false,serial=0,rows=[],shownDay='',acknowledging=false;
  let dialog=null;
  const deferred=new Set();
@@ -15,7 +15,7 @@ export function bindDeliveryAdvice(host,{rpc,getDay,showRouteWarnings=false}){
    if(shownDay===getDay())for(const row of rows)for(const id of row.orders||[]){
      const entries=byOrder.get(id)||[];entries.push(row);byOrder.set(id,entries);
    }
-   for(const el of document.querySelectorAll('[data-order-advice]')){
+   for(const el of host.getRootNode().querySelectorAll('[data-order-advice]')){
      const entries=byOrder.get(el.dataset.orderAdvice)||[];el.replaceChildren();
      if(!entries.length)continue;
      const detail=document.createElement('details'),title=document.createElement('summary');
@@ -73,7 +73,7 @@ export function bindDeliveryAdvice(host,{rpc,getDay,showRouteWarnings=false}){
      const body='<p>'+escape(r.route||'')+escape(affected)+'</p><p class="nc-body">'+escape(r.body)+'</p>';
      return r.read?'<details><summary>확인 완료 · '+escape(label)+'</summary>'+body+'</details>':'<article><strong>'+escape(label)+'</strong>'+body+'<button data-advice="'+i+'">내용 확인</button></article>';
    }).join('')+'<p data-error role="alert"></p></section>';
-   host.querySelectorAll('[data-advice]').forEach(b=>b.onclick=()=>ack(rows[b.dataset.advice],b,host));
+   host.querySelectorAll('[data-advice]').forEach(b=>{if(snapshot!==null)b.disabled=true;else b.onclick=()=>ack(rows[b.dataset.advice],b,host);});
    showWarning();
  }
  async function refresh(){
@@ -93,6 +93,10 @@ export function bindDeliveryAdvice(host,{rpc,getDay,showRouteWarnings=false}){
        rows=[];closeWarning();paintOrders();host.innerHTML='<section><p role="alert">운송 주의사항 조회 지연</p><button data-retry>다시 확인</button></section>';host.querySelector('button').onclick=refresh;
      }
    }finally{busy=false;if(pending&&!stopped&&!acknowledging){pending=false;void refresh();}}
+ }
+ if(snapshot!==null){
+   shownDay=getDay();rows=snapshot;draw();
+   return {paintOrders};
  }
  const timer=setInterval(refresh,180000);document.addEventListener('visibilitychange',refresh);void refresh();
  return {refresh,paintOrders,stop(){stopped=true;closeWarning();clearInterval(timer);document.removeEventListener('visibilitychange',refresh);}};
