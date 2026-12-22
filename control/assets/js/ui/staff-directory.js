@@ -445,7 +445,7 @@ export async function mountStaffDirectory(root,{rpc,call,recover,initial}){
     }
     startBtn.disabled=!queue.length;
     startBtn.textContent=queue.length?'대기 '+queue.length+'명 승인 및 초기 문자 발송':'발급 대기 없음';
-    progress.textContent=items.length?'승인 대기 대상만 발급합니다. 접수 후에는 각 직원의 로그인 완료 여부를 확인하세요.':'등록된 승인 대상이 없습니다.';
+    progress.textContent=items.length?'승인 대기 대상만 발급합니다. 문자 접수는 발송 요청이 접수된 상태입니다. 첫 로그인 후 본인 인증 완료로 바뀝니다.':'등록된 승인 대상이 없습니다.';
   }
   launch.onclick=()=>work(async()=>{openPanel('executives');await intakeList();});
   find('[data-refresh-intake]').onclick=()=>work(intakeList);
