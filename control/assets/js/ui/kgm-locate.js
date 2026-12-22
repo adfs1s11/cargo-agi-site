@@ -14,14 +14,14 @@ export function matchKgmOrder(row,fields,query){
  return matchMany(fields.join(' '),query);
 }
 const clock=v=>new Date(v).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit',hourCycle:'h23',timeZone:'Asia/Seoul'});
-export const locateBar=`<div class="kg-locate" aria-label="차량 색출">
- <label>색출 <kbd>F2</kbd> <input type="text" autocomplete="off" inputmode="numeric" aria-label="색출 시간대 또는 차대번호" placeholder="차대번호 → Tab" data-locate-input></label>
- <label>시간대 <input data-locate-code type="text" autocomplete="off" inputmode="numeric" aria-label="색출 시간대" placeholder="100" disabled></label>
+export const locateBar=`<div class="kg-locate" aria-label="차량 인도">
+ <label>인도 <kbd>F2</kbd> <input type="text" autocomplete="off" inputmode="numeric" aria-label="인도 시간대 또는 차대번호" placeholder="차대번호 → Tab" data-locate-input></label>
+ <label>시간대 <input data-locate-code type="text" autocomplete="off" inputmode="numeric" aria-label="인도 시간대" placeholder="100" disabled></label>
  <b data-band hidden></b>
- <select data-matches aria-label="색출 차량 선택" hidden></select>
+ <select data-matches aria-label="인도 차량 선택" hidden></select>
  <button type="button" class="btn btn-sm btn-primary" data-confirm-locate disabled>확인 ↵</button>
- <span data-feedback aria-live="polite">색출 이력 조회 중…</span>
- <button type="button" class="btn btn-sm" data-reload-locate title="다른 직원의 색출 결과를 다시 조회">색출 조회</button>
+ <span data-feedback aria-live="polite">인도 이력 조회 중…</span>
+ <button type="button" class="btn btn-sm" data-reload-locate title="다른 직원의 인도 결과를 다시 조회">인도 조회</button>
  </div>`;
 
 export function mountLocate(dialog,base,day,rpc,reveal,eligible){
@@ -45,8 +45,8 @@ export function mountLocate(dialog,base,day,rpc,reveal,eligible){
   if(!positions.has(id))return esc(blocked(base.get(id))||'—');
   if(!ready)return '미조회';
   const ev=events.get(id);
-  if(!ev?.band&&id===selected&&eligible(id))return '<strong class="kg-await">색출 확인 · 대기</strong>';
-  return ev?.band?`<button type="button" data-undo-locate title="색출 확인 취소 · ${clock(ev.at)} 확인" aria-label="${esc(chassis(base.get(id)))} 색출 확인 취소">✓ ${esc(ev.band)} <small>${clock(ev.at)}</small></button>`:'미색출';
+  if(!ev?.band&&id===selected&&eligible(id))return '<strong class="kg-await">인도 확인 · 대기</strong>';
+  return ev?.band?`<button type="button" data-undo-locate title="인도 확인 취소 · ${clock(ev.at)} 확인" aria-label="${esc(chassis(base.get(id)))} 인도 확인 취소">✓ ${esc(ev.band)} <small>${clock(ev.at)}</small></button>`:'미인도';
  }
  function paint(){
   let n=0;
@@ -72,7 +72,7 @@ export function mountLocate(dialog,base,day,rpc,reveal,eligible){
   }catch{
    if(seq!==ticket||!dialog.isConnected)return;
    ready=false;events.clear();paint();last='';preview();
-   say('색출 조회 실패 · 색출 조회를 다시 누르거나 편집 창을 다시 여세요.',true);
+   say('인도 조회 실패 · 인도 조회를 다시 누르거나 편집 창을 다시 여세요.',true);
   }finally{if(seq===ticket){loading=false;refresh.disabled=false;}}
  }
  function preview(){
@@ -87,11 +87,11 @@ export function mountLocate(dialog,base,day,rpc,reveal,eligible){
   if(!suffix(clean(s))){say('시간대 100·200… 또는 차대번호 6자리 입력');return;}
   if(!hits.length){say(day+' 배차에 '+s+' 없음 · 기준일 확인 또는 서버 새로고침',true);return;}
   if(!row){say('같은 번호 '+hits.length+'건 · ↑↓로 차량 선택 후 Tab',true);return;}
-  if(blocked(row)){say(day+' · '+chassis(row)+' · '+blocked(row)+' · 색출 저장 불가',true);return;}
+  if(blocked(row)){say(day+' · '+chassis(row)+' · '+blocked(row)+' · 인도 저장 불가',true);return;}
   const ev=events.get(row.id);
-  if(ev?.band){say('이미 색출완료 · '+ev.band+' · '+clock(ev.at));return;}
+  if(ev?.band){say('이미 인도완료 · '+ev.band+' · '+clock(ev.at));return;}
   if(!eligible(row.id)){say('해당 행의 편집을 먼저 저장하거나 취소하세요.',true);return;}
-  if(codeInput.value){confirmBtn.disabled=!bandPattern.test(codeInput.value.trim());say(confirmBtn.disabled?'100·200·300 등 100 단위 입력':'Tab으로 색출 저장',confirmBtn.disabled);return;}
+  if(codeInput.value){confirmBtn.disabled=!bandPattern.test(codeInput.value.trim());say(confirmBtn.disabled?'100·200·300 등 100 단위 입력':'Tab으로 인도 저장',confirmBtn.disabled);return;}
   if(!band){say('Tab → 시간대 입력 → Tab 저장');return;}
   say('Enter로 확인');confirmBtn.disabled=false;
  }
@@ -117,7 +117,7 @@ export function mountLocate(dialog,base,day,rpc,reveal,eligible){
  async function record(r,undo=false){
   if(saving||!ready||!r||!positions.has(r.id)||!eligible(r.id))return;
   const prior=events.get(r.id);
-  if(undo&&(!prior?.band||!confirm(chassis(r)+' · '+r.model+' · '+r.destination+'\n'+prior.band+' 색출 확인만 취소할까요?')))return;
+  if(undo&&(!prior?.band||!confirm(chassis(r)+' · '+r.model+' · '+r.destination+'\n'+prior.band+' 인도 확인만 취소할까요?')))return;
   const code=undo?null:(codeInput.value.trim()||band);
   if(!undo&&(prior?.band||!bandPattern.test(code)))return;
   ++ticket;saving=true;loading=false;refresh.disabled=confirmBtn.disabled=true;
@@ -130,7 +130,7 @@ export function mountLocate(dialog,base,day,rpc,reveal,eligible){
     p_band:code,p_previous:prior?.token||null,p_peers:group(r).map(x=>x.id)});
    if(!valid(result,r)||result.band!==code)throw Error();
    events.set(r.id,result);
-   last=chassis(r)+(undo?' 색출 확인 취소됨':' · '+code+' 색출완료 ✓')+' · '+clock(result.at);
+   last=chassis(r)+(undo?' 인도 확인 취소됨':' · '+code+' 인도완료 ✓')+' · '+clock(result.at);
    paint();
   }catch{
    failure=true;last='';ready=false;paint();

@@ -376,3 +376,8 @@ button.kc-tile:is(:hover,[aria-pressed=true]):not(:disabled){background:#eef7ff;
 .kg-grid .kg-scroll tr[data-kstate=resume]:not(.kgm-picked) td:not(.kg-release){background:#e3f1ff}
 .kg-grid .kg-scroll tr[data-kstate=cancel] td:first-child{box-shadow:inset 4px 0 #a72220}
 .kg-grid .kg-scroll tr[data-kstate=resume] td:first-child{box-shadow:inset 4px 0 #155d9e}
+
+.kg-grid .kg-scroll :is([data-column-head="9"],[data-cell="9"]){width:calc(86px * var(--kg-scale));min-width:calc(79px * var(--kg-scale));--kg-field:74px}
+.kg-grid .kg-scroll input[data-col="9"]::placeholder{color:#8291a3;font-weight:400}
+.kg-grid .kg-scroll input[data-col="9"]:not(:placeholder-shown),.kg-orders .kg-manual:not(:empty){color:#80430b;font-weight:700}
+.kg-orders .kgm-table .kg-manual{min-width:78px;max-width:110px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}

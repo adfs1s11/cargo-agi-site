@@ -34,7 +34,7 @@ export function gridControls(cols){
 export function installViews(root,cols,redraw){
  const btn=root.querySelector('[data-do=columns]'),panel=root.querySelector('.kg-columns');
  const controls=[...panel.querySelectorAll('[data-column]')];
- const initial=['destination','customer','releaseTime','note','customerName','salesOffice','region','spec','color'];
+ const initial=['dispatchMemo','destination','customer','releaseTime','note','customerName','salesOffice','region','spec','color'];
  const index=k=>cols.findIndex(([key])=>key===k);
  const headers=cols.map((_,i)=>root.querySelector('[data-column-head="'+i+'"]'));
  const choices=controls.map(b=>b.closest('.kg-choice'));
@@ -44,6 +44,10 @@ export function installViews(root,cols,redraw){
  try{
   const v=JSON.parse(localStorage.getItem(preference));
   if(layouts[v?.layout]&&Number.isInteger(v.layout))layout=v.layout;
+  // Add the manual note next to the stop without losing each user's column order.
+  if(Array.isArray(v?.order)&&v.order.length===cols.length-1&&!v.order.includes('dispatchMemo')&&v.order.includes('destination')){
+   v.order.splice(v.order.indexOf('destination'),0,'dispatchMemo');
+  }
   if(Array.isArray(v?.order)&&v.order.length===cols.length&&new Set(v.order).size===cols.length&&v.order.every(k=>index(k)>=0))order=v.order.map(index);
   if(Array.isArray(v?.hidden))hidden=cols.map(([k],i)=>v.hidden.includes(k)?i:-1).filter(i=>i>=0);
   if(!v?.releaseBeforeNote){
@@ -101,7 +105,7 @@ export function installViews(root,cols,redraw){
  root.querySelectorAll('[data-do=columns]').forEach(b=>b.onclick=toggle);
  root.querySelectorAll('[data-layout]').forEach(b=>b.onclick=()=>{layout=Number(b.dataset.layout);apply();});
  root.querySelector('[data-do=show-columns]').onclick=()=>{hidden=[];apply();};
- root.querySelector('[data-do=main-columns]').onclick=()=>{hidden=cols.map(([k],i)=>['destination','releaseTime','customer','note'].includes(k)?-1:i).filter(i=>i>=0);apply();};
+ root.querySelector('[data-do=main-columns]').onclick=()=>{hidden=cols.map(([k],i)=>['dispatchMemo','destination','releaseTime','customer','note'].includes(k)?-1:i).filter(i=>i>=0);apply();};
  align();apply(false);
  return {hidden:i=>hidden.includes(i),columns:visible,order:()=>order};
 }
