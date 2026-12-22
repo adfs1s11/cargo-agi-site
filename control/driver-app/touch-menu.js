@@ -3,8 +3,8 @@ const pages=[
  ['orders','내 배차·운행','truck'],['daily','안전점검','shield'],['port','항작업','scan'],['gwangmyeong','테슬라 출고장','scan'],
  ['notices','공지함','bell'],['tips','정보 게시판','plan'],['tasks','내 할 일·결과','list'],['review','내 평가·사고','plan'],
  ['credits','운행 리워드','money'],['learning','교육·자격 증빙','shield'],
- ['safety','장비 현황 조사','scan'],['reports','고장 신고','tool'],['photos','사진','camera'],
- ['credentials','내 서류·만료','list'],['registration','등록증 OCR','scan'],['freight','내 정산','money']
+ ['safety','장비 현황 조사','scan'],['reports','고장 신고','tool'],['photos','워터마크 사진','camera'],
+ ['vehiclePhotos','차량·안전 사진','camera'],['credentials','서류 촬영·갱신','list'],['registration','등록증 OCR','scan'],['freight','내 정산','money']
 ];
 export function driverMenu(data,demo,page){
  const visible=pages.filter(([id])=>{
@@ -14,11 +14,11 @@ export function driverMenu(data,demo,page){
    return !['registration','credentials'].includes(id)||!demo;
  });
  const primary=visible.filter(([id])=>['orders','daily','notices'].includes(id));
- const shortcuts=visible.filter(([id])=>['gwangmyeong','tips'].includes(id));
+ const shortcuts=visible.filter(([id])=>['gwangmyeong','vehiclePhotos','credentials'].includes(id));
  if(!primary.length)primary.push(visible[0]);
  const more=visible.filter(entry=>!primary.includes(entry)&&!shortcuts.includes(entry));
  const tile=([id,label,glyph])=>'<button type="button" class="menu-tile" data-page="'+id+'" '+(id==='gwangmyeong'?'hidden ':'')+''+(id==='notices'?'id="notice-nav"':id==='tasks'?'id="task-nav"':'')+' aria-current="'+((id===page||id==='notices'&&page==='plans')?'page':'false')+'"><span class="menu-icon">'+icon(glyph)+'</span><span class="menu-label">'+label+'</span></button>';
- const groups=[['운행·차량',['port','safety','reports','photos']],['업무·서류',['tasks','learning','credentials','registration']],['평가·정산',['review','credits','freight']]];
+ const groups=[['운행·차량',['port','safety','reports','photos']],['업무·서류',['tasks','tips','learning','registration']],['평가·정산',['review','credits','freight']]];
  const other=more.map(([id])=>id).filter(id=>!groups.some(([,ids])=>ids.includes(id)));
  if(other.length)groups.push(['기타',other]);
  const panel=groups.map(([title,ids])=>{

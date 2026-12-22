@@ -1,3 +1,4 @@
+import {renderOfficePhotos} from '../../../../driver-app/vehicle-photos.js';
 import {openDriverOrderLinks} from './driver-order-links.js';
 import {renderDriverOffice} from './driver-hub-admin.js';
 import {openProductYard} from '../product-yard.js';
@@ -52,6 +53,7 @@ function addAppAccess(body){
 export default async function renderDriverAppAdmin(view){
  const role=workspaceProfile()?.role, admin=role==='admin';
  const sections={...baseSections,tips:'정보 게시판'};
+ if(['admin','safety','dispatch'].includes(role))sections.vehiclePhotos='차량·안전 사진';
  if(admin||role==='safety')sections.learning='교육·자격 증빙';
  if(admin)sections.credits='운행 리워드';
  const invoke=(action,payload={})=>workspaceRpc('tms_driver_admin',{p_action:action,p_payload:payload});
@@ -76,6 +78,9 @@ export default async function renderDriverAppAdmin(view){
  function draw(){
    access.hidden=section!=='work';
    root.querySelectorAll('[data-section]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.section===section)));
+   if(section==='vehiclePhotos'){
+     const host=document.createElement('section');body.replaceChildren(host);renderOfficePhotos(host,workspaceRpc);return;
+   }
    if(['tips','learning','credits'].includes(section)){
      const host=document.createElement('section');body.replaceChildren(host);
      renderDriverOffice(host,section);return;

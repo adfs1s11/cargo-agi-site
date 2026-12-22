@@ -1520,3 +1520,16 @@ table thead th[data-list-sort]:focus-visible { outline:2px solid #0865c1; outlin
 #summary.dispatch-overview .bm-progress .tiny{color:#e4f2ff}
 @media(max-width:650px){#summary.dispatch-overview,#dispatch-extra{grid-template-columns:repeat(2,minmax(0,1fr))}#summary.dispatch-overview .bm-progress{grid-column:1/-1}}
 #board-sheet-watch details[hidden],#board-sheet-watch + details.insight[hidden],.dispatch-actions ~ details.insight[hidden]{display:none}
+
+.vp-entry{display:flex;align-items:center;gap:10px;border-top:1px solid #d3e2ec;padding:14px 0;justify-content:space-between}
+.vp-entry>div{min-width:0;overflow-wrap:anywhere}
+.vp-entry>div p{margin:4px 0;color:#445b71;font-size:14px}
+.vp-entry>button,.vp-find button,.vp-pager button{width:auto;flex:none;white-space:nowrap}
+.vp-find,.vp-pager{display:flex;gap:8px;align-items:center;justify-content:space-between}
+.vp-find input{min-width:0;flex:1}
+.vp-pager[hidden]{display:none!important}
+dialog.vp-view{padding:16px;border:0;border-radius:18px;width:min(94vw,740px);max-width:96vw;box-sizing:border-box;max-height:94dvh;overflow:auto;background:white;color:#122c49;margin:auto}
+dialog.vp-view::backdrop{background:#051324ce}
+.vp-view img{display:block;width:100%;height:auto;max-height:62vh;object-fit:contain;background:#e9f0f7;margin:12px 0}
+.vp-view h2,.vp-view p{margin:0 0 6px}
+.vp-view button{width:100%;min-height:44px}

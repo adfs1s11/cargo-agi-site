@@ -16,7 +16,7 @@ export const koreaDay=()=>new Date(Date.now()+9*3600000).toISOString().slice(0,1
 export async function renderCredentials(host,{vehicles,signal,onDirty}){
  const el=(tag,txt)=>{const e=document.createElement(tag);if(txt)e.textContent=txt;return e;};
  const intro=el('section'),summary=el('div'),form=el('section'),status=el('p');status.setAttribute('role','status');
- host.prepend(intro,form);intro.append(el('h1','내 서류·만료 일정'),summary);summary.textContent='조회 중…';
+ host.prepend(form,intro);intro.append(el('h1','내 서류·만료 일정'),summary);summary.textContent='조회 중…';
  let home;
  async function load(){
   home=await rpc('tms_doc_driver_home');if(signal.aborted)return;
@@ -35,7 +35,7 @@ export async function renderCredentials(host,{vehicles,signal,onDirty}){
  toggle.onclick=async()=>{if(toggle.disabled)return;toggle.disabled=true;try{if(!enabled&&!/^\d{4}$/.test(last.value))throw Error('등록 휴대폰 끝 네 자리를 입력하세요.');
   preference(await rpc('tms_expiry_sms_preference',{p_enabled:!enabled,p_last4:enabled?null:last.value}));last.value='';
  }catch(e){feedback.textContent=e.message;toggle.disabled=false;}};
- form.innerHTML='<h2>서류 촬영·갱신 요청</h2><fieldset><legend>서류 종류</legend><div data-kinds></div><label>대상 차량<select data-car></select></label><label>사진 촬영·선택<input type="file" accept="image/jpeg,image/png,image/webp" data-photo></label><label>카메라로 바로 촬영<input type="file" accept="image/*" capture="environment" data-camera></label><p>주민번호·면허번호·주소는 가려 주세요. 사진 위에서 누른 채 드래그하면 해당 영역을 가릴 수 있습니다.</p><canvas class="doc-mask" hidden></canvas><label><input type="checkbox" data-masked> 불필요한 개인정보를 가렸습니다</label><button type="button" data-read>이 기기에서 글자 읽기</button><div data-fields></div><label><input type="checkbox" data-check> 사진·대상·날짜를 확인했습니다</label><button type="button" data-send>회사에 검토 요청</button></fieldset>';
+ form.innerHTML='<h2>서류 촬영·갱신</h2><p>관리자·안전 담당자가 심사합니다. 승인 후 기사·차량 정보에 반영됩니다.</p><fieldset><legend>서류 종류</legend><div data-kinds></div><label>대상 차량<select data-car></select></label><label>사진 촬영·선택<input type="file" accept="image/jpeg,image/png,image/webp" data-photo></label><label>카메라로 바로 촬영<input type="file" accept="image/*" capture="environment" data-camera></label><p>주민번호·면허번호·주소는 가려 주세요. 사진 위에서 누른 채 드래그하면 해당 영역을 가릴 수 있습니다.</p><canvas class="doc-mask" hidden></canvas><label><input type="checkbox" data-masked> 불필요한 개인정보를 가렸습니다</label><button type="button" data-read>이 기기에서 글자 읽기</button><div data-fields></div><label><input type="checkbox" data-check> 사진·대상·날짜를 확인했습니다</label><button type="button" data-send>회사에 검토 요청</button></fieldset>';
  form.append(status);const q=s=>form.querySelector(s),car=q('[data-car]'),canvas=q('canvas'),fields=q('[data-fields]'),photo=q('[data-photo]'),set=q('fieldset');
  let kind='registration',ready=false,seq=0,pending=null,drag=null;
  for(const v of vehicles)car.add(new Option(v.plateNo,v.id));
