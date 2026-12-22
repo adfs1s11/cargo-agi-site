@@ -5,7 +5,14 @@ import {returnDepot} from '../core/release-return.js';
 import {yardIndex,yardMatch,teslaReleaseVin} from '../core/product-yard.js';
 import {readYard} from './product-yard.js';
 
-// Each board owns its results. Only visible shipments trigger a read.
+function eligibleYard(row,mbk){
+  const key=String(row.vin||'').trim().toUpperCase();
+  return /^\d{4}-\d{2}-\d{2}$/.test(row.date)&&(!!teslaReleaseVin(row)||/^[A-HJ-NPR-Z0-9]{17}$/.test(key)||(/^[A-Z][0-9]{6}$/.test(key)&&/테슬라|tesla/i.test([row.brand,row.customer].join(' ')))||mbk);
+}
+function resolvedYard(index,model,row){
+  return model?.get(row.id)?.position||yardMatch(index,row)?.position||'';
+}
+// Screen reads are limited to visible days.
 const readReport=day=>workspaceRpc('mm_sona_sheet_view',{p_day:day},{timeoutMs:12000});
 const saveField=(day,row)=>workspaceRpc('mm_staff_yard',{p_day:day,p_source:'field',p_rows:[row]});
 
@@ -58,10 +65,9 @@ export function mountBoardYard(owner,allowed,read=readYard,orders=()=>[],report=
       for(const cell of host.querySelectorAll('[data-order-yard]')){
         const row=records.get(cell.dataset.orderYard);
         if(!row)continue;
-        const key=String(row.vin||'').trim().toUpperCase();
         const depot=allowed&&returnDepot(row);
         const mbk=allowed&&sonaOrder(row);
-        const eligible=allowed&&/^\d{4}-\d{2}-\d{2}$/.test(row.date)&&(!!teslaReleaseVin(row)||/^[A-HJ-NPR-Z0-9]{17}$/.test(key)||(/^[A-Z][0-9]{6}$/.test(key)&&/테슬라|tesla/i.test([row.brand,row.customer].join(' ')))||mbk);
+        const eligible=allowed&&eligibleYard(row,mbk);
         if(eligible)visibleDays.add(row.date);
         if(eligible&&!days.has(row.date))days.set(row.date,{status:'queued'});
         const entry=eligible&&days.get(row.date);
@@ -79,8 +85,7 @@ export function mountBoardYard(owner,allowed,read=readYard,orders=()=>[],report=
           }
         }
         const info=(mbk||depot==='SONA')&&models.get(row.date)?.get(row.id);
-        const found=entry?.index&&yardMatch(entry.index,row);
-        const location=info?.position||found?.position;
+        const location=entry?.index&&resolvedYard(entry.index,models.get(row.date),row);
         const failed=entry?.status==='error'||(mbk&&entry?.reportError),loading=entry&&['queued','loading'].includes(entry.status);
         const label=location|| (loading?'위치 조회 중…':failed||info?.conflict?'위치 확인 필요':'위치 미등록');
         cell.textContent=label;
@@ -146,8 +151,36 @@ export function mountBoardYard(owner,allowed,read=readYard,orders=()=>[],report=
   function position(row){
     const entry=allowed&&days.get(row.date);
     if(!entry?.index)return '';
-    const info=(sonaOrder(row)||returnDepot(row)==='SONA')&&entry.model?.get(row.id);
-    return info?.position||yardMatch(entry.index,row)?.position||'';
+    return resolvedYard(entry.index,entry.model,row);
   }
-  return {slot,invalidate,sync,position,connect(host){if(host){hosts.add(host);paint();if(allowed&&!timer)timer=setInterval(refresh,60000);}}};
+  // Export the entire filter/selection, even when no yard cells are mounted.
+  async function exportPositions(rows){
+    const positions=new Map();
+    if(!allowed)return positions;
+    const groups=new Map();
+    for(const row of rows){
+      if(!eligibleYard(row,sonaOrder(row)))continue;
+      if(!groups.has(row.date))groups.set(row.date,[]);
+      groups.get(row.date).push(row);
+    }
+    const all=orders(),queue=groups.entries();
+    let failed;
+    async function worker(){
+      for(const [day,items] of queue){
+        if(failed||!owner.isConnected)return;
+        try{
+          const need=items.some(sonaOrder);
+          const [locations,snap]=await Promise.all([read(day),need?report(day):null]);
+          if(!Array.isArray(locations)||(need&&!Array.isArray(snap?.rows)))throw Error();
+          const index=yardIndex(locations);
+          const model=need?sonaDay(day,all,{at:snap.at,rows:snap.rows,source:snap.source,sync:snap.sync},index).byId:null;
+          for(const row of items)positions.set(row.id,resolvedYard(index,model,row));
+        }catch{failed=day;return;}
+      }
+    }
+    await Promise.all([worker(),worker()]);
+    if(failed)throw Error(failed+' 상품차량 위치를 조회하지 못했습니다. 잠시 후 다시 내보내세요.');
+    return positions;
+  }
+  return {slot,invalidate,sync,position,exportPositions,connect(host){if(host){hosts.add(host);paint();if(allowed&&!timer)timer=setInterval(refresh,60000);}}};
 }

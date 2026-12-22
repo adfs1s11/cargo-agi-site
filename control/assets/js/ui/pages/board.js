@@ -1367,9 +1367,24 @@ export default async function renderBoard(view, ctx = {}) {
     });
   };
 
-  const exportRows = (rows, name) => {
-    if (!rows.length) return toast('내보낼 데이터가 없습니다.', 'warn');
-    exportXlsx({ 배차판: [EXPORT_HEADERS, ...rows.map(r=>toExportRow(effectiveRow(r)))] }, name);
+  let exporting=false;
+  const exportRows = async (rows, name) => {
+    if(exporting)return;
+    if(!rows.length)return toast('내보낼 데이터가 없습니다.','warn');
+    exporting=true;
+    const buttons=Array.from(view.querySelectorAll('#btn-export,#bulk-export')).filter(b=>!b.disabled);
+    buttons.forEach(b=>{b.disabled=true;});
+    try{
+      const snapshot=rows.map(r=>({...effectiveRow(r)}));
+      const owner=workspaceProfile()?.id;
+      if(yardAccess)toast('상품차량 위치를 확인하고 엑셀을 준비합니다.','info');
+      const locations=await yard.exportPositions(snapshot);
+      if(!boardRoot.isConnected||owner!==workspaceProfile()?.id)return;
+      if(yardAccess&&!['admin','dispatch'].includes(workspaceProfile()?.role))return;
+      const data=snapshot.map(r=>toExportRow(r,locations.get(r.id)||''));
+      await exportXlsx({배차판:[EXPORT_HEADERS,...data]},name);
+    }catch(e){toast(e.message||'배차판 내보내기 실패','error');}
+    finally{exporting=false;buttons.forEach(b=>{b.disabled=false;});}
   };
 
   /* ---------------- table events ---------------- */

@@ -389,11 +389,11 @@ export function parseWorkbook(buffer, fileName, { monthFilter = null, mappingOve
 /* 내보내기용 표준 열 (기존 배차판에 붙여넣기 가능) */
 export const EXPORT_HEADERS = ['거래처', '출발시간', '출발지', '도착지', '차대번호', '색상', '위치', '차종', '운전자', '댓수', '회전', '코드', '비고', '청구', '하불', '하차담당자', '연락처', '고객', '연락처', '차량번호', '기사연락처', '배차 상태·업체 원문'];
 
-export function toExportRow(r) {
+export function toExportRow(r, yardPosition = '') {
   const {person,marker}=driverExportFields(r);
   return [
     r.customer || '', r.date || '', r.origin || '', r.destination || '', r.vin || '', r.color || '',
-    '', r.model || '', person, num(r.count) || 1, Number.isInteger(Number(r.turn))&&Number(r.turn)>0?Number(r.turn):'', r.code || '',
+    typeof yardPosition==='string'?yardPosition:'', r.model || '', person, num(r.count) || 1, Number.isInteger(Number(r.turn))&&Number(r.turn)>0?Number(r.turn):'', r.code || '',
     r.note || '', num(r.billed) || '', num(r.unpaid) || '', r.unloadName || '', r.unloadPhone || '',
     r.customerName || '', r.customerPhone || '', r.vehicleNo || '', person ? r.driverPhone || '' : '', marker,
   ];
