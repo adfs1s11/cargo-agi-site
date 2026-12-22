@@ -16,10 +16,10 @@ export function ordersView(day){
  <div id="vin-result" role="status"></div></div>
  <div id="order-list">배차 확인 중…</div></section>`;
 }
-export function displayOrders(content,rows,esc,yardAvailable,progressAvailable){
+export function displayOrders(content,rows,esc,yardAvailable,progressAvailable,readOnly=false){
  const checked=rows.filter(r=>r.vinCheckedAt).length;
  content.querySelector('#run-count').textContent='실차 확인 '+checked+' / '+rows.length+'대';
- content.querySelector('#shoot').disabled=!rows.length;
+ if(!readOnly)content.querySelector('#shoot').disabled=!rows.length;
  content.querySelector('#order-list').innerHTML=rows.length?vinNotice(rows,esc)+
  (rows.some(r=>!validVin(r.vin))?'<p class="notice">17자리 차대번호가 없는 차량은 배차 담당자에게 확인하세요.</p>':'')+
  rows.map((r,i)=>{
@@ -33,7 +33,7 @@ export function displayOrders(content,rows,esc,yardAvailable,progressAvailable){
   ${notes.length?'<div class="route-note"><strong>시간 · 특이사항</strong><div>'+notes.map(esc).join(' · ')+'</div></div>':''}
   <div data-order-advice="${esc(r.id)}"></div>
   <p class="run-customer">${esc(r.customer)}</p>
-  ${progressAvailable?tripControls(r):'<p>운행 상태 연동 준비 중</p>'}</article>`;
+  ${progressAvailable?tripControls(r,readOnly):'<p>운행 상태 연동 준비 중</p>'}</article>`;
  }).join(''):'<p>선택한 날에 연결된 배차가 없습니다. 누락이 의심되면 배차 담당자에게 확인하세요.</p>';
  mountFinder(content,rows,esc);
 }

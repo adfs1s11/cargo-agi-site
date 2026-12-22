@@ -1,3 +1,4 @@
+import {showDriverScreen} from '../../../../driver-app/staff-view.js';
 import {renderOfficePhotos} from '../../../../driver-app/vehicle-photos.js';
 import {openDriverOrderLinks} from './driver-order-links.js';
 import {renderDriverOffice} from './driver-hub-admin.js';
@@ -15,7 +16,7 @@ import {esc,openModal,toast} from '../../core/utils.js';
 const inspectionStatus={submitted:'접수 완료',reviewed:'검토 완료',returned:'보완 요청'};
 const baseSections={work:'계정·배차·공지',checks:'자가점검 접수',tasks:'공지 응답 검토',repairs:'고장 신고 접수'};
 
-function addAppAccess(body){
+function addAppAccess(body,admin){
  const url='https://cargo-agi.com/control/driver-app/';
  const qr='assets/driver-app-qr.png';
  const card=document.createElement('section');
@@ -27,10 +28,11 @@ function addAppAccess(body){
    <p>휴대폰 카메라로 QR코드를 스캔하거나 아래 링크를 열어 로그인하세요.</p>
    <a class="da-url" href="${url}" target="_blank" rel="noopener noreferrer">${url}</a>
    <div class="da-share">
+    ${admin?'<button class="btn btn-primary" type="button" data-open-screen>기사 화면 보기</button>':''}
     <button class="btn" type="button" data-copy-url>링크 복사</button>
     <a class="btn" href="${qr}" download="M&amp;M_기사앱_QR.png">QR 저장</a>
     <a class="btn" href="assets/driver-app-guide.png" download="M&amp;M_기사앱_접속안내.png">배포용 안내 이미지 저장</a>
-    <a class="btn" href="${url}" target="_blank" rel="noopener noreferrer">기사 앱 열기 ↗</a>
+    <a class="btn" href="${url}" target="_blank" rel="noopener noreferrer">${admin?'기사 본인 로그인':'기사 앱 열기'} ↗</a>
    </div><p role="status" aria-live="polite"></p></div>`;
  body.before(card);
  card.querySelector('.da-scan').onclick=()=>openModal({
@@ -52,15 +54,16 @@ function addAppAccess(body){
 
 export default async function renderDriverAppAdmin(view){
  const role=workspaceProfile()?.role, admin=role==='admin';
- const sections={...baseSections,tips:'정보 게시판'};
+ const sections={...(admin?{screen:'기사 화면 조회'}:{}),...baseSections,tips:'정보 게시판'};
  if(['admin','safety','dispatch'].includes(role))sections.vehiclePhotos='차량·안전 사진';
  if(admin||role==='safety')sections.learning='교육·자격 증빙';
  if(admin)sections.credits='운행 리워드';
  const invoke=(action,payload={})=>workspaceRpc('tms_driver_admin',{p_action:action,p_payload:payload});
- let records=null, error='', loading=false, section='work';
+ let records=null, error='', loading=false, section=admin&&new URLSearchParams(location.hash.split('?')[1]).get('view')==='screen'?'screen':'work';
  view.innerHTML=`<div class="driver-admin"><nav class="da-sections" aria-label="기사 앱 관리 업무">${Object.entries(sections).map(([key,label])=>`<button type="button" data-section="${key}">${label}</button>`).join('')}</nav><div class="da-body"></div></div>`;
  const root=view.querySelector('.driver-admin'), body=root.querySelector('.da-body');
- const access=addAppAccess(body);
+ const access=addAppAccess(body,admin);
+ if(admin)access.querySelector('[data-open-screen]').onclick=()=>root.querySelector('[data-section=screen]').click();
  async function load(){
    if(loading)return;
    loading=true;error='';draw();
@@ -78,6 +81,9 @@ export default async function renderDriverAppAdmin(view){
  function draw(){
    access.hidden=section!=='work';
    root.querySelectorAll('[data-section]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.section===section)));
+   if(admin&&section==='screen'){
+     const host=document.createElement('div');body.replaceChildren(host);showDriverScreen(host,workspaceRpc,esc);return;
+   }
    if(section==='vehiclePhotos'){
      const host=document.createElement('section');body.replaceChildren(host);renderOfficePhotos(host,workspaceRpc);return;
    }
@@ -115,6 +121,6 @@ export default async function renderDriverAppAdmin(view){
      el.querySelector('#da-save').onclick=async e=>{e.target.disabled=true;try{await invoke('review',{id:button.dataset.review,status:el.querySelector('#da-status').value,note:el.querySelector('#da-note').value});close();await load();toast('검토 결과를 저장했습니다.','success');}catch(err){toast(err.message,'error');e.target.disabled=false;}};
    }});
  }
- root.querySelector('nav').onclick=e=>{const key=e.target.closest('[data-section]')?.dataset.section;if(!key||key===section)return;section=key;draw();};
- await load();
+ root.querySelector('nav').onclick=e=>{const key=e.target.closest('[data-section]')?.dataset.section;if(!key||key===section)return;section=key;if(key==='work'&&!records&&!loading)load();else draw();};
+ if(section==='screen')draw();else await load();
 }
