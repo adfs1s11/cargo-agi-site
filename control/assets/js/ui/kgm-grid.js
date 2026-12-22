@@ -1,5 +1,5 @@
 import {KGM_PAGE_SIZE,kgmPager,sortButton,sortIndicator,orderBands,bandClass,bandLabel,releaseCell} from './kgm-display.js';
-import {gridControls,installViews} from './kgm-views.js';
+import {gridControls,installViews,bindKgmScroll} from './kgm-views.js';
 import {zoneStrip} from './kgm-capacity.js';
 import {freeOrder,orderZone} from '../core/kgm-capacity.js';
 import {actualStage} from '../core/kgm-planner.js';
@@ -38,11 +38,12 @@ export function openKgmGrid(view,data,day,save,reload,options={}){
  <button class="btn btn-sm" data-do="cancel">배차 취소</button><button class="btn btn-sm" data-do="resume">취소 해제</button>
  <button class="btn btn-sm" data-do="remove">삭제</button>
  <details><summary>삭제 이력 · ${removed.size}건</summary><div data-removed></div></details></div>
- <div class="kg-scroll"><table><thead><tr><th><input type="checkbox" data-all-rows aria-label="현재 페이지 모두 선택"></th><th>${sortButton('index','순번')}</th><th>${sortButton('model','차종 · 차대번호')}</th><th>${sortButton('driver','배차 · 기사 / TP')}</th>${cols.map(([k,name],i)=>'<th data-column-head="'+i+'">'+sortButton(k==='region'?'code':k,name)+'</th>').join('')}</tr></thead><tbody></tbody></table></div>
+ <div class="kg-scroll" tabindex="0" aria-label="배차표 가로·세로 스크롤"><table><thead><tr><th><input type="checkbox" data-all-rows aria-label="현재 페이지 모두 선택"></th><th>${sortButton('index','순번')}</th><th>${sortButton('driver','배차 · 기사 / TP')}</th><th>${sortButton('model','차종 · 차대번호')}</th>${cols.map(([k,name],i)=>'<th data-column-head="'+i+'">'+sortButton(k==='region'?'code':k,name)+'</th>').join('')}</tr></thead><tbody></tbody></table></div>
  <footer><p role="status"></p><div class="kgm-actions"><input class="input" maxlength="500" data-reason placeholder="변경 사유 (필수)" aria-label="변경 사유"><button type="button" class="btn btn-primary" data-do="save">변경 확인 후 저장</button></div></footer>`;
  view.append(dialog);
  const find=s=>dialog.querySelector(s),info=m=>find('[role=status]').textContent=m;
- const layout=installViews(dialog,cols);
+ const layout=installViews(dialog,cols,draw);
+ bindKgmScroll(find('.kg-scroll'),find('.kg-aux'));
  find('.kg-sortline').insertAdjacentHTML('beforeend','<span class="kg-sort-help">정렬 범위 · 선택 → 필터 결과 → 전체</span>');
  find('[data-do=pick-free]').textContent='이 페이지 미편성';
  find('[data-do=invert]').textContent='이 페이지 반전';
@@ -100,7 +101,7 @@ export function openKgmGrid(view,data,day,save,reload,options={}){
    const r=base.get(id),op=patch[id]?.op,can=editable(id),stage=({cancel:'취소 예정',resume:'해제 예정',remove:'삭제 예정'})[op]||KGM_STATUS[actualStage(r)]||'';
    const loc=placement(rowFor(id),data.planning);
    const code=esc(loc.zone)+' · '+esc(loc.sequence||'순번 없음')+(loc.stop?' / '+esc(loc.stop):'')+(loc.conflict?' · 코드 확인':'');
-   return '<tr data-id="'+esc(id)+'" class="'+bandClass(bands.get(id))+(op?' kg-touched':'')+'"><td><input type="checkbox" aria-label="'+index.get(id)+'행 선택" '+(checks.has(id)?'checked':'')+'></td><td draggable="true" tabindex="0" data-handle title="드래그 또는 붙여넣을 행 지정">'+index.get(id)+'</td><td><span class="kg-model" title="'+esc(r.model)+'">'+esc(r.model)+'</span> <b>'+esc(r.chassis)+'</b><small class="kgm-geo">'+code+'</small></td><td>'+bandLabel(bands.get(id))+esc(r.source?.carriedTo?'이월 → '+r.source.carriedTo:r.draft?'편성 대기':stage)+(r.turn?' · '+Number(r.turn)+'회전':'')+'<br>'+esc([r.assignment?.driverName||r.sourceDriver,r.assignment?.tp||r.sourceTp].filter(Boolean).join(' / '))+'</td>'+cols.map(([k,name],j)=>'<td data-cell="'+j+'" '+(layout.hidden(j)?'hidden ':'')+(j===0?releaseCell(r,day,true):'>')+'<input data-col="'+j+'" aria-label="'+index.get(id)+'행 '+name+'" value="'+esc(value(id,k))+'" '+(can?'':'readonly')+' class="'+(patch[id]?.fields?.[k]!==undefined?'kg-changed':'')+'"></td>').join('')+'</tr>';
+   return '<tr data-id="'+esc(id)+'" class="'+bandClass(bands.get(id))+(op?' kg-touched':'')+'"><td><input type="checkbox" aria-label="'+index.get(id)+'행 선택" '+(checks.has(id)?'checked':'')+'></td><td draggable="true" tabindex="0" data-handle title="드래그 또는 붙여넣을 행 지정">'+index.get(id)+'</td><td>'+bandLabel(bands.get(id))+esc(r.source?.carriedTo?'이월 → '+r.source.carriedTo:r.draft?'편성 대기':stage)+(r.turn?' · '+Number(r.turn)+'회전':'')+'<br>'+esc([r.assignment?.driverName||r.sourceDriver,r.assignment?.tp||r.sourceTp].filter(Boolean).join(' / '))+'</td><td><span class="kg-model" title="'+esc(r.model)+'">'+esc(r.model)+'</span> <b>'+esc(r.chassis)+'</b><small class="kgm-geo">'+code+'</small></td>'+layout.order().map(j=>{const [k,name]=cols[j];return '<td data-cell="'+j+'" '+(layout.hidden(j)?'hidden ':'')+(j===0?releaseCell(r,day,true):'>')+'<input data-col="'+j+'" aria-label="'+index.get(id)+'행 '+name+'" value="'+esc(value(id,k))+'" '+(can?'':'readonly')+' class="'+(patch[id]?.fields?.[k]!==undefined?'kg-changed':'')+'"></td>';}).join('')+'</tr>';
   }).join('');
   find('[data-removed]').innerHTML=[...removed.values()].map(r=>'<div>'+esc([r.model,r.chassis,r.destination].join(' · '))+' <button type="button" class="btn btn-sm" data-restore="'+esc(r.id)+'">'+(patch[r.id]?'복원 취소':'복원')+'</button></div>').join('');
   highlight();status();
@@ -318,4 +319,3 @@ export function openKgmGrid(view,data,day,save,reload,options={}){
  draw();dialog.showModal();
  if(options.position)find('.kg-scroll').scrollTo(options.position.left,options.position.top);
 }
-
