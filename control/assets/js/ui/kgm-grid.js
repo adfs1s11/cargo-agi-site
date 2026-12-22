@@ -166,6 +166,10 @@ export function openKgmGrid(view,data,day,save,reload,options={}){
   }
   t.classList.toggle('kg-changed',patch[id]?.fields?.[cols[j][0]]!==undefined);status();
  };
+ body.onmouseover=e=>{
+  const field=e.target;
+  if(field.matches('input[data-col]'))field.title=field.scrollWidth>field.clientWidth?field.value:'';
+ };
  body.oninput=e=>{if(e.target.hasAttribute('data-col')){find('[data-do=save]').disabled=false;view.dataset.kgmDirty='true';}};
  body.onpaste=e=>{
   const t=e.target,txt=e.clipboardData?.getData('text/plain')||'';

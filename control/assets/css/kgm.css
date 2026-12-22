@@ -18,7 +18,7 @@
 .kg-sync span,.kg-grid header p{color:#405670;font-size:13px}
 .kg-sync p,.kg-grid p{margin:4px 0}
 .kg-sync summary,.kg-grid summary{color:#095da3;font-weight:700;cursor:pointer;padding:6px}
-.kgm-dialog.kg-grid[open]{display:flex;flex-direction:column;width:min(97vw,1900px);max-width:97vw;height:92dvh;max-height:94dvh;gap:10px;padding:16px;overflow:auto}
+.kgm-dialog.kg-grid[open]{display:flex;flex-direction:column;width:calc(100% - 6px);max-width:calc(100% - 6px);height:92dvh;max-height:94dvh;gap:10px;padding:16px;overflow:auto}
 .kg-grid header,.kg-grid footer{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}
 .kg-grid header b{font-size:18px;color:#103b69}
 .kg-grid [data-query],.kg-grid [data-reason]{width:min(290px,75vw)}
@@ -26,18 +26,32 @@
 .kg-grid [data-removed]{max-height:18dvh;overflow:auto}
 .kg-grid [data-removed] div{display:flex;gap:8px;align-items:center;padding:4px;border-bottom:1px solid #dde6f0}
 .kg-scroll{overflow:auto;min-height:150px;flex:1;border:1px solid #c8d6e4;border-radius:8px}
-.kg-scroll table{border-collapse:separate;border-spacing:0;width:max-content;min-width:100%;font-size:13px}
+.kg-scroll table{border-collapse:separate;border-spacing:0;width:100%;font-size:13px}
 .kg-scroll :is(th,td){text-align:center;white-space:nowrap;box-sizing:border-box;padding:3px 5px;border:solid #dae3ef;border-width:0 1px 1px 0;background:white}
 .kg-scroll td:nth-child(2){cursor:grab;color:#145890;font-weight:700}
 .kg-scroll tr:hover td{background:#edf7ff}
 .kg-scroll .kg-touched td,.kg-scroll .kg-changed{background:#fff1bd}
-.kg-scroll input[data-col]{border:1px solid transparent;background:transparent;width:130px;color:#122f51;padding:8px 4px;font:inherit}
-.kg-scroll td:is(:nth-child(9),:nth-child(11)) input{width:230px}
+.kg-scroll input[data-col]{border:1px solid transparent;background:transparent;width:100%;min-width:calc(var(--kg-field) * var(--kg-scale));color:#122f51;padding:8px 4px;font:inherit}
+/* 배차표 편집 · 숫자와 코드 열은 좁게, 여유 공간은 입력란에 배분 */
+.kg-grid .kg-scroll{--kg-check:33px;--kg-index:44px;--kg-id:168px;--kg-scale:1}
+.kg-grid[data-density="1"] .kg-scroll{--kg-scale:.87;--kg-id:150px}
+.kg-grid[data-density="2"] .kg-scroll{--kg-scale:1.28;--kg-id:217px;--kg-index:50px}
+.kg-grid .kg-scroll [data-cell="0"]{width:11%;--kg-field:104px}
+.kg-grid .kg-scroll [data-cell="1"]{width:11%;--kg-field:90px}
+.kg-grid .kg-scroll [data-cell="2"]{width:9%;--kg-field:73px}
+.kg-grid .kg-scroll [data-cell="3"]{width:10%;--kg-field:88px}
+.kg-grid .kg-scroll [data-cell="4"]{width:20%;--kg-field:160px}
+.kg-grid .kg-scroll [data-cell="5"]{width:6%;--kg-field:50px}
+.kg-grid .kg-scroll [data-cell="6"]{width:16%;--kg-field:123px}
+.kg-grid .kg-scroll [data-cell="7"]{width:8%;--kg-field:66px}
+.kg-grid .kg-scroll [data-cell="8"]{width:9%;--kg-field:78px}
+.kg-grid .kg-scroll table:has(th[hidden]) td:is([data-cell="4"],[data-cell="6"]){width:auto}
 .kg-scroll input[readonly]{color:#52667a;background:#edf1f6}
 .kg-scroll input:focus-visible{outline:2px solid #0262be;background:white}
-.kg-scroll :is(td,th):nth-child(-n+3){position:sticky;z-index:1;left:0;width:48px;min-width:48px;max-width:48px;overflow:hidden;text-overflow:ellipsis}
-.kg-scroll :is(td,th):nth-child(2){left:48px}
-.kg-scroll :is(td,th):nth-child(3){left:96px;width:124px;min-width:124px;max-width:124px;box-shadow:2px 0 #b5c9df}
+.kg-scroll :is(td,th):nth-child(-n+3){position:sticky;z-index:1;left:0;width:var(--kg-fixed);min-width:var(--kg-fixed);max-width:var(--kg-fixed);overflow:hidden;text-overflow:ellipsis}
+.kg-scroll :is(td,th):first-child{--kg-fixed:var(--kg-check)}
+.kg-scroll :is(td,th):nth-child(2){--kg-fixed:var(--kg-index);left:var(--kg-check)}
+.kg-scroll :is(td,th):nth-child(3){--kg-fixed:var(--kg-id);left:calc(var(--kg-check) + var(--kg-index));box-shadow:2px 0 #b5c9df}
 .kg-scroll thead th{position:sticky;top:0;z-index:2;background:#154873;color:white;padding:10px 4px}
 .kg-scroll thead th:nth-child(-n+3){z-index:3}
 @media(max-width:600px){.kg-scroll :is(td,th):nth-child(3){position:static}.kg-scroll thead th:nth-child(3){position:sticky;left:auto}.kg-grid header p{display:none}}
@@ -112,15 +126,12 @@ button.kc-tile:is(:hover,[aria-pressed=true]):not(:disabled){background:#eef7ff;
 .kg-grid .kg-layout-tools button,.kg-grid [data-do=sort],.kc-plan .kc-inline button,.kg-grid [data-do=group],.kc-summary [data-action=zones]{border:1px solid #b2cee8;color:#075895;background:#f4faff}
 .kg-grid .kg-layout-tools button[aria-pressed=true],.kc-plan .kc-inline button[aria-pressed=true]{background:#144e80;color:white;border-color:#144e80}
 .kg-grid[data-density="1"] .kg-scroll table{font-size:12px}
-.kg-grid[data-density="1"] .kg-scroll td{padding:1px 3px;line-height:1.25}
-.kg-grid[data-density="1"] .kg-scroll input[data-col]{padding:3px;width:86px}
-.kg-grid[data-density="1"] .kg-scroll input:is([data-col="4"],[data-col="6"]){width:156px}
+.kg-grid[data-density="1"] .kg-scroll td{padding:1px 2px;line-height:1.25}
+.kg-grid[data-density="1"] .kg-scroll input[data-col]{padding:3px 2px}
 .kg-grid[data-density="1"] .kg-scroll .kgm-geo{display:none}
-.kgm-dialog.kg-grid[data-density="2"][open]{height:99dvh;max-height:99dvh;width:99vw;max-width:99vw;padding:12px}
+.kgm-dialog.kg-grid[data-density="2"][open]{height:99dvh;max-height:99dvh;padding-block:12px}
 .kg-grid[data-density="2"] .kg-scroll table{font-size:17px}
-.kg-grid[data-density="2"] .kg-scroll :is(td,th):nth-child(3){width:190px;min-width:190px;max-width:190px}
-.kg-grid[data-density="2"] .kg-scroll input[data-col]{font-size:17px;width:166px;padding:11px 5px}
-.kg-grid[data-density="2"] .kg-scroll input:is([data-col="4"],[data-col="6"]){width:290px}
+.kg-grid[data-density="2"] .kg-scroll input[data-col]{font-size:17px}
 .kg-grid .kg-scroll :is(td,th):nth-child(4){min-width:114px}
 .kg-grid footer p{font-size:13px;color:#34516b}
 .kg-grid :is(select,button,input):focus-visible,.kc-plan :is(select,button,input,summary):focus-visible{outline:3px solid #0277c2;outline-offset:1px}
@@ -214,7 +225,7 @@ button.kc-tile:is(:hover,[aria-pressed=true]):not(:disabled){background:#eef7ff;
 .kg-orders .kgm-table td{padding:4px 7px;line-height:1.3}
 .kg-orders .kgm-table th{padding:6px 7px}
 .kg-orders .kgm-table small{margin-top:1px}
-.kgm-dialog.kg-grid[open]{height:98dvh;max-height:98dvh;width:99vw;max-width:99vw;gap:5px;padding:8px 11px}
+.kgm-dialog.kg-grid[open]{height:98dvh;max-height:98dvh;gap:5px;padding:8px 4px}
 .kg-grid :is(header,footer) p,.kg-grid footer .kgm-actions{margin:0}
 .kg-grid header>div:first-child{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 14px}
 .kg-grid header p{font-size:12px;color:#4b657c}
@@ -231,18 +242,16 @@ button.kc-tile:is(:hover,[aria-pressed=true]):not(:disabled){background:#eef7ff;
 .kg-grid .kc-tile strong{font-size:15px}
 .kg-grid .kc-tile b{flex-basis:auto;font-size:14px}
 .kg-grid .kg-scroll{min-height:180px;overscroll-behavior:contain;scroll-padding-top:32px}
-.kg-grid .kg-scroll thead th{padding:3px 4px}
-.kg-grid .kg-scroll td{padding:1px 4px;line-height:1.24}
-.kg-grid .kg-scroll input[data-col]{min-height:0;height:27px;line-height:1.2;padding:2px 3px}
+.kg-grid .kg-scroll thead th{padding:3px 2px}
+.kg-grid .kg-scroll td{padding:1px 2px;line-height:1.24}
+.kg-grid .kg-scroll input[data-col]{min-height:0;height:27px;line-height:1.2;padding:2px}
 .kg-grid .kg-scroll .kg-stamp{line-height:1.2}
 .kg-grid .kg-scroll td.kg-release input[data-col]{height:21px;min-height:0;padding-block:1px}
-.kg-grid .kg-scroll :is(td,th):nth-child(3){width:185px;min-width:185px;max-width:185px}
 .kg-grid .kg-scroll td:nth-child(3){white-space:normal}
 .kg-grid .kg-scroll td:nth-child(3) b{display:inline-block;max-width:100%;overflow-wrap:anywhere}
 .kg-grid .kg-model{display:inline;overflow-wrap:anywhere}
 .kg-grid .kg-scroll td .kgm-geo{overflow-wrap:anywhere}
-.kg-grid[data-density="2"] .kg-scroll input[data-col]{height:30px;padding:2px 4px}
-.kg-grid[data-density="2"] .kg-scroll :is(td,th):nth-child(3){width:235px;min-width:235px;max-width:235px}
+.kg-grid[data-density="2"] .kg-scroll input[data-col]{height:30px;padding:2px}
 .kg-grid[data-density="1"] .kg-scroll input[data-col]{height:22px}
 .kg-grid[data-density="1"] .kg-scroll td.kg-release input[data-col]{height:19px}
 .kg-grid.kg-focus :is(.kc-tiles,.kg-sortline,header p){display:none}
