@@ -103,7 +103,7 @@ export default async function renderDriverAppAdmin(view){
      const unavailable=loading||!records?'disabled':'';
      body.innerHTML=`${admin?`<h2>기사 로그인 관리</h2><div class="da-grid">
        ${action('기존 계정 자동 연결','이미 아이디가 있는 기사를 명부와 대조해 휴대폰 번호로 로그인할 수 있게 합니다.',`id="da-link" ${unavailable}`)}
-       ${action('신규 계정 일괄 발급','처음 사용하는 기사를 자동으로 추려 휴대폰 번호로 계정을 만듭니다.',`id="da-issue" ${unavailable}`)}
+       ${action('신규 계정 일괄 발급','오늘까지 최근 3개월간 유효한 운행 기록이 있는 기사만 확인합니다.',`id="da-issue" ${unavailable}`)}
        ${action('개별 계정 관리','한 명의 번호나 차량을 변경하거나 앱 이용을 중지합니다.',`id="da-bind" ${unavailable}`)}
      </div>`:''}${status()}<h2>배차와 공지</h2><div class="da-grid">
        ${['admin','dispatch'].includes(role)?action('배차 연결 확인','기사가 앱에서 본인 배차를 볼 수 있는지 확인합니다.','id="da-order-links"'):''}

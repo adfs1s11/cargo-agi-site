@@ -76,3 +76,5 @@ export async function myReview(month){
  const start=generation;const result=await request('/functions/v1/driver-month-review',{month},await token());
  if(start!==generation)throw Error('로그인이 변경됐습니다.');return result;
 }
+
+export const requestFirstUse=body=>request('/functions/v1/driver-first-use',body);
