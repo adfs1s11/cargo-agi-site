@@ -360,3 +360,19 @@ button.kc-tile:is(:hover,[aria-pressed=true]):not(:disabled){background:#eef7ff;
 .kgm-workspace .kg-orders td.kg-found-cell{white-space:nowrap}
 .kgm-workspace .kg-orders .kg-found-cell small{display:inline;color:white}
 .kgm-workspace .kg-locate [hidden]{display:none}
+
+.kg-grid [data-resume-info]:not([hidden]){display:inline-block;color:#174765;background:#e0f3ff;padding:3px 6px;border-radius:4px;font-weight:700;font-size:12px}
+.kg-grid .kg-aux:has([data-resume-info]:not([hidden])){flex-wrap:wrap;height:auto;overflow:visible}
+.kg-grid .kg-aux:has([data-resume-info]:not([hidden])) [data-do=resume]{background:#e0f3ff;border-color:#30749b}
+
+.kg-grid .kg-aux [data-do=cancel]{background:#fff0ef;border-color:#be3c37;color:#9d221c;font-weight:700}
+.kg-grid .kg-aux [data-do=resume]{background:#e6f2ff;border-color:#2469a4;color:#114c87;font-weight:700}
+.kg-grid .kg-aux [data-resume-info][data-mode=cancel]{background:#fff0ef;color:#a5201b}
+.kg-grid .kg-scroll tr[data-kstate] .kg-stage{max-width:none;padding:1px 4px;border-radius:4px}
+.kg-grid .kg-scroll tr[data-kstate=cancel] .kg-stage{background:#a72220;color:#fff}
+.kg-grid .kg-scroll tr[data-kstate=cancelled] .kg-stage{background:#fce2df;color:#8f211e;font-weight:700}
+.kg-grid .kg-scroll tr[data-kstate=resume] .kg-stage{background:#155d9e;color:#fff}
+.kg-grid .kg-scroll tr:is([data-kstate=cancel],[data-kstate=cancelled]):not(.kgm-picked) td:not(.kg-release){background:#fff1f0}
+.kg-grid .kg-scroll tr[data-kstate=resume]:not(.kgm-picked) td:not(.kg-release){background:#e3f1ff}
+.kg-grid .kg-scroll tr[data-kstate=cancel] td:first-child{box-shadow:inset 4px 0 #a72220}
+.kg-grid .kg-scroll tr[data-kstate=resume] td:first-child{box-shadow:inset 4px 0 #155d9e}

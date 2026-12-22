@@ -103,7 +103,7 @@ export default async function renderKgm(view,{section='kgm',params=new URLSearch
   if(!data.canWrite||!connected())return;
   openKgmGrid(view,data,day,p=>api.grid?api.grid(p):workspaceRpc('tms_kgm_grid',p),load,{
    locate:locateRpc,
-   selection:ids,position,page:!query&&!filter?page:0,order:boardOrder,descending:boardDesc,
+   selection:ids,position,startId:page||query||filter?boardRows()[page*KGM_PAGE_SIZE]?.id:null,order:boardOrder,descending:boardDesc,
    capacity:data.planning?.capacity?(keys,pos)=>capacityScreen(keys,false,()=>openGrid(pos.selection,pos)):null,
    group:(keys,pos)=>openPlanner(keys,()=>openGrid(keys,pos))
   });

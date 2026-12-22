@@ -29,19 +29,20 @@ export function mountLocate(dialog,base,day,rpc,reveal,eligible){
  const codeInput=get('[data-locate-code]');
  const feedback=get('[data-feedback]'),confirmBtn=get('[data-confirm-locate]'),refresh=get('[data-reload-locate]');
  const groups=new Map(),positions=new Map();
+ const blocked=r=>r.source?.carriedTo?'이월 → '+r.source.carriedTo:r.status==='cancelled'?'배차 취소':'';
  let events=new Map(),band='',ready=false,saving=false,loading=false,ticket=0,hits=[],selected='',last='';
  for(const r of base.values()){
-  if(!tail(r)||r.status==='cancelled'||r.source?.carriedTo)continue;
+  if(!tail(r))continue;
   const key=tail(r);
   if(!groups.has(key))groups.set(key,[]);
-  groups.get(key).push(r);positions.set(r.id,positions.size+1);
+  groups.get(key).push(r);if(!blocked(r))positions.set(r.id,positions.size+1);
  }
- const group=r=>groups.get(tail(r))||[];
+ const group=r=>(groups.get(tail(r))||[]).filter(x=>positions.has(x.id));
  const say=(s,error=false)=>{feedback.textContent=s;feedback.classList.toggle('kg-warn',error);};
  const hint=()=>last||(band?'차대번호 입력 → Enter 확인 · 200 등으로 시간대 변경':'차대번호 → Tab → 시간대 → Tab 저장 · 연속 입력은 100 등 시간대 먼저 입력 후 Enter');
  const focus=()=>{input.focus({preventScroll:true});input.select();};
  function cell(id){
-  if(!positions.has(id))return '—';
+  if(!positions.has(id))return esc(blocked(base.get(id))||'—');
   if(!ready)return '미조회';
   const ev=events.get(id);
   if(!ev?.band&&id===selected&&eligible(id))return '<strong class="kg-await">색출 확인 · 대기</strong>';
@@ -54,8 +55,8 @@ export function mountLocate(dialog,base,day,rpc,reveal,eligible){
   for(const tr of dialog.querySelectorAll('tbody tr[data-id]')){
    const id=tr.dataset.id,td=tr.querySelector('.kg-found-cell');
    tr.classList.toggle('kg-locate-hit',id===selected);
-   tr.classList.toggle('kg-found',ready&&!!events.get(id)?.band);
-   if(td)td.innerHTML=cell(id);
+   tr.classList.toggle('kg-found',ready&&positions.has(id)&&!!events.get(id)?.band);
+   if(td){const html=cell(id);if(td.dataset.rendered!==html){td.innerHTML=html;td.dataset.rendered=html;}}
   }
  }
  const valid=(x,r)=>x&&x.id===r.id&&x.chassis===chassis(r)&&x.model===(r.model||'')&&x.token&&
@@ -76,7 +77,7 @@ export function mountLocate(dialog,base,day,rpc,reveal,eligible){
  }
  function preview(){
   const s=input.value.trim(),row=base.get(selected);
-  const can=ready&&!saving&&row&&!events.get(row.id)?.band&&eligible(row.id);
+  const can=ready&&!saving&&row&&positions.has(row.id)&&!events.get(row.id)?.band&&eligible(row.id);
   codeInput.disabled=!can;
   confirmBtn.disabled=true;
   if(!ready)return;
@@ -84,8 +85,9 @@ export function mountLocate(dialog,base,day,rpc,reveal,eligible){
   if(!s){say(hint());return;}
   if(bandPattern.test(s)){say('Enter로 시간대 '+s+' 적용');confirmBtn.disabled=false;return;}
   if(!suffix(clean(s))){say('시간대 100·200… 또는 차대번호 6자리 입력');return;}
-  if(!hits.length){say('해당 운송일에 일치하는 차량이 없습니다.',true);return;}
+  if(!hits.length){say(day+' 배차에 '+s+' 없음 · 기준일 확인 또는 서버 새로고침',true);return;}
   if(!row){say('같은 번호 '+hits.length+'건 · ↑↓로 차량 선택 후 Tab',true);return;}
+  if(blocked(row)){say(day+' · '+chassis(row)+' · '+blocked(row)+' · 색출 저장 불가',true);return;}
   const ev=events.get(row.id);
   if(ev?.band){say('이미 색출완료 · '+ev.band+' · '+clock(ev.at));return;}
   if(!eligible(row.id)){say('해당 행의 편집을 먼저 저장하거나 취소하세요.',true);return;}
@@ -103,7 +105,7 @@ export function mountLocate(dialog,base,day,rpc,reveal,eligible){
   if(hits.length>1)select.add(new Option('차량 선택 · '+hits.length+'건',''));
   for(const r of hits){
    const a=r.assignment||{};
-   select.add(new Option([chassis(r),r.model,r.color,r.destination,a.driverName||r.sourceDriver,a.tp||r.sourceTp,r.turn&&r.turn+'회전',r.sourceRow&&'원본 '+r.sourceRow+'행',events.get(r.id)?.band&&'완료'].filter(Boolean).join(' · '),r.id));
+   select.add(new Option([chassis(r),blocked(r),r.model,r.color,r.destination,a.driverName||r.sourceDriver,a.tp||r.sourceTp,r.turn&&r.turn+'회전',r.sourceRow&&'원본 '+r.sourceRow+'행',events.get(r.id)?.band&&'완료'].filter(Boolean).join(' · '),r.id));
   }
   select.hidden=!hits.length;select.value=selected;
   if(selected)reveal(selected);
@@ -113,7 +115,7 @@ export function mountLocate(dialog,base,day,rpc,reveal,eligible){
   selected=select.value;codeInput.value='';if(selected)reveal(selected);paint();preview();
  }
  async function record(r,undo=false){
-  if(saving||!ready||!r||!eligible(r.id))return;
+  if(saving||!ready||!r||!positions.has(r.id)||!eligible(r.id))return;
   const prior=events.get(r.id);
   if(undo&&(!prior?.band||!confirm(chassis(r)+' · '+r.model+' · '+r.destination+'\n'+prior.band+' 색출 확인만 취소할까요?')))return;
   const code=undo?null:(codeInput.value.trim()||band);
