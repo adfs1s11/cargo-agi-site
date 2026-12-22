@@ -53,7 +53,7 @@ export default async function renderEvaluation(view,options={}) {
   const restricted=supabaseMode()&&!['admin','safety'].includes(workspaceProfile()?.role);
 
   view.innerHTML = `
-    ${pageHead('기사 평가', '5개 부문을 100점으로 합산하고 확정 사고 감점을 반영합니다. 이전 기간도 현재 설정으로 계산합니다.', `
+    ${pageHead('기사 평가', '5개 부문을 100점으로 합산하고 사고·메일 클레임 확정 감점을 반영합니다. 이전 기간도 현재 설정으로 계산합니다.', `
       ${canCheckUsage()?'<button class="btn btn-ghost" id="ev-use">시스템 활용 확인</button>':''}<button class="btn btn-primary" id="ev-period-review">월간·분기·연간 정기 평가</button><select class="select select-sm" id="ev-preset">
         <option value="6m" selected>최근 6개월</option>
         <option value="3m">최근 3개월</option>
@@ -66,7 +66,7 @@ export default async function renderEvaluation(view,options={}) {
 
     <div class="toolbar layout-margin-bottom-12px-b56987"><label class="check"><input id="ev-history" type="checkbox" ${includeHistory?'checked':''}>참고 운송 이력 포함 · 검토용 점수</label><span class="small muted">기본은 운영 배차 + 확정 편성. 참고 이력은 동일 날짜·VIN·구간 중복을 제거하며, 포함 시 검토용 점수로 표시합니다.</span></div>
     <div id="range-box"></div><p class="small muted layout-margin-bottom-12px-b56987">조회 시작 ${new Date(started).toLocaleTimeString("ko-KR")} · ${((Date.now()-started)/1000).toFixed(1)}초 소요 · 평가 기간 ${ev.from} ~ ${ev.to}${ev.to>=todayStr()?' · 진행 중인 기간':''}</p><div class="insight layout-margin-bottom-12px-b56987">${includeHistory?'참고 이력 포함 검토용 점수':'운영 배차 기준 점수'} · 기록상 배차 ${nf(ev.performance.total.tripCount)}건 · 편성 정보 미확인 ${nf(ev.performance.total.unclassifiedRecords)}건 · 운영/참고 중복 ${nf(ev.performance.quality.overlap)}건 · 상충 중복 ${nf(ev.performance.quality.conflictingDuplicates)}건 · 복수 상차지 묶음 ${nf(ev.performance.total.mixedOriginTrips)}건 · 식별 정보 미확인 ${nf(ev.performance.quality.missingIdentity)}건. 기존 자료의 1회전 값 ${nf(ev.performance.total.legacyTurnRecords)}건은 과거 자동 입력 가능성이 있어 원본 확인이 필요합니다. 회전 수·적재율·취소 건수는 참고용입니다.</div>
-    ${restricted?'<p class="insight">사고 이력 비공개 · 사고 감점을 제외한 참고 점수입니다. 최종 등급은 관리자에게 확인하세요.</p>':''}
+    ${restricted?'<p class="insight">사고 이력 비공개 · 사고·메일 클레임 감점을 제외한 참고 점수입니다. 최종 등급은 관리자에게 확인하세요.</p>':''}
     <div class="grid grid-4 layout-margin-bottom-14px-42a6ce">
       ${kpi({ label: '평가 기사', value: nf(ev.summary.activeDrivers), unit: '명', iconName: 'users', foot: `원장 기준 ${nf(data.drivers.length)}명 (명부 ${nf(directoryDrivers(data.drivers).length)}명)` })}
       ${kpi({ label: '평균 점수', value: ev.summary.avgScore, unit: '점', iconName: 'chart', foot: `표준편차·분포는 아래 참조` })}
@@ -116,7 +116,7 @@ export default async function renderEvaluation(view,options={}) {
             <th data-ui-layout="layout-width-44px-d1caea" class="num">순위</th><th>기사</th><th>등급</th><th class="num">총점</th>
             ${Object.entries(METRIC_LABELS).map(([k,label])=>`<th class="num" data-ev-col="scores">${label}<div class="tiny muted">${ev.weights[k]}점</div></th>`).join('')}
             ${['운송','근무일','일평균','편성','복수 하차 / 추가 하차지','회전당 / 미확인','도착지','거래처','취소'].map(label=>`<th class="num" data-ev-col="work">${label}</th>`).join('')}
-            <th class="num">감점 전</th><th class="num">확정 사고 감점</th><th data-ui-layout="layout-width-100px-6d2a18">점수</th>
+            <th class="num">감점 전</th><th class="num">사고·메일 클레임 확정 감점</th><th data-ui-layout="layout-width-100px-6d2a18">점수</th>
           </tr></thead>
           <tbody id="ev-body"></tbody>
         </table>
@@ -211,7 +211,7 @@ export default async function renderEvaluation(view,options={}) {
           ${statTile('도착지', `${nf(r.destinations)}곳`, `비율 ${r.destRatio}`)}
           ${statTile('거래처', `${nf(r.customers)}곳`, `브랜드 ${r.brands}개`)}
         </div>
-        <p class="small muted">${usageSummary(r)} · 확정 사고 감점 ${r.incidentPenalty}점 · 미확정 예상 ${r.incidentEstimate}점 (총점 제외)</p>${performancePanel(r.performance,'선택한 평가 자료의 회전별 지표')}${!includeHistory?(supabaseMode()?'<p>참고 이력까지 비교하려면 상단의 ‘참고 운송 이력 포함’을 선택하세요.</p>':performancePanel(r.historyPerformance,'참고 이력 포함 · 별도 검토용')):''}
+        <p class="small muted">${usageSummary(r)} · 사고·메일 클레임 확정 감점 ${r.incidentPenalty}점 · 미확정 예상 ${r.incidentEstimate}점 (총점 제외)</p>${performancePanel(r.performance,'선택한 평가 자료의 회전별 지표')}${!includeHistory?(supabaseMode()?'<p>참고 이력까지 비교하려면 상단의 ‘참고 운송 이력 포함’을 선택하세요.</p>':performancePanel(r.historyPerformance,'참고 이력 포함 · 별도 검토용')):''}
         ${r.incidentList?.length ? `<div class="section"><div class="section-head"><h3>사고·클레임·손상</h3><span class="hint">${r.incidentList.length}건 · ${nf(r.incidentCost)}원</span></div>${r.incidentList.map((i) => `<div class="file-card layout-margin-bottom-6px-f85c70"><span class="badge ${i.type === '사고' ? 'red' : i.type==='원인 불명 데미지'?'amber':'blue'}">${esc(incidentTypeLabel(i.type))}</span><div class="meta"><strong>${esc(i.description)}</strong><small>${shortDate(i.date)} · ${esc(gradeLabel(i))}${i.status==='history'?' · 과거 이력 (감점 제외)':i.report?' · 보고서 등록':''}${i.incidentReview?.confirmed?' · 감점 확정':''} · ${esc(i.report?.place||i.vehicleNo||'')}</small></div></div>`).join('')}</div>` : ''}
         ${r.recent?.length ? `<div class="section"><div class="section-head"><h3>최근 배차</h3></div>${r.recent.slice(0, 8).map((t) => `<div class="row layout-justify-content-space-betwee-0eebd9"><div data-ui-layout="layout-flex-1-286372"><div class="small strong layout-white-space-nowrap-eb7edf">${esc(t.destination || '-')}</div><div class="tiny muted">${shortDate(t.date)} · ${esc(t.customer || '')}</div></div><span class="tag">${nf(num(t.count) || 1)}대</span></div>`).join('')}</div>` : ''}
       `,
@@ -232,7 +232,7 @@ export default async function renderEvaluation(view,options={}) {
   $('#ev-grade').addEventListener('change', (e) => { gradeFilter = e.target.value; drawRows(); });
   $('#ev-view').onchange = drawRows;
   $('#btn-export').onclick = () => {
-    const rowsOut = [['평가 시작일','평가 종료일','순위', '기사', restricted?'참고 등급':'등급', restricted?'참고 점수(사고 제외)':'총점', '운송대수', '근무일', '일평균', '도착지', '거래처', '브랜드', '이슈 건수', '취소 건수(참고)','채점 가능 배점','감점 전 환산점수','확정 사고 감점', ...Object.entries(METRIC_LABELS).map(([k,label])=>label+' ('+ev.weights[k]+'점)'),'확인 사용일','확인 미사용일','미확정 예상 감점(총점 제외)','기록상배차건수','회전당운송','편성미확인건수','회전확인률','한도기록적재율','하차지 확인 편성','복수 하차 편성','추가 하차지','하차지 미확인 편성','자료기준']];
+    const rowsOut = [['평가 시작일','평가 종료일','순위', '기사', restricted?'참고 등급':'등급', restricted?'참고 점수(감점 제외)':'총점', '운송대수', '근무일', '일평균', '도착지', '거래처', '브랜드', '이슈 건수', '취소 건수(참고)','채점 가능 배점','감점 전 환산점수','사고·메일 클레임 확정 감점', ...Object.entries(METRIC_LABELS).map(([k,label])=>label+' ('+ev.weights[k]+'점)'),'확인 사용일','확인 미사용일','미확정 예상 감점(총점 제외)','기록상배차건수','회전당운송','편성미확인건수','회전확인률','한도기록적재율','하차지 확인 편성','복수 하차 편성','추가 하차지','하차지 미확인 편성','자료기준']];
     rows().forEach((r, i) => rowsOut.push([ev.from,ev.to,r.count||r.usage.checked?i+1:'', r.name, r.count||r.usage.checked?r.grade:'미평가', r.count||r.usage.checked?r.total:'', r.count, r.days, r.avgPerDay, r.destinations, r.customers, r.brands, r.incidents, r.cancelled, r.available, r.baseScore, restricted?'비공개':r.incidentPenalty, ...Object.keys(METRIC_LABELS).map(k=>r.subscores[k]??'미확인'),r.usage.used,r.usage.unused,r.incidentEstimate,r.turns,r.performance?.avgPerTrip??'',r.performance?.unclassifiedRecords||0,r.performance?.coverage||0,r.performance?.utilization??'',r.performance?.knownStopTrips||0,r.performance?.multiStopTrips||0,r.performance?.extraStops||0,r.performance?.unknownStopTrips||0,includeHistory?'참고이력포함검토용':'운영배차및확정편성']));
     exportXlsx({ '기사평가': rowsOut }, `M&M_기사평가_${ev.from}_${ev.to}.xlsx`);
   };

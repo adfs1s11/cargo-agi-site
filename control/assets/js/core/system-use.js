@@ -52,15 +52,18 @@ export function usageInPeriod(days,from,to) {
   return {used,unused,checked:used+unused};
 }
 
+export const isMailClaim=i=>i.type==='클레임'&&/^inc_mc_[a-f0-9]{32}$/.test(i.id);
+export const reviewableIncident=i=>i.type==='사고'||isMailClaim(i);
+export const reviewPoints=(i,points={})=>isMailClaim(i)?Math.max(0,Number(points[i.severity]??({상:8,중:4,하:1})[i.severity])||0):accidentPoints(i.severity,points);
 export function confirmedAccident(i){
   const r=i.incidentReview;
-  return i.status!=='history'&&i.type==='사고'&&!!i.driverId&&r?.confirmed===true&&r.fault===true&&r.evidence===true&&!!r.reason?.trim()&&!!r.actor;
+  return i.status!=='history'&&reviewableIncident(i)&&!!i.driverId&&r?.confirmed===true&&r.fault===true&&r.evidence===true&&!!r.reason?.trim()&&!!r.actor;
 }
 export function accidentPoints(severity,points={}){
   return Math.min(20,Math.max(0,Number(points[severity]??({상:8,중:4,하:1})[severity])||0)*2);
 }
 export function confirmedPenalty(records,points={}){
-  return Math.min(20,records.filter(confirmedAccident).reduce((sum,i)=>sum+accidentPoints(i.severity,points),0));
+  return Math.min(20,records.filter(confirmedAccident).reduce((sum,i)=>sum+reviewPoints(i,points),0));
 }
 export function incidentEstimate(records,points={}) {
   const defaults={상:8,중:4,하:1};

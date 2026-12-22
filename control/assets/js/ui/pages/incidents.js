@@ -1,9 +1,10 @@
+import {mailInbox} from '../mail-claims.js';
 import {matchMany} from '../../core/multi-search.js';
 import {picker,bindIncidentLinks} from '../incident-links.js';
 import {ensureWorkspaceStores,confirmSupabaseSaved} from '../../core/supabase-cloud.js';
 import {supabaseMode,workspaceProfile} from '../../core/supabase-session.js';
 import {INCIDENT_TYPES,incidentTypeLabel,canRegisterDamage,mayCorrectHistory,setIncidentReview} from '../../core/data.js';
-import {accidentGrades,gradeLabel,suggestGrade,accidentPoints,confirmedAccident} from '../../core/system-use.js';
+import {accidentGrades,gradeLabel,suggestGrade,reviewPoints,reviewableIncident,isMailClaim,confirmedAccident} from '../../core/system-use.js';
 import {
   $, esc, icon, nf, num, str, todayStr, shortDate, uid, openModal, openDrawer, confirmBox, toast,
   exportXlsx, debounce, monthStr, timeAgo, dateLabel,
@@ -18,7 +19,7 @@ const TYPES = INCIDENT_TYPES;
 const typeTone=t=>({사고:'red','클레임':'blue','원인 불명 데미지':'amber','지연':'amber','미출고':'red'})[t]||'purple';
 const typeHelp={
   '사고':'사고 경위가 확인된 경우입니다. 관리자 귀책 확정 전에는 감점되지 않습니다.',
-  '클레임':'배송 지연이나 응대 불만 등 단순 민원입니다. 사고 귀책 확정 대상에서 제외합니다.',
+  '클레임':'배송 지연이나 응대 불만 등 단순 민원입니다. 메일 대조로 등록된 건은 관리자 귀책·증빙 확인 후 감점을 확정할 수 있습니다.',
   '원인 불명 데미지':'손상은 확인됐지만 원인이나 발생 시점이 불명확합니다. 기사 연결은 운송 확인용이며 감점이나 배차 추천에 반영하지 않습니다.'
 };
 function typeField(value,attributes){
@@ -109,8 +110,8 @@ function incidentDriver(d,drivers){
   return matches.length===1?matches[0]:null;
 }
 const isAdmin=()=>workspaceProfile()?.role==='admin';
-const points=i=>accidentPoints(i.severity,state.settings.eval.penalties.incident);
-const scoreLabel=i=>i.status==='history'?'이력 전용 · 감점 제외':i.type!=='사고'?'':confirmedAccident(i)?'감점 확정 · '+points(i)+'점':i.driverId?'감점 미확정':'기사 확인 필요';
+const points=i=>reviewPoints(i,state.settings.eval.penalties.incident);
+const scoreLabel=i=>i.status==='history'?'이력 전용 · 감점 제외':!reviewableIncident(i)?'':!i.severity?'심각도 입력 필요':confirmedAccident(i)?'감점 확정 · '+points(i)+'점':i.driverId?'감점 미확정':'기사 확인 필요';
 function reviewPanel(i,driver){
   if(i.status==='history'){
     const h=i.report?.historySource||{};
@@ -120,12 +121,12 @@ function reviewPanel(i,driver){
       <p class="small muted">진행 중 집계와 감점에서 제외됩니다. 처리 메모의 금액은 정산에 반영되지 않습니다.</p>
       ${folder?`<a class="btn btn-ghost" href="https://drive.google.com/drive/folders/${folder}" target="_blank" rel="noopener noreferrer">${h.shared?'공용 사진 폴더 · 차대번호 확인':'원본 사진 폴더 열기'}</a>`:''}</div>`;
   }
-  if(i.type!=='사고')return '';
+  if(!reviewableIncident(i))return '';
   const done=confirmedAccident(i);
   const action=done?'감점 확정 해제':'감점 검토';
-  return `<div class="card card-pad"><h3>기사 평가 · ${scoreLabel(i)}</h3>
+  return `<div class="card card-pad">${isMailClaim(i)?'<p>회사 메일 연동 · 자동 접수 건은 수정에서 심각도와 내용을 입력한 후 평가합니다.</p>':''}<h3>기사 평가 · ${scoreLabel(i)}</h3>
     <p class="small">${done?'확인 근거 '+esc(i.incidentReview.reason)+' · '+esc(dateLabel(i.incidentReview.at.slice(0,10))):'관리자가 기사 귀책과 자료를 확인해 확정한 경우만 평가에 반영됩니다.'}</p>
-    ${isAdmin()&&(done||driver&&i.driverId&&i.description)?`<button type="button" class="btn btn-ghost" data-review>${action}</button>`:''}
+    ${isAdmin()&&(done||driver&&i.driverId&&i.description&&i.severity)?`<button type="button" class="btn btn-ghost" data-review>${action}</button>`:''}
     ${!done&&!i.driverId?'<p>수정에서 등록 기사를 선택하세요.</p>':''}</div>`;
 }
 function reviewDialog(i,after){
@@ -134,9 +135,9 @@ function reviewDialog(i,after){
   let busy=false;
   openModal({title:done?'감점 확정 해제':'기사 귀책 및 근거 자료 확인',canDismiss:()=>!busy,
     sub:[i.date,i.driverName,i.vehicleNo,'심각도 '+i.severity].filter(Boolean).join(' · '),
-    body:`<p>${esc(i.description)}</p>${done?'<p>이 사고를 감점에서 제외하고 내용을 수정할 수 있도록 합니다. 사고 이력과 보고서는 유지됩니다.</p>':`<p>확정 시 ${points(i)}점 감점 · 평가 기간 최대 20점</p>
+    body:`<p>${esc(i.description)}</p>${done?'<p>이 기록을 감점에서 제외하고 내용을 수정할 수 있도록 합니다. 사고 이력과 보고서는 유지됩니다.</p>':`<p>확정 시 ${points(i)}점 감점 · 평가 기간 최대 20점</p>
     <p><label><input type="checkbox" data-fault> 해당 기사에게 귀책이 있음을 확인했습니다.</label></p>
-    <p><label><input type="checkbox" data-proof> 사고 사진 또는 관련 증빙을 직접 검토했습니다.</label></p>
+    <p><label><input type="checkbox" data-proof> 원문·사진 등 관련 증빙을 직접 검토했습니다.</label></p>
     <label>확인 근거<textarea class="textarea" data-reason maxlength="500" placeholder="검토한 자료와 판단 근거를 입력하세요."></textarea></label>`}<p role="alert"></p>`,
     foot:`<button class="btn" data-close>취소</button><button class="btn btn-primary" data-confirm-review>${done?'확정 해제':'평가 감점 확정'}</button>`,
     onMount(el,close){
@@ -205,6 +206,7 @@ export default function renderIncidents(view) {
   view.innerHTML = `
     ${pageHead('사고 · 클레임', '사고 접수부터 보고서 작성, 조치, 기사 평가까지 같은 기록으로 관리합니다.', `
       <button class="btn btn-ghost" id="btn-export">${icon('download')} 내보내기</button>
+      <button type="button" class="btn btn-primary" id="mail-claims" hidden>이메일 컴플레인</button>
       <button class="btn btn-ghost" id="btn-add">${icon('plus')} 이슈 등록</button>
       <button class="btn btn-primary" id="btn-report">사고보고서 작성</button>`)}
     <div class="grid grid-4 layout-margin-bottom-14px-42a6ce">
@@ -234,7 +236,7 @@ export default function renderIncidents(view) {
       </div>
     </div>
     <div class="section">
-      <div class="insight">${icon('info')}<div><b>사고 감점</b> · ${['상','중','하'].map(severity=>severity+' '+points({severity})+'점').join(' · ')} · 기간 최대 20점. 관리자 확정 시 반영합니다. 비용과 처리 완료 여부는 감점에 영향을 주지 않습니다.</div></div>
+      <div class="insight">${icon('info')}<div><b>사고 감점</b> · ${['상','중','하'].map(severity=>severity+' '+points({severity})+'점').join(' · ')} · 메일 클레임은 설정된 기본 감점, 사고는 두 배를 적용합니다. 합산 최대 20점이며 관리자 확정 후 반영합니다. 비용과 처리 완료 여부는 감점에 영향을 주지 않습니다.</div></div>
     </div>
   `;
 
@@ -379,7 +381,7 @@ export default function renderIncidents(view) {
         ${field('운송차량 번호', `<input class="input" id="i-vehicle" value="${esc(d.vehicleNo)}" placeholder="경기12가3456">`)}
         ${field('상품차 VIN / Commission', `<input class="input" id="i-vin" ${historical?'readonly':''} value="${esc(d.vin)}" placeholder="17자리 (선택)">`)}
         ${field('거래처', `<input class="input" id="i-customer" value="${esc(d.customer)}" placeholder="예: 삼성SDS">`)}
-        ${historical?'<div class="full small muted">과거 이력 전용 · 사고 등급과 관계없이 감점 및 비용 합산 제외</div>':field('평가 감점 기준 (등급과 별도)', `<select class="select" id="i-sev">${['상', '중', '하'].map((s) => `<option ${s === d.severity ? 'selected' : ''}>${s}</option>`).join('')}</select>`)}
+        ${historical?'<div class="full small muted">과거 이력 전용 · 사고 등급과 관계없이 감점 및 비용 합산 제외</div>':field('평가 감점 기준 (등급과 별도)', `<select class="select" id="i-sev">${isMailClaim(d)&&!d.severity?'<option value="" selected>심각도 선택</option>':''}${['상', '중', '하'].map((s) => `<option ${s === d.severity ? 'selected' : ''}>${s}</option>`).join('')}</select>`)}
         ${historical?'':field('상태', `<select class="select" id="i-status">${Object.entries(STATUS).filter(([k])=>k!=='history').map(([k, v]) => `<option value="${k}" ${k === d.status ? 'selected' : ''}>${v[0]}</option>`).join('')}</select>`)}
         ${historical?'':field('발생 비용 (원)', `<input class="input" type="number" id="i-cost" value="${num(d.cost) || ''}" placeholder="0">`)}
         ${field('도착지', `<input class="input" id="i-dest" value="${esc(d.destination)}">`)}
@@ -456,6 +458,10 @@ export default function renderIncidents(view) {
           const driverName=selected==='legacy'?d.driverName:driver?.name||'';
           const details=Object.fromEntries([..._el.querySelectorAll('[data-report-key]')].map(el=>[el.dataset.reportKey,el.value.trim()]));
           const links=linked();
+          if(isMailClaim(d)){
+            links.dispatchId=d.report.dispatchId;
+            if(!_el.querySelector('#i-sev').value)return toast('심각도를 선택하세요.','warn');
+          }
           if(historical&&d.report?.historySource){
             if(details.property===d.description)details.property=desc;
             if(details.compensation===d.request)details.compensation=_el.querySelector('#i-req').value.trim();
@@ -534,6 +540,7 @@ export default function renderIncidents(view) {
     });
   }
 
+  if(supabaseMode())mailInbox(view.querySelector('#mail-claims'));
   $('#btn-add').onclick = () => openEditor();
   $('#btn-report').onclick=()=>openEditor(null,true);
   $('#btn-export').onclick = () => {

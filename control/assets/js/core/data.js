@@ -1,4 +1,4 @@
-import {metricDefaults,evaluationWeights} from './system-use.js';
+import {reviewableIncident,metricDefaults,evaluationWeights} from './system-use.js';
 import {directoryKey,directoryDrivers} from './driver-directory.js';
 import {directoryPhotoFields} from './directory-photo.js';
 import {cleanDriverQualifications} from './driver-qualification.js';
@@ -598,7 +598,7 @@ export async function setIncidentReview(item,review){
   if(workspaceProfile()?.role!=='admin')throw Error('관리자만 평가를 확정할 수 있습니다.');
   const row=state.incidents.find(i=>i.id===item.id);
   if(!row||row.status==='history'||row.updatedAt!==item.updatedAt)throw Error('사고 기록을 다시 확인하세요.');
-  if(review&&(row.type!=='사고'||!row.driverId||!row.description||!review.reason?.trim()||!review.fault||!review.evidence))throw Error('기사와 사고 근거 자료를 확인하세요.');
+  if(review&&(!reviewableIncident(row)||!['상','중','하'].includes(row.severity)||!row.driverId||!row.description||!review.reason?.trim()||!review.fault||!review.evidence))throw Error('기사·심각도·귀책 근거 자료를 확인하세요.');
   await db.put('incidents',{...row,incidentReview:review?{...review,actor:workspaceProfile().id,at:new Date().toISOString(),confirmed:true}:null,updatedAt:new Date().toISOString()});
   await reloadStores(['incidents']);
 }
