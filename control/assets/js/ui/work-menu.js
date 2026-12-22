@@ -8,9 +8,8 @@ import {validDate} from '../core/schedule.js';
 const shortcuts = [
   ['board','자료 확인 대기','assign=review'], ['board','미배차','assign=unassigned'],
   ['board','날짜 변경·이연','change=dateChanged'], ['board','배정 해제','change=assignmentCleared'],
-  ['board','운송 취소','change=cancelled'], ['board','편성 묶음','view=groups'],
+  ['board','운송 취소','change=cancelled'], ['board','기사별 회전 조회','view=groups'],
   ['board','가용 기사·장비','view=available','formation'],
-  ['formation','초안 검토·확정','tab=review'],
   ...tabLinks.map(({id,label,hash})=>[id,label,hash.split('?')[1]]),
 ];
 const searchable = value => value.normalize('NFKC').replace(/\s+/g,'').toLocaleLowerCase('ko');

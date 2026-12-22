@@ -1498,3 +1498,25 @@ table thead th[data-list-sort]:focus-visible { outline:2px solid #0865c1; outlin
   #board-work .board-jump select{min-width:50px}
   #board-foot{padding-inline:6px}
 }
+
+/* Import dispatch desk: daily checks first, less frequent file tools on demand. */
+.dispatch-actions{margin:0 0 10px;container-type:inline-size}
+.dispatch-commands,.dispatch-commands [role=group],#board-file-tools,#board-file-tools>div{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+.dispatch-commands{gap:8px 14px}
+.dispatch-commands [role=group]:empty,#board-file-tools[hidden],body.board-focus .dispatch-actions{display:none}
+.dispatch-commands [role=group]:last-child{margin-left:auto}
+.dispatch-actions .btn{font-size:13px;min-height:34px;padding:5px 10px}
+.dispatch-actions .btn[hidden]{display:none}
+#board-file-tools{margin-top:7px;background:#fff;border:1px solid var(--line);border-radius:10px;padding:8px}
+#board-file-tools>div{margin-right:auto}
+@container(max-width:790px){.dispatch-commands [role=group]:last-child{margin-left:0}}
+@container(max-width:560px){.dispatch-commands,.dispatch-commands [role=group],#board-file-tools,#board-file-tools>div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%}
+.dispatch-commands{grid-template-columns:1fr;gap:6px}
+#board-file-tools>div{grid-column:1/-1}.dispatch-actions .btn{padding:4px;font-size:12px;white-space:normal}}
+#summary.dispatch-overview,#dispatch-extra{grid-template-columns:repeat(auto-fit,minmax(min(140px,100%),1fr));gap:6px}
+#summary.dispatch-overview .bm,#dispatch-extra .bm{padding:7px 9px;box-shadow:none}
+#dispatch-extra{margin:10px 0}
+#summary.dispatch-overview .bm-progress{grid-column:auto}
+#summary.dispatch-overview .bm-progress .tiny{color:#e4f2ff}
+@media(max-width:650px){#summary.dispatch-overview,#dispatch-extra{grid-template-columns:repeat(2,minmax(0,1fr))}#summary.dispatch-overview .bm-progress{grid-column:1/-1}}
+#board-sheet-watch details[hidden],#board-sheet-watch + details.insight[hidden],.dispatch-actions ~ details.insight[hidden]{display:none}

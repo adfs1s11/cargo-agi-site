@@ -25,7 +25,7 @@ import {operatingBadges,operatingLegend} from '../operating-status-view.js';
 import {destinationRegion} from '../../core/destination-regions.js';
 import {regionLoadError} from '../../core/destination-regions-store.js';
 import {dispatchChanges,CHANGE_FILTERS,needsAttention} from '../../core/dispatch-changes.js';
-import {brandSearchText} from '../../core/transport-brands.js';
+import {brandSearchText,canonicalProductBrand} from '../../core/transport-brands.js';
 import {changeBadges} from '../dispatch-change-view.js';
 import {createDispatchLedger,dispatchUnits,dispatchOrigin,carrierAssigned} from '../../core/dispatch-metrics.js';
 import {supabaseMode,workspaceProfile,workspaceRpc} from '../../core/supabase-session.js';
@@ -33,7 +33,7 @@ import {readSheetStatus,watchDispatchClock,relativeBoardRange,sheetWindowVersion
 import {summarizePerformance} from '../../core/transport-performance.js';
 import { reviewDuplicates, restoreDuplicateArchive } from '../../core/dispatch-duplicates.js';
 import {
-  $, $$, esc, icon, nf, num, str, shortDate, dateLabel, todayStr, addDays, exportXlsx,
+  $, $$, esc, icon, nf, num, str, BRANDS, shortDate, dateLabel, todayStr, addDays, exportXlsx,
   openModal, openDrawer, confirmBox, toast, readFile, loadWorkbookLibrary, debounce, statusBadge, statusMeta, regionOf, brandOf, timeAgo, normalizePlate,
 } from '../../core/utils.js';
 import {
@@ -42,7 +42,7 @@ import {
 } from '../../core/data.js';
 import { parseWorkbook, toExportRow, EXPORT_HEADERS, buildTemplateRows, FIELD_DEFS } from '../../core/importer.js';
 import { safetyForPlate, safetySummary } from '../../core/safety.js';
-import { pageHead, banner, searchInput } from '../components.js';
+import { banner, searchInput } from '../components.js';
 import {pastedVins,matchPastedVins} from '../../core/board-vin-paste.js';
 
 import { availabilityOn,validDate } from '../../core/schedule.js';
@@ -105,13 +105,11 @@ import {routeStores} from '../../core/workspace-lazy.js';
 import {reportMasters} from '../board-period-report.js';
 import {retryWorkspaceRead} from '../../core/workspace-read-recovery.js';
 import {formationGroups} from '../../core/formation-policy.js';
-import {openActualReview} from '../actual-review.js';
 import {openMvms} from '../mvms-report.js';
 import {duplicateSonaOrders} from '../../core/mvms-report.js';
 import {mountBoardYard} from '../board-yard.js';
 import {openProductYard} from '../product-yard.js';
-import {selectBoardOrders} from '../route-packing.js';
-import {canOpenPage as canOpenPacking} from '../../core/workspace-access.js';
+import {canOpenPage} from '../../core/workspace-access.js';
 export default async function renderBoard(view, ctx = {}) {
   const namesReady=readOrderNames(workspaceProfile(),workspaceRpc);
   let state=workspace;
@@ -155,7 +153,7 @@ export default async function renderBoard(view, ctx = {}) {
   }
   let scoped=supabaseMode();
   const yardAccess=supabaseMode()&&['admin','dispatch'].includes(workspaceProfile()?.role);
-  const canCheckMail=yardAccess&&canOpenPacking(workspaceProfile()?.role,'mail-flags');
+  const canCheckMail=yardAccess&&canOpenPage(workspaceProfile()?.role,'mail-flags');
   let mailOnly=canCheckMail&&params.get('mail')==='1';
   async function rangeData(from,to,progress){
     return retryWorkspaceRead(async()=>{
@@ -166,7 +164,7 @@ export default async function renderBoard(view, ctx = {}) {
   }
   if(scoped||badPeriod){
     const start=performance.now();
-    view.innerHTML=`<section class="card card-pad board-loading"><h2>배차 편집 · 업로드</h2>
+    view.innerHTML=`<section class="card card-pad board-loading"><h2>배차 관리</h2>
       <form class="row"><label>시작일 <input class="input" type="date" name="start" required value="${esc(badPeriod?requestedFrom||base:rangeStart)}"></label>
       <label>종료일 <input class="input" type="date" name="end" required value="${esc(badPeriod?selectedDate||base:base)}"></label>
       <label>검색 <input class="input" name="search" value="${esc(qParam)}" placeholder="거래처·기사·차대번호"></label>
@@ -252,19 +250,31 @@ export default async function renderBoard(view, ctx = {}) {
 
   const lastImport = state.imports[0];
   view.innerHTML = `
-    ${pageHead('배차 편집 · 업로드', '', `
-      ${urgentButton()}
-      ${!supabaseMode()||canOpenPacking(workspaceProfile()?.role,'formation')?`<button class="btn btn-primary" id="board-pack">배차 편성</button>`:''}
-      ${yardAccess?'<button class="btn btn-primary" id="board-mvms">미출고 차량 조회</button> <button class="btn btn-primary" id="board-actual">실운송 검증</button> <button class="btn btn-danger" id="board-sona-conflict" hidden></button> <button class="btn btn-ghost" id="board-yard-upload">상품차량 위치 · 엑셀 업로드</button>':''}
-      ${yardAccess?'<a class="btn btn-ghost" id="board-zeekr" href="#/customer-share?tab=showrooms&brand=ZEEKR&day='+base+'">지커 배정 문자</a>':''}
-      <button class="btn btn-ghost" id="btn-duplicates">중복 점검</button>
-      <button class="btn btn-ghost" id="btn-template">${icon('download')} 템플릿</button>
-      <button class="btn btn-primary" id="btn-historical-upload">${icon('upload')} 과거 배차판 엑셀 업로드</button>
-      <button class="btn btn-ghost" id="btn-google-import">${icon('cloud')} 구글시트에서 불러오기</button>
-      <button class="btn btn-primary" id="btn-upload">${icon('upload')} 배차판 업로드</button>`)}
-    <div id="board-mail" hidden></div><div id="page-banner"></div><small id="board-safety-basis" role="status"></small><details class="op-board-details"><summary>집계 기준 · 회전별 묶음 · 변경 내역 보기</summary>${regionLoadError?`<p class="badge amber">${esc(regionLoadError)} · 권역은 최신 전환표 확인이 필요합니다.</p>`:''}<a class="btn btn-ghost" href="#/destination-regions">도착지·권역 전환표</a><p class="small muted layout-margin-10px-0-c45e28">원장 행 수·유효 운송 대수·회전별 배차 건수는 구분합니다. 유효 대수 = 배정 + 기사 섭외 필요 + 별도 확인이며, 취소·미출고·지원, 동일 내용 중복, 자료 확인 대상은 제외합니다. 대시보드와 같은 날짜로 대조하세요. 표의 원본 행은 보존합니다.</p><details id="board-trip-details" class="card card-pad layout-margin-bottom-12px-b56987"><summary><b>회전별 배차 묶음 보기 · VIN별 상세 연결</b></summary><div id="board-trip-groups"></div></details>
+    <section class="dispatch-actions no-print" aria-label="배차 업무">
+      <div class="dispatch-commands">
+        <div role="group" aria-label="조회와 점검">
+          ${yardAccess?'<button class="btn btn-primary" id="board-mvms">미출고 조회</button>':''}
+          ${canEdit?'<button class="btn" id="btn-duplicates">VIN 중복 점검</button>':''}
+        </div>
+        ${yardAccess?`<div role="group" aria-label="안내와 연락">
+          ${canOpenPage(workspaceProfile()?.role,'customer-share')?'<a class="btn" id="board-customer" href="#/customer-share?tab=showrooms&day='+base+'">고객사 안내</a>':''}
+          ${urgentButton()}
+        </div>`:''}
+        <div role="group" aria-label="자료 등록">
+          <button class="btn" id="btn-google-import" ${admin?'':'hidden disabled'}>${icon('cloud')} 구글시트 불러오기</button>
+          ${canEdit?'<button class="btn btn-primary" id="board-files" aria-expanded="false" aria-controls="board-file-tools">'+icon('upload')+' 엑셀 등록 ▾</button>':'<button class="btn" id="btn-template">배차표 양식</button>'}
+        </div>
+      </div>
+      ${canEdit?`<div id="board-file-tools" hidden>
+        <div><button class="btn btn-primary" id="btn-upload">배차표 엑셀 등록</button><button class="btn btn-ghost" id="btn-template">${icon('download')} 양식 받기</button></div>
+        ${yardAccess?'<button class="btn" id="board-yard-upload">상품차량 위치만 등록</button>':''}
+        <button class="btn" id="btn-historical-upload">${admin?'과거 배차 대조·등록':'과거 배차 대조'}</button>
+      </div>`:''}
+    </section>
+    ${yardAccess?'<button class="btn btn-danger" id="board-sona-conflict" hidden></button>':''}
+    <div id="board-mail" hidden></div><div id="page-banner"></div><details class="op-board-details"><summary>상세 집계 · 상태 기준 · 변경 내역</summary><div class="board-metrics" id="dispatch-extra"></div>${operatingLegend()}<small id="board-safety-basis" role="status"></small>${regionLoadError?`<p class="badge amber">${esc(regionLoadError)} · 권역은 최신 전환표 확인이 필요합니다.</p>`:''}<a class="btn btn-ghost" href="#/destination-regions">도착지·권역 전환표</a><p class="small muted layout-margin-10px-0-c45e28">원장 행 수·유효 운송 대수·회전별 배차 건수는 구분합니다. 유효 대수 = 배정 + 기사 섭외 필요 + 별도 확인이며, 취소·미출고·지원, 동일 내용 중복, 자료 확인 대상은 제외합니다. 대시보드와 같은 날짜로 대조하세요. 표의 원본 행은 보존합니다.</p><details id="board-trip-details" class="card card-pad layout-margin-bottom-12px-b56987"><summary><b>회전별 배차 묶음 보기 · VIN별 상세 연결</b></summary><div id="board-trip-groups"></div></details>
     <div class="card card-pad layout-margin-bottom-12px-b56987"><div id="board-change-tabs" class="row layout-gap-8px-19678f" aria-label="배차 변경 구분"></div><p class="tiny muted layout-margin-top-8px-43a97f">선택한 운송일 범위의 원장 건수 · 날짜 변경은 수정에도 포함됩니다. 아래 배정 상태 필터와 함께 사용할 수 있습니다. 운송 취소와 재배차를 위한 배정 해제는 구분합니다.</p></div>
-    </details>${operatingLegend()}<div class="op-closing-note" id="board-closing-status" role="status"></div><div class="board-metrics" id="summary"></div>
+    </details><div class="op-closing-note" id="board-closing-status" role="status"></div><div class="board-metrics dispatch-overview" id="summary"></div>
     <div id="board-sheet-watch" hidden></div>
     <div class="board-toolbar card">
       <div class="board-toolbar-line">
@@ -327,7 +337,7 @@ export default async function renderBoard(view, ctx = {}) {
         <div class="bulkbar hidden" id="bulkbar">
           <span class="bulk-count"><b id="bulk-n">0</b>건 선택</span>
           <button class="btn btn-xs btn-primary" id="bulk-assign">${icon('users')} 기사 일괄 배정</button>
-          ${!supabaseMode()||canOpenPacking(workspaceProfile()?.role,'formation')?'<button class="btn btn-xs btn-primary" id="bulk-pack">선택 운송 편성</button>':''}<button class="btn btn-xs btn-ghost" id="bulk-export">${icon('download')} 선택 엑셀</button>
+          <button class="btn btn-xs btn-ghost" id="bulk-export">${icon('download')} 선택 엑셀</button>
           ${supabaseMode()&&workspaceProfile()?.role==='admin'?'<button class="btn btn-xs btn-primary" id="gm-prepare">광명 상차 묶음 지정</button><button class="btn btn-xs" id="gm-withdraw">미사용 묶음 회수</button>':''}
           ${supabaseMode()&&['admin','dispatch'].includes(workspaceProfile()?.role)?'<button class="btn btn-xs btn-primary" id="bulk-partner">협력사에 전달</button>':''}
           <button class="btn btn-xs btn-ghost" id="bulk-clear">선택 해제</button>
@@ -373,6 +383,7 @@ export default async function renderBoard(view, ctx = {}) {
     if(line.isConnected&&m.profile?.stores?.includes('safety')&&Number.isSafeInteger(m.counts?.safety))line.textContent='안전점검 기록 '+nf(m.counts.safety)+'건';
   }).catch(()=>{if(line.isConnected)line.textContent='안전점검 건수 조회 지연';});}
   const yard=mountBoardYard(boardRoot,yardAccess,undefined,()=>ledger?.summary.counted||[]);
+  const noticeBrands=new Set(BRANDS.map(canonicalProductBrand));
   const boardDay=()=>state.dispatch.find(r=>r.id===ui.selectedId)?.date||ui.to||base;
   view.querySelector('#urgent-open')?.addEventListener('click',()=>openUrgent({date:ui.from||boardDay(),end:ui.to||boardDay(),brand:ui.brand||boardQueryBrand(ui.q),client:ui.client}));
   const showMvms=(day,review=false)=>{
@@ -385,7 +396,6 @@ export default async function renderBoard(view, ctx = {}) {
     openMvms(day,orders,yard.sync,review);
   };
   if(yardAccess){
-    $('#board-actual').onclick=()=>openActualReview(ui.from||boardDay(),ui.to||boardDay(),removed=>{if(removed)location.reload();});
     $('#board-mvms').onclick=()=>showMvms(boardDay());
     $('#board-sona-conflict').onclick=()=>showMvms(ui.from,true);
   }
@@ -610,7 +620,7 @@ export default async function renderBoard(view, ctx = {}) {
   }
 
   async function checkMail(){
-    if(!yardAccess||!canOpenPacking(workspaceProfile()?.role,'mail-flags')||!mailPanel.isConnected||document.hidden)return;
+    if(!yardAccess||!canOpenPage(workspaceProfile()?.role,'mail-flags')||!mailPanel.isConnected||document.hidden)return;
     const n=++mailRun,from=ui.from,to=ui.to;
     if(!validDate(from)||!validDate(to))return;
     const next=new Map(),checks=new Map();
@@ -741,7 +751,7 @@ export default async function renderBoard(view, ctx = {}) {
   const renderTripSummary=analysis=>{
     const area=$('#board-trip-groups');if(!area)return;
     area.innerHTML=`<p class="small muted layout-margin-12px-0-0e001e">검색 결과에 포함된 회전 묶음입니다. 일부 VIN만 검색한 경우 묶음의 전체 운송은 상세에서 확인하세요. 회전·차량 미입력은 1회전으로 추정하지 않습니다.</p><button class="btn btn-sm btn-ghost" id="board-trip-export">회전·VIN 연결표 내려받기</button><div class="scroll-x"><table class="data"><thead><tr><th>일자</th><th>기사 / 차량</th><th>회전</th><th>배차</th><th>검색 운송</th><th>전체 묶음</th><th></th></tr></thead><tbody>${analysis.groups.slice(0,200).map((g,i)=>{const full=tripPerformance?.groups.find(x=>x.key===g.key)||g;return `<tr><td>${esc(g.date)}</td><td>${esc(g.driverName)}<div class="tiny muted">${esc(g.vehicleNo)}</div></td><td>${g.turn}${g.origins.size>1?`<div class="tiny text-amber">복수 상차지 확인</div>`:``}</td><td>1건</td><td>${nf(g.units)}대</td><td>${nf(full.units)}대</td><td><button class="btn btn-sm btn-ghost" data-trip-detail="${i}">VIN·편성 상세</button></td></tr>`;}).join('')}</tbody></table></div><p class="small muted">${nf(analysis.total.tripCount)}개 묶음 중 상위 200개 표시 · 편성 정보 미확인 ${nf(analysis.total.unclassifiedRecords)}건 · 중복/식별 상충 ${nf(analysis.held.length)}건은 별도 확인</p>`;
-    area.querySelectorAll('[data-trip-detail]').forEach(b=>b.onclick=()=>{const part=analysis.groups[Number(b.dataset.tripDetail)],g=tripPerformance?.groups.find(x=>x.key===part.key)||part;openModal({title:`${g.driverName} · ${g.turn}회전 · 1배차`,sub:`${g.date} · ${g.vehicleNo} · 운송 ${g.units}대`,size:'wide',body:`<p class="small">${g.confirmed?'확정 편성과 연결된 묶음':'기존 배차 기록 기준 묶음 · 확정 여부와 구분합니다.'}</p>${g.origins.size>1?`<p class="small text-amber">출발지가 여러 곳인 기록입니다. 원본 회전 값과 운행 동선을 확인한 뒤 편성하세요.</p>`:''}<table class="data"><thead><tr><th>VIN</th><th>차종</th><th>구간</th><th>대수</th></tr></thead><tbody>${g.orders.map(r=>`<tr><td>${esc(r.vin)}</td><td>${esc(r.model)}</td><td>${esc(r.origin)} → ${esc(r.destination)}</td><td>${nf(r.count)}</td></tr>`).join('')}</tbody></table>`,foot:`<button class="btn btn-ghost" data-close>닫기</button><a class="btn btn-primary" href="#/formation?tab=review&date=${esc(g.date)}" data-link>초안·확정 보기</a>`});});
+    area.querySelectorAll('[data-trip-detail]').forEach(b=>b.onclick=()=>{const part=analysis.groups[Number(b.dataset.tripDetail)],g=tripPerformance?.groups.find(x=>x.key===part.key)||part;openModal({title:`${g.driverName} · ${g.turn}회전 · 1배차`,sub:`${g.date} · ${g.vehicleNo} · 운송 ${g.units}대`,size:'wide',body:`<p class="small">${g.confirmed?'확정 편성과 연결된 묶음':'기존 배차 기록 기준 묶음 · 확정 여부와 구분합니다.'}</p>${g.origins.size>1?`<p class="small text-amber">출발지가 여러 곳인 기록입니다. 원본 회전 값과 운행 동선을 확인한 뒤 편성하세요.</p>`:''}<table class="data"><thead><tr><th>VIN</th><th>차종</th><th>구간</th><th>대수</th></tr></thead><tbody>${g.orders.map(r=>`<tr><td>${esc(r.vin)}</td><td>${esc(r.model)}</td><td>${esc(r.origin)} → ${esc(r.destination)}</td><td>${nf(r.count)}</td></tr>`).join('')}</tbody></table>`,foot:`<button class="btn btn-ghost" data-close>닫기</button>`});});
     $('#board-trip-export').onclick=()=>exportXlsx({'회전별 배차':[['일자','기사','차량','회전','배차건수','조회운송대수','과거한도기록','적재율'],...analysis.groups.map(g=>[g.date,g.driverName,g.vehicleNo,g.turn,1,g.units,g.capacity??'',g.utilization??''])],'VIN별 연결':[['일자','기사','차량','회전','VIN','차종','운송대수'],...analysis.groups.flatMap(g=>g.orders.map(r=>[g.date,g.driverName,g.vehicleNo,g.turn,r.vin,r.model,r.count]))]},`배차판_회전별_${ui.from}_${ui.to}.xlsx`);
   };
   const refreshSummary = (rows) => {
@@ -764,12 +774,17 @@ export default async function renderBoard(view, ctx = {}) {
     const ex = rows.filter((r) => ledger.byId.get(r.id)?.kind==='excluded').length;
     const coverage = demand ? Math.round((assigned / demand) * 1000) / 10 : 0;
     const box = (label, value, unit, tone, sub) => `<div class="bm ${tone || ''}"><span>${label}</span><b>${value}<small>${unit}</small></b>${sub ? `<em>${sub}</em>` : ''}</div>`;
-    $('#summary').innerHTML = `
+    $('#dispatch-extra').innerHTML = `
       ${box('VIN 운송 기록', nf(total), '건', '', `${ui.from || '전체'} ~ ${ui.to || '전체'}`)}
-      ${box('유효 운송', nf(demand), '대', '', '취소·지원 제외')}${box('기록상 배차',nf(visibleTripPerformance.total.tripCount),'건','',`편성 미확인 ${nf(visibleTripPerformance.total.unclassifiedRecords)}건`)}
-      ${box('배정 운송', nf(assigned), '대', 'good', `배차율 ${coverage}%${ui.from!==ui.to?' · '+ui.from.slice(5)+'~'+ui.to.slice(5)+' 합계':''}`)}
+      ${box('회전별 배차',nf(visibleTripPerformance.total.tripCount),'건','',`회전 미확인 ${nf(visibleTripPerformance.total.unclassifiedRecords)}건`)}
+      ${box('예외',nf(metrics.excludedRecords),'건','','취소·미출고·지원')}
+      ${box('자료 확인',nf(metrics.heldRecords),'건',metrics.heldRecords?'warn':'','유효 대수 집계 보류')}
+      ${box('동일 내용 중복',nf(metrics.duplicateRecords),'건','','중복 대수 제외 · 원본 보존')}`;
+    $('#summary').innerHTML = `
+      ${box('유효 운송', nf(demand), '대', '', '취소·지원 등 제외')}
+      ${box('배정 운송', nf(assigned), '대', 'good', '기사·업체 배정 기준')}
       ${box('기사 섭외 필요', reviewBasis ? nf(unassigned) : '—', '대', reviewBasis && unassigned ? 'warn' : '', `${reviewBasis ? unassignedRows.length : '—'}건 · 수동 해제 ${nf(metrics.manualPendingUnits)} · 수정 보호 ${nf(metrics.modifiedPendingUnits)}대${reviewNote}`)}
-      ${box('별도 확인',reviewBasis ? nf(metrics.pendingUnits-unassigned) : '—','대','','원본·업체·연기 대조'+reviewNote)}${box('예외',nf(metrics.excludedRecords),'건','','취소·미출고·지원')}${box('자료 확인',nf(metrics.heldRecords),'건',metrics.heldRecords?'warn':'','유효 대수 집계 보류')}${box('동일 내용 중복',nf(metrics.duplicateRecords),'건','','중복 대수 제외 · 원본 보존')}
+      ${box('별도 확인',reviewBasis ? nf(metrics.pendingUnits-unassigned) : '—','대','','원본·업체·연기 대조'+reviewNote)}
       <div class="bm-progress"><div class="row-between tiny"><span>배차 진행</span><b>${coverage}%</b></div><div class="progress ${coverage >= 95 ? '' : coverage >= 70 ? 'warn' : 'bad'}"><span data-meter="${Math.max(0,Math.min(100,Math.round(Math.min(100, coverage)))) || 0}"></span></div><div class="tiny muted">${nf(assigned)} / ${nf(demand)}대</div></div>`;
     $('#result-meta').innerHTML = `<b>${nf(total)}</b>원장 행 · 유효 ${nf(demand)}대 · 배정 미확정 ${nf(metrics.pendingUnits)}대 (사유 없음·기사 섭외 <b class="${unassigned ? 'text-orange' : ''}">${reviewBasis ? nf(unassigned) : '—'}</b>대 · 별도 확인 ${reviewBasis ? nf(metrics.pendingUnits-unassigned) : '—'}대)`;
   };
@@ -953,7 +968,28 @@ export default async function renderBoard(view, ctx = {}) {
 
   const resetView = (keepLimit = false) => {
     refreshOverlay();$('#f-evidence').disabled=$('#f-close').disabled=!closingReady;$('#f-assign option[value=closed]').disabled=!closingReady;$('#board-closing-status').textContent=closingState+' · 금액 없이 마감 여부만 표시합니다.';
-    const zeekr=view.querySelector('#board-zeekr');if(zeekr)zeekr.href='#/customer-share?tab=showrooms&brand=ZEEKR&day='+encodeURIComponent(ui.to||base);
+    const customerLink=view.querySelector('#board-customer');
+    if(customerLink){
+      const q=new URLSearchParams({tab:'showrooms',day:ui.to||base});
+      const brand=ui.brand||'ZEEKR';
+      if(noticeBrands.has(brand)){
+        q.set('brand',brand);
+        customerLink.onclick=null;
+        customerLink.title=brand+' · 고객사 안내';
+      }else{
+        customerLink.title='안내할 브랜드 선택';
+        customerLink.onclick=e=>{
+          e.preventDefault();
+          openModal({title:'고객사 안내',sub:brand+' 필터와 일치하는 안내 항목이 없습니다. 안내할 브랜드를 선택하세요.',
+            body:'<div class="ops-tools-list">'+BRANDS.map(label=>{
+              const choice=new URLSearchParams(q);choice.set('brand',canonicalProductBrand(label));
+              return '<a class="btn" href="#/customer-share?'+esc(choice.toString())+'" data-link>'+esc(label)+'</a>';
+            }).join('')+'</div>',foot:'<button class="btn" data-close>닫기</button>',
+            onMount(el,close){el.querySelectorAll('[data-link]').forEach(a=>a.onclick=()=>close());}});
+        };
+      }
+      customerLink.href='#/customer-share?'+q;
+    }
     renderDates();
     allRows = filtered();
     if(vinBatch){
@@ -1039,7 +1075,6 @@ export default async function renderBoard(view, ctx = {}) {
     syncSelection();
   };
 
-
   /* ---------------- side panel ---------------- */
   const safetyPill = (it) => {
     const cls = it.code === 'risk' || it.code === 'overdue' ? 'red'
@@ -1119,7 +1154,6 @@ export default async function renderBoard(view, ctx = {}) {
         </div>` : ''}
         <div class="side-actions">
           <button class="btn btn-sm btn-primary" id="side-incident">${icon('alert')} 사고·클레임</button>
-          <button class="btn btn-sm btn-ghost" id="side-assign">${icon('route')} 이 운송 편성</button>
           ${isAssigned&&!carrierAssigned(r)?`<button class="btn btn-sm btn-ghost" id="side-driver">${icon('search')} 기사 이력</button>`:''}
         </div>
       </div>`;
@@ -1166,7 +1200,7 @@ export default async function renderBoard(view, ctx = {}) {
       undo.disabled=true;try{await workspaceRpc('mm_gm_undo',{p_order:undo.dataset.gmUndo,p_request:undo.dataset.request});close?.();$('#board-read').click();}
       catch(error){toast(error.message,'warn');}finally{undo.disabled=false;}
     };
-    if(readOnly)root.querySelectorAll('#side-incident,#side-assign,#side-safety').forEach(el=>el.remove());
+    if(readOnly)root.querySelectorAll('#side-incident,#side-safety').forEach(el=>el.remove());
     root.querySelector('#side-close')?.addEventListener('click', () => {
       if (close) close();
       else closeSplit();
@@ -1179,11 +1213,6 @@ export default async function renderBoard(view, ctx = {}) {
     root.querySelector('#side-incident')?.addEventListener('click', () => {
       const raw = state.dispatch.find((x) => x.id === ui.selectedId),r=raw?effectiveRow(raw):null;
       if (r) { if (close) close(); openIncident(r); }
-    });
-    root.querySelector('#side-assign')?.addEventListener('click', () => {
-      const row = state.dispatch.find(item => item.id === ui.selectedId);
-      if (!row) return toast('운송을 다시 선택하세요.','warn');
-      try { selectBoardOrders([row]); if (close) close(); } catch (error) { toast(error.message,'warn'); }
     });
     root.querySelector('#side-safety')?.addEventListener('click', () => {
       const raw = state.dispatch.find((x) => x.id === ui.selectedId),r=raw?effectiveRow(raw):null;
@@ -1454,33 +1483,6 @@ export default async function renderBoard(view, ctx = {}) {
   };
   $('#bulk-clear').onclick = () => { ui.selected.clear(); syncSelection(); };
   $('#bulk-assign').onclick = ()=>bulkAssignModal();
-  function openPacking(){
-    const selected=ui.selected.size>0;
-    const rows=selected?selectedRows():allRows;
-    if(selected&&rows.length!==ui.selected.size)return toast('선택한 운송이 변경되었습니다. 목록을 다시 조회하세요.','warn');
-    const byDate=new Map();
-    for(const row of rows){
-      if(!validDate(row.date)){
-        if(selected)return toast('운송일을 확인한 뒤 편성하세요.','warn');
-        continue;
-      }
-      if(!byDate.has(row.date))byDate.set(row.date,[]);
-      byDate.get(row.date).push(row);
-    }
-    const start=date=>{
-      if(selected)selectBoardOrders(byDate.get(date));
-      else location.hash='#/formation?tab=packing&date='+date;
-    };
-    if(!selected&&ui.from===ui.to&&validDate(ui.from))return start(ui.from);
-    const dates=[...byDate.keys()].sort();
-    if(!dates.length)return toast('편성할 운송일이 없습니다. 조회 조건을 확인하세요.','warn');
-    if(dates.length===1)return start(dates[0]);
-    openModal({title:'편성할 운송일 선택',sub:selected?'선택한 운송 중 해당 날짜의 건만 편성합니다.':'선택한 날짜의 전체 미배차 운송으로 편성을 시작합니다.',
-      body:'<div class="ops-date-list">'+dates.map(date=>`<button class="btn btn-ghost" type="button" data-pack-date="${date}">${date} · ${selected?'선택':'조회'} ${nf(byDate.get(date).length)}건</button>`).join('')+'</div>',
-      foot:'<button class="btn btn-ghost" data-close>취소</button>',
-      onMount(el,close){for(const button of el.querySelectorAll('[data-pack-date]'))button.onclick=()=>{close();start(button.dataset.packDate);};}});
-  }
-  for(const id of ['#board-pack','#bulk-pack'])if($(id))$(id).onclick=openPacking;
   $('#bulk-export').onclick = () => exportRows(selectedRows(), `M&M_선택배차_${todayStr()}.xlsx`);
   for(const [id,name] of [['gm-prepare','mm_gm_prepare'],['gm-withdraw','mm_gm_withdraw']]){
     const button=view.querySelector('#'+id);if(!button)continue;
@@ -1604,16 +1606,48 @@ export default async function renderBoard(view, ctx = {}) {
   $('#btn-full').onclick = () => setFull(!ui.full);
   window.addEventListener('hashchange', () => document.body.classList.remove('board-focus'), { once: true });
 
-  $('#btn-duplicates').onclick = async () => {
-    try {
-      if(!await wholeWorkspace())return;
-      const from=ui.from,to=ui.to,result=await reviewDuplicates(from,to);
-      openModal({title:'VIN 중복 점검',size:'xl',body:`<p>${esc(from)} ~ ${esc(to)} · 원장 ${nf(result.totalRows)}행 · 대수 2 이상 ${nf(result.multipleUnits)}행 · 같은 VIN·운송일·거래처·차종·구간·도착일자 ${nf(result.groups.length)}개 그룹. 빈칸 보완 가능한 중복 ${nf(result.archiveCount)}건 / ${nf(result.archiveUnits)}대 정리 가능. 배정·정산·마감 연결 ${nf(result.protectedGroups)}그룹 / 실제 내용 충돌 ${nf(result.conflictGroups)}그룹 보류.</p><p class="small muted">${!result.archiveCount?'정리 가능한 건이 없어 버튼이 비활성화되어 있습니다. 아래 판정과 연결 여부를 확인하세요. ':''}정보가 더 많은 원본을 유지하고 한쪽에만 있는 차량번호·연락처·코드 등 빈칸을 보완합니다. 양쪽에 서로 다른 값이 있거나 가배차·정산·마감에 연결된 그룹은 보류합니다. 가배차 연결만 남았다면 창을 닫고 전체 배차 취소 후 다시 점검하세요. 정산·마감 자료는 담당자 확인이 필요합니다. 같은 VIN의 다른 구간은 별도 운송으로 유지합니다. 정리한 원본은 보관하며 복원할 수 있습니다.</p><div class="scroll-x layout-max-height-55vh-8b25df"><table class="data"><thead><tr><th>VIN / 구간</th><th>등록 내용 / 원본</th><th>판정</th></tr></thead><tbody>${result.groups.map(g=>`<tr><td>${esc(g.rows[0].vin)}<br>${esc(g.rows[0].origin)} → ${esc(g.rows[0].destination)}</td><td>${g.rows.map(r=>`${esc(r.driver || '미배차')} · ${nf(r.count || 1)}대 · ${esc(r.sourceFile || '-')} / ${esc(r.sheet || r.tab || '')} ${esc(r.rowNumber || '')}행`).join('<br>')}</td><td>${g.protectedGroup?'배정·정산·예외 연결: 보류':g.conflict?'서로 다른 값: 확인 필요':'빈칸 보완 후 정리 가능'}</td></tr>`).join('') || '<tr><td colspan="3">동일 구간 중복이 없습니다.</td></tr>'}</tbody></table></div>`,foot:`<button class="btn btn-ghost" data-close>닫기</button>${result.lastArchive?'<button class="btn btn-ghost" id="dup-restore">최근 정리 복원</button>':''}<button class="btn btn-danger" id="dup-apply" ${result.archiveCount?'':'disabled'}>중복 보관·정리 (빈칸 보완)</button>`,onMount(el,close){
+  function showDuplicates(){
+    if(!validateDates())return;
+    if($('#f-from').value!==ui.from||$('#f-to').value!==ui.to)return toast('변경한 기간을 먼저 조회하세요.','warn');
+    refreshOverlay();
+    const {from,to}=ui;
+    const groups=[...ledger.groups.values()].filter(g=>g.identity&&g.items.length>1);
+    const held=groups.filter(g=>g.kind==='held').length;
+    const skipped=period.rows.filter(r=>!ledger.byId.get(r.id)?.group?.identity).length;
+    const marked=ledger.summary.duplicateRecords;
+    const list=groups.sort((a,b)=>Number(b.kind==='held')-Number(a.kind==='held'));
+    openModal({title:'VIN 중복 점검',size:'xl',
+      sub:from+' ~ '+to+' · 검색 필터와 관계없이 조회 기간 전체 '+nf(period.rows.length)+'건',
+      body:`<p role="status"><b>${!period.rows.length?'점검할 배차가 없습니다.':skipped===period.rows.length?'VIN 또는 구간이 없어 비교할 수 없습니다.':!list.length?'비교 가능한 배차에서 동일 조건 중복이 없습니다.':'중복 후보 '+nf(groups.length)+'묶음 · 확인 필요 '+nf(held)+'묶음 · 집계 제외 중복 '+nf(marked)+'건'}</b></p>
+        <p class="small muted">운송일, VIN, 출발지, 도착지, 거래처, 차종, 도착일이 같은 배차를 비교합니다. VIN 또는 구간 누락으로 비교 제외 ${nf(skipped)}건. 점검만으로 원본이 변경되지 않습니다.</p>
+        ${list.length?`<div class="scroll-x layout-max-height-55vh-8b25df"><table class="data"><thead><tr><th>운송일 · VIN</th><th>거래처 · 구간</th><th>기사 · 운송차량 · 원본 행</th><th>판정</th></tr></thead>
+        <tbody>${list.map(g=>`<tr><td>${esc(g.row.date)}<br>${esc(g.row.vin)}</td><td>${esc(g.row.customer)}<br>${esc(g.row.origin)} → ${esc(g.row.destination)}</td>
+          <td>${g.items.map(({raw:r,row})=>esc([row.driver||'미배차',row.vehicleNo||'차량 미지정',r.sheet||r.tab,r.rowNumber?r.rowNumber+'행':''].filter(Boolean).join(' · '))).join('<br>')}</td>
+          <td>${g.kind==='held'?esc(g.reason):'동일 내용 · '+nf(g.exactCopies)+'건 집계 제외'}</td></tr>`).join('')}</tbody></table></div>`:''}`,
+      foot:'<span role="status" data-check-status></span><button class="btn" data-check-full>보관·복원 검토</button><button class="btn btn-primary" data-close>닫기</button>',
+      onMount(el,close){
+        const review=el.querySelector('[data-check-full]'),status=el.querySelector('[data-check-status]');
+        review.onclick=async()=>{
+          if(preparation){status.textContent='원장을 준비 중입니다. 잠시 후 다시 시도해 주세요.';return;}
+          review.disabled=true;status.textContent='배정·정산·마감 연결 확인 중…';
+          try{
+            if(!await wholeWorkspace())throw Error('원장 준비 실패 · 다시 시도해 주세요.');
+            const result=await reviewDuplicates(from,to);
+            if(!el.isConnected||!boardRoot.isConnected)return;
+            if(from!==ui.from||to!==ui.to)throw Error('조회 기간이 변경되어 다시 점검해야 합니다.');
+            close();
+            archiveReview(from,to,result);
+          }catch(e){status.textContent=e.message;review.disabled=false;}
+        };
+      }});
+  }
+  view.querySelector('#btn-duplicates')?.addEventListener('click',showDuplicates);
+  function archiveReview(from,to,result){
+      openModal({title:'중복 보관·복원 검토',size:'xl',body:`<p>${esc(from)} ~ ${esc(to)} · 원장 ${nf(result.totalRows)}행 · 대수 2 이상 ${nf(result.multipleUnits)}행 · 같은 VIN·운송일·거래처·차종·구간·도착일자 ${nf(result.groups.length)}개 그룹. 빈칸 보완 가능한 중복 ${nf(result.archiveCount)}건 / ${nf(result.archiveUnits)}대 정리 가능. 배정·정산·마감 연결 ${nf(result.protectedGroups)}그룹 / 실제 내용 충돌 ${nf(result.conflictGroups)}그룹 보류.</p><p class="small muted">${!result.archiveCount?'정리 가능한 건이 없어 버튼이 비활성화되어 있습니다. 아래 판정과 연결 여부를 확인하세요. ':''}정보가 더 많은 원본을 유지하고 한쪽에만 있는 차량번호·연락처·코드 등 빈칸을 보완합니다. 양쪽에 서로 다른 값이 있거나 가배차·정산·마감에 연결된 그룹은 보류합니다. 가배차 연결만 남았다면 창을 닫고 전체 배차 취소 후 다시 점검하세요. 정산·마감 자료는 담당자 확인이 필요합니다. 같은 VIN의 다른 구간은 별도 운송으로 유지합니다. 정리한 원본은 보관하며 복원할 수 있습니다.</p><div class="scroll-x layout-max-height-55vh-8b25df"><table class="data"><thead><tr><th>VIN / 구간</th><th>등록 내용 / 원본</th><th>판정</th></tr></thead><tbody>${result.groups.map(g=>`<tr><td>${esc(g.rows[0].vin)}<br>${esc(g.rows[0].origin)} → ${esc(g.rows[0].destination)}</td><td>${g.rows.map(r=>`${esc(r.driver || '미배차')} · ${nf(r.count || 1)}대 · ${esc(r.sourceFile || '-')} / ${esc(r.sheet || r.tab || '')} ${esc(r.rowNumber || '')}행`).join('<br>')}</td><td>${g.protectedGroup?'배정·정산·예외 연결: 보류':g.conflict?'서로 다른 값: 확인 필요':'빈칸 보완 후 정리 가능'}</td></tr>`).join('') || '<tr><td colspan="3">동일 구간 중복이 없습니다.</td></tr>'}</tbody></table></div>`,foot:`<button class="btn btn-ghost" data-close>닫기</button>${result.lastArchive?'<button class="btn btn-ghost" id="dup-restore">최근 정리 복원</button>':''}<button class="btn btn-danger" id="dup-apply" ${result.archiveCount?'':'disabled'}>중복 보관·정리 (빈칸 보완)</button>`,onMount(el,close){
         el.querySelector('#dup-apply').onclick=async()=>{if(!await confirmBox('같은 운송의 빈칸을 보완하고 중복 원본을 보관 후 집계에서 제외할까요? 서로 다른 값이 있거나 배정·정산에 연결된 건은 유지합니다.',{title:'중복 정리',ok:'보관·정리',danger:true}))return;try{const done=await reviewDuplicates(from,to,true);close();renderBoard(view,ctx);toast(`${nf(done.archiveCount)}건 / ${nf(done.archiveUnits)}대 중복 정리 완료`,'success');}catch(e){toast(e.message,'error');}};
         el.querySelector('#dup-restore')?.addEventListener('click',async()=>{if(!await confirmBox('최근 정리 자료를 복원할까요? 중복 대수가 다시 집계됩니다.'))return;try{await restoreDuplicateArchive(result.lastArchive.key);close();renderBoard(view,ctx);toast('복원 완료','success');}catch(e){toast(e.message,'error');}});
       }});
-    }catch(e){toast(e.message,'error');}
-  };
+  }
   const changes=new Map();
   let working=false;
   async function assertWritable(rows){
@@ -1723,14 +1757,19 @@ export default async function renderBoard(view, ctx = {}) {
     }});
   };
   $('#btn-template').onclick = () => exportXlsx({ '배차판 템플릿': buildTemplateRows() }, 'M&M_배차판_템플릿.xlsx');
-  $('#btn-historical-upload').onclick=async()=>!readOnly&&await wholeWorkspace()&&openHistoricalUpload({onSaved:date=>{location.hash='#/board?date='+date;renderBoard(view,{...ctx,params:new URLSearchParams({date})});}});
-  $('#btn-upload').onclick = openUpload;
+  if(canEdit)$('#btn-historical-upload').onclick=async()=>!readOnly&&await wholeWorkspace()&&openHistoricalUpload({onSaved:date=>{location.hash='#/board?date='+date;renderBoard(view,{...ctx,params:new URLSearchParams({date})});}});
+  if(canEdit){
+    $('#btn-upload').onclick = openUpload;
+    const files=$('#board-files'),tools=$('#board-file-tools');
+    files.onclick=()=>{tools.hidden=!tools.hidden;files.setAttribute('aria-expanded',String(!tools.hidden));};
+    tools.onkeydown=e=>{if(e.key==='Escape'){files.click();files.focus();}};
+  }
 
   async function openUpload() {
     if(readOnly||!await wholeWorkspace())return;
     const session = { parsed: null, fileName: '', buffer: null, overrides: {} };
     const { el, close } = openModal({
-      title: '배차판 업로드',
+      title: '배차표 엑셀 등록',
       sub: 'XLSX · XLS · CSV · ODS / 여러 시트를 한 번에 인식합니다.',
       size: 'xwide',
       body: `<div id="upl-body">
@@ -1893,8 +1932,6 @@ export default async function renderBoard(view, ctx = {}) {
     return out;
   }
 
-
-
   /* ---------------- import history ---------------- */
   const renderImports = () => {
     const body = $('#import-body');
@@ -1968,7 +2005,6 @@ export default async function renderBoard(view, ctx = {}) {
     }
     checkLoads();
   }
-  if(supabaseMode()&&!['admin','dispatch'].includes(workspaceProfile()?.role))$('#btn-historical-upload').hidden=true;
   if(readOnly){
     view.querySelectorAll('#btn-duplicates,#btn-unassign-all,#btn-google-import,#btn-upload,#btn-clean,#bulk-assign,[data-del-import]').forEach(el=>{el.disabled=true;el.hidden=true;});
     const notice=document.createElement('p');notice.className='insight';notice.textContent='정산 담당 · 배차판은 조회·검색·엑셀 내려받기로 이용합니다. 금액과 마감 처리는 정산·마감 메뉴에서 진행하세요.';view.prepend(notice);

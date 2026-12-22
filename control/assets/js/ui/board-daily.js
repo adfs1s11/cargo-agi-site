@@ -1,3 +1,4 @@
+import {canOpenPage} from '../core/workspace-access.js';
 import {listOrder} from './column-order.js';
 import {matchMany} from '../core/multi-search.js';
 import {orderCustomer as fallbackName,readOrderNames} from '../core/billing-names.js';
@@ -39,9 +40,9 @@ export function renderDailyBoard(view,date,params=new URLSearchParams()){
    }
  }
  const dateLink=day=>'#/board?'+new URLSearchParams({...Object.fromEntries(params),view:'manage',date:day});
- view.innerHTML=`<section class="board-ops card card-pad"><h2>배차 편집 · 업로드</h2><div class="bo-tools">
+ view.innerHTML=`<section class="board-ops card card-pad"><h2>배차 관리</h2><div class="bo-tools">
  <label>운송일<input type="date" value="${date}" data-date></label><label>검색<input type="search" data-search placeholder="기사·도착지·차대번호"></label>
- <a class="btn btn-primary" data-manage href="#/board?${esc(manage.toString())}">배차 일괄 편집</a>${workspaceProfile()?.role==='admin'?'<button type="button" class="btn" data-sheet>선택일 구글시트 대조</button> <button type="button" class="btn" data-history>과거 배차판 엑셀 업로드</button>':''}${yardAccess?'<button class="btn" data-yard>상품차량 위치 · 엑셀 업로드</button>':''}<a class="btn" data-zeekr href="#/customer-share?tab=showrooms&brand=ZEEKR&day=${date}">지커 배정 문자</a></div>
+ <a class="btn btn-primary" data-manage href="#/board?${esc(manage.toString())}">배차 일괄 편집</a>${workspaceProfile()?.role==='admin'?'<button type="button" class="btn" data-sheet>선택일 구글시트 대조</button> <button type="button" class="btn" data-history>과거 배차 대조·등록</button>':''}${yardAccess?'<button class="btn" data-yard>상품차량 위치만 등록</button>':''}${canOpenPage(workspaceProfile()?.role,'customer-share')?'<a class="btn" data-customer-guide href="#/customer-share?tab=showrooms&brand=ZEEKR&day='+date+'">고객사 안내</a>':''}</div>
  <p>${esc([states[assign],change?.[1]].filter(Boolean).join(' · '))} ${states[assign]||change?'<a href="#/board?date='+date+'">전체 상태 보기</a>':''}</p><nav class="bo-tools" aria-label="배차 업무 구분" data-queues></nav><div class="bo-tools" data-days aria-label="표시 날짜"></div><p role="status" data-progress></p><div data-region-status role="status" hidden></div><section data-list></section></section>`;
  const root=view.firstElementChild;
  const el=s=>root.querySelector(s);
@@ -54,7 +55,7 @@ export function renderDailyBoard(view,date,params=new URLSearchParams()){
    if(!ready||!root.isConnected)return;
    manage.set('date',selected);el('[data-manage]').href='#/board?'+manage;
    el('[data-date]').value=selected;
-   el('[data-zeekr]').href='#/customer-share?tab=showrooms&brand=ZEEKR&day='+encodeURIComponent(selected);
+   if(el('[data-customer-guide]'))el('[data-customer-guide]').href='#/customer-share?tab=showrooms&brand=ZEEKR&day='+encodeURIComponent(selected);
    el('[data-progress]').textContent=date+' 배차 조회 완료 '+reviewNotice(reviews[selected]?{[selected]:reviews[selected]}:{});
    if(yardErrors.has(selected))el('[data-progress]').append(' · 최신 상품차량 위치 조회 실패');
    const locationOf=row=>yardMatch(locations.get(row.date)||emptyIndex,row);

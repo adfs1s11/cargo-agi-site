@@ -29,10 +29,21 @@ const label=r=>r.kept?'제외 보관':r.done?r.peers>1?'구간 확인':'실운�
 const short=r=>[r.day,r.vin,r.driver,r.truck,r.origin+' → '+r.dest].join(' · ');
 const key=s=>String(s||'').toLowerCase().replace(/\s/g,'');
 const time=s=>new Date(s).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'});
+export default function renderReview(view){
+  const page=document.createElement('section');
+  page.className='card card-pad';
+  view.replaceChildren(page);
+  const day=todayStr(),review=reviewOptions(day,day,()=>{});
+  page.innerHTML=review.body;
+  review.onMount(page);
+}
 export function openActualReview(from,to=from,after=()=>{}){
+  openModal(reviewOptions(from,to,after));
+}
+function reviewOptions(from,to,after){
   let busy=false,changed=false,removed=false,rows=[],excluded=[],role='',page=0;
   const limit=50,picked=new Set();
-  openModal({title:'실운송 검증',size:'xl',sub:'실제 운송한 기사·차량·구간을 확인한 뒤 매출과 매입을 각각 마감합니다.',
+  return {title:'실운송 검증',size:'xl',sub:'실제 운송한 기사·차량·구간을 확인한 뒤 매출과 매입을 각각 마감합니다.',
     canDismiss:()=>!busy,onClose:()=>{if(changed)after(removed);},
     body:`<div class="form-grid"><label>운송 시작일<input class="input" type="date" data-a="from" value="${esc(from||todayStr())}"></label><label>종료일 · 최대 31일<input type="date" class="input" data-a="to" value="${esc(to||from||todayStr())}"></label>
     <label>검증 상태<select class="select" data-a="filter"><option value="wait">미확인 전체</option><option value="multi">중복 · 구간 대조</option><option value="ready">일반 확인 대상</option><option value="done">확인 완료</option><option value="archive">제외 이력</option><option value="all">전체 운송</option></select></label>
@@ -109,7 +120,7 @@ export function openActualReview(from,to=from,after=()=>{}){
       get('weekly').onclick=()=>weeklyReport({actual:openActualReview});
       get('read').onclick=load;load();
     }
-  });
+  };
 }
 
 export function finalBasis(name,side,lines,actual,amount,vat){

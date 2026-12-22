@@ -13,7 +13,7 @@ import {mergePerformanceRows} from '../core/transport-performance.js';
 import {refreshFleetClasses,fleetClass} from '../core/fleet.js';
 import {availableVehicles,referenceFor} from './route-packing.js';
 
-const modes={list:'배차 리스트',period:'운송 이력 조회',groups:'편성 묶음',available:'가용 기사·장비'};
+const modes={list:'배차 리스트',period:'운송 이력 조회',groups:'기사별 회전 조회',available:'가용 기사·장비'};
 function link(key,date){
   const params=new URLSearchParams({date});
   if(key!=='list')params.set('view',key);
@@ -59,7 +59,7 @@ function showCrews(host,date,vehicles,reference){
   <div class="bo-tools"><label>장비 구분<select class="select" data-scope>${options([['fixed','고정장비'],['all','전체 장비']])}</select></label>
   <label>가용 상태<select class="select" data-status>${options([['ready','가용'],['blocked','보류·운행 불가'],['all','전체 상태']])}</select></label>
   <label>기사·차량 검색<input type="search" class="input" data-find></label>
-  <a class="btn btn-primary" href="#/formation?tab=packing&date=${date}">동선으로 편성</a></div><p>고정장비 기준은 용차A, 용차C 고정, 해당 월 수도권 순번표 등재 장비입니다. ${esc(reference.message)}</p>
+  </div><p>고정장비 기준은 용차A, 용차C 고정, 해당 월 수도권 순번표 등재 장비입니다. ${esc(reference.message)}</p>
   <p class="muted">수입차·KGM·포워딩 배정 기준입니다. 실제 출발 전 상용트럭 일정과 앞 회전의 복귀 시간을 확인하세요.</p>
   <p role="status"></p><div class="bo-table"><table><thead><tr>${['기사 / 차량','장비 구분','적재 한도','비어 있는 회전','가용 상태'].map(t=>'<th>'+t+'</th>').join('')}</tr></thead><tbody></tbody></table></div>`;
   function draw(){
@@ -79,7 +79,7 @@ function boardContext(params){
 export function mountBoardTabs(view,params){
   const {mode,date}=boardContext(params),nav=document.createElement('nav');
   nav.id='board-view-switch';nav.className='board-tabs no-print';nav.setAttribute('aria-label','배차판 보기');
-  nav.innerHTML=style+Object.entries(modes).filter(([k])=>k!=='available'||canPlan()).map(([k,name])=>`<a data-mode="${k}" href="${esc(link(k,date))}" ${k===mode?'aria-current="page"':''}>${k==='list'&&supabaseMode()?'배차 편집 · 업로드':name}</a>`).join('');
+  nav.innerHTML=style+Object.entries(modes).filter(([k])=>k!=='available'||canPlan()).map(([k,name])=>`<a data-mode="${k}" href="${esc(link(k,date))}" ${k===mode?'aria-current="page"':''}>${k==='list'&&supabaseMode()?'배차 관리':name}</a>`).join('');
   if(mode==='list'){
     const syncDate=()=>{
       const day=view.querySelector('#f-to')?.value||view.querySelector('[data-date]')?.value||date;
@@ -124,7 +124,7 @@ export default async function renderBoardViews(view,ctx={}){
         if(!view.isConnected)return;
         const issues=sources.filter((_,i)=>results[i].status==='rejected').map(([label])=>label);
         mountTripGroups(panel,{date,rows,drivers:state.drivers,equipment:state.equipment,fleet:state.settings.fleet,
-          ...dayGroups(date,rows,state.drivers,state.assignments),canPlan:canPlan(),issues});
+          ...dayGroups(date,rows,state.drivers,state.assignments),canPlan:false,issues});
       }
       else{
         if(!live)throw Error('직원 계정으로 접속해 가용 원장을 조회하세요.');

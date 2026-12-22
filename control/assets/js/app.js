@@ -103,6 +103,7 @@ const PAGES = {
  ...Object.fromEntries([['forwarding','포워딩 업무현황'],['forwarding-orders','포워딩 오더'],['forwarding-containers','컨테이너 운송 주선'],['forwarding-settlement','포워딩 매출·매입 정산'],['forwarding-advances','대납금 관리']].map(([id,title])=>[id,{render:(view,options)=>renderForwarding(view,{...options,section:id}),title,sub:'오더 · 운송 주선 · 매출/매입 · 대납금'}])),
   'sale-parties': {render:loadPage(()=>import('./ui/pages/party-directory.js')),title:'매출 거래처',sub:'배차판 거래처명과 청구할 사업자를 연결합니다.'},
   'purchase-parties': {render:loadPage(()=>import('./ui/pages/party-directory.js')),title:'매입 거래처',sub:'소속 기사와 운송료를 지급할 사업자를 연결합니다.'},
+  'actual-review':{render:loadPage(()=>import('./ui/actual-review.js')),title:'실운송 검증',sub:'운송일별 대조와 주간 마감'},
   'sale-closing': {render:view=>renderSettlement(view,{closingSide:'sale'}),title:'매출 마감',sub:'거래처별 운송 오더 선택 마감'},
   'purchase-closing': {render:view=>renderSettlement(view,{closingSide:'purchase'}),title:'매입 마감',sub:'기사·소속회사별 운송 오더 선택 마감'},
   'sale-rates': {render:view=>renderSettlement(view,{rateSide:'sale'}),title:'매출 단가표',sub:'거래처·브랜드·구간별 매출 공급가'},

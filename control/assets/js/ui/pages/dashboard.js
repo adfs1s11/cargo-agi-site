@@ -223,8 +223,7 @@ export default async function renderDashboard(view,{refreshSummary=false}={}) {
     <div class="dispatch-dashboard dash-ci">
     ${pageHead(`배차 현황`, '', `
       <a class="btn btn-ghost" href="#/destination-regions">도착지·권역 전환표</a><button class="btn btn-ghost" id="dashboard-source-refresh" ${staffView?'disabled title="원본 시트 연결·가져오기는 관리자가 진행합니다."':''}>구글시트 배정 갱신</button>
-      <a class="btn btn-ghost" href="#/board?view=manage&date=${date}" data-link>${icon('upload')} 배차판 업로드</a>
-      <a class="btn btn-primary" href="#/formation?tab=packing&date=${date}" data-link>${icon('route')} 배차 편성</a>`)}
+      <a class="btn btn-primary" href="#/board?view=manage&date=${date}" data-link>배차판 열기</a>`)}
     <div class="card card-pad section layout-margin-0-0-16px-8b10d8" aria-label="대시보드 조회 날짜">
       <div class="row layout-gap-10px-010670">
         <label for="dashboard-date" data-ui-layout="layout-font-weight-700-c6fa01">조회 날짜</label>
@@ -281,7 +280,7 @@ ${regionLoadError?`<p class="badge amber">${esc(regionLoadError)} · 권역 집�
             <h3 data-ui-layout="layout-font-size-18px-c72b9f">미배차 · 원본 확인 필요</h3>
             <div class="row">
               <span class="badge ${unassigned ? 'amber' : 'green'}">${nf(unassigned)}대</span>
-              <a class="btn btn-sm btn-ghost" href="#/formation?tab=packing&date=${date}" data-link>배차 편성</a>
+              <a class="btn btn-sm btn-ghost" href="#/board?view=manage&date=${date}&assign=pendingAll" data-link>미배차 확인</a>
             </div>
           </div>
           <div class="card-tight">${dashboardChangeLinks(date,changes,{pending:true})}</div>
@@ -337,7 +336,7 @@ ${regionLoadError?`<p class="badge amber">${esc(regionLoadError)} · 권역 집�
       </div>
     </div>
     <div class="section card dispatch-driver-summary">
-      <div class="card-tight row-between"><h3>기사별 배정 현황</h3><a class="link" href="#/formation?tab=packing&date=${date}" data-link>배차 편성 →</a></div>
+      <div class="card-tight row-between"><h3>기사별 배정 현황</h3><a class="link" href="#/board?view=groups&date=${date}" data-link>기사별 회전 조회 →</a></div>
       ${drivers.length ? `<div class="scroll-x"><table class="data dispatch-driver-table"><thead><tr><th>기사</th><th class="num">배정 건수</th><th class="num">운송 대수</th></tr></thead><tbody>${drivers.slice(0, 10).map((d) => `<tr><td class="t-title">${esc(d.name)}</td><td class="num">${nf(d.trips)}건</td><td class="num"><strong>${nf(d.count)}대</strong></td></tr>`).join('')}</tbody></table></div>${drivers.length > 10 ? `<div class="table-foot"><span class="muted">상위 10명 표시 · 전체 ${nf(drivers.length)}명</span><a class="link" href="#/board" data-link>전체 배차 보기 →</a></div>` : ''}` : '<div class="empty"><h4>배정된 기사가 없습니다</h4><p>가배차에서 담당 기사를 배정하세요.</p></div>'}
     </div>
     <div class="card card-pad section" id="dashboard-count-basis" data-ui-layout="layout-margin-top-14px-c53ea1"><b>같은 날짜 · 같은 집계 기준</b><p class="small layout-margin-top-8px-43a97f">원장 ${nf(rows.length)}행 → 유효 운송 ${nf(counted.length)}건 / ${nf(orders)}대 = 배정 ${nf(assigned)}대 + 미배차 ${nf(unassigned)}대</p><p class="small muted layout-margin-top-6px-301647">취소·미출고·지원 제외 ${nf(metrics.excludedRecords)}행 · 동일 내용 중복 제외 ${nf(metrics.duplicateRecords)}행 · 상충·VIN/구간/대수 등 자료 확인 ${nf(metrics.heldRecords)}행. 확인이 필요한 자료는 미배차 대수와 별도로 보류합니다. 원본은 보존합니다.</p><p class="small muted layout-margin-top-6px-301647">운송일·VIN·거래처·차종·출발지·도착지·도착일자가 같은 동일 기록은 1건입니다. 구간이 다른 동일 VIN은 별도 운송입니다. 회전별 배차 건수는 운송 대수와 별도입니다.</p><a class="btn btn-sm btn-ghost" href="#/board?date=${esc(date)}" data-link>같은 날짜 배차판 대조</a> ${carrierUnits?`<a class="btn btn-sm" href="#/board?date=${esc(date)}&assign=carrier" data-link>업체 의뢰 · 실기사 입력 대기 ${nf(carrierUnits)}대</a>`:''}</div>

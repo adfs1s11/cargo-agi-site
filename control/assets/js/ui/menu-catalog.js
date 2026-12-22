@@ -7,7 +7,7 @@ export const catalog = [
       {"id":"dispatch-reference","hash":"#/dispatch-reference","icon":"board","label":"순번표·배차 기준","description":"고정차량 순번표와 권역별 배정 조건을 확인합니다.","keywords":"수입차 운영 배차 참고자료 배차 참고자료 고정차량 참고자료"},
     ]},
     {label:'오더와 배차',items:[
-      {"id":"board","hash":"#/board","icon":"board","label":"배차판","description":"배차 목록을 편집하고 미출고 조회, 기사 긴급 문자, 운송 이력 조회를 엽니다.","keywords":"수입차 운영 배차판·편성 배차판 미출고 출고 조회 PLS PH선광 SONA 긴급 문자 뷰익 GM 실운송 가용 기사 배차 편집 업로드 운송 이력 조회"},
+      {"id":"board","hash":"#/board","icon":"board","label":"배차판","description":"배차 등록과 수정, 미출고·중복 점검, 고객사와 기사 안내를 진행합니다.","keywords":"수입차 운영 배차판·편성 배차판 미출고 출고 조회 PLS PH선광 SONA 긴급 문자 뷰익 GM 중복 점검 고객사 안내 가용 기사 배차 편집 업로드 운송 이력 조회"},
       {"id":"formation","hash":"#/formation?tab=packing","icon":"route","label":"배차 편성","description":"가용 장비와 기사를 확인하고 동선별로 편성한 뒤 초안을 검토합니다.","keywords":"수입차 운영 배차판·편성 배차 편성 동선별 가배차 초안 검토 확정"},
       {"id":"partner-orders","hash":"#/partner-orders","icon":"truck","label":"협력사 오더","description":"업체별 전달·회신·배차팀 확인 건을 조회합니다.","keywords":"수입차 운영 협력사 오더 관리 협력사 오더 관리"},
     ]},
@@ -99,6 +99,7 @@ export const catalog = [
       {"id":"purchase-rates","hash":"#/purchase-rates","icon":"chart","label":"매입 단가표","description":"기사·협력업체에 지급할 운송 단가를 확인합니다.","keywords":"정산·마감 운송 단가표 매입 단가표"},
     ]},
     {label:'마감과 자료 확인',items:[
+      {"id":"actual-review","hash":"#/actual-review","icon":"board","label":"실운송 검증","description":"운송 기록을 대조하고 담당 기사와 구간을 확인한 뒤 마감합니다.","keywords":"정산 마감 주간 대조 실운송 검증 운송 확인" },
       {"id":"sale-closing","hash":"#/sale-closing","icon":"chart","label":"매출 마감","description":"매출처와 기간을 선택해 운송 건별로 마감합니다.","keywords":"정산·마감 운송 마감 매출 마감"},
       {"id":"purchase-closing","hash":"#/purchase-closing","icon":"chart","label":"매입 마감","description":"기사 또는 소속회사별 지급 대상 건을 확인하고 마감합니다.","keywords":"정산·마감 운송 마감 매입 마감"},
       {"id":"port-closing","hash":"#/port-closing","icon":"chart","label":"보세·수출운송 마감","description":"별도 운송 건의 매출과 매입을 개별 마감하고 주간 실적을 조회합니다.","keywords":"정산·마감 운송 마감 보세·수출운송 마감"},
@@ -153,9 +154,10 @@ export const tabLinks = [
     "hash": "#/vehicle-safety?plans=1"
   }
 ];
+// Keep formation in the permission catalog while its navigation is paused.
 export function allowedGroups(allowed) {
  return catalog.map(group=>{
-   const tasks=group.tasks.map(task=>({...task,items:task.items.filter(item=>allowed(item.id))})).filter(t=>t.items.length);
+   const tasks=group.tasks.map(task=>({...task,items:task.items.filter(item=>item.id!=='formation'&&allowed(item.id))})).filter(t=>t.items.length);
    return {...group,tasks,items:tasks.flatMap(t=>t.items)};
  }).filter(g=>g.items.length);
 }
