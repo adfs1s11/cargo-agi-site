@@ -1440,6 +1440,20 @@ table thead th[data-list-sort]:focus-visible { outline:2px solid #0865c1; outlin
 .inspection-admin .ia-stats strong{font-size:17px;color:#103659}
 .inspection-admin .ia-actions{display:flex;gap:12px;flex-wrap:wrap;align-items:center;color:#126547}
 .inspection-admin [data-error]{color:#ac271d}
+.inspection-admin .ia-notice{display:grid;gap:5px;margin:14px 0 8px;padding:14px 16px;border:1px solid;border-left-width:4px;border-radius:10px;line-height:1.55;word-break:keep-all;overflow-wrap:anywhere}
+.inspection-admin .ia-notice strong{font-size:16px}
+.inspection-admin .ia-ok{background:#ecf9f2;border-color:#75be9b;color:#09583d}
+.inspection-admin .ia-ok strong::before{content:"✓";margin-right:8px}
+.inspection-admin .ia-info{background:#eef6ff;border-color:#93bde8;color:#104c83}
+.inspection-admin .ia-warn{background:#fff6e5;border-color:#dfa94b;color:#7c4700}
+.inspection-admin .ia-registered{font-weight:700;color:#126547}
+.inspection-admin [data-report]{min-width:0}
+@media(max-width:600px){
+ .inspection-admin .ia-stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .inspection-admin .ia-stats div{padding:10px;gap:3px}
+ .inspection-admin [data-report] .ia-stats div:first-child{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between}
+ .inspection-admin .ia-registered{word-break:keep-all}
+}
 .inspection-admin [hidden]{display:none!important}
 .inspection-admin p{margin:12px 0;line-height:1.6}
 
