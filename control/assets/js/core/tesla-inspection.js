@@ -21,7 +21,7 @@ export function inspectionSheets(book,reference){
   return [{name,inspect,day}];
  });
 }
-export function inspectionRows(sheet){
+export function inspectionRows(sheet,daily=false){
  const ids=new Set(),rows=[],errors=[];
  const numbers=[...new Set(Object.keys(sheet).filter(k=>/^[B-G]\d+$/.test(k)).map(k=>+k.slice(1)).filter(n=>n>=5))].sort((a,b)=>a-b);
  for(const line of numbers){
@@ -34,9 +34,9 @@ export function inspectionRows(sheet){
    errors.push(line+'행 차대번호 또는 위치 확인');continue;
   }
   if(ids.has(vin)){errors.push(line+'행 차대번호 중복');continue;}
-  ids.add(vin);rows.push({vin,planned,hint:actual});
+  ids.add(vin);rows.push({vin,planned,hint:actual,...(daily?{place:[yard,zone==='0'?'':zone,cell==='0'?'':cell]}:{})});
  }
- if(errors.length)throw Error(errors.slice(0,3).join(' · ')+' (총 '+errors.length+'건). 원본 확인 후 다시 선택하세요.');
+ if(errors.length)throw Error(errors.slice(0,daily?20:3).join(' · ')+' (총 '+errors.length+'건). 원본 확인 후 다시 선택하세요.');
  if(!rows.length||rows.length>2000)throw Error('시트당 검수 차량 1~2,000대를 확인하세요.');
  return rows;
 }

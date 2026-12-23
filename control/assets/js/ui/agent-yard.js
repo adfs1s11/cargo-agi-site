@@ -9,7 +9,7 @@ const zoneButton=(zone,selected)=>'<button type="button" class="btn" data-zone="
 export function mountAgentYard(host,request=args=>workspaceRpc('mm_agent_yard',args),sync=args=>workspaceRpc('mm_yard_refresh',args,{timeoutMs:10000})){
  host.innerHTML='<div class="role-card"><button class="btn btn-primary yard-camera" type="button" data-camera>'+cameraIcon+' QR 실시간 촬영</button><div data-live hidden><div class="yard-preview"><video muted playsinline autoplay></video><span aria-hidden="true"></span></div><button class="btn" type="button" data-stop>촬영 닫기</button></div><button class="btn" type="button" data-album>사진에서 QR 읽기</button><input data-photo type="file" accept="image/*" hidden><details><summary>차대번호 직접 입력</summary><form><label>차대번호 17자리<input autocomplete="off" autocapitalize="characters" maxlength="17" required></label><button class="btn" type="submit">차량 확인</button></form></details></div><p role="status" aria-live="polite"></p><div data-match></div><div data-picker></div>';
  const q=s=>host.querySelector(s),status=q('[role=status]'),match=q('[data-match]'),picker=q('[data-picker]');
- let seq=0,vin='',orders=[],order=null,zone='',ten='',saving=false;
+ let qrRead=false,seq=0,vin='',orders=[],order=null,zone='',ten='',saving=false;
  const live=q('[data-live]'),video=q('video'),camera=q('[data-camera]');
  const canvas=document.createElement('canvas');
  let closeCamera=()=>{};
@@ -31,14 +31,14 @@ export function mountAgentYard(host,request=args=>workspaceRpc('mm_agent_yard',a
  const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
  function retryPanel(n,raw,message=''){
   if(!current(n))return;
-  panel.hidden=false;
+  const readByQR=qrRead;panel.hidden=false;
   panel.innerHTML='<b>배차가 안 보이나요?</b><p>구글시트의 운송일을 선택하세요. 갱신 후 같은 차대번호를 다시 찾습니다.</p>'+
    '<div class="yard-days"><button type="button" class="btn btn-primary" data-sync="0">오늘 갱신</button><button type="button" class="btn btn-primary" data-sync="1">내일 갱신</button></div>'+
    '<p role="status" data-progress></p><button type="button" class="btn" data-again>같은 차량 다시 조회</button><p>계속 없으면 배차 담당자에게 운송일과 차대번호 끝 7자리를 알려주세요.</p>';
   const note=panel.querySelector('[data-progress]');
   const here=()=>current(n)&&note.isConnected;
   note.textContent=message;
-  panel.querySelector('[data-again]').onclick=()=>{if(here())lookup(raw,reset(''));};
+  panel.querySelector('[data-again]').onclick=()=>{if(here())lookup(raw,reset(''),'',readByQR);};
   for(const button of panel.querySelectorAll('[data-sync]')){
    const offset=Number(button.dataset.sync),day=workDay(offset);
    button.textContent=(offset?'내일':'오늘')+' '+day.slice(5).replace('-','/')+' 갱신';
@@ -60,7 +60,7 @@ export function mountAgentYard(host,request=args=>workspaceRpc('mm_agent_yard',a
      if(job.day!==day||day!==workDay(offset)){retryPanel(n,raw,'운송일을 다시 확인하세요.');return;}
      if(job.status==='verified'){
       const msg=(job.reused?'최근 갱신 결과 사용':'대조 완료')+' · '+time(job.last)+(job.wait>0?' · '+job.wait+'초 후 새 요청 가능':'');
-      await lookup(raw,reset('같은 차량 재조회 중…'),msg);return;
+      await lookup(raw,reset('같은 차량 재조회 중…'),msg,readByQR);return;
      }
      const reasons={running:'대조 중입니다. 잠시 후 같은 차량을 다시 조회하세요.',disabled:'자동 연결이 꺼져 있습니다. 관리자에게 알려주세요.',failed:'갱신하지 못했습니다. 기존 배차는 유지됩니다.',no_tab:'해당 운송일의 시트 탭이 없습니다.',busy:'서버에서 대조 중입니다. 잠시 후 다시 시도하세요.'};
      note.textContent=(reasons[job.status]||'갱신 상태를 확인하세요.')+' · 마지막 성공 '+time(job.last)+(job.wait>0?' · '+job.wait+'초 후 재요청 가능':'');
@@ -72,17 +72,17 @@ export function mountAgentYard(host,request=args=>workspaceRpc('mm_agent_yard',a
  function reset(message){
   panel.hidden=true;panel.replaceChildren();
   closeCamera();
-  seq++;vin='';orders=[];order=null;zone='';ten='';match.replaceChildren();picker.replaceChildren();status.textContent=message;
+  seq++;qrRead=false;vin='';orders=[];order=null;zone='';ten='';match.replaceChildren();picker.replaceChildren();status.textContent=message;
   return seq;
  }
  function select(row){
   order=row;zone='';ten='';
   match.innerHTML='<div class="role-card"><b>'+esc(row.model||'상품차량')+(row.round?' · 재출고 -'+esc(row.round):'')+' · '+esc(vin)+'</b><p>'+esc(row.origin||'출발지 미입력')+' → '+esc(row.destination||'도착지 미입력')+'</p><p>배차 '+esc(row.day)+(row.arrival?' · 도착 '+esc(row.arrival):'')+'</p><strong>현재 위치 '+esc(row.position||'미등록')+'</strong></div>';
-  status.textContent='배차 확인 완료 · 차량 위치를 선택하세요.';draw();
+  status.textContent=(qrRead?'QR 확인':'수기 조회 · QR 미확인')+' · 차량 위치를 선택하세요.';draw();
  }
- async function lookup(raw,n,feedback=''){
+ async function lookup(raw,n,feedback='',scanned=false){
   if(!current(n))return;
-  vin=raw.trim().toUpperCase();
+  qrRead=scanned;vin=raw.trim().toUpperCase();
   if(!vinPattern.test(vin)){status.textContent='차대번호 17자리를 확인하세요.';return;}
   if(inspection.edit(vin,match,status,picker))return;
   status.textContent='배차판에서 차량 확인 중…';
@@ -105,7 +105,7 @@ export function mountAgentYard(host,request=args=>workspaceRpc('mm_agent_yard',a
   if(saving||!order)return;saving=true;
   const n=seq;host.querySelectorAll('button,input,select').forEach(el=>el.disabled=true);status.textContent=position+' 저장 중…';
   try{
-   const res=await request({p_vin:vin,p_day:order.day,p_order:order.id,p_revision:order.revision,p_position:position});
+   const res=await request({p_vin:vin,p_day:order.day,p_order:order.id,p_revision:order.revision,p_position:position,...(qrRead&&/^(LRW|7SA|5YJ|XP7|7G2)/.test(vin)?{p_qr:true}:{})});
    if(!current(n))return;
    if(res?.position!==position)throw Error('저장 결과를 확인할 수 없습니다.');
    reset('배차판에 '+position+' 저장 완료 · 다음 차량의 QR을 촬영하세요.');q('form').reset();
@@ -140,8 +140,8 @@ export function mountAgentYard(host,request=args=>workspaceRpc('mm_agent_yard',a
    async function frame(){
     if(stopped||!current(n))return;
     try{
-     const vins=await scanYardFrame(video,canvas);if(stopped||!current(n))return;
-     if(vins.length===1){stop();await lookup(vins[0],n);return;}
+     const vins=await scanYardFrame(video,canvas,undefined,true);if(stopped||!current(n))return;
+     if(vins.length===1){stop();await lookup(vins[0],n,'',true);return;}
      if(vins.length>1)status.textContent='여러 차량이 보입니다. 한 대의 QR만 맞추세요.';
      timer=setTimeout(frame,350);
     }catch{if(!stopped&&current(n)){stop();status.textContent='카메라 영상을 읽지 못했습니다. 사진에서 QR 읽기를 이용하세요.';}}
@@ -158,9 +158,9 @@ export function mountAgentYard(host,request=args=>workspaceRpc('mm_agent_yard',a
   const n=reset('QR 판독 중…');q('form').reset();
   try{
    const {scanPortPhoto}=await scanner();
-   const vins=await scanPortPhoto(file);if(!current(n))return;
+   const vins=await scanPortPhoto(file,undefined,true);if(!current(n))return;
    if(vins.length!==1){status.textContent=vins.length?'차량 QR이 여러 개입니다. 한 대만 촬영하세요.':'사진에서 차대번호를 읽지 못했습니다. QR을 가까이 촬영하거나 17자리를 입력하세요.';return;}
-   await lookup(vins[0],n);
+   await lookup(vins[0],n,'',true);
   }catch(e){if(current(n))status.textContent=e.message||'사진을 읽을 수 없습니다.';}
  };
  q('form input').oninput=()=>{if(!inspection.active())reset('');};

@@ -14,7 +14,7 @@ export default async function renderAgentAdmin(view){
  if(!canOpenPage(workspaceProfile()?.role,'agent-app-admin')){
   view.textContent='관리자 또는 배차 담당자 권한이 필요합니다.';return;
  }
- view.innerHTML=`<div class="inspection-admin">
+ view.innerHTML=`<details class="inspection-admin ti-legacy"><summary>이전 사전 검수 목록 · 진행 현황</summary>
   <section class="card card-pad">
    <h3>테슬라 검수 엑셀 등록</h3>
    <p class="muted">엑셀에서 검수할 시트 한 개를 선택하세요. 검수 목록에만 추가되며 배차 오더는 생기지 않습니다.</p>
@@ -36,7 +36,7 @@ export default async function renderAgentAdmin(view){
    <p class="small muted">전체 검수가 끝나거나 운송일 전날 17시가 되면 실제 배차와 위치를 연결합니다. 월요일 운송분은 직전 금요일 17시에 마감합니다.</p>
    <a class="btn" href="#/m/agent?task=yard" data-link>주재원용 앱 열기</a>
   </section>
- </div>`;
+ </details>`;
  const box=view.querySelector('.inspection-admin'),q=s=>box.querySelector(s);
  const file=q('[data-book]'),sheet=q('[data-sheet]'),preview=q('[data-preview]'),send=q('[data-import]'),msg=q('[data-error]'),result=q('[data-result]');
  const days=q('[data-days]'),report=q('[data-report]'),reload=q('[data-reload]'),checked=q('[data-checked]');
@@ -156,5 +156,118 @@ export default async function renderAgentAdmin(view){
   }catch(e){result.textContent='';msg.textContent=e.message||'등록 결과를 확인하지 못했습니다. 다시 등록하기 전 목록을 새로고침하세요.';days.disabled=priorDisabled;}
   finally{controls(false);reload.disabled=false;}
  };
- await refresh();
+ box.ontoggle=()=>{if(box.open)refresh();else clearTimeout(timer)};
+ await mountDaily(view);
+}
+function mountDaily(view){
+ const area=document.createElement('section');area.className='inspection-admin ti-customer';
+ view.prepend(area);
+ area.innerHTML=`<section class="card card-pad">
+ <div class="row-between"><h3>테슬라 · 고객 제출용 검수 리스트</h3><a class="btn" href="#/m/agent?task=yard" data-link>주재원 QR 위치 입력</a></div>
+ <p>위치 입력은 배차판 기준입니다. 엑셀의 출고일과 배차일을 맞춰 대조하며 배차를 추가하거나 변경하지 않습니다.</p>
+ <div class="ia-controls"><label>출고일 · 배차 기준일<input type="date" data-date></label><button type="button" class="btn" data-load>등록본 다시 조회</button></div>
+ <div class="ia-controls"><label>Daily Inspection List (.xlsx)<input type="file" data-pick accept=".xlsx"></label>
+ <label>검수일 → 출고일<select data-tab disabled><option>파일 선택 후 시트를 지정하세요</option></select></label>
+ <button class="btn btn-primary" type="button" data-keep disabled>대조한 목록 등록</button></div>
+ <p data-msg role="status"></p><div data-summary></div>
+ <div data-tools hidden>
+ <div class="row"><select data-filter aria-label="대조 결과"><option value="all">엑셀 전체</option><option value="missing">배차 누락</option><option value="dup">배차 중복</option><option value="wait">QR 확인 필요</option><option value="ok">QR·위치 완료</option><option value="extra">배차판에만 있음</option></select>
+ <input type="search" data-search placeholder="차대번호 검색" aria-label="차대번호 검색"><strong data-count></strong></div>
+ <div class="ti-grid"><table class="data"><thead><tr><th>순번</th><th>차대번호</th><th>예정 위치</th><th>배차 대조</th><th>실제 위치</th><th>QR 확인 (한국 시간)</th></tr></thead><tbody></tbody></table></div>
+ <h4>고객 제출용 출력</h4>
+ <p class="small">검색과 관계없이 원본 순서대로 출력합니다. 배차가 한 건으로 일치하고 QR로 확인한 위치만 기재합니다. 담당자·메모·배차판에만 있는 차량은 제외합니다.</p>
+ <div class="row"><select data-scope aria-label="출력 범위"><option value="ok">QR·위치 완료분만</option><option value="all">원본 전체 · 미확인 포함</option></select>
+ <button class="btn" type="button" data-print>인쇄 · PDF</button><button type="button" class="btn" data-excel>고객 제출용 엑셀</button></div>
+ </div></section>`;
+ const el=s=>area.querySelector(s),date=el('[data-date]'),tab=el('[data-tab]'),file=el('[data-pick]'),msg=el('[data-msg]'),tools=el('[data-tools]'),keep=el('[data-keep]'),filter=el('[data-filter]'),search=el('[data-search]');
+ const stamp=v=>v?new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}).format(new Date(v)):'';
+ let wb,meta=[],doc,data,working=false;
+ date.value=today();
+ const kind=r=>r.hits===0?'missing':r.hits!==1?'dup':r.position&&r.qr?'ok':'wait';
+ const tags={missing:'배차 누락',dup:'중복 확인',ok:'일치',wait:'일치',extra:'목록 외'};
+ function draw(){
+  const k=filter.value,needle=search.value.trim().toUpperCase();
+  const list=k==='extra'?data.extra.map(vin=>({vin,place:[],extra:true})):data.rows;
+  let n=0;
+  el('tbody').innerHTML=list.map((r,i)=>{
+   const a=r.extra?'extra':kind(r);
+   if((k!=='all'&&a!==k)||!r.vin.includes(needle))return '';
+   n++;
+   return '<tr><td>'+(i+1)+'</td><td>'+esc(r.vin)+'</td><td>'+esc(r.place.filter(Boolean).join(' / '))+'</td><td class="ti-'+a+'">'+tags[a]+'</td><td>'+esc(r.position||'—')+'</td><td>'+esc(stamp(r.qr)||'—')+'</td></tr>';
+  }).join('')||'<tr><td colspan="6">해당 차량이 없습니다.</td></tr>';
+  el('[data-count]').textContent=n+'대';
+ }
+ filter.onchange=search.oninput=draw;
+ function display(r){
+  data=r;filter.value='all';search.value='';const count=k=>r.rows.filter(v=>kind(v)===k).length;
+  el('[data-summary]').innerHTML='<div class="ia-stats">'+[['배차판',r.board],['검수 목록',r.rows.length],['배차 누락',count('missing')],['중복 확인',count('dup')],['QR·위치 완료',count('ok')],['배차판에만 있음',r.extra.length]].map(([k,v])=>'<div><span>'+k+'</span><strong>'+v+'대</strong></div>').join('')+'</div>';
+  tools.hidden=!r.rows.length;
+  if(r.rows.length)draw();
+ }
+ const rpc=(p_mode,p_doc={})=>workspaceRpc('mm_inspection_report',{p_day:date.value,p_mode,p_doc});
+ function reset(){data=doc=null;tools.hidden=true;el('[data-summary]').replaceChildren();el('tbody').replaceChildren();}
+ async function task(fn){
+  if(working)return;working=true;
+  const controls=area.querySelectorAll('input,button,select');controls.forEach(c=>c.disabled=true);
+  msg.textContent='배차판과 검수 내역을 대조하고 있습니다…';
+  try{await fn()}catch(e){msg.textContent=e.message||'대조에 실패했습니다. 다시 조회하세요.';}
+  finally{working=false;controls.forEach(c=>c.disabled=false);keep.disabled=!doc;tab.disabled=!meta.length;}
+ }
+ function clearBook(){wb=null;file.value='';meta=[];tab.innerHTML='<option>파일 선택 후 시트를 지정하세요</option>';}
+ function load(){return task(async()=>{
+  reset();clearBook();const r=await rpc('load');display(r);
+  msg.textContent=r.rows.length?r.inspect+' 검수 → '+r.day+' 출고 · 등록본 '+r.version+' · '+stamp(r.saved)+' 저장':'선택한 출고일의 고객 제출용 등록본이 없습니다. 엑셀을 선택해 대조하세요.';
+ });}
+ date.onchange=el('[data-load]').onclick=load;
+ async function preview(){
+  reset();const m=meta[Number(tab.value)];if(!m)return;
+  date.value=m.day;
+  const rows=inspectionRows(wb.Sheets[m.name],true).map(({vin,place})=>({vin,place}));
+  const r=await rpc('preview',{inspect:m.inspect,rows});
+  doc={inspect:m.inspect,rows,version:r.version};display(r);
+  msg.textContent='미리보기 · '+m.inspect+' 검수 → '+m.day+' 출고 · '+(r.version?'기존 등록본 '+r.version+'판이 있습니다.':'아직 등록되지 않았습니다.');
+ }
+ tab.onchange=()=>task(preview);
+ file.onchange=()=>task(async()=>{
+  reset();const f=file.files[0];meta=[];tab.replaceChildren();
+  if(!f||!/[.]xlsx$/i.test(f.name)||f.size>15000000)throw Error('15MB 이하의 xlsx 파일을 선택하세요.');
+  wb=(await loadWorkbookLibrary()).read(await f.arrayBuffer(),{type:'array',cellHTML:false});
+  meta=inspectionSheets(wb,today());
+  if(!meta.length)throw Error('검수일, 출고일과 차대번호 열을 확인하세요.');
+  meta.forEach((m,i)=>tab.add(new Option(m.name.trim()+' → '+m.day,String(i))));
+  const idx=meta.findIndex(m=>m.day===date.value);
+  tab.selectedIndex=idx<0?meta.length-1:idx;await preview();
+ });
+ keep.onclick=()=>{if(!doc||!confirm(date.value+' 출고 · '+doc.rows.length+'대를 고객 제출용 기준으로 등록할까요? 이전 등록본과 기존 배차·위치는 보존됩니다.'))return;
+  task(async()=>{const r=await rpc('store',doc);doc=null;clearBook();display(r);msg.textContent=r.day+' 출고 · 등록 완료 '+r.version+'판 · '+stamp(r.saved);});
+ };
+ const cols=['Yard','Line','Cell','차대번호','차대번호2','실제위치','QR 확인','확인 시각 (KST)'];
+ async function output(print){
+  if(!data||!area.isConnected)return;
+  const r=await rpc(doc?'preview':'load',doc||{});
+  if(!area.isConnected)return;
+  if(JSON.stringify(r)!==JSON.stringify(data)){reset();throw Error('배차나 위치가 변경되었습니다. 등록본을 다시 조회하거나 파일을 다시 대조하세요.');}
+  const all=el('[data-scope]').value==='all';
+  const rows=r.rows.filter(v=>all||kind(v)==='ok').map(v=>{
+   const done=kind(v)==='ok';
+   return [...v.place,v.vin,v.vin.slice(-7),done?v.position:'',done?'확인':'미확인',done?stamp(v.qr):''];
+  });
+  if(!rows.length)throw Error('QR과 실제 위치가 모두 확인된 차량이 없습니다.');
+  const title='[Tesla] Daily Inspection List',label='검수일 '+r.inspect+'   출고일 '+r.day+'   '+(all?'전체':'QR 확인분')+' '+rows.length+'대';
+  if(!print){
+   const X=await loadWorkbookLibrary(),book=X.utils.book_new(),s=X.utils.aoa_to_sheet([[title,'','','','','검수일 '+r.inspect],['','','','','','출고일 '+r.day],['차량위치','','',...cols.slice(3)],cols.slice(0,3),...rows],{origin:'B1'});
+   s['!cols']=[3,10,9,9,25,14,19,12,24].map(wch=>({wch}));
+   s['!merges']=['B1:F2','G1:I1','G2:I2','B3:D3','E3:E4','F3:F4','G3:G4','H3:H4','I3:I4'].map(v=>X.utils.decode_range(v));
+   X.utils.book_append_sheet(book,s,r.inspect.slice(5,7)+'월'+r.inspect.slice(-2)+'일');
+   X.writeFile(book,'Tesla_Inspection_'+r.day+'_'+(all?'all':'QR')+'.xlsx');
+  }else{
+   const page=document.createElement('article');page.id='ti-print-page';
+   page.innerHTML='<h2>'+title+'</h2><p>'+esc(label)+'</p><table><thead><tr>'+cols.map(v=>'<th>'+esc(v)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(row=>'<tr>'+row.map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>').join('')+'</tbody></table>';
+   document.body.append(page);
+   try{window.print()}finally{page.remove()}
+  }
+  msg.textContent=label+' · 출력 준비 완료';
+ }
+ el('[data-print]').onclick=()=>task(()=>output(true));el('[data-excel]').onclick=()=>task(()=>output(false));
+ return load();
 }

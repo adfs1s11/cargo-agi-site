@@ -1,5 +1,5 @@
 import {esc} from '../core/utils.js';
-import {workspaceRpc} from '../core/supabase-session.js';
+import {workspaceRpc,workspaceProfile} from '../core/supabase-session.js';
 
 const fmt=v=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}).format(new Date(v));
 const state={hold:'일괄 반영 대기',waiting:'배차 대기',ambiguous:'배차 중복',conflict:'위치 충돌',sent:'위치 반영'};
@@ -22,7 +22,7 @@ export function mountInspection(host,api,call=(p_action,p_day,p_data={})=>worksp
  const box=document.createElement('section');box.className='role-card ti';
  host.prepend(box);
  box.innerHTML=`
- <div class="row-between"><strong>테슬라 검수 목록</strong><button class="btn" type="button" data-reload>새로고침</button></div>
+ <div class="row-between"><strong>배차판 QR 위치 입력</strong><button class="btn" type="button" data-reload>새로고침</button></div>
  <select data-days aria-label="검수일과 운송일"><option>목록 확인 중…</option></select>
  <p role="status" data-info></p><div data-report hidden></div>
  <details data-search hidden><summary>차량 찾기 · 검수 진행 현황</summary>
@@ -52,20 +52,19 @@ export function mountInspection(host,api,call=(p_action,p_day,p_data={})=>worksp
   const token=++seq;loading=true;failed=false;box.dataset.ready='no';rows=[];report.hidden=search.hidden=true;sel.disabled=true;
   info.textContent='검수 목록 확인 중…';
   try{
-   days=await call('days',null);if(token!==seq)return;
-   const auto=days.find(x=>x.inspect===now())||days.filter(x=>x.inspect<=now()&&x.day>=now()).at(-1);
-   day=want===undefined?auto?.day||'':want;
-   sel.innerHTML=days.map(x=>'<option value="'+esc(x.day)+'">검수 '+esc(x.inspect.slice(5))+' · 운송 '+esc(x.day)+'</option>').join('')+'<option value="">기존 배차 직접 조회</option>';
+   days=workspaceProfile()?.role==='field_inspector'?[]:await call('days',null);if(token!==seq)return;
+   day=want||'';
+   sel.innerHTML=days.map(x=>'<option value="'+esc(x.day)+'">검수 '+esc(x.inspect.slice(5))+' · 운송 '+esc(x.day)+'</option>').join('')+'<option value="">배차판 기준 · 오늘 / 내일</option>';
    if(day&&!days.some(x=>x.day===day))throw Error('선택한 검수일이 없습니다.');
-   sel.value=day;
-   if(!day){info.textContent=days.length?'기존 배차에 직접 저장합니다. 사전 검수는 위에서 날짜를 선택하세요.':'검수 목록이 없습니다. 웹의 주재원용 앱 관리에서 등록 후 새로고침하세요. 기존 배차도 조회할 수 있습니다.';return;}
+   sel.value=day;sel.hidden=!days.length;
+   if(!day){info.textContent='배차판에서 차량을 찾습니다. QR을 촬영한 후 실제 위치를 선택하세요.';return;}
    const data=await call('list',day);if(token!==seq)return;rows=data.rows;
    const done=rows.filter(r=>r.checked).length,sent=rows.filter(r=>r.sync==='sent').length,review=rows.filter(r=>['ambiguous','conflict'].includes(r.sync)).length;
    info.textContent=(data.released?'일괄 반영 시작 · '+(data.reason==='complete'?'전체 검수 완료':'마감 시각 경과'):'전체 검수 완료 또는 '+fmt(data.cutoff)+'에 위치 일괄 반영');
    report.hidden=search.hidden=false;
    report.innerHTML='<div class="ti-result"><b>검수 '+done+' / '+rows.length+'대 · 미검수 '+(rows.length-done)+'대</b><p>위치 반영 '+sent+' · 대기 '+(done-sent-review)+' · 확인 필요 '+review+'</p><p>'+(data.last?'최근 대조 '+fmt(data.last):'실제 배차와 연결된 차량의 위치만 반영됩니다.')+'</p></div>';
    showList();
-  }catch(e){failed=true;info.textContent=(e.message||'검수 목록 조회 실패')+' · 새로고침으로 다시 확인하세요.';}
+  }catch(e){failed=true;if(!day){sel.hidden=true;info.textContent='배차판에서 직접 조회하세요. 이전 검수 목록은 새로고침으로 확인하세요.';return;}info.textContent=(e.message||'검수 목록 조회 실패')+' · 새로고침으로 다시 확인하세요.';}
   finally{if(token===seq){loading=false;sel.disabled=false;box.dataset.ready='yes';}}
  }
  function reset(want){if(!allowReset()){sel.value=day;return;}api.clear();search.open=false;q('[data-key]').value=q('[data-filter]').value='';limit=40;refresh(want);}
@@ -75,6 +74,7 @@ export function mountInspection(host,api,call=(p_action,p_day,p_data={})=>worksp
  q('[data-more]').onclick=()=>{limit+=40;showList();};
  list.onclick=e=>{const b=e.target.closest('[data-car]');if(b&&!busy&&allowReset()){search.open=false;api.open(b.dataset.car);}};
  function edit(vin,area,status,picker){
+  if(!day)return false;
   if(loading||busy||failed){status.textContent=failed?'검수 목록을 먼저 새로고침하세요.':'목록 확인 후 다시 시도하세요.';return true;}
   if(!day)return false;
   const r=rows.find(x=>x.vin===vin);

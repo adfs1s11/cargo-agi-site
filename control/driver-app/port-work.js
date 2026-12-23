@@ -29,11 +29,11 @@ function region(canvas,image,x,y,w,h,limit){
  canvas.width=Math.max(1,Math.round(w*scale));canvas.height=Math.max(1,Math.round(h*scale));
  canvas.getContext('2d',{willReadFrequently:true}).drawImage(image,x,y,w,h,0,0,canvas.width,canvas.height);
 }
-async function decode(canvas,qrOnly,parse=extractVins){
+async function decode(canvas,qrOnly,parse=extractVins,strict=false){
  const native=await detector();
  if(native){
   try{
-   const hits=[...new Set((await native.detect(canvas)).flatMap(r=>parse(r.rawValue)))];
+   const hits=[...new Set((await native.detect(canvas)).filter(r=>!strict||r.format==="qr_code").flatMap(r=>parse(r.rawValue)))];
    if(hits.length)return hits;
   }catch{/* Some devices expose a detector that fails on camera frames. */}
  }
@@ -43,25 +43,25 @@ async function decode(canvas,qrOnly,parse=extractVins){
  try{return parse(reader.decode(bitmap,new Map([[z.DecodeHintType.TRY_HARDER,true]])).getText());}
  catch{return [];}finally{reader.reset();}
 }
-export async function scanYardFrame(video,canvas,parse){
+export async function scanYardFrame(video,canvas,parse,strict=false){
  const w=video.videoWidth,h=video.videoHeight,side=Math.min(w,h)*0.72;
  if(!side||video.readyState<2)return [];
  region(canvas,video,(w-side)/2,(h-side)/2,side,side,720);
- return decode(canvas,true,parse);
+ return decode(canvas,true,parse,strict);
 }
-export async function scanPortPhoto(file,parse){
+export async function scanPortPhoto(file,parse,strict=false){
  if(file.size>25*1024*1024)throw Error('사진 용량이 큽니다. 코드 가까이에서 다시 촬영하세요.');
  const url=URL.createObjectURL(file);
  try{
   const img=new Image();img.src=url;await img.decode();
   const w=img.naturalWidth,h=img.naturalHeight,canvas=document.createElement('canvas');
   region(canvas,img,0,0,w,h,2200);
-  const full=await decode(canvas,false,parse);if(full.length)return full;
+  const full=await decode(canvas,strict,parse,strict);if(full.length)return full;
   // Overlap the tiles so a small tilted label on a busy windshield survives resizing and binarization.
   const hits=new Set(),tileW=w*0.46,tileH=h*0.46;
   for(const y of [0.5,0,1])for(const x of [0.5,0,1]){
    region(canvas,img,(w-tileW)*x,(h-tileH)*y,tileW,tileH,960);
-   for(const vin of await decode(canvas,true,parse))hits.add(vin);
+   for(const vin of await decode(canvas,true,parse,strict))hits.add(vin);
    if(hits.size>1)return [...hits];
    await new Promise(resolve=>setTimeout(resolve,0));
   }
