@@ -1,6 +1,6 @@
-import {tripHome} from './trip-flags.js';
+import {tripHome,previewTrip} from './trip-flags.js';
 import {showReport,period} from './mail-report.js';
-import {workspaceRpc} from '../../core/supabase-session.js';
+import {workspaceRpc,workspaceProfile} from '../../core/supabase-session.js';
 import {esc} from '../../core/utils.js';
 
 const teams={dispatch:'배차',settlement:'정산',both:'배차·정산'};
@@ -103,7 +103,7 @@ function drawRoute(card,r,tab,act){
  function show(){
   const find=box?.value.trim().toUpperCase()||'';
   const list=visible.filter(i=>!find||[i.vin,i.day,i.summary].join(' ').includes(find));
-  lines.innerHTML=list.slice(0,cap).map(i=>'<div class="mf-car"><span><b>'+esc(i.vin||'VIN 미확인')+'</b><br>'+esc(i.summary)+'</span>'+
+  lines.innerHTML=list.slice(0,cap).map(i=>'<div class="mf-car"><span>'+(workspaceProfile()?.role==='admin'&&/^[A-HJ-NPR-Z0-9]{17}$/.test(i.vin)?'<button class="btn btn-sm btn-outline" type="button" data-vin="'+esc(i.vin)+'">'+esc(i.vin)+' ↗</button>':'<b>'+esc(i.vin||'VIN 미확인')+'</b>')+'<br>'+esc(i.summary)+'</span>'+
     (i.past?'<small>'+esc(i.day)+' · 최초 연결 기록</small>':i.order?'<a class="btn btn-sm" href="#/board?view=manage&amp;date='+encodeURIComponent(i.day)+'&amp;from='+encodeURIComponent(i.day)+'&amp;q='+encodeURIComponent(i.vin)+'">'+esc(i.day)+' 배차 보기</a>':'<small>일치 배차 없음 또는 중복</small>')+
     (i.released?'<small>해제 · '+esc(i.releaser||'관리자')+' · '+date(i.released)+'</small>':hold&&!i.past?'<button type="button" class="btn btn-sm btn-outline" data-release="'+esc(i.id)+'">'+(i.held?'보류 해제':'향후 보류 해제')+'</button>':'')+'</div>').join('')+
    (list.length>cap?btn('more','더 보기 · '+(list.length-cap)+'건 남음'):!list.length?'<p>일치하는 차량이 없습니다.</p>':'');
@@ -111,6 +111,12 @@ function drawRoute(card,r,tab,act){
  show();if(box)box.oninput=()=>{cap=12;show();};
  card.onclick=e=>{
   const el=e.target.closest('button');if(!el)return;
+  if(el.dataset.act==='close-preview')return el.closest('.tf-history-preview')?.remove();
+  if(el.dataset.vin){
+   const i=visible.find(v=>v.vin===el.dataset.vin);
+   if(i)return previewTrip(card,el.closest('.mf-car'),{seen:r.received,day:i.day,kind:routeNames[r.kind],tag:i.summary,match:{order:i.order}},el);
+   return;
+  }
   if(el.dataset.op==='more'){cap+=50;show();return;}
   if(el.dataset.op==='ack'){
    if(r.items.length>1&&!confirm('같은 메일의 '+routeNames[r.kind]+' '+r.items.length+'건을 확인 처리할까요? 보류는 유지됩니다.'))return;

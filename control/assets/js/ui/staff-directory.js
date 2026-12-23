@@ -7,7 +7,7 @@ import {initTestAccountForm} from '../../../supabase-pilot/staff-test-account-ui
 
 const roles={
   admin:'관리자',dispatch:'배차 담당',safety:'차량·안전 담당',settlement:'정산 담당',
-  forwarding:'포워딩 담당',finance:'재무팀',executive:'경영진',field_inspector:'현장검차 담당'
+  forwarding:'포워딩 담당',finance:'재무팀',executive:'경영진',field_inspector:'현장검차 담당',kgm_closing:'KGM 매출 마감 전용'
 };
 const regularRoles=['dispatch','safety','settlement','forwarding','finance','executive'];
 const testRoles=['dispatch','settlement','executive','finance'];
@@ -173,7 +173,7 @@ export async function mountStaffDirectory(root,{rpc,call,recover,initial}){
     phoneList.replaceChildren();
     refreshSelection();
     if(!available){cell(phoneList.insertRow(),'인증 서버 응답을 확인한 뒤 새로고침하세요.').colSpan=5;return;}
-    for(const row of orderedMembers().filter(m=>m.active&&(regularRoles.includes(m.role)||m.id===data.self&&m.role==='admin'||m.role==='field_inspector'&&phones.get(m.id)?.phone))){
+    for(const row of orderedMembers().filter(m=>m.active&&(m.role==='kgm_closing'||regularRoles.includes(m.role)||m.id===data.self&&m.role==='admin'||m.role==='field_inspector'&&phones.get(m.id)?.phone))){
       const saved=phones.get(row.id),tr=phoneList.insertRow();
       const name=saved?.person||row.name;
       const pick=document.createElement('input');pick.type='checkbox';pick.disabled=!saved?.phone;
@@ -288,7 +288,7 @@ export async function mountStaffDirectory(root,{rpc,call,recover,initial}){
         permissions.disabled=!row.active;
         permissions.title=row.active?'기존 역할 안에서 메뉴를 선택합니다.':'중지된 계정은 재개 후 설정할 수 있습니다.';
         controls.append(permissions);
-      }else if(['admin','field_inspector','executive_dashboard'].includes(row.role)){
+      }else if(['admin','field_inspector','executive_dashboard','kgm_closing'].includes(row.role)){
         const fixed=document.createElement('span');fixed.className='small muted';fixed.textContent='고정 권한';controls.append(fixed);
       }
       if(row.active&&regularRoles.includes(row.role)&&mobile?.enrolled&&type!=='테스트'&&row.id!==data.self){
@@ -362,7 +362,7 @@ export async function mountStaffDirectory(root,{rpc,call,recover,initial}){
       <button class="btn btn-primary">저장</button>`;
     const fields=form.elements;
     fields.name.value=row.name;
-    const allowed=accountType(row.email)==='테스트'?testRoles:['admin',...regularRoles];
+    const allowed=row.role==='kgm_closing'?['kgm_closing']:accountType(row.email)==='테스트'?testRoles:['admin',...regularRoles];
     const locked=lastAdmin||!allowed.includes(row.role);
     options(fields.role,locked?[row.role]:allowed,'권한 선택');
     fields.role.value=row.role;fields.role.disabled=locked;

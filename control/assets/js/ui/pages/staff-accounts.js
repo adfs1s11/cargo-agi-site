@@ -9,6 +9,7 @@ export default async function render(view){
       throw Error('관리자 로그인 상태를 다시 확인하세요.');
     }
   }
+  if(location.hash==='#/staff-accounts?setup=mobile-intake')return pendingMobile(view,checkSession);
   if(location.hash==='#/staff-accounts?setup=driver')return repairDriver(view,checkSession);
   if(location.hash==='#/staff-accounts?setup=personal')return personalSetup(view,checkSession);
   await mountStaffDirectory(view,{
@@ -113,4 +114,61 @@ async function repairDriver(view,checkSession){
   try{show((await result).state)}catch{show('unavailable')}finally{button.disabled=false}
  };
  try{checkSession();show((await staffAccountAction('own-portals',{action:'separate-check'})).state)}catch{show('unavailable')}
+}
+async function pendingMobile(view,check,read=()=>workspaceRpc('mm_staff_pending_mobile'),send=staffAccountAction){
+ view.innerHTML='<section class="card card-pad"><h2>신규 직원 발급 확인</h2><p>휴대폰 번호가 아이디입니다. 최초 로그인 시 문자 인증 후 본인이 비밀번호를 바꿉니다.</p><p role="status">관리자 인증과 중복 계정을 확인하고 있습니다.</p><div class="scroll-x"><table class="data"><thead><tr><th>직원</th><th>본인 휴대폰</th><th>업무 권한</th><th>발급 상태</th></tr></thead><tbody></tbody></table></div><div class="row"><button type="button" hidden class="btn btn-primary" data-approve></button><a class="btn" href="#/staff-accounts">직원 목록</a></div><p class="small muted">KGM 마감 전용은 타 부서 정산과 배차를 열 수 없습니다. 임시 비밀번호는 24시간 유효하고 발급 후 5분 동안 이 화면에서만 확인할 수 있습니다. 각 직원에게 개별 전달하세요. 문자는 자동 발송되지 않습니다.</p></section>';
+ const find=s=>view.querySelector(s),table=find('tbody'),msg=find('[role=status]'),go=find('[data-approve]');
+ const valid=()=>{check();if(!table.isConnected||!view.contains(table))throw Error('화면이 변경됐습니다.')};
+ const label={dispatch:'배차 담당',kgm_closing:'KGM 매출 마감 전용'},state={new:'신규 등록 대기',prepare:'번호 연결 대기',ready:'발급 대기',blocked:'중복 또는 정보 불일치',issued:'이미 발급됨'};
+ const todo=x=>['new','prepare','ready'].includes(x.state);
+ const readList=async()=>{valid();const xs=await read();valid();if(!Array.isArray(xs)||xs.length>2||xs.some(x=>!Object.hasOwn(label,x.role)||!Object.hasOwn(state,x.state)||todo(x)&&(!/^010[0-9]{8}$/.test(x.phone)||!x.phone.endsWith(x.last)||!(x.role==='kgm_closing'?/^mob_kgc[a-f0-9]{21}$/:/^mob_[a-f0-9]{24}$/).test(x.username))))throw Error('대조가 필요합니다.');return xs};
+ function reveal(cell,temp){
+  const btn=document.createElement('button'),code=document.createElement('code');
+  btn.type='button';btn.className='btn btn-sm';btn.textContent='임시 비밀번호 보기';
+  btn.onclick=()=>{valid();const show=!code.textContent;code.textContent=show?temp:'';btn.textContent=show?'가리기':'임시 비밀번호 보기'};
+  cell.replaceChildren(btn,' ',code);setTimeout(()=>{temp='';btn.onclick=null;cell.textContent='발급 완료 · 표시 종료'},300000);
+ }
+ try{
+  const jobs=await readList(),cells=new Map();
+  for(const x of jobs){
+   const tr=table.insertRow();
+   for(const v of [x.name,'010-****-'+x.last,label[x.role]])tr.insertCell().textContent=v;
+   const cell=tr.insertCell();cells.set(x.seq,cell);cell.textContent=state[x.state];
+  }
+  const waiting=jobs.filter(todo);
+  msg.textContent=!jobs.length?'발급 대기 건이 없거나 기한이 지났습니다.':waiting.length?'이름과 휴대폰 끝자리, 업무 권한을 확인한 뒤 아래 버튼을 누르세요.':'발급할 대상이 없습니다. 기존 계정은 변경하지 않습니다.';
+  if(!waiting.length)return;
+  go.hidden=false;go.textContent=waiting.length+'명 확인 · 등록 및 임시 비밀번호 발급';
+  go.onclick=async()=>{
+   if(go.disabled)return;
+   go.disabled=true;let done=0;
+   for(const x of waiting){
+    const cell=cells.get(x.seq);
+    try{
+     const reload=async()=>{const y=(await readList()).find(r=>r.seq===x.seq);
+      if(!y||!todo(y)||y.username!==x.username||y.name!==x.name||y.phone!==x.phone||y.role!==x.role)throw Error('changed');return y};
+     let target=await reload();
+     msg.textContent=x.name+' · 등록 및 발급 중 ('+(done+1)+'/'+waiting.length+')';
+     if(target.state==='new'){
+      const result=await send('staff-issue-account',{username:x.username,name:x.name,role:'dispatch',password:'Aa9!'+crypto.randomUUID()});
+      if(!result.ok)throw Error('register');
+      target=await reload();
+     }
+     if(target.state==='prepare'&&target.id){
+      const result=await send('staff-day',{action:'prepare',target:target.id,phone:x.phone});
+      if(!result.ok)throw Error('prepare');
+      target=await reload();
+     }
+     if(target.state!=='ready'||!target.revision||!target.id)throw Error('stale');
+     const issued=await send('staff-day',{action:'issue',target:target.id,phone:x.phone,revision:target.revision});
+     valid();if(!issued.ok||!issued.temp)throw Error('issue');
+     reveal(cell,issued.temp);done++;
+    }catch{
+     cell.textContent='발급 상태 확인 필요';msg.textContent=done+'명 발급 완료 · 기존 결과를 먼저 전달한 후 새로고침하세요. 이미 발급된 직원은 건너뜁니다.';return;
+    }
+   }
+   msg.textContent=done+'명 발급 완료 · 각 임시 비밀번호를 본인에게만 전달하세요.';
+   go.hidden=true;
+  };
+ }catch{msg.textContent='등록 대상을 확인하지 못했습니다. 지정된 관리자 계정으로 문자 인증 후 다시 열어 주세요.'}
 }

@@ -11,10 +11,11 @@ const nums=r=>{
  const parts=r.numbers?.parts||[],candidates=(r.numbers?.candidates||[]).filter(v=>!primary.includes(v));
  return {primary,parts,candidates};
 };
+const vinButton=v=>/^[A-HJ-NPR-Z0-9]{17}$/.test(v)?'<button type="button" class="btn btn-sm btn-outline tf-vin" data-act="preview-vin" data-vin="'+esc(v)+'">'+esc(v)+' ↗</button>':'<b class="tf-vin">'+esc(v)+'</b>';
 const vinBlock=r=>{
  const {primary,parts,candidates}=nums(r);
- const main=primary.map(v=>'<b class="tf-vin">'+esc(v)+'</b>').join('<br>');
- const possible=candidates.map(v=>'<b class="tf-vin">'+esc(v)+'</b>').join('<br>');
+ const main=primary.map(vinButton).join('<br>');
+ const possible=candidates.map(vinButton).join('<br>');
  return main+(possible?'<small>배차 후보 · 접수 당일 뒷자리 일치</small>'+possible:'')+
  (parts.length?'<small>시트 번호 단서　'+esc(parts.join(' · '))+'</small>':'')+
  (!main&&!possible&&!parts.length?'<small>원본에 식별 가능한 차대번호 없음</small>':'');
@@ -114,6 +115,8 @@ async function dashboard(panel){
   if(op==='clear'){q.value=kind.value=from.value=to.value='';filter='all';offset=0;return paint()}
   if(op==='prev'||op==='next'){offset+=op==='next'?20:-20;paint();$('.tf-tools').scrollIntoView({block:'start'});return}
   const row=btn.closest('[data-id]'),r=data?.rows.find(x=>x.id===row?.dataset.id),box=row?.querySelector('.tf-detail');
+  if(op==='preview-vin'&&r)return previewTrip(panel,row,r,btn);
+  if(op==='close-preview')return btn.closest('.tf-history-preview')?.remove();
   if(op==='detail')return detail(box,r);
   busy=true;btn.disabled=true;
   try{
@@ -140,4 +143,26 @@ async function dashboard(panel){
   }finally{btn.disabled=false;busy=false}
  };
  await read();
+}
+export async function previewTrip(panel,row,r,btn){
+ let preview=row.querySelector('.tf-history-preview');
+ if(!preview){
+  preview=document.createElement('section');preview.className='tf-history-preview tf-detail';row.append(preview);
+ }
+ const vin=btn.dataset.vin;
+ const selected=r.match||{};
+ const received=Number.isFinite(Date.parse(r.seen))?new Date(Date.parse(r.seen)+32400000).toISOString().slice(0,10):new Date(Date.now()+32400000).toISOString().slice(0,10);
+ const base=r.day||received;
+ const heading=()=>'<div class="tf-flex"><b>'+esc(vin)+' · 배차 미리보기</b><button type="button" class="btn btn-sm" data-act="close-preview">닫기</button></div><p>'+esc([r.kind,r.tag,'접수 '+received,r.day?'지정 운송일 '+r.day:''].filter(Boolean).join(' · '))+'</p>';
+ const body=document.createElement('div');preview.replaceChildren(body);
+ body.innerHTML=heading()+'<p role="status">전체 유효 배차 이력 조회 중…</p>';
+ try{
+  const result=await rpc({op:'search',vin});
+  if(!body.isConnected||!panel.isConnected)return;
+  const diff=o=>(Date.parse(o.day)-Date.parse(base))/86400000;
+  const orders=result.orders.filter(o=>o.vin===vin&&Number.isFinite(diff(o))).sort((a,b)=>Math.abs(diff(a))-Math.abs(diff(b))||b.day.localeCompare(a.day));
+  const when=o=>diff(o)===0?'당일':diff(o)===1?'다음 날':diff(o)===-1?'전날':Math.abs(diff(o))+'일 '+(diff(o)>0?'후':'전');
+  body.innerHTML=heading()+'<small>'+esc(base)+' 기준 가까운 순 · '+orders.length+'건 · 조회만으로 연결이나 보류 상태는 바뀌지 않습니다.</small>'+
+   (orders.length?orders.map(o=>'<div class="tf-option"><span><b>'+esc(o.day)+' ('+esc(when(o))+')</b>'+(o.order&&o.order===selected.order?' · 현재 연결':'')+'<br>'+esc([o.driver||'기사 미정',o.plate,o.dest||'도착지 미정'].filter(Boolean).join(' · '))+'</span><a class="btn btn-sm btn-outline" href="'+esc(board(o))+'">배차판 열기 →</a></div>').join(''):'<p>이 차대번호와 일치하는 유효 배차가 없습니다.</p>');
+ }catch{body.innerHTML=heading()+'<p role="alert">배차 이력을 불러오지 못했습니다. 차대번호를 눌러 다시 조회하세요.</p>'}
 }

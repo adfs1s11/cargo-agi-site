@@ -44,6 +44,7 @@ export default async function renderKgm(view,{section='kgm',params=new URLSearch
  view.classList.add('kgm-workspace');view.dataset.kgmHash=location.hash;
  const day=params.get('date')||seoulWorkday();
  const role=workspaceProfile()?.role;
+ if(role==='kgm_closing'||(workspaceProfile()?.kgmSale&&params.get('mode')==='sales'))return mountKgmSale(view);
  const mode=section==='kgm-import'&&['base','work'].includes(params.get('release'))?params.get('release'):section==='kgm-notify'&&params.get('release')==='gate'?'gate':'';
  const releaseApi=p=>api.release?api.release({...p,day}):workspaceRpc('mm_kgm_release',{p:{...p,day}},{timeoutMs:21000});
  let summary={rows:[]},releaseError='',workById=new Map();
@@ -100,7 +101,7 @@ export default async function renderKgm(view,{section='kgm',params=new URLSearch
  const stopWorker=()=>{worker?.terminate();worker=null;for(const p of pending.values())p.reject(Error('엑셀 읽기가 취소됐습니다.'));pending.clear();};
  const observer=new MutationObserver(()=>{if(!connected()){stopWorker();observer.disconnect();}});observer.observe(view.parentNode,{childList:true});
  const message=(msg,error=false)=>{const el=view.querySelector('[data-message]');if(el){el.className=error?'kgm-error':'kgm-message';el.textContent=msg;}};
- function shell(body){view.innerHTML=`<div class="kgm-hero"><div><span class="kgm-tag">KGM 전용</span><h2>${titles[section]}</h2><p>${esc(dayCaption())} · 운송일 기준</p></div>${dayControls()}</div><nav class="kgm-tabs">${Object.entries(titles).filter(([key])=>!['kgm-import','kgm-notify'].includes(key)||data?.canWrite).map(([id,label])=>`<a data-link href="${dayLink(id)}" class="${!mode&&section===id?'active':''}">${label}</a>`).join('')}${extraLinks()}</nav><p data-message role="status"></p>${body}`;
+ function shell(body){view.innerHTML=`<div class="kgm-hero"><div><span class="kgm-tag">KGM 전용</span><h2>${titles[section]}</h2><p>${esc(dayCaption())} · 운송일 기준</p></div>${dayControls()}</div><nav class="kgm-tabs">${Object.entries(titles).filter(([key])=>!['kgm-import','kgm-notify'].includes(key)||data?.canWrite).map(([id,label])=>`<a data-link href="${dayLink(id)}" class="${!mode&&section===id?'active':''}">${label}</a>`).join('')}${extraLinks()}${workspaceProfile()?.kgmSale?'<a data-link class="kr-link" href="#/kgm?mode=sales">KGM 매출 마감</a>':''}</nav><p data-message role="status"></p>${body}`;
   view.querySelector('#kgm-day').onchange=e=>changeDate(e.target.value);
   view.querySelectorAll('[data-kgm-date]').forEach(b=>b.onclick=()=>changeDate(b.dataset.kgmDate));
   bind();
@@ -585,3 +586,101 @@ export default async function renderKgm(view,{section='kgm',params=new URLSearch
  await load();
 }
 window.addEventListener('beforeunload',e=>{if(document.querySelector('#view')?.dataset.kgmDirty==='true'){e.preventDefault();e.returnValue='';}});
+async function kgmExport(rows,start,end){
+ if(!window.XLSX?.utils)await new Promise((resolve,reject)=>{
+  const script=document.createElement('script');
+  script.src=new URL('./vendor/xlsx.full.min.js',document.baseURI).href;
+  script.onload=resolve;script.onerror=reject;document.head.append(script);
+ });
+ const x=window.XLSX,book=x.utils.book_new();
+ const fields=['day','no','leg','customer','chassis','model','origin','dest','release','driver','tp','plate','unit','amount','note','id'];
+ const table=[['운송일','오더번호','구간','거래처','차대번호','차종','출발지','도착지','출고일','기사','TP번호','운송차량','매출단가','매출금액','비고','원장ID'],...rows.map(r=>fields.map(k=>['unit','amount'].includes(k)?r[k]:String(r[k]??'')))];
+ const sheet=x.utils.aoa_to_sheet(table);
+ sheet['!cols']=[14,14,9,20,22,14,24,32,14,14,15,18,14,14,36,40].map(wch=>({wch}));
+ sheet['!autofilter']={ref:sheet['!ref']};
+ x.utils.book_append_sheet(book,sheet,'KGM 매출 마감');
+ x.writeFile(book,'KGM_매출_확정_'+start+'_'+end+'.xlsx');
+}
+export async function mountKgmSale(view,exit){
+ if(!workspaceProfile()?.kgmSale){view.textContent='KGM 마감 권한을 확인하세요.';return}
+ const end=seoulWorkday(),start=end.slice(0,8)+'01';
+ view.innerHTML='<section class="card card-pad"><div class="row-between"><h2>KGM 매출 마감</h2>'+(exit?'<button type="button" class="btn" data-exit>로그아웃</button>':'<a class="btn" href="#/kgm">KGM 배차판</a>')+'</div>'+
+ '<p>배송 완료 건 기준 · 원 단위, 부가세 별도. 단가와 금액을 각각 입력하세요. 0원도 저장됩니다.</p>'+
+ '<div class="row"><label>운송일 <input type="date" data-from value="'+start+'"></label><label>~ <input aria-label="종료일" type="date" data-to value="'+end+'"></label><button class="btn" data-op="read">조회</button><input type="search" placeholder="차대번호 · 기사 · 도착지" aria-label="결과 검색" data-find><select aria-label="상태" data-state><option value="">모든 상태</option><option>미입력</option><option>입력 중</option><option>입력 완료</option><option>마감</option><option>원장 변경</option></select></div>'+
+ '<p data-total></p><div class="row"><button class="btn" data-op="save">수정분 저장</button><button class="btn btn-primary" data-op="close">선택 마감 확정</button><button class="btn" data-op="reopen">선택 마감 취소</button><button class="btn" data-op="export">조회된 확정분 엑셀</button></div>'+
+ '<p class="small muted">NTMS 입력 준비용입니다. 원장 변경 건은 다시 확인할 때까지 엑셀에서 제외됩니다. 매입과 전산 전송은 포함되지 않습니다.</p>'+
+ '<p role="status"></p><div class="scroll-x kgm-sales-list"><table class="data"><thead><tr><th><input aria-label="조회 건 전체 선택" type="checkbox" data-all></th><th>상태</th><th>운송일 · 오더</th><th>차대번호 · 차종</th><th>거래처 · 운송 구간</th><th>기사 · TP</th><th>단가(원)</th><th>금액(원)</th><th>비고</th></tr></thead><tbody></tbody></table></div></section>';
+ const el=k=>view.querySelector(k),body=el('tbody'),msg=el('[role=status]'),all=el('[data-all]'),from=el('[data-from]'),to=el('[data-to]'),q=el('[data-find]'),filter=el('[data-state]');
+ if(exit)el('[data-exit]').onclick=exit;
+ let rows=[],shown=[],range=null,busy=false;
+ const dirty=new Set(),sel=new Set(),money=n=>n.toLocaleString('ko-KR')+'원';
+ const state=r=>r.changed?'원장 변경':r.closed?'마감':r.amount==null&&r.unit==null?'미입력':r.amount==null||r.unit==null?'입력 중':'입력 완료';
+ const ready=r=>r.closed&&!r.changed;
+ function total(){
+  const done=shown.filter(ready);
+  el('[data-total]').textContent='조회 '+shown.length+'건 / 전체 '+rows.length+'건 · 확정 '+done.length+'건 '+money(done.reduce((n,r)=>n+r.amount,0))+' · 선택 '+sel.size+'건 · 미저장 '+dirty.size+'건';
+  all.checked=!!shown.length&&sel.size===shown.length;all.indeterminate=sel.size>0&&!all.checked;
+ }
+ function paint(){
+  sel.clear();body.replaceChildren();
+  const terms=q.value.trim().toLowerCase().split(/[\s,]+/);
+  shown=rows.filter(r=>(!filter.value||filter.value===state(r))&&terms.some(t=>[r.chassis,r.no,r.model,r.driver,r.customer,r.dest,r.tp,r.plate].join(' ').toLowerCase().includes(t)));
+  for(const r of shown){
+   const tr=body.insertRow(),cb=document.createElement('input');cb.type='checkbox';cb.setAttribute('aria-label',String(r.chassis||r.no));tr.insertCell().append(cb);
+   cb.onchange=()=>{if(cb.checked)sel.add(r);else sel.delete(r);total()};
+   const badge=tr.insertCell();badge.textContent=state(r)+(r.changed&&r.closed?' · 잠김':'');
+   for(const values of [[r.day,r.no],[r.chassis,r.model],[r.customer,[r.origin,r.dest].filter(Boolean).join(' → ')],[r.driver,r.tp]]){
+    const cell=tr.insertCell();cell.append(values[0]||'—',document.createElement('br'),values[1]||'');
+   }
+   for(const k of ['unit','amount','note']){
+    const input=document.createElement('input');input.value=r[k]??'';input.dataset.key=k;input.readOnly=r.closed;input.maxLength=k==='note'?120:10;
+    input.setAttribute('aria-label',({unit:'단가',amount:'금액',note:'비고'})[k]+' '+r.chassis);
+    if(k!=='note')input.inputMode='numeric';
+    input.oninput=()=>{
+     if(k!=='note'&&!/^\d{0,10}$/.test(input.value)){input.value=r[k]??'';msg.textContent='금액은 0 이상 정수로 입력하세요.';return}
+     r[k]=k==='note'?input.value:input.value===''?null:Number(input.value);
+     dirty.add(r);badge.textContent='미저장';total();
+    };
+    tr.insertCell().append(input);
+   }
+  }
+  if(!shown.length){const cell=body.insertRow().insertCell();cell.colSpan=9;cell.textContent='조건에 맞는 배송 완료 건이 없습니다.'}
+  total();
+ }
+ q.oninput=filter.onchange=paint;
+ all.onchange=()=>{const checked=all.checked;body.querySelectorAll('input[type=checkbox]').forEach(c=>{c.checked=checked});sel.clear();if(checked)shown.forEach(r=>sel.add(r));total()};
+ async function run(op){
+  if(busy)return;
+  const rangeKey=from.value+'~'+to.value,days=(Date.parse(to.value)-Date.parse(from.value))/86400000;
+  if(!Number.isFinite(days)||days<0||days>30){msg.textContent='한 번에 1~31일을 조회하세요.';return}
+  if(op!=='read'&&range!==rangeKey){msg.textContent='선택한 기간을 먼저 조회하세요.';return}
+  const edits=op==='save'?[...dirty]:[...sel];
+  if(op==='read'&&dirty.size&&!confirm('저장하지 않은 수정분을 버리고 다시 조회할까요?'))return;
+  if(!['read','save'].includes(op)&&dirty.size){msg.textContent='수정분을 먼저 저장하세요.';return}
+  if(!['read','export'].includes(op)){
+   if(!edits.length||edits.length>500){msg.textContent='한 번에 1~500건을 처리하세요.';return}
+   if(op==='close'&&edits.some(r=>r.changed||r.closed||r.amount==null||r.unit==null)){msg.textContent='원장 변경·기마감·금액 또는 단가 누락 건을 확인하세요. 원장 변경은 금액을 검토하고 다시 저장하세요.';return}
+   if(op==='reopen'&&edits.some(r=>!r.closed)){msg.textContent='마감된 건만 선택하세요.';return}
+   if(op!=='save'&&!confirm(edits.length+'건 · '+money(edits.reduce((n,r)=>n+r.amount,0))+' 매출 마감을 '+(op==='close'?'확정':'취소')+'할까요?'))return;
+  }
+  const report=shown.filter(ready);
+  if(op==='export'&&!report.length){msg.textContent='엑셀로 받을 확정 건이 없습니다.';return}
+  busy=true;msg.textContent='처리 중…';
+  const controls=Array.from(view.querySelectorAll('button:not([data-exit]),input,select'));controls.forEach(c=>c.disabled=true);
+  try{
+   const result=await workspaceRpc('mm_kgm_sale',{p:{op:op==='export'?'read':op,from:from.value,to:to.value,rows:op==='read'||op==='export'?[]:edits.map(({id,revision,version,unit,amount,note})=>({id,revision,version,unit,amount,note}))}});
+   if(!body.isConnected)return;
+   if(!Array.isArray(result?.rows))throw Error();
+   rows=result.rows;range=rangeKey;dirty.clear();paint();
+   if(op==='export'){
+    const current=shown.filter(ready);
+    const key=rs=>JSON.stringify(rs.map(r=>[r.id,r.revision,r.version]));
+    if(key(report)!==key(current)){msg.textContent='마감 내역이 바뀌었습니다. 다시 확인한 후 다운로드하세요.';return}
+    await kgmExport(current,from.value,to.value);msg.textContent=current.length+'건 엑셀 생성 완료';
+   }else msg.textContent=op==='read'?'조회 완료':edits.length+'건 처리 완료';
+  }catch{msg.textContent=op==='export'?'엑셀 생성 실패 · 새로 조회한 뒤 다시 시도하세요.':'처리 결과를 확인할 수 없습니다. 입력값과 권한을 확인하고 다시 조회하세요.'}
+  finally{busy=false;controls.forEach(c=>c.disabled=false)}
+ }
+ view.querySelectorAll('[data-op]').forEach(b=>b.onclick=()=>run(b.dataset.op));
+ await run('read');
+}

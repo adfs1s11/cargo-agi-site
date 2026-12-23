@@ -1,5 +1,6 @@
 // UI visibility is convenience only. Database/Edge permissions are authoritative.
 const pages={
+ kgm_closing:['kgm'],
  field_inspector:['m/agent'],
  forwarding:['forwarding','forwarding-orders','forwarding-containers','forwarding-settlement','forwarding-advances'],
  finance:['sale-parties','purchase-parties','dashboard','settlement','sale-rates','purchase-rates'],
@@ -12,7 +13,7 @@ const pages={
 export const knownRole=role=>role==='admin'||Object.hasOwn(pages,role);
 let forwardingMode=null;
 export function setForwardingMode(mode){forwardingMode=['admin','operations','settlement','read'].includes(mode)?mode:null;}
-function roleAllowsPage(role,page){if(!knownRole(role))return false;if(role==='field_inspector')return page==='m/agent';if(role==='executive_dashboard')return page==='executive';if(page==='work-menu')return role!=='forwarding'||!!forwardingMode;if(page==='fleet')return ['admin','dispatch','safety','settlement'].includes(role)||role==='forwarding'&&!!forwardingMode;if(page==='kgm-notify')return ['admin','dispatch'].includes(role);if(['kgm','kgm-import','kgm-resources'].includes(page))return role==='admin'||role==='dispatch'||(role==='settlement'&&page!=='kgm-import');if(pages.forwarding.includes(page))return role==='admin'||(!!forwardingMode&&(forwardingMode!=='read'||!['forwarding-orders','forwarding-containers'].includes(page)));  return role==='admin'||!!pages[role]?.includes(page);}
+function roleAllowsPage(role,page){if(!knownRole(role))return false;if(role==='kgm_closing')return page==='kgm';if(role==='field_inspector')return page==='m/agent';if(role==='executive_dashboard')return page==='executive';if(page==='work-menu')return role!=='forwarding'||!!forwardingMode;if(page==='fleet')return ['admin','dispatch','safety','settlement'].includes(role)||role==='forwarding'&&!!forwardingMode;if(page==='kgm-notify')return ['admin','dispatch'].includes(role);if(['kgm','kgm-import','kgm-resources'].includes(page))return role==='admin'||role==='dispatch'||(role==='settlement'&&page!=='kgm-import');if(pages.forwarding.includes(page))return role==='admin'||(!!forwardingMode&&(forwardingMode!=='read'||!['forwarding-orders','forwarding-containers'].includes(page)));  return role==='admin'||!!pages[role]?.includes(page);}
 // Restrictions can only subtract from the current staff role.
 let menuOwner=null, blockedMenus=new Set();
 export function setStaffMenuProfile(profile){

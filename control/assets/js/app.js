@@ -390,6 +390,16 @@ async function boot() {
     checkingLogin=false;
     if (!isAuthenticated()) { renderLogin($('#view')); return; }
     document.body.classList.remove('auth-mode', 'auth-pending');
+    if(supabaseMode()&&workspaceProfile()?.role==='kgm_closing'){
+      document.body.classList.add('role-mode');
+      document.title='KGM 매출 마감';
+      const pin=()=>{if(location.hash!=='#/kgm?mode=sales')history.replaceState(null,'','#/kgm?mode=sales')};
+      pin();window.addEventListener('hashchange',pin);
+      const {mountKgmSale}=await import('./ui/pages/kgm.js');
+      await mountKgmSale($('#view'),logout);
+      document.body.dataset.ready='1';
+      return;
+    }
     if(supabaseMode()&&workspaceProfile()?.role==='field_inspector'){
       const canonical='#/m/agent?task=yard';
       document.body.classList.add('role-mode');
