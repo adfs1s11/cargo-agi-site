@@ -537,7 +537,7 @@ export default async function renderBoard(view, ctx = {}) {
   const mailButton=view.querySelector('#f-mail');
   function paintMailFilter(){
     if(!mailButton)return;
-    const count=mailCount===null?(mailError?'조회 지연':'조회 중'):nf(mailCount)+'건'+(mailError?' · 이전 결과':'');
+    const count=mailProgress||(mailCount===null?(mailError?'다시 확인':'확인 중'):nf(mailCount)+'건'+(mailError?' · 일부 미확인':''));
     mailButton.textContent=(mailOnly?'✓ ':'')+'메일 특이사항만 · '+count;
     mailButton.classList.toggle('btn-primary',mailOnly);
     mailButton.setAttribute('aria-pressed',String(mailOnly));
@@ -612,7 +612,7 @@ export default async function renderBoard(view, ctx = {}) {
         result.textContent='저장 결과를 확인하지 못했습니다. 최신 배차와 메일을 확인하세요.';
         toast('메일과 배차를 다시 조회합니다. 최신 확인 결과를 확인하세요.','warn');
       }finally{
-        delete box.dataset.saving;busy(false);await checkMail();
+        delete box.dataset.saving;busy(false);await checkMail(true);
       }
     };
   }
@@ -622,41 +622,84 @@ export default async function renderBoard(view, ctx = {}) {
     reviewBoxes.add(box);refreshReviewBox(box);
   }
 
-  async function checkMail(){
+  let mailProgress='',mailActive='',mailRetry;
+  async function checkMail(force=false){
     if(!yardAccess||!canOpenPage(workspaceProfile()?.role,'mail-flags')||!mailPanel.isConnected||document.hidden)return;
-    const n=++mailRun,from=ui.from,to=ui.to;
-    if(!validDate(from)||!validDate(to))return;
-    const next=new Map(),checks=new Map();
-    let failed=false,tripDelayed=false;
-    try{
-      const [result,trip]=await Promise.all([workspaceRpc('mm_mail_flags',{p_input:{op:'board',from,to}},{timeoutMs:8000}),workspaceRpc('mm_trip_flags',{p:{op:'board',from,to}},{timeoutMs:6500}).catch(()=>null)]);
-      tripDelayed=!trip?.ok||Date.now()-Date.parse(trip.ok)>1500000;
-      if(!trip)for(const [key,old] of mailIndex){const keep=old.filter(x=>x.trip);if(keep.length)next.set(key,keep)}
-      for(const c of result.checks||[])checks.set(JSON.stringify([c.id,c.day,c.vin]),c);
-      for(const row of [...result.rows,...(trip?.rows||[])]){
-        const key=JSON.stringify([row.id,row.day,row.vin]);
-        if(!next.has(key))next.set(key,[]);
-        next.get(key).push(row);
+    const from=ui.from,to=ui.to,key=from+'~'+to;
+    if(!validDate(from)||!validDate(to)||(!force&&mailActive===key))return;
+    clearTimeout(mailRetry);
+    mailActive=key;
+    const n=++mailRun;
+    const current=()=>mailPanel.isConnected&&n===mailRun&&from===ui.from&&to===ui.to;
+    function progress(step,label){
+      if(!current())return;
+      mailProgress='확인 중 '+step+'/3';
+      paintMailFilter();
+      tripDelay.textContent='메일 특이사항 '+mailProgress+' · '+label;
+      tripDelay.setAttribute('role','status');
+      tripDelay.classList.remove('mf-trip-delay');
+    }
+    progress(1,'메일과 운송 시트 조회');
+    const next=new Map(),checks=new Map(),errors=[],missing=new Set();
+    let done=0,retry=false;
+    async function fetchPart(sheet){
+      const title=sheet?'운송 시트':'메일';
+      try{
+        const data=await (sheet?workspaceRpc('mm_trip_flags',{p:{op:'board',from,to}},{timeoutMs:8000}):workspaceRpc('mm_mail_flags',{p_input:{op:'board',from,to}},{timeoutMs:8000}));
+        if(!Array.isArray(data?.rows)||data.disabled)throw Object.assign(Error(),{status:data?.disabled?403:502});
+        if(sheet&&(!data.ok||Date.now()-Date.parse(data.ok)>1500000))errors.push('운송 시트 원본 갱신 지연 · 직전 수신 자료');
+        return data;
+      }catch(e){
+        const denied=e.status===401||e.status===403||e.code==='42501'||/로그인.*(만료|변경|해제)|다시 로그인/.test(e.message);
+        if(!denied){
+          missing.add(sheet);retry=retry||!!(e.retryable||!e.status||e.status>=500);
+        }
+        errors.push(title+' '+(denied?'로그인·권한 확인':e.code==='read_timeout'||e.code==='57014'?'응답 시간 초과':navigator.onLine===false?'오프라인':'조회 실패'));
+        return null;
+      }finally{
+        if(++done===1)progress(2,(sheet?'메일':'운송 시트')+' 응답 대기');
       }
-    }catch{failed=true;}
-    if(!mailPanel.isConnected||n!==mailRun||from!==ui.from||to!==ui.to)return;
-    const changed=!failed&&(mailCount===null||mailIndex.size!==next.size||[...next.keys()].some(k=>!mailIndex.has(k)));
-    tripDelay.textContent=tripDelayed?'운송 특이사항 갱신 지연 · 최근 수신 자료를 확인하세요.':'';
+    }
+    const [result,trip]=await Promise.all([fetchPart(false),fetchPart(true)]);
+    if(!current())return;
+    progress(3,'배차 일자·VIN 대조 및 비고 반영');
+    await new Promise(resolve=>setTimeout(resolve,0));
+    if(!current())return;
+    for(const c of result?.checks||[])checks.set(JSON.stringify([c.id,c.day,c.vin]),c);
+    let kept=false;
+    for(const [k,old] of mailIndex){
+      const keep=old.filter(x=>missing.has(!!x.trip));
+      if(keep.length){next.set(k,keep);kept=true}
+    }
+    for(const row of [...(result?.rows||[]),...(trip?.rows||[])]){
+      const k=JSON.stringify([row.id,row.day,row.vin]);
+      if(!next.has(k))next.set(k,[]);
+      next.get(k).push(row);
+    }
+    const changed=mailCount===null||mailIndex.size!==next.size||[...next.keys()].some(k=>!mailIndex.has(k));
+    const failed=errors.length>0;
+    mailActive='';mailProgress='';
+    tripDelay.textContent=errors.join(' / ')+(kept?' · 이전 결과 포함':'');
+    tripDelay.classList.toggle('mf-trip-delay',failed);
     const errorChanged=mailError!==failed;
     mailError=failed;
-    if(!failed){mailIndex=next;mailChecks=checks;}
+    mailIndex=next;mailChecks=checks;
+    if(retry&&force!=='retry'){
+      tripDelay.textContent+=' · 3초 후 자동 재확인';
+      mailRetry=setTimeout(()=>{if(current())checkMail('retry')},3000);
+    }
     for(const box of reviewBoxes)refreshReviewBox(box);
     const rank=r=>mailHeld(r)?0:assessmentFor(r)?.verdict==='review'?1:assessmentFor(r)?.verdict==='normal'?4:mailFor(r).some(t=>t.startsWith('운송 일정 변경'))?2:3;
     const found=period.rows.filter(r=>mailFor(r).length).sort((a,b)=>rank(a)-rank(b)),expanded=mailPanel.querySelector('details[open]');
-    if(!failed)mailCount=found.length;
+    mailCount=failed&&!found.length?null:found.length;
     paintMailFilter();
     if(mailOnly&&(changed||errorChanged))resetView(true);
     const heldCount=found.filter(mailHeld).length;
     mailPanel.classList.toggle('mf-urgent',heldCount>0);
     mailPanel.hidden=!failed&&!found.length;
-    mailPanel.innerHTML=failed?'<button type="button" class="btn btn-sm" data-reload>메일 주의사항 조회 지연 · 다시 확인</button>':
+    mailPanel.innerHTML=(failed?'<button type="button" class="btn btn-sm" data-reload>다시 확인</button>':'')+(
       found.length?'<details '+(expanded?'open':'')+'><summary>'+(heldCount?'보류 '+heldCount+'대 · 자동문자 중지　':'')+'메일 특이사항 '+found.length+'대 · 판단 대기 '+found.filter(r=>!assessmentFor(r)?.verdict).length+'대 · 추가 확인 '+found.filter(r=>assessmentFor(r)?.verdict==='review').length+'대</summary>'+
-       found.map((r,i)=>'<div class="mf-row"><button type="button" class="btn btn-sm" data-jump="'+i+'">'+esc([r.date,r.vin,r.destination].join(' · '))+'</button><div><strong>'+mailStatus(r)+'</strong>'+mailFor(r).map(esc).join('<br>')+'</div></div>').join('')+'</details>':'';
+       found.map((r,i)=>'<div class="mf-row"><button type="button" class="btn btn-sm" data-jump="'+i+'">'+esc([r.date,r.vin,r.destination].join(' · '))+'</button><div><strong>'+mailStatus(r)+'</strong>'+mailFor(r).map(esc).join('<br>')+'</div></div>').join('')+'</details>':'');
     mailPanel.onclick=e=>{const el=e.target.closest('button');if(el?.hasAttribute('data-reload'))checkMail();else if(el?.hasAttribute('data-jump'))openDetail(found[Number(el.dataset.jump)]);};
     const visible=new Map(allRows.map(r=>[String(r.id),r]));
     for(const el of view.querySelectorAll('[data-mail-note]')){
@@ -686,7 +729,7 @@ export default async function renderBoard(view, ctx = {}) {
     overlay=new Map();for(const a of period.assignments)if(a.status==='confirmed')for(const oid of a.orderIds||[])overlay.set(oid,{date:a.date,driverName:a.driverName,vehicleNo:a.vehicleNo,driverId:a.driverId,planId:a.id,formation:a.formation,turn:a.orderTurns?.[oid],totalCount:a.totalCount});
     tripPerformance=summarizePerformance({...state,dispatch:ledger.summary.counted,assignments:period.assignments,transportHistory:[]});
     reviewUnavailable=false;reviewBasis=null;closingFlags=new Map();closingReady=false;closingState='확인 중';
-    mailIndex=new Map();mailChecks=new Map();mailPanel.hidden=true;mailCount=null;mailError=false;checkMail();
+    mailIndex=new Map();mailChecks=new Map();mailPanel.hidden=true;mailCount=null;mailError=false;mailActive='';mailProgress='';++mailRun;checkMail();
     const request=++closingRequest,days=period.rows.map(r=>r.date).filter(validDate).sort();
     if(!days.length){reviewBasis={};closingState='해당 기간 운송 없음';closingReady=true;return;}
     const current=()=>boardRoot.isConnected&&request===closingRequest;
@@ -1041,7 +1084,7 @@ export default async function renderBoard(view, ctx = {}) {
       ui.selectedId = null;
       const waiting=(ui.closing||ui.evidence||ui.assign==='closed')&&!closingReady;
       const waitingReview=ui.assign==='sourceMissing'&&!reviewBasis;
-      $('#tbody').innerHTML=`<tr><td colspan="${ui.cols.size+1}"><div class="empty"><h4>${mailOnly&&mailCount===null?(mailError?'메일 조회 지연 · 상단의 다시 확인을 눌러 주세요.':'메일 특이사항을 대조하는 중입니다…'):mailOnly&&!mailCount?'조회 기간에 메일 특이사항이 연결된 배차가 없습니다.':waitingReview?(reviewUnavailable?'구글시트 원본 대조 실패 · 배차 조회를 다시 눌러 주세요.':'구글시트 원본 대조 중…'):waiting?'마감 상태를 아직 확인하지 못했습니다':'조건에 맞는 배차가 없습니다. 기간과 검색어를 확인하세요.'}</h4><button class="btn btn-primary" id="board-reset">필터 초기화</button> ${ui.q||vinBatch?'<button class="btn" id="board-relax-search">검색어 지우기</button>':''}</div></td></tr>`;
+      $('#tbody').innerHTML=`<tr><td colspan="${ui.cols.size+1}"><div class="empty"><h4>${mailOnly&&mailCount===null?(mailError?'일부 자료 미확인 · 위에서 다시 확인하세요.':'메일 특이사항을 대조하는 중입니다…'):mailOnly&&!mailCount?'조회 기간에 메일 특이사항이 연결된 배차가 없습니다.':waitingReview?(reviewUnavailable?'구글시트 원본 대조 실패 · 배차 조회를 다시 눌러 주세요.':'구글시트 원본 대조 중…'):waiting?'마감 상태를 아직 확인하지 못했습니다':'조건에 맞는 배차가 없습니다. 기간과 검색어를 확인하세요.'}</h4><button class="btn btn-primary" id="board-reset">필터 초기화</button> ${ui.q||vinBatch?'<button class="btn" id="board-relax-search">검색어 지우기</button>':''}</div></td></tr>`;
       $('#board-reset').onclick=()=>{
         mailOnly=false;ui.selected.clear();clearBatch();
         for(const key of ['q','change','assign','region','brand','client','origin','status','closing','evidence'])ui[key]='';
