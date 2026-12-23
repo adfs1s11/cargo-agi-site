@@ -1,3 +1,4 @@
+import {settlementIssue,inferredUnit} from "../core/quantity.js";
 import {weeklyReport} from './weekly-review.js';
 import {partySteps,linkOrderCustomer} from './party-steps.js';
 import {directoryOrder} from '../core/directory-sort.js';
@@ -138,7 +139,7 @@ ${purchase?"":"</details>"} ${admin&&purchase?'<p><a class="btn btn-ghost" href=
    invalidate();if(!purchase){el('overview').hidden=true;panel.querySelector('.nt-more').open=false;}const ticket=version;
    try{msg.textContent='마감 이력 조회 중…';const rows=(await workspaceRpc('tms_billing_history',period())).filter(r=>r.side===side);if(version!==ticket)return;
      msg.textContent='선택한 기간의 확정 내역 '+nf(rows.length)+'건';
-     result.innerHTML=table(['구분','마감 대상','기간 내 운송일','건수','공급가','부가세'],rows.map(r=>[r.side==='sale'?'매출':'매입',r.party_name,r.first_day+' ~ '+r.last_day,nf(r.orders),nf(r.amount),nf(r.vat)]));
+     result.innerHTML=table(['구분','마감 대상','기간 내 운송일','건수','공급가','부가세','마감자','마감 시각 (한국)'],rows.map(r=>[r.side==='sale'?'매출':'매입',r.party_name,r.first_day+' ~ '+r.last_day,nf(r.orders),nf(r.amount),nf(r.vat),r.actor_label||r.actor||'기록 미제공',r.closed_at?new Date(r.closed_at).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'}):'—']));
    }catch(e){if(version===ticket)msg.textContent=e.message;}
  };
  let resume=null;
@@ -196,12 +197,21 @@ ${purchase?"":"</details>"} ${admin&&purchase?'<p><a class="btn btn-ghost" href=
      if(version!==ticket||!panel.isConnected)return;
      if(supabaseReviewBasis().revision!==args.p_revision)throw Error('단가 또는 배차가 변경됐습니다. 다시 조회하세요.');
      const ids=new Set(rows.filter(r=>!r.closed).map(r=>r.id));
-     const calculated=new Map(calculateSettlement(orders.filter(r=>ids.has(r.id)),data.rates,data.settlements,state.assignments,state.products).map(e=>[e.orderId,e]));
+     const candidates=orders.filter(r=>ids.has(r.id)&&inferredUnit(r)).map(r=>r.id);
+     const checked=new Set();
+     for(let offset=0;offset<candidates.length;offset+=200){
+       if(!allowed())return;
+       const verified=await workspaceRpc('mm_quantity_review',{p_ids:candidates.slice(offset,offset+200),p_revision:args.p_revision});
+       if(!allowed())return;
+       for(const id of verified)checked.add(id);
+     }
+     orders=orders.map(r=>({...r,quantityReviewed:checked.has(r.id)}));
+     const calculated=new Map(calculateSettlement(orders.filter(r=>ids.has(r.id)&&!settlementIssue(r)),data.rates,data.settlements,state.assignments,state.products).map(e=>[e.orderId,e]));
      const nt=await ntAccess;
      if(version!==ticket||!panel.isConnected)return;
      if(nt?.error&&nt.error.code!=='42501'&&nt.error.status!==403)throw Error('단가 이력 권한 조회 지연 · 다시 조회하세요.');
      if(nt?.ok)msg.textContent='상품차량 기준표와 과거 마감 단가 대조 중…';
-     const verifyNT=nt?.ok?await nt.tools.applyPrivatePrices(args.p_target,orders,calculated,true,actual):null;
+     const verifyNT=nt?.ok?await nt.tools.applyPrivatePrices(args.p_target,orders.filter(r=>calculated.has(r.id)),calculated,true,actual):null;
      if(version!==ticket||!panel.isConnected)return;
      if(!allowed()||supabaseReviewBasis().revision!==args.p_revision)throw Error('조회 기준이 바뀌었습니다. 다시 조회하세요.');
      const listed=new Set(rows.map(r=>r.id));
@@ -225,8 +235,13 @@ ${purchase?"":"</details>"} ${admin&&purchase?'<p><a class="btn btn-ghost" href=
      });
      const name=target.selectedOptions[0].text;
      msg.textContent=name+' · '+args.p_from+' ~ '+args.p_to+' · '+nf(rows.length)+'건';
-     renderClosingQueue(result,{privateView:!!verifyNT,rows:details,calculated,dispatchById,side,admin,subject:name,from:args.p_from,to:args.p_to,async save(lines,amount,vat){
-       const settlementBasis=await finalBasis(name,side,lines,actual,amount,vat);
+     renderClosingQueue(result,{privateView:!!verifyNT,rows:details,calculated,dispatchById,side,admin,subject:name,from:args.p_from,to:args.p_to,async reviewQuantity(selected,reason){
+        if(!admin||!allowed())throw Error('새로 조회한 뒤 진행하세요.');
+        await workspaceRpc('mm_quantity_review',{p_ids:selected,p_revision:args.p_revision,p_reason:reason});
+        if(allowed())await preview();
+      },async save(lines,amount,vat){
+               if(lines.some(l=>settlementIssue(dispatchById.get(l.id))))throw Error('대수 확인 필요 · 마감 제외');
+        const settlementBasis=await finalBasis(name,side,lines,actual,amount,vat);
        if(!settlementBasis)return;
        if(version!==ticket||!panel.isConnected)return;
        if(supabaseReviewBasis().revision!==args.p_revision)throw Error('원장이 변경됐습니다. 기간 오더를 다시 조회하세요.');

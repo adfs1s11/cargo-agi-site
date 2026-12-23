@@ -1,3 +1,4 @@
+import {unitsOf} from "./quantity.js";
 import {vehicleSafetyBlock} from './vehicle-safety-policy.js';
 import {equipmentStructure,equipmentMatches} from './equipment-policy.js';
 import { norm } from './utils.js';
@@ -31,7 +32,7 @@ export function compatible(order, driver) {
   const allowed = eq?.supportedClasses || [];
   if (order.cargoClass && allowed.length && !allowed.some((v) => norm(v) === norm(order.cargoClass))) return false;
   if (driver.supportedClasses?.length && order.cargoClass && !driver.supportedClasses.some((v) => norm(v) === norm(order.cargoClass))) return false;
-  if (order.weightKg && eq?.maxLoadKg && Number(order.weightKg) * Number(order.count || 1) > Number(eq.maxLoadKg)) return false;
+  if (order.weightKg && eq?.maxLoadKg && Number(order.weightKg) * unitsOf(order) > Number(eq.maxLoadKg)) return false;
   const time = String(order.departTime || '').match(/\b([01]\d|2[0-3]):[0-5]\d\b/)?.[0];
   if (time && driver.availableFrom && driver.availableTo) {
     const from = driver.availableFrom, to = driver.availableTo;

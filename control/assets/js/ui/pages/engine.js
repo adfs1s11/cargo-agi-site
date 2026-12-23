@@ -1,3 +1,4 @@
+import {unitsOf} from "../../core/quantity.js";
 import {historyAnalysisGate} from '../history-analysis-gate.js';
 import { parseWorkbook, FIELD_DEFS, buildTemplateRows } from '../../core/importer.js';
 import { previewHistory, commitHistory } from '../../core/transport-history.js';
@@ -14,7 +15,7 @@ export default function renderEngine(view,{date=state.workdate || todayStr()}={}
   const context = buildContext(date);
   const history = referenceHistory(state.dispatch,state.transportHistory,date,addDays(date,-days));
   const routeCounts=new Map(),classCounts=new Map();
-  for(const raw of history){const r=classifyOrder(raw,state.products),units=Number(r.count||1),route=`${r.origin||'출발지 미입력'} → ${r.destination||'도착지 미입력'}`,kind=r.cargoClass||r.model||'분류 미입력';routeCounts.set(route,(routeCounts.get(route)||0)+units);classCounts.set(kind,(classCounts.get(kind)||0)+units);}
+  for(const raw of history){const r=classifyOrder(raw,state.products),units=unitsOf(r),route=`${r.origin||'출발지 미입력'} → ${r.destination||'도착지 미입력'}`,kind=r.cargoClass||r.model||'분류 미입력';routeCounts.set(route,(routeCounts.get(route)||0)+units);classCounts.set(kind,(classCounts.get(kind)||0)+units);}
   const routes=[...routeCounts].sort((a,b)=>b[1]-a[1]),classes=[...classCounts].sort((a,b)=>b[1]-a[1]);
   const newDrivers = context.drivers.filter((d) => (d.history?.rows || 0) < 60);
   const table = (rows) => `<table class="data"><thead><tr><th>구분</th><th class="num">운송 대수</th></tr></thead><tbody>${rows.slice(0, 15).map(([name, count]) => `<tr><td>${esc(name)}</td><td class="num">${nf(count)}대</td></tr>`).join('') || '<tr><td colspan="2">이력이 없습니다.</td></tr>'}</tbody></table>`;

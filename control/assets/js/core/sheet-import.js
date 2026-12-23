@@ -1,3 +1,4 @@
+import {transportCount,unitsOf} from "./quantity.js";
 import {loadRegionMappings} from './destination-regions-store.js';
 import {createDispatchLedger,assignedDriver,dispatchMemo,providerOnly} from './dispatch-metrics.js';
 import { transportKey } from './dispatch-identity.js';
@@ -145,16 +146,18 @@ export async function reviewSheetRows(batches,{from,to,spreadsheetId:sourceId,ex
         continue;
       }
       if(!row.customer||!row.origin||!row.destination||!row.vin){fail('거래처·출발지·도착지·차대번호 확인 필요');continue;}
-      const originalCount=text(row.count),singleVin=/^(?:[A-Z0-9]{4,30}|[A-HJ-NPR-Z0-9]{17}-(?:[2-9]|[1-9]\d+))$/.test(text(row.vin).replace(/\s/g,'').toUpperCase()) && !!identity({...row,date});
-      const countInferred=!originalCount&&singleVin;
-      const amount=countInferred?'1':originalCount.replaceAll(',','');
-      if(!/^\d+$/.test(amount)||Number(amount)<=0){fail('댓수는 1 이상의 정수로 입력되어야 합니다');continue;}
+      const originalCount=text(row.count);
+      const inferred=!originalCount&&/^(?:[A-Z0-9]{4,30}|[A-HJ-NPR-Z0-9]{17}-(?:[2-9]|[1-9]\d+))$/.test(text(row.vin).replace(/\s/g,'').toUpperCase())&&!!identity({...row,date});
+      const {units,issue}=transportCount(row.count);
+      if(issue&&!inferred){fail(issue);continue;}
+      const amount=inferred?1:units;
+      if(inferred)warnings.push({sheet:batch.title,row:item.rowNumber,reason:'배차 유지 · 원본 대수 공란 · 정산 전 확인 필요',type:'singleVin'});
       let turn=text(row.turn).replaceAll(',','');
       if(turn && (!/^\d+$/.test(turn)||Number(turn)<=0)){row.sourceTurn=turn;warnings.push({sheet:batch.title,row:item.rowNumber,reason:'회전 원문 보존 · 숫자 회전 미적용'});turn='';}
       const arrivalRaw=text(row.arrivalDate);row.sourceArrivalDate=arrivalRaw;row.arrivalDate='';
       if(arrivalRaw){const m=arrivalRaw.match(/^(20\d{2})\s*[-./]\s*(\d{1,2})\s*[-./]\s*(\d{1,2})\.?(?:\s|T|$)/);const short=arrivalRaw.match(/^(\d{1,2})\s*[-./]\s*(\d{1,2})\.?$/);row.arrivalDate=m?m[1]+'-'+m[2].padStart(2,'0')+'-'+m[3].padStart(2,'0'):short?date.slice(0,4)+'-'+short[1].padStart(2,'0')+'-'+short[2].padStart(2,'0'):'';if(!validDate(row.arrivalDate)){fail('도착일자 형식 확인 필요: YYYY-MM-DD');continue;}}
       if(!excelFile&&row.arrivalDate&&row.arrivalDate!==tabWorkdate){fail('도착일과 탭 날짜가 다릅니다 · 일정 확인');continue;}
-      row.sourceWorkdate={raw:originalDate,basis:excelFile&&!dateInferred?'explicit':'dateTab',tabDate:tabWorkdate};row.sourceQuantity={raw:originalCount,basis:countInferred?'singleVin':'explicit'};row.date=date;row.departTime=originalDate.match(/(?:T|\s)([0-2]\d:[0-5]\d)/)?.[1] || '';
+      row.sourceWorkdate={raw:originalDate,basis:excelFile&&!dateInferred?'explicit':'dateTab',tabDate:tabWorkdate};row.sourceQuantity={raw:originalCount,basis:inferred?'singleVin':'explicit'};row.date=date;row.departTime=originalDate.match(/(?:T|\s)([0-2]\d:[0-5]\d)/)?.[1] || '';
       row.count=Number(amount);row.turn=turn?Number(turn):'';row.vehicleNo=normalizePlate(row.vehicleNo);
       row.vin=text(row.vin).toUpperCase(); // Keep short/numeric identifiers exactly; never pad or guess a full VIN.
       if(/[Ee][+-]\d/.test(row.vin)){fail('지수 표기 차대번호는 원문 확인 필요');continue;}
@@ -163,7 +166,6 @@ export async function reviewSheetRows(batches,{from,to,spreadsheetId:sourceId,ex
       if(!identity(row)){fail('유효한 차대번호와 운송 구간 확인 필요');continue;}
       if(excelFile&&/^(지원|미배차|취소|미출고|미정|미입력|없음|확인필요|[?—–-]+)$/i.test(row.vin)){fail('차대번호 대신 상태·메모가 입력되어 있습니다');continue;}
       if(dateInferred)warnings.push({sheet:batch.title,row:item.rowNumber,reason:'일자 탭 날짜 적용 · 출발시간 원문 보존',type:'dateTab'});
-      if(countInferred)warnings.push({sheet:batch.title,row:item.rowNumber,reason:'차대번호 1개인 행의 빈 댓수를 1대로 적용 · 원문 보존',type:'singleVin'});
       const snapshot=canonical(row), fingerprint=await digest(snapshot);
       if(!excelFile && row.status==='normal'){
         const label=text(row.driver).replace(/\s/g,''), contact=text(row.driverPhone).replace(/\s/g,'');
@@ -273,7 +275,7 @@ export function assignmentRefresh(existing,incoming){
   if(!sameSheetTransport(existing,incoming)||existing.manualAssignmentClearedAt&&!restore)return null;
   if(existing.status&&existing.status!=='normal')return null;
   if(existing.updatedAt&&existing.updatedAt!==existing.sourceAssignmentRefreshedAt&&!restore)return null;
-  if(norm(existing.customer)!==norm(incoming.customer)||Number(existing.count||1)!==Number(incoming.count||1))return null;
+  if(norm(existing.customer)!==norm(incoming.customer)||!unitsOf(incoming)||unitsOf(existing)!==unitsOf(incoming))return null;
   const driver=String(incoming.driver||'').trim(),old=String(existing.driver||'').trim();
   const exactSource=fromSameTab(existing,incoming)&&transportKey(existing)===transportKey(incoming)&&!existing.confirmedPlanId&&!existing.manualAssignmentClearedAt;
   const exception=['cancelled','notshipped','support'].includes(incoming.status);

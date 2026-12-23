@@ -1,3 +1,4 @@
+import {unitsOf} from "../core/quantity.js";
 import {matchMany} from '../core/multi-search.js';
 import {mountAgentYard} from './agent-yard.js';
 import {workspaceProfile,supabaseMode} from '../core/supabase-session.js';
@@ -118,7 +119,7 @@ export function renderDriverMobile(view, params) {
               <div class="t-body">
                 <strong data-ui-layout="${(isDone ? 'layout-text-decoration-line-through-622fd5' : '')}">${esc(r.destination || '-')}</strong>
                 <small>${esc(r.customer || '')} · ${esc(r.model || '').slice(0, 26)}</small>
-                <small>${esc(r.vin || '')} · ${nf(num(r.count) || 1)}대 · 회전 ${nf(num(r.turn) || 1)}</small>
+                <small>${esc(r.vin || '')} · ${nf(unitsOf(r))}대 · 회전 ${nf(num(r.turn) || 1)}</small>
                 <div class="row layout-margin-top-5px-41c8c0">
                   ${r.customerPhone ? `<a class="btn btn-xs btn-ghost" href="tel:${esc(r.customerPhone)}">${icon('phone')} 고객</a>` : ''}
                   <a class="btn btn-xs btn-ghost" href="https://map.kakao.com/link/search/${encodeURIComponent(r.destination || '')}" target="_blank" rel="noopener">${icon('pin')} 길찾기</a>

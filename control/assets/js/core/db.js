@@ -200,16 +200,29 @@ export async function estimateStorage() {
   }
 }
 
-export async function exportAll() {
-  const out = { app: 'mm-transport-control', version: 1, exportedAt: new Date().toISOString(), data: {} };
-  for (const name of Object.keys(STORES)) {
-    if(name!=='settings'){out.data[name]=await getAll(name);continue;}
-    const [before,after]=await Promise.all([getAll(name,IDBKeyRange.upperBound('_supabaseStartupV1',true)),getAll(name,IDBKeyRange.lowerBound('_supabaseStartupV1;',false))]);
-    out.data[name]=[...before,...after];
-  }
-  // Rebuildable startup cache is not business data or a recovery request.
-  out.data.settings = out.data.settings.filter(row => row.key !== '_supabaseStartupV1');
-  return out;
+const privateSetting=/^_|token|credential|secret|password|authorization|session|queue|outgoing|pendingwrite|apikey|accesskey|refreshkey|sheetconnection|^google$/i;
+function publicSettings(value){
+ if(Array.isArray(value))return value.map(publicSettings);
+ if(!value||typeof value!=='object')return value;
+ return Object.fromEntries(Object.entries(value).filter(([key])=>!key.startsWith("_")&&!privateSetting.test(key.replace(/[\s_.-]/g,''))&&!['__proto__','constructor','prototype'].includes(key)).map(([key,v])=>[key,publicSettings(v)]));
+}
+function safeRows(name,rows){
+ if(name==='settings')return rows.filter(r=>!privateSetting.test(String(r.key))).map(r=>({...r,value:publicSettings(r.value)}));
+ if(name==='meta')return rows.filter(r=>!/^_(cloud|supabase)|queue|token/i.test(String(r.key)));
+ return rows;
+}
+export function validBackupId(id){
+ return typeof id==='number'?Number.isSafeInteger(id):
+    typeof id==='string'&&id.length>0&&id.length<=500&&id.trim().length>0&&
+    !/[\x00-\x1f\x7f<>"'`]/.test(id)&&!['__proto__','prototype','constructor'].includes(id);
+}
+export async function exportAll(){
+ const db=await openDb(),names=Object.keys(STORES),tx=db.transaction(names,'readonly');
+ const all=await Promise.all(names.map(name=>wrap(tx.objectStore(name).getAll(
+   name==='settings' && DB_NAME.startsWith('mmtc-supabase-') ? IDBKeyRange.only('settings') : undefined
+ ))));
+ const data=Object.fromEntries(names.map((name,i)=>[name,safeRows(name,all[i])]));
+ return {app:'mm-transport-control',version:1,exportedAt:new Date().toISOString(),data};
 }
 
 export async function importAll(payload, { merge = false } = {}) {
@@ -226,11 +239,12 @@ export async function importAll(payload, { merge = false } = {}) {
     if(!Array.isArray(rows))throw Error('백업 자료의 목록 형식을 확인하세요. ('+name+')');
     for(const row of rows){
       const id=row?.[key];
-      if(!(typeof id==='string'&&id.trim()||Number.isFinite(id))||seen.has(id))
+      if(!validBackupId(id)||seen.has(id))
         throw Error('백업에 식별값이 없거나 중복된 항목이 있습니다. ('+name+')');
       seen.add(id);
     }
   }
+  const safe=Object.fromEntries(names.map(n=>[n,safeRows(n,payload.data[n])]));
   const database=await openDb();
   await new Promise((resolve,reject)=>{
     const transaction=database.transaction(names,'readwrite');
@@ -240,8 +254,16 @@ export async function importAll(payload, { merge = false } = {}) {
     try{
       for(const name of names){
         const target=transaction.objectStore(name);
-        if(!merge)target.clear();
-        for(const row of payload.data[name])target.put(row);
+        if(name==='settings'&&DB_NAME.startsWith('mmtc-supabase-')){
+          // Only the shared business setting belongs to the backup. Never clear live recovery records.
+          const pending=target.get('_supabaseOutgoing');
+          pending.onsuccess=()=>{if(pending.result?.value)transaction.abort();};
+          if(!merge)target.delete('settings');
+          for(const row of safe[name])if(row.key==='settings')target.put(row);
+        }else{
+          if(!merge)target.clear();
+          for(const row of safe[name])target.put(row);
+        }
       }
     }catch(error){
       transaction.abort();
@@ -250,6 +272,25 @@ export async function importAll(payload, { merge = false } = {}) {
   });
 }
 
-export async function resetAll() {
-  for (const name of Object.keys(STORES)) await clearStore(name);
+export async function resetAll(backup,defaults){
+  if(DB_NAME!=='mm-transport-control'||!backup?.data||!defaults)throw Error('로컬 초기화 전 백업을 확인하세요.');
+  const database=await openDb(),names=Object.keys(STORES);
+  return new Promise((resolve,reject)=>{
+    const tx=database.transaction(names,'readwrite');
+    let problem=null,left=names.length;
+    tx.oncomplete=resolve;
+    tx.onabort=()=>reject(problem||tx.error||Error('초기화가 취소되었습니다.'));
+    for(const name of names){
+      const store=tx.objectStore(name),request=store.getAll();
+      request.onsuccess=()=>{
+        try{
+          if(JSON.stringify(safeRows(name,request.result))!==JSON.stringify(backup.data[name]))throw Error('백업 후 변경이 있습니다. 다시 백업하세요.');
+          if(--left)return;
+          for(const s of names)tx.objectStore(s).clear();
+          for(const key of ['seeded','publicDemoBootstrap','safetySeeded'])tx.objectStore('meta').put({key,value:defaults[key],at:new Date().toISOString()});
+          tx.objectStore('settings').put({key:'settings',value:defaults.settings});
+        }catch(error){problem=error;tx.abort();}
+      };
+    }
+  });
 }

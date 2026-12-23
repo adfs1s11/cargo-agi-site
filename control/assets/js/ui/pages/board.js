@@ -1,3 +1,5 @@
+import {inferredUnit, countIssue, unitsOf} from "../../core/quantity.js";
+import {selectKeys} from '../selection.js';
 import {boardBrand,boardBrands,boardQueryBrand} from '../../core/board-brand.js';
 import {urgentButton,openUrgent} from '../urgent-sms.js';
 import {mailTags,mailTag} from '../../core/mail-tags.js';
@@ -827,13 +829,12 @@ export default async function renderBoard(view, ctx = {}) {
     if($('#board-trip-details').open)renderTripSummary(visibleTripPerformance);
     const total = rows.length;
     const counted=metrics.counted;
-    const demand = counted.reduce((s, r) => s + (num(r.count) || 1), 0);
+    const demand = metrics.units;
     const assignedRows=metrics.assigned;
-    const assigned = assignedRows.reduce((s, r) => s + (num(r.count) || 1), 0);
+    const assigned = metrics.assignedUnits;
     const unassignedRows=metrics.pending.filter(r=>!queueReason(r));
     const reviewNote=reviewBasis?'':reviewUnavailable?' · 원본 대조 실패, 배차 기록 기준':' · 원본 대조 전';
-    const unassigned = unassignedRows.reduce((s, r) => s + (num(r.count) || 1), 0);
-    const ex = rows.filter((r) => ledger.byId.get(r.id)?.kind==='excluded').length;
+    const unassigned = unassignedRows.reduce((s, r) => s + (unitsOf(r)), 0);
     const coverage = demand ? Math.round((assigned / demand) * 1000) / 10 : 0;
     const box = (label, value, unit, tone, sub) => `<div class="bm ${tone || ''}"><span>${label}</span><b>${value}<small>${unit}</small></b>${sub ? `<em>${sub}</em>` : ''}</div>`;
     $('#dispatch-extra').innerHTML = `
@@ -848,7 +849,7 @@ export default async function renderBoard(view, ctx = {}) {
       ${box('기사 섭외 필요', reviewBasis ? nf(unassigned) : '—', '대', reviewBasis && unassigned ? 'warn' : '', `${reviewBasis ? unassignedRows.length : '—'}건 · 수동 해제 ${nf(metrics.manualPendingUnits)} · 수정 보호 ${nf(metrics.modifiedPendingUnits)}대${reviewNote}`)}
       ${box('별도 확인',reviewBasis ? nf(metrics.pendingUnits-unassigned) : '—','대','','원본·업체·연기 대조'+reviewNote)}
       <div class="bm-progress"><div class="row-between tiny"><span>배차 진행</span><b>${coverage}%</b></div><div class="progress ${coverage >= 95 ? '' : coverage >= 70 ? 'warn' : 'bad'}"><span data-meter="${Math.max(0,Math.min(100,Math.round(Math.min(100, coverage)))) || 0}"></span></div><div class="tiny muted">${nf(assigned)} / ${nf(demand)}대</div></div>`;
-     $('#result-meta').innerHTML = (separateView?'원본 대조 목록 · 누락 및 이전 구간은 유효 대수에서 제외 · ':'')+`<b>${nf(total)}</b>원장 행 · 유효 ${nf(demand)}대 · 배정 미확정 ${nf(metrics.pendingUnits)}대 (사유 없음·기사 섭외 <b class="${unassigned ? 'text-orange' : ''}">${reviewBasis ? nf(unassigned) : '—'}</b>대 · 별도 확인 ${reviewBasis ? nf(metrics.pendingUnits-unassigned) : '—'}대)`;
+     $('#result-meta').innerHTML = (separateView?'원본 대조 목록 · 누락 및 이전 구간은 유효 대수에서 제외 · ':'')+`<b>${nf(total)}</b>원장 행 · 원본 대수 공란·오류 ${nf(rows.filter(r=>inferredUnit(r)||!unitsOf(r)).length)}건 (정산에서 확인) · 유효 ${nf(demand)}대 · 배정 미확정 ${nf(metrics.pendingUnits)}대 (사유 없음·기사 섭외 <b class="${unassigned ? 'text-orange' : ''}">${reviewBasis ? nf(unassigned) : '—'}</b>대 · 별도 확인 ${reviewBasis ? nf(metrics.pendingUnits-unassigned) : '—'}대)`;
   };
 
   let calendarRows, calendarPlans, calendarDrivers, calendarDays=[], monthDays=new Map(), dayUnits=new Map();
@@ -933,7 +934,7 @@ export default async function renderBoard(view, ctx = {}) {
     $('#select-all').onchange = async (e) => {
       if (e.target.checked) {
         if (allRows.length > 300 && !(await confirmBox(`${nf(allRows.length)}건을 모두 선택할까요?`, { title: '전체 선택', ok: '선택' }))) { e.target.checked = false; return; }
-        allRows.forEach((r) => ui.selected.add(r.id));
+        selectKeys(ui.selected,allRows.map(r=>r.id),true);
       } else {
         ui.selected.clear();
       }
@@ -964,7 +965,7 @@ export default async function renderBoard(view, ctx = {}) {
       case 'driver': { const links=fleetLinks.dispatch(r);const marker=!r.driver&&!r.driverId&&!r.manualAssignmentClearedAt&&r.status==='normal'&&(sheetMarkers.get(r.date)?.get(r.id)||(r.sourceAssignmentMarker&&'등록 시 '+r.sourceAssignmentMarker));return `<td title="${esc([r.driver,r.vehicleNo].filter(Boolean).join(' · '))}">${record?.kind==='held'?`<span class="badge amber">자료 확인</span><div class="tiny muted">${esc(record.reason)}</div>`:record?.kind==='excluded'?'<span class="badge gray">집계 제외</span>':record?.kind==='assigned'?`<div class="t-title">${hl(driverDisplayName(r.driver),ui.q)}</div>${carrierAssigned(r)?'<span class="badge blue">업체 의뢰 · 실기사 입력 대기</span>':''}<div class="tiny muted mono">${esc(r.vehicleNo||'-')}</div>${plan?`<span class="badge blue">${plan.formation?'편성 확정':'가배차 확정'}</span>`:''}`:`<span class="badge amber">${esc(reviewBasis?(reviewLabels[queueReason(r)]||'기사 섭외 필요'):'대조 중')}</span>${marker?'<div class="tiny text-amber">'+esc(marker)+' · 실기사 대기</div>':''}${r.manualAssignmentClearedAt?'<div class="tiny text-amber">사용자 배차 해제</div>':''}`}${record?.duplicate?'<div class="tiny text-amber">동일 중복 · 대수 제외</div>':''}<div class="tiny muted">${group?`${group.turn}회전 · 묶음 ${nf(group.units)}대`:'회전·차량 정보 확인'}</div><span data-gm-plan="${esc(r.id)}">${esc(gmPhase(gmBoard[r.id])||(r.gmLoad?'실상차 · 점검 완료':''))}</span>${links.issues.length?`<details class="op-link-check"><summary>현재 명부 대조 ${links.issues.length}건</summary>${links.issues.map(message=>`<div>${esc(message)}</div>`).join('')}<small>과거 배차의 기사·차량을 현재 명부로 자동 변경하지 않습니다.</small></details>`:''}</td>`;
       }
       case 'formation':return `<td>${group?`<b>${group.turn}회전 · 1배차</b><div class="tiny muted">전체 묶음 ${nf(group.units)}대 · ${esc(stopSummary(group.orders))} · ${group.confirmed?'편성 확정':'기록 기준 검토'}</div>${group.utilization==null?'<span class="tiny muted">과거 한도 기록 없음</span>':`<span class="tiny muted">적재 ${group.units}/${group.capacity}대 (${group.utilization}%)</span>`}`:'<span class="badge amber">편성 정보 미확인</span>'}</td>`;
-      case 'count': return `<td class="num"><b>${dispatchUnits(r)?nf(dispatchUnits(r)):(esc(r.count??'')||'미입력')}</b></td>`;
+      case 'count': return `<td class="num"><b>${inferredUnit(r)?'<span class="badge amber" title="배차는 유지하고 정산에서 실제 대수를 확인합니다">VIN · 원본 공란</span>':dispatchUnits(r)?nf(dispatchUnits(r)):'<span class="badge amber">'+esc(countIssue(r))+'</span>'}</b></td>`;
       case 'turn': return `<td class="num">${Number.isInteger(Number(r.turn))&&Number(r.turn)>0?nf(r.turn):'미확인'}</td>`;
       case 'status': return `<td class="sticky-col op-status-cell" data-fixed-column="${k}">${separatedOrder(r,reviewBasis)?(separatedOrder(r,reviewBasis)==='routeChanged'?'변경 전 구간':'원본 누락')+' · 집계 제외':operatingBadges(record,closingFlags.get(r.id),closingReady,closingState,canEdit)}${!['normal','cancelled','notshipped','support',undefined].includes(r.status)?statusBadge(r.status):''}${changeBadges(r)}<span data-mail-id="${esc(r.id)}">${mailBadge(r)}</span><button class="row-detail" type="button" data-order-detail tabindex="-1">배차 상세</button></td>`;
       case 'region': return `<td><span class="tag">${esc(destinationRegion(r))}</span></td>`;
@@ -1180,7 +1181,7 @@ export default async function renderBoard(view, ctx = {}) {
           ${r.gmLoad&&!r.gmLoad.departedAt&&workspaceProfile()?.role==='admin'?'<button type="button" class="btn btn-sm" data-gm-undo="'+esc(r.id)+'" data-request="'+esc(r.gmLoad.request)+'">상차 보고 원복</button>':''}
           ${kv('상품차량 위치',yard.slot(r))}
           ${kv('출발 / 도착', `${esc(r.origin || '-')} → ${esc(r.destination || '-')}`)}
-          ${kv('대수 / 회전', `${dispatchUnits(r)?nf(dispatchUnits(r)):'대수 확인 필요'}${dispatchUnits(r)?'대':''} / ${Number(r.turn)>0?nf(r.turn)+'회전':'회전 미확인'}`)}
+          ${kv('대수 / 회전', `${inferredUnit(r)?'<span class="badge amber" title="배차는 유지하고 정산에서 실제 대수를 확인합니다">VIN · 원본 공란</span>':dispatchUnits(r)?nf(dispatchUnits(r)):'대수 확인 필요'}${!inferredUnit(r)&&dispatchUnits(r)?'대':''} / ${Number(r.turn)>0?nf(r.turn)+'회전':'회전 미확인'}`)}
           ${kv('청구 / 하불', `${r.billed ? `${nf(r.billed)}원` : '-'} / ${r.unpaid ? `${nf(r.unpaid)}원` : '-'}`)}
           ${kv('비고', esc(r.note || '-'))}
           ${['admin','dispatch'].includes(workspaceProfile()?.role)?'<a class="btn btn-sm" href="#/dispatch-advice?'+esc(new URLSearchParams({order:r.id,day:r.date,origin:r.origin||'',destination:r.destination||''}).toString())+'">지정 출발·도착 시각 / 기사 안내</a>':''}
@@ -1212,7 +1213,7 @@ export default async function renderBoard(view, ctx = {}) {
         ${recent.length ? `
         <div class="side-section">
           <div class="side-title">${scoped?'조회 기간 내 최근 배차':'최근 배차'} <span class="tiny muted">${esc(r.driver)}</span></div>
-          ${recent.map((x) => `<button class="side-recent" data-recent="${x.id}"><span>${shortDate(x.date)}</span><b>${esc(x.destination || '-')}</b><em>${nf(num(x.count) || 1)}대</em></button>`).join('')}
+          ${recent.map((x) => `<button class="side-recent" data-recent="${x.id}"><span>${shortDate(x.date)}</span><b>${esc(x.destination || '-')}</b><em>${nf(unitsOf(x))}대</em></button>`).join('')}
         </div>` : ''}
         <div class="side-actions">
           <button class="btn btn-sm btn-primary" id="side-incident">${icon('alert')} 사고·클레임</button>
@@ -1408,7 +1409,7 @@ export default async function renderBoard(view, ctx = {}) {
         <div class="field"><label>배정 기사</label><select class="select" id="ba-driver">${activeDrivers.map((d) => `<option value="${d.id}">${esc(d.name)} · ${esc(d.vehicleNo || '차량 미지정')} · ${esc(d.type || '')}</option>`).join('')}</select></div>
         <div class="grid grid-2 layout-margin-top-10px-df9281">
           ${(() => {
-            const c = candidates.reduce((s, r) => s + (num(r.count) || 1), 0);
+            const c = candidates.reduce((s, r) => s + (unitsOf(r)), 0);
             return `<div class="stat-tile"><span>배정 대수</span><b>${nf(c)}대</b></div><div class="stat-tile"><span>제외</span><b>${nf(rows.length - candidates.length)}건</b></div>`;
           })()}
         </div>`,
@@ -1482,7 +1483,7 @@ export default async function renderBoard(view, ctx = {}) {
   $('#tbody').addEventListener('click', (e) => {
     const check = e.target.closest('[data-check]');
     if (check) {
-      if (check.checked) ui.selected.add(check.dataset.check); else ui.selected.delete(check.dataset.check);
+      selectKeys(ui.selected,[check.dataset.check],check.checked);
       updateSelected();
       return;
     }
@@ -1540,7 +1541,7 @@ export default async function renderBoard(view, ctx = {}) {
     const rows=allRows.filter(eligible);
     if (!rows.length) return toast('현재 필터에 미배차 건이 없습니다.', 'warn');
     if (rows.length > 300 && !(await confirmBox(`미배차 ${nf(rows.length)}건을 모두 선택할까요?`, { title: '미배차 선택', ok: '선택' }))) return;
-    rows.forEach((r) => ui.selected.add(r.id));
+    selectKeys(ui.selected,rows.map(r=>r.id),true);
     syncSelection();
   };
   $('#bulk-clear').onclick = () => { ui.selected.clear(); syncSelection(); };
@@ -1705,7 +1706,7 @@ export default async function renderBoard(view, ctx = {}) {
   }
   view.querySelector('#btn-duplicates')?.addEventListener('click',showDuplicates);
   function archiveReview(from,to,result){
-      openModal({title:'중복 보관·복원 검토',size:'xl',body:`<p>${esc(from)} ~ ${esc(to)} · 원장 ${nf(result.totalRows)}행 · 대수 2 이상 ${nf(result.multipleUnits)}행 · 같은 VIN·운송일·거래처·차종·구간·도착일자 ${nf(result.groups.length)}개 그룹. 빈칸 보완 가능한 중복 ${nf(result.archiveCount)}건 / ${nf(result.archiveUnits)}대 정리 가능. 배정·정산·마감 연결 ${nf(result.protectedGroups)}그룹 / 실제 내용 충돌 ${nf(result.conflictGroups)}그룹 보류.</p><p class="small muted">${!result.archiveCount?'정리 가능한 건이 없어 버튼이 비활성화되어 있습니다. 아래 판정과 연결 여부를 확인하세요. ':''}정보가 더 많은 원본을 유지하고 한쪽에만 있는 차량번호·연락처·코드 등 빈칸을 보완합니다. 양쪽에 서로 다른 값이 있거나 가배차·정산·마감에 연결된 그룹은 보류합니다. 가배차 연결만 남았다면 창을 닫고 전체 배차 취소 후 다시 점검하세요. 정산·마감 자료는 담당자 확인이 필요합니다. 같은 VIN의 다른 구간은 별도 운송으로 유지합니다. 정리한 원본은 보관하며 복원할 수 있습니다.</p><div class="scroll-x layout-max-height-55vh-8b25df"><table class="data"><thead><tr><th>VIN / 구간</th><th>등록 내용 / 원본</th><th>판정</th></tr></thead><tbody>${result.groups.map(g=>`<tr><td>${esc(g.rows[0].vin)}<br>${esc(g.rows[0].origin)} → ${esc(g.rows[0].destination)}</td><td>${g.rows.map(r=>`${esc(r.driver || '미배차')} · ${nf(r.count || 1)}대 · ${esc(r.sourceFile || '-')} / ${esc(r.sheet || r.tab || '')} ${esc(r.rowNumber || '')}행`).join('<br>')}</td><td>${g.protectedGroup?'배정·정산·예외 연결: 보류':g.conflict?'서로 다른 값: 확인 필요':'빈칸 보완 후 정리 가능'}</td></tr>`).join('') || '<tr><td colspan="3">동일 구간 중복이 없습니다.</td></tr>'}</tbody></table></div>`,foot:`<button class="btn btn-ghost" data-close>닫기</button>${result.lastArchive?'<button class="btn btn-ghost" id="dup-restore">최근 정리 복원</button>':''}<button class="btn btn-danger" id="dup-apply" ${result.archiveCount?'':'disabled'}>중복 보관·정리 (빈칸 보완)</button>`,onMount(el,close){
+      openModal({title:'중복 보관·복원 검토',size:'xl',body:`<p>${esc(from)} ~ ${esc(to)} · 원장 ${nf(result.totalRows)}행 · 대수 2 이상 ${nf(result.multipleUnits)}행 · 같은 VIN·운송일·거래처·차종·구간·도착일자 ${nf(result.groups.length)}개 그룹. 빈칸 보완 가능한 중복 ${nf(result.archiveCount)}건 / ${nf(result.archiveUnits)}대 정리 가능. 배정·정산·마감 연결 ${nf(result.protectedGroups)}그룹 / 실제 내용 충돌 ${nf(result.conflictGroups)}그룹 보류.</p><p class="small muted">${!result.archiveCount?'정리 가능한 건이 없어 버튼이 비활성화되어 있습니다. 아래 판정과 연결 여부를 확인하세요. ':''}정보가 더 많은 원본을 유지하고 한쪽에만 있는 차량번호·연락처·코드 등 빈칸을 보완합니다. 양쪽에 서로 다른 값이 있거나 가배차·정산·마감에 연결된 그룹은 보류합니다. 가배차 연결만 남았다면 창을 닫고 전체 배차 취소 후 다시 점검하세요. 정산·마감 자료는 담당자 확인이 필요합니다. 같은 VIN의 다른 구간은 별도 운송으로 유지합니다. 정리한 원본은 보관하며 복원할 수 있습니다.</p><div class="scroll-x layout-max-height-55vh-8b25df"><table class="data"><thead><tr><th>VIN / 구간</th><th>등록 내용 / 원본</th><th>판정</th></tr></thead><tbody>${result.groups.map(g=>`<tr><td>${esc(g.rows[0].vin)}<br>${esc(g.rows[0].origin)} → ${esc(g.rows[0].destination)}</td><td>${g.rows.map(r=>`${esc(r.driver || '미배차')} · ${nf(unitsOf(r))}대 · ${esc(r.sourceFile || '-')} / ${esc(r.sheet || r.tab || '')} ${esc(r.rowNumber || '')}행`).join('<br>')}</td><td>${g.protectedGroup?'배정·정산·예외 연결: 보류':g.conflict?'서로 다른 값: 확인 필요':'빈칸 보완 후 정리 가능'}</td></tr>`).join('') || '<tr><td colspan="3">동일 구간 중복이 없습니다.</td></tr>'}</tbody></table></div>`,foot:`<button class="btn btn-ghost" data-close>닫기</button>${result.lastArchive?'<button class="btn btn-ghost" id="dup-restore">최근 정리 복원</button>':''}<button class="btn btn-danger" id="dup-apply" ${result.archiveCount?'':'disabled'}>중복 보관·정리 (빈칸 보완)</button>`,onMount(el,close){
         el.querySelector('#dup-apply').onclick=async()=>{if(!await confirmBox('같은 운송의 빈칸을 보완하고 중복 원본을 보관 후 집계에서 제외할까요? 서로 다른 값이 있거나 배정·정산에 연결된 건은 유지합니다.',{title:'중복 정리',ok:'보관·정리',danger:true}))return;try{const done=await reviewDuplicates(from,to,true);close();renderBoard(view,ctx);toast(`${nf(done.archiveCount)}건 / ${nf(done.archiveUnits)}대 중복 정리 완료`,'success');}catch(e){toast(e.message,'error');}};
         el.querySelector('#dup-restore')?.addEventListener('click',async()=>{if(!await confirmBox('최근 정리 자료를 복원할까요? 중복 대수가 다시 집계됩니다.'))return;try{await restoreDuplicateArchive(result.lastArchive.key);close();renderBoard(view,ctx);toast('복원 완료','success');}catch(e){toast(e.message,'error');}});
       }});
@@ -1967,7 +1968,7 @@ export default async function renderBoard(view, ctx = {}) {
         <table class="preview-table">
           <thead><tr><th>일자</th><th>거래처</th><th>출발지</th><th>도착지</th><th>차종</th><th>차대번호</th><th>기사</th><th>대수</th><th>상태</th></tr></thead>
           <tbody>
-            ${preview.map((r) => `<tr><td>${esc(r.date)}</td><td>${esc(orderCustomer(r.customer))}</td><td>${esc(r.origin)}</td><td>${esc(r.destination)}</td><td>${esc(r.model).slice(0, 24)}</td><td>${esc(r.vin)}</td><td>${esc(r.driver) || '<span class="muted">미배차</span>'}</td><td>${num(r.count) || 1}</td><td>${statusMeta[r.status]?.label || '정상'}</td></tr>`).join('')}
+            ${preview.map((r) => `<tr><td>${esc(r.date)}</td><td>${esc(orderCustomer(r.customer))}</td><td>${esc(r.origin)}</td><td>${esc(r.destination)}</td><td>${esc(r.model).slice(0, 24)}</td><td>${esc(r.vin)}</td><td>${esc(r.driver) || '<span class="muted">미배차</span>'}</td><td>${unitsOf(r)||esc(countIssue(r))}</td><td>${statusMeta[r.status]?.label || '정상'}</td></tr>`).join('')}
           </tbody>
         </table>
       </div>`;

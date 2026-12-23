@@ -1,3 +1,4 @@
+import {countIssue} from "./quantity.js";
 // Review-only interchange. Never persists or submits financial records.
 export const CLOSING_FIELDS = [
  ['id','자료번호'],['month','마감귀속월'],['date','운송일'],['customer','거래처'],['internal','내부거래처'],['model','상품차종'],['vin','차대번호'],['origin','출발지'],['destination','도착지'],['count','대수'],['sale','매출공급가'],['purchase','매입공급가'],['driver','기사'],['equipment','장비원문'],['driverType','기사구분'],['saleClosed','기존매출마감'],['purchaseClass','매입분류'],['kind','항목유형'],['note','특이사항'],['reason','수정사유']
@@ -18,7 +19,7 @@ export function readClosing(grid,{month='',sheet=''}={}){
   let r=Object.fromEntries(CLOSING_FIELDS.map(([k])=>[k,str(cells[index[k]])]));
   if(legacy){const keys=['id','date','customer','internal','model','vin','origin','destination','count','sale','unused','purchase','driver','equipment','driverType','saleClosed','purchaseClass','jump','note'];r=Object.fromEntries(keys.filter(k=>!['unused','jump'].includes(k)).map(k=>[k,str(cells[keys.indexOf(k)])]));r.month=month;r.kind='';r.reason='';}
   r.date=date(cells[legacy?1:index.date]);
-  const inferred=r.count==='';r.count=inferred?'1':r.count;
+  const inferred=false;
   return [{...r,row:hi+i+2,sheet,inferred,excluded:false,ignoredExtra:cells.some((v,j)=>str(v)&&!used.includes(j)),original:{...r},edits:[]}];
  });
 }
@@ -31,7 +32,7 @@ export function checkClosing(rows){
   if(!/^20\d{2}-\d{2}-\d{2}$/.test(r.date)||isNaN(Date.parse(r.date))||new Date(r.date).toISOString().slice(0,10)!==r.date)issues.push('운송일 확인');
   if(!/^20\d{2}-(0[1-9]|1[0-2])$/.test(r.month))issues.push('마감귀속월 확인');
   if(!r.customer)issues.push('거래처 필요');
-  if(!/^\d+$/.test(r.count)||Number(r.count)<1||!Number.isSafeInteger(Number(r.count)))issues.push('대수는 1 이상의 정수');
+  if(countIssue(r))issues.push(countIssue(r));
   if(!['실제운송','정산전용'].includes(r.kind))issues.push('실제운송/정산전용 선택');
   if(r.kind==='실제운송'&&(!r.origin||!r.destination))issues.push('출발지·도착지 필요');
   if(r.kind==='실제운송'&&!r.vin&&!r.note)issues.push('VIN 없는 운송은 근거 메모 필요');

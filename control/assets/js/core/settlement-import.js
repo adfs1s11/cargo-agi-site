@@ -1,3 +1,4 @@
+import {settlementIssue} from "./quantity.js";
 import { norm } from './utils.js';
 import { money, validateRate, RATE_FIELDS } from './settlement.js';
 
@@ -50,6 +51,7 @@ export function parseSettlementImport(rows, mapping, kind, { month, dispatch = [
         if (!vin) throw Error('차대번호가 필요합니다.');
         const found = dispatch.filter((r) => r.date === date && norm(r.vin) === vin && !['cancelled', 'notshipped', 'support'].includes(r.status) && ['customer', 'driver', 'origin', 'destination'].every((key) => !text(get(key)) || norm(r[key]) === norm(get(key))));
         if (found.length !== 1) throw Error(found.length ? '같은 차대번호 운송건이 여러 개입니다. 출발지·도착지 등을 매핑하세요.' : '일치하는 배차 원장이 없습니다.');
+        if(settlementIssue(found[0]))throw Error(settlementIssue(found[0]));
         if (seenOrders.has(found[0].id)) throw Error('파일에서 같은 운송건이 중복됩니다.');
         const saleAmount = money(get('saleAmount')), purchaseAmount = money(get('purchaseAmount'));
         const saleVat = text(get('saleVat')) ? money(get('saleVat')) : 0, purchaseVat = text(get('purchaseVat')) ? money(get('purchaseVat')) : 0;

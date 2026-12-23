@@ -1,3 +1,4 @@
+import {unitsOf,settlementIssue} from "./quantity.js";
 import * as db from './db.js';
 import { norm, uid } from './utils.js';
 import { classifyOrder } from './dispatch-profile.js';
@@ -30,7 +31,36 @@ function match(rate, row, ignoreDistance = false) {
   return (!bounded(rate.minKm) || Number(row.distanceKm) >= Number(rate.minKm)) && (!bounded(rate.maxKm) || Number(row.distanceKm) <= Number(rate.maxKm));
 }
 const specificity = (r) => RATE_FIELDS.filter((key) => r[key]).length + Number(bounded(r.minKm) || bounded(r.maxKm)) + Number(!!r.from || !!r.to);
+export function koreaDay(now=new Date()){
+  return new Date(now.getTime()+9*3600000).toISOString().slice(0,10);
+}
+export function checkPromotion(from,sourceDate,today=koreaDay()){
+  const valid=d=>/^20\d\d-\d\d-\d\d$/.test(d)&&Number.isFinite(Date.parse(d))&&new Date(d).toISOString().slice(0,10)===d;
+  if(!valid(from)||!valid(sourceDate)||from<today||from<=sourceDate)
+    throw Error('소급 적용 불가 · 미마감 운송의 기존 단가를 보호하기 위해 한국 기준 오늘('+today+')부터 원 운송일 다음 날 이후만 허용합니다.');
+}
+// Keep original order for ties, wildcard customers and cumulative extras.
+export function rateLookup(rates){
+  const index=new Map();
+  rates.forEach((r,i)=>{
+    if(r.active===false)return;
+    const key=JSON.stringify([r.side,r.customer?norm(r.customer):null]);
+    if(!index.has(key))index.set(key,[]);
+    index.get(key).push({r,i});
+  });
+  const cache=new Map();
+  return (row,side)=>{
+    const customer=norm(row.customer),key=JSON.stringify([side,customer,row.date]);
+    if(!cache.has(key)){
+      const get=c=>index.get(JSON.stringify([side,c]))||[];
+      cache.set(key,get(null).concat(get(customer)).sort((a,b)=>a.i-b.i).map(x=>x.r)
+        .filter(r=>!(r.from&&row.date<r.from||r.to&&row.date>r.to)));
+    }
+    return cache.get(key);
+  };
+}
 export function quoteSide(row, rates, side) {
+  if(settlementIssue(row))return {amount:0,vat:0,lines:[],issues:[settlementIssue(row)]};
   const relevant = rates.filter((r) => r.side === side && match(r, row, true));
   const issues = [];
   if (!bounded(row.distanceKm) && relevant.some((r) => bounded(r.minKm) || bounded(r.maxKm) || r.basis === 'km')) issues.push('거리 입력 필요');
@@ -40,27 +70,30 @@ export function quoteSide(row, rates, side) {
   else if (bases[1] && Number(bases[0].priority || 0) === Number(bases[1].priority || 0) && specificity(bases[0]) === specificity(bases[1])) issues.push('기본단가 충돌');
   const selected = issues.length ? [] : [bases[0], ...matches.filter((r) => r.kind === 'extra')];
   const lines = selected.map((r) => {
-    const quantity = r.basis === 'vehicle' ? Number(row.count || 1) : r.basis === 'km' ? Number(row.distanceKm) : 1;
+    const quantity = r.basis === 'vehicle' ? unitsOf(row) : r.basis === 'km' ? Number(row.distanceKm) : 1;
     const amount = Math.round(Number(r.price) * quantity);
     return { rateId: r.id, name: r.name, kind: r.kind, basis: r.basis, quantity, price: Number(r.price), vatPercent: Number(r.vatPercent || 0), conditions: Object.fromEntries(RATE_FIELDS.filter((k) => r[k]).map((k) => [k, r[k]])), from: r.from || '', to: r.to || '', minKm: r.minKm ?? '', maxKm: r.maxKm ?? '', priority: Number(r.priority || 0), amount, vat: Math.round(amount * Number(r.vatPercent || 0) / 100) };
   });
   return { amount: lines.reduce((n, l) => n + l.amount, 0), vat: lines.reduce((n, l) => n + l.vat, 0), lines, issues };
 }
 export function calculateSettlement(dispatch, rates, overrides = [], assignments = [], products = []) {
+  const candidates=rateLookup(rates);
   const edits = new Map(overrides.map((e) => [e.orderId, e]));
   const plans = new Map();
   for (const p of assignments.filter((p) => p.status === 'confirmed')) for (const id of p.orderIds || []) plans.set(id, p);
-  return dispatch.filter((r) => !['cancelled', 'notshipped', 'support'].includes(r.status) && Number(r.count || 1) > 0).map((original) => {
+  return dispatch.filter((r) => !['cancelled', 'notshipped', 'support'].includes(r.status)).map((original) => {
     const edit = edits.get(original.id) || {};
     const plan = plans.get(original.id);
     const activePlan=plan?.date===original.date?plan:null;
     const row = { ...classifyOrder(original, products), driver: activePlan?activePlan.driverName:original.driver,driverId:activePlan?activePlan.driverId:original.driverId };
     row.transportType = row.transportType || row.requiredEquipment || '';
     for (const key of ['distanceKm', 'transportType', 'cargoClass', 'otherCondition']) if (edit[key] !== undefined) row[key] = edit[key];
-    const sale = quoteSide(row, rates, 'sale'), purchase = quoteSide(row, rates, 'purchase');
-    const issues = [];
+    const sale = quoteSide(row, candidates(row,'sale'), 'sale'), purchase = quoteSide(row, candidates(row,'purchase'), 'purchase');
+    const quantityIssue=settlementIssue(row);
+    const issues = quantityIssue?[quantityIssue]:[];
     if (!row.driver || ['취소', '지원', '미출고'].includes(row.driver)) issues.push('기사 미배정');
     for (const [side, quote] of [['sale', sale], ['purchase', purchase]]) {
+      if(quantityIssue)continue;
       if (edit.source === 'import') {
         quote.amount = Number(edit[side + 'Amount']); quote.vat = Number(edit[side + 'Vat'] || 0);
         quote.lines = [{ name: '마감 엑셀 확정금액', amount: quote.amount, vat: quote.vat }]; quote.issues = [];
@@ -81,7 +114,7 @@ export function calculateSettlement(dispatch, rates, overrides = [], assignments
       if (quote.amount < 0 || quote.vat < 0 || !Number.isFinite(quote.amount) || !Number.isFinite(quote.vat)) quote.issues.push('조정 금액 확인 필요');
       issues.push(...quote.issues.map((text) => `${side === 'sale' ? '매출' : '매입'} ${text}`));
     }
-    return { id: `stl_${row.id}`, orderId: row.id, date: row.date, customer: row.customer || '', driver: row.driver || '', driverId:row.driverId||'', brand: row.brand || '', model: row.model || '', origin: row.origin || '', destination: row.destination || '', vin: row.vin || '', count: Number(row.count || 1), distanceKm: row.distanceKm ?? '', transportType: row.transportType || '', cargoClass: row.cargoClass || '', sale, purchase, margin: sale.amount - purchase.amount, issues, note: edit.note || '', taxBasis: 'exclusive', otherCondition: row.otherCondition || '', source: edit.source || 'rates' };
+    return { id: `stl_${row.id}`, orderId: row.id, date: row.date, customer: row.customer || '', driver: row.driver || '', driverId:row.driverId||'', brand: row.brand || '', model: row.model || '', origin: row.origin || '', destination: row.destination || '', vin: row.vin || '', quantityIssue, count: quantityIssue?0:unitsOf(row), distanceKm: row.distanceKm ?? '', transportType: row.transportType || '', cargoClass: row.cargoClass || '', sale, purchase, margin: sale.amount - purchase.amount, issues, note: edit.note || '', taxBasis: 'exclusive', otherCondition: row.otherCondition || '', source: edit.source || 'rates' };
   });
 }
 export function totals(entries) {
@@ -105,7 +138,8 @@ export async function saveDrafts(month, rows, importRecord = null) {
     tx.oncomplete = resolve; tx.onabort = () => reject(problem || tx.error || Error('저장을 취소했습니다.')); tx.onerror = () => reject(tx.error);
   });
 }
-export async function closeMonth(month) {
+export async function closeMonth(month,actor,reason) {
+  if(!actor?.id||actor.role!=='local-admin'||!reason?.trim())throw Error('로컬 마감자와 사유를 확인하세요.');
   const database = await db.openDb();
   return new Promise((resolve, reject) => {
     const names = ['dispatch', 'rates', 'settlements', 'closings', 'assignments', 'products'];
@@ -117,7 +151,7 @@ export async function closeMonth(month) {
       const entries = calculateSettlement(values.dispatch.filter((r) => r.date?.startsWith(month)), values.rates, values.settlements, values.assignments, values.products);
       if (!entries.length) return fail('마감할 운송건이 없습니다.');
       if (entries.some((e) => e.issues.length)) return fail('미배정·미등록 단가·충돌 등 확인 대상이 남아 있습니다.');
-      snapshot = { id: uid('closing'), month, status: 'closed', entries, totals: totals(entries), closedAt: new Date().toISOString(), closedBy: '관리자', taxBasis: 'exclusive', version: values.closings.filter((c) => c.month === month).length + 1 };
+      snapshot = { id: uid('closing'), month, status: 'closed', entries, totals: totals(entries), closedAt: new Date().toISOString(), closedBy: actor.id, closedRole:actor.role, closeReason:reason.trim(), taxBasis: 'exclusive', version: values.closings.filter((c) => c.month === month).length + 1 };
       tx.objectStore('closings').put(snapshot);
     };
     tx.oncomplete = () => resolve(snapshot); tx.onabort = () => reject(failure || tx.error || Error('마감 취소')); tx.onerror = () => reject(tx.error);

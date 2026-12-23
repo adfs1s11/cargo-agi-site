@@ -1,3 +1,4 @@
+import {storedCount,vinLoadingSlot,settlementIssue,inferredUnit} from "./quantity.js";
 import {driverExportFields} from './driver-master.js';
 import {strictHistoryDate} from './history-date.js';
 import {looksLikeKgm} from './kgm-model.js';
@@ -266,7 +267,9 @@ export function parseWorkbook(buffer, fileName, { monthFilter = null, mappingOve
         if (dd > 366) date = tabDate;
       }
       if (monthFilter && date && !date.startsWith(monthFilter)) { skipped++; continue; }
-      const count = strictHistory ? Number(str(get('count')).replace(/,/g,'')) : num(get('count')) || 1;
+      const rawCount = storedCount(get('count'));
+      const implicit = !strictHistory && rawCount==='' && vinLoadingSlot(raw.vin);
+      const count = implicit ? 1 : rawCount;
       const turnRaw=str(get('turn')),turnValue=Number(turnRaw.replace(/,/g,''));
       const turn=turnRaw&&Number.isInteger(turnValue)&&turnValue>0?turnValue:'';
       const turnBasis=turnRaw?(turn?'explicit':'invalid'):'missing';
@@ -291,6 +294,7 @@ export function parseWorkbook(buffer, fileName, { monthFilter = null, mappingOve
         model: raw.model,
         driver,
         count,
+        ...(implicit?{sourceQuantity:{raw:'',basis:'singleVin'}}:{}),
         turn,turnRaw,turnBasis,
         code: raw.code,
         note,
@@ -358,6 +362,8 @@ export function parseWorkbook(buffer, fileName, { monthFilter = null, mappingOve
   if (crossDup) warnings.unshift(`시트 간 중복 ${crossDup}건을 제외했습니다.`);
 
   const usedRows = usedSheets.flatMap((sh) => sh.rows);
+  const unresolved=usedRows.filter(r=>settlementIssue(r)).length;
+  if(unresolved)warnings.unshift('대수 확인 필요 '+unresolved+'건 · VIN 단건 공란은 배차 유지, 확인 전 공급가와 마감에서 제외합니다.');
   const usedDates = [...new Set(usedRows.map((r) => r.date).filter(Boolean))].sort();
   const missingDate = usedRows.filter((r) => !r.date).length;
   const missingDriver = usedRows.filter((r) => !r.driver).length;
@@ -393,7 +399,7 @@ export function toExportRow(r, yardPosition = '') {
   const {person,marker}=driverExportFields(r);
   return [
     r.customer || '', r.date || '', r.origin || '', r.destination || '', r.vin || '', r.color || '',
-    typeof yardPosition==='string'?yardPosition:'', r.model || '', person, num(r.count) || 1, Number.isInteger(Number(r.turn))&&Number(r.turn)>0?Number(r.turn):'', r.code || '',
+    typeof yardPosition==='string'?yardPosition:'', r.model || '', person, inferredUnit(r)?'':storedCount(r.count), Number.isInteger(Number(r.turn))&&Number(r.turn)>0?Number(r.turn):'', r.code || '',
     r.note || '', num(r.billed) || '', num(r.unpaid) || '', r.unloadName || '', r.unloadPhone || '',
     r.customerName || '', r.customerPhone || '', r.vehicleNo || '', person ? r.driverPhone || '' : '', marker,
   ];

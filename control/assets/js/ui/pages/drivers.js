@@ -1,3 +1,5 @@
+import {selectKeys} from '../selection.js';
+import {unitsOf} from "../../core/quantity.js";
 import {dispatchEditor,editOperational} from './dispatch-edit.js';
 import {urgentButton,openUrgent} from '../urgent-sms.js';
 import {directoryOrder} from '../../core/directory-sort.js';
@@ -205,7 +207,7 @@ export default function renderDrivers(view,ctx={}) {
         </div>
         ${eq.length ? `<div class="section"><div class="section-head"><h3>운송차량</h3></div>${eq.map((e) => `<div class="file-card layout-margin-bottom-6px-f85c70"><div class="fi">${icon('truck')}</div><div class="meta"><strong>${esc(e.plateNo)} · ${esc(e.model)}</strong><small>${esc(e.type)} · 적재 ${e.capacity}대 · 보험 ${esc(e.insuranceExpiry || '-')} / 검사 ${esc(e.inspectionExpiry || '-')}</small></div></div>`).join('')}</div>` : ''}
         ${inc.length ? `<div class="section"><div class="section-head"><h3>최근 사고·클레임·손상</h3><span class="hint">${s?.incidents || 0}건</span></div>${inc.map((i) => `<div class="file-card layout-margin-bottom-6px-f85c70"><span class="badge ${i.type === '사고' ? 'red' : i.type==='원인 불명 데미지'?'amber':'blue'}">${esc(incidentTypeLabel(i.type))}</span><div class="meta"><strong>${esc(i.description)}</strong><small>${shortDate(i.date)} · ${esc(gradeLabel(i))} · ${nf(i.cost)}원 · ${i.status==='history'?'과거 이력':i.status === 'closed' ? '완료' : '진행'}${i.report&&i.status!=='history'?' · 보고서 등록':''}${i.incidentReview?.confirmed?' · 감점 확정':''}</small></div></div>`).join('')}</div>` : ''}
-        ${trips.length ? `<div class="section"><div class="section-head"><h3>최근 배차</h3></div>${trips.map((t) => `<div class="row layout-justify-content-space-betwee-0eebd9"><div data-ui-layout="layout-flex-1-286372"><div class="small strong layout-white-space-nowrap-eb7edf">${esc(t.destination || '-')}</div><div class="tiny muted">${shortDate(t.date)} · ${esc(t.customer || '')}</div></div><span class="tag">${nf(num(t.count) || 1)}대</span></div>`).join('')}</div>` : ''}
+        ${trips.length ? `<div class="section"><div class="section-head"><h3>최근 배차</h3></div>${trips.map((t) => `<div class="row layout-justify-content-space-betwee-0eebd9"><div data-ui-layout="layout-flex-1-286372"><div class="small strong layout-white-space-nowrap-eb7edf">${esc(t.destination || '-')}</div><div class="tiny muted">${shortDate(t.date)} · ${esc(t.customer || '')}</div></div><span class="tag">${nf(unitsOf(t))}대</span></div>`).join('')}</div>` : ''}
       `,
       foot: `${canCheckUsage()?'<button class="btn btn-ghost" id="driver-use">시스템 활용 확인</button>':''}<button class="btn btn-ghost" id="d-close">닫기</button><button class="btn btn-ghost" id="d-transport">기간별 운송 현황</button><button class="btn btn-primary" id="d-period-review">실적·정기 평가</button><button class="btn btn-primary" id="d-edit">${icon('edit')} 수정</button>`,
       onMount(el, close) {
@@ -369,7 +371,7 @@ export default function renderDrivers(view,ctx={}) {
       <div class="tiny muted layout-margin-top-8px-43a97f">등록 후 기사 관리에서 연락처·선호 권역을 보완하세요.</div>`,
       foot: `<button class="btn btn-ghost" data-close>취소</button><button class="btn btn-primary" id="auto-ok">선택 등록</button>`,
       onMount(el, close) {
-        el.querySelectorAll('[data-name]').forEach((cb) => cb.onchange = () => { cb.checked ? selected.add(cb.dataset.name) : selected.delete(cb.dataset.name); });
+        el.querySelectorAll('[data-name]').forEach((cb) => cb.onchange = () => { selectKeys(selected,[cb.dataset.name],cb.checked); });
         el.querySelector('#auto-ok').onclick = async () => {
           const n = await registerDriversFromDispatch([...selected]);
           close();

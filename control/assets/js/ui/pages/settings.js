@@ -11,7 +11,7 @@ import {evaluationWeights,metricDefaults,validEvaluationWeights} from '../../cor
 import {METRIC_LABELS,GRADE_RANGES} from '../../core/evaluation.js';
 import { state, saveSettings, clearDemoData, seedDemo, reloadAll, resetEverything } from '../../core/data.js';
 import * as db from '../../core/db.js';
-import { ping, pushAll, pullAll } from '../../core/google.js';
+import {forgetSheetConnection} from '../../core/sheet-connection.js';
 import { photoUsage, cleanupPhotos } from '../../core/photos.js';
 import { pageHead, field, banner, sectionHead } from '../components.js';
 import { renderSidebar, updateStorage } from '../shell.js';
@@ -30,7 +30,7 @@ export default function renderSettings(view, ctx = {}) {
 
   view.innerHTML = `
     ${pageHead('설정 · 연동', '평가·가배차 기준과 데이터 보관 방식을 관리합니다.', `
-      <button class="btn btn-ghost" id="btn-backup">${icon('download')} 전체 백업</button>
+      <button class="btn btn-ghost" id="btn-backup">${icon('download')} 전체 백업</button><span class="hint">연동 인증정보와 전송 대기열 제외 · 복원 후 별도 재연결</span>
       <button class="btn btn-ghost" id="btn-restore">${icon('upload')} 복원</button>`)}
     <div class="tabs" id="tabs">
       ${TABS.map(([k, l]) => `<button data-tab="${k}" class="${k === tab ? 'active' : ''}">${l}</button>`).join('')}
@@ -137,8 +137,13 @@ export default function renderSettings(view, ctx = {}) {
       if(sharedOnlineMode())return;
       if (!(await confirmBox('모든 데이터를 삭제합니다. 되돌릴 수 없습니다. 계속할까요?', { title: '전체 삭제', ok: '삭제', danger: true }))) return;
       if (!(await confirmBox('마지막 확인입니다. 정말 삭제하시겠습니까?', { title: '마지막 확인', ok: '모두 삭제', danger: true }))) return;
-      await resetEverything();
-      location.reload();
+      try{
+        const backup=await db.exportAll();
+        downloadJson(backup,'M&M_초기화전_백업_'+Date.now()+'.json');
+        if(!await confirmBox('백업 파일이 실제로 저장됐는지 확인하세요. 확인한 경우만 초기화하세요.',{title:'복구 파일 확인',ok:'백업 확인 후 초기화',danger:true}))return;
+        await resetEverything(backup);
+        location.reload();
+      }catch(err){toast('초기화 중단 · '+err.message,'error');}
     };
   }
 
@@ -288,82 +293,7 @@ export default function renderSettings(view, ctx = {}) {
   /* ---------------- Google ---------------- */
   function drawGoogle() {
     if(sharedOnlineMode()){body.replaceChildren();mountServerSheetStatus(body);return;}
-    const g = state.settings.google;
-    body.innerHTML = `
-      <div class="split">
-        <div class="card card-pad">
-          <div class="section-head"><h3>Apps Script 웹앱 연동</h3><span class="hint" id="g-status">${g.url ? (g.lastSync ? `최근 동기화 ${timeAgo(g.lastSync)}` : '연결 설정됨') : '미설정'}</span></div>
-          ${field('웹앱 URL', `<input class="input" id="g-url" placeholder="https://script.google.com/macros/s/.../exec" value="${esc(g.url)}">`, { help: 'Apps Script를 배포한 뒤 나오는 /exec 주소' })}
-          <div data-ui-layout="layout-height-12px-7ec489"></div>
-          ${field('인증 토큰', `<input class="input" id="g-token" type="password" placeholder="32자 이상 임의 문자열" value="${esc(g.token)}">`, { help: 'Code.gs의 TOKEN 값과 동일해야 합니다.' })}
-          <div class="tiny muted layout-margin-top-10px-df9281">데이터 변경은 이 기기에 먼저 저장됩니다. 여러 기기와 공유하려면 <b>전체 업로드</b>를 주기적으로 실행하세요.</div>
-          <div class="row layout-margin-top-16px-92c18f">
-            <button class="btn btn-primary" id="g-save">${icon('check')} 저장</button>
-            <button class="btn btn-ghost" id="g-test">${icon('cloud')} 연결 테스트</button>
-            <button class="btn btn-ghost" id="g-push">${icon('upload')} 전체 업로드</button>
-            <button class="btn btn-ghost" id="g-pull">${icon('download')} 전체 다운로드</button>
-          </div>
-          <div id="g-progress" data-ui-layout="layout-margin-top-14px-c53ea1"></div>
-          <div id="g-result" data-ui-layout="layout-margin-top-10px-df9281"></div>
-        </div>
-        <div class="stack">
-          <div class="card card-pad">
-            <h3 data-ui-layout="layout-font-size-13-5px-4ebbe1">설치 순서</h3>
-            <ol class="small muted layout-line-height-1-9-2d7cc1">
-              <li>새 Google 스프레드시트를 만듭니다.</li>
-              <li>확장 프로그램 → Apps Script에 <code>apps-script/Code.gs</code>를 붙여넣습니다.</li>
-              <li>CONFIG의 TOKEN·SPREADSHEET_ID를 채웁니다.</li>
-              <li>배포 → 웹앱 (실행: 나, 액세스: 모든 사용자) 후 /exec URL 복사.</li>
-              <li>위 URL·토큰을 입력하고 연결 테스트 → 전체 업로드.</li>
-            </ol>
-            <button class="btn btn-sm btn-ghost" id="g-guide" data-ui-layout="layout-margin-top-10px-df9281">${icon('file')} 설치 안내 보기</button>
-          </div>
-          <div class="insight warn">${icon('warning')}<div>웹앱을 <b>모든 사용자</b>로 배포하면 URL과 토큰을 아는 사람이 접근할 수 있습니다. 토큰을 길게 만들고 외부 공유를 피하세요.</div></div>
-        </div>
-      </div>`;
-
-    const saveCfg = async () => saveSettings({ google: { url: $('#g-url').value.trim(), token: $('#g-token').value.trim() } });
-    $('#g-save').onclick = async () => { await saveCfg(); toast('연동 설정을 저장했습니다.', 'success'); };
-    $('#g-test').onclick = async () => {
-      await saveCfg();
-      const box = $('#g-result');
-      box.innerHTML = '<span class="small muted">연결 확인 중…</span>';
-      try {
-        const data = await ping();
-        box.innerHTML = `<div class="insight">${icon('check')}<div><b>연결 성공</b> · ${esc(data.spreadsheetTitle || '')} · 시트 ${nf(data.tabCount || 0)}개</div></div>`;
-      } catch (err) {
-        box.innerHTML = `<div class="insight warn">${icon('warning')}<div>연결 실패: ${esc(err.message)}</div></div>`;
-      }
-    };
-    const runSync = async (fn, label) => {
-      await saveCfg();
-      const prog = $('#g-progress');
-      prog.innerHTML = `<div class="row-between small"><span>${label}</span><span id="g-pct">0%</span></div><div class="progress layout-margin-top-5px-2ed8be"><span id="g-bar" data-ui-layout="layout-width-0--5225e5"></span></div>`;
-      try {
-        const res = await fn((r, text) => {
-          const pct = Math.round(r * 100);
-          $('#g-bar').style.width = `${pct}%`;
-          $('#g-pct').textContent = `${pct}%`;
-          prog.querySelector('.row-between span').textContent = text;
-        });
-        prog.innerHTML = `<div class="insight">${icon('check')}<div><b>${label} 완료</b><br>${Object.entries(res).map(([k, v]) => `${k}: ${v.pushed ?? v.pulled ?? 0}`).join(' · ')}</div></div>`;
-        draw();
-      } catch (err) {
-        prog.innerHTML = `<div class="insight warn">${icon('warning')}<div>실패: ${esc(err.message)}</div></div>`;
-      }
-    };
-    $('#g-push').onclick = () => runSync(pushAll, '전체 업로드');
-    $('#g-pull').onclick = () => runSync(pullAll, '전체 다운로드');
-    $('#g-guide').onclick = openGuide;
-  }
-
-  function openGuide() {
-    openModal({
-      title: 'Google Sheets 연동 설치',
-      sub: '기존 전체 원장 연동용 관리자 안내',
-      body: '<p>새로 설치할 때는 회사 관리자가 보관한 <code>apps-script/Code.gs</code>를 사용하세요. 기존 연결은 이 화면에서 테스트할 수 있습니다.</p><p>일상적인 배차 불러오기는 대시보드의 <b>구글시트 배정 갱신</b>을 사용하세요.</p>',
-      foot: '<button class="btn btn-ghost" data-close>닫기</button>',
-    });
+    body.innerHTML='<div class="insight">구형 공용 쓰기 연결은 중단했습니다. 배차판에서 읽기 전용 시트 연결을 이용하세요.</div>';
   }
 
   /* ---------------- 저장공간 ---------------- */
@@ -490,10 +420,22 @@ export default function renderSettings(view, ctx = {}) {
           await ensureWorkspaceStores(NORMAL_STORES);
           await ensureReferenceHistory();
         }
+        if(sharedOnlineMode())await confirmSupabaseSaved();
         await db.importAll(payload, { merge: false });
+        try{forgetSheetConnection();}catch{toast("시트 연결 설정을 직접 해제해 주세요.", "error");}
         await reloadAll();
-        toast('복원했습니다. 화면을 새로고침합니다.', 'success');
-        setTimeout(() => location.reload(), 700);
+        if(sharedOnlineMode()){
+          try{
+            await confirmSupabaseSaved();
+          }catch(error){
+            const failed=document.createElement('p');
+            failed.setAttribute('role','alert');failed.className='insight';
+            failed.textContent='복원 자료는 이 PC에 있습니다. 서버 저장 미완료 · 창을 닫거나 다시 복원하지 마세요. 연결 후 상단 저장 다시 확인을 누르세요. '+error.message;
+            view.prepend(failed);return;
+          }
+        }
+        toast('복원 완료 · 필요한 연동은 다시 연결하세요.', 'success');
+        location.reload();
       } catch (err) {
         toast(`복원 실패: ${err.message}`, 'error');
       }

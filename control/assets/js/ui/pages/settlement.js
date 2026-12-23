@@ -1,7 +1,10 @@
+import {koreaDay, checkPromotion, calculateSettlement, totals, loadSettlementData, validateRate, RATE_FIELDS, saveDrafts, closeMonth, reopenMonth, money} from "../../core/settlement.js";
+import {workspaceRpc} from "../../core/supabase-session.js";
+import {accountName,isAuthenticated} from "../../core/auth.js";
 import {listOrder} from '../column-order.js';
 import {matchMany} from '../../core/multi-search.js';
 import {showDayWork,mayReadDayWork} from '../day-work.js';
-import {ensureWorkspaceStores} from '../../core/supabase-cloud.js';
+import {confirmSupabaseSaved,ensureWorkspaceStores} from '../../core/supabase-cloud.js';
 import {renderPartyClosing} from '../party-closing.js';
 import {workspaceProfile,supabaseMode} from '../../core/supabase-session.js';
 import renderFinanceReview from './finance-review.js';
@@ -12,7 +15,6 @@ import { state } from '../../core/data.js';
 import * as db from '../../core/db.js';
 import { esc, nf, todayStr, uid, toast, openModal, confirmBox, exportXlsx } from '../../core/utils.js';
 import { pageHead, kpi, field } from '../components.js';
-import { calculateSettlement, totals, loadSettlementData, validateRate, RATE_FIELDS, saveDrafts, closeMonth, reopenMonth, money } from '../../core/settlement.js';
 import { IMPORT_FIELDS, RATE_IMPORT_KEYS, RESULT_IMPORT_KEYS, guessMapping, parseSettlementImport } from '../../core/settlement-import.js';
 import {closingContactAccess} from '../../core/closing-contacts.js';
 import {renderClosingContacts} from '../closing-contacts.js';
@@ -52,6 +54,22 @@ export default function renderSettlement(view, {rateSide = '', closingSide = ''}
   async function draw() {
     const version=++drawVersion,exportButton=view.querySelector('#st-export');
     exportButton.disabled=true;
+    const onlineHistory=tab==='history'&&supabaseMode();
+    if(onlineHistory){
+      view.querySelectorAll('[data-st-tab]').forEach(b=>b.classList.toggle('active',b.dataset.stTab===tab));
+      view.querySelector('#st-status').hidden=true;exportButton.hidden=true;
+      body.innerHTML='<p role="status">선택한 월의 마감 이력 조회 중…</p>';
+      const start=month+'-01',end=new Date(Date.parse(start)+32*86400000);
+      end.setUTCDate(0);
+      try{
+        const rows=await workspaceRpc('tms_billing_history',{p_from:start,p_to:end.toISOString().slice(0,10)});
+        if(version!==drawVersion||!body.isConnected)return;
+        const list=rows.filter(r=>!rateSide||r.side===rateSide);
+        body.innerHTML='<h3>'+esc(month)+' '+esc(SIDE[rateSide]||'전체')+' 마감 이력 · '+nf(list.length)+'건</h3>'+
+          (list.length?'<div class="scroll-x"><table class="data"><thead><tr><th>구분</th><th>대상</th><th>운송일</th><th>건수</th><th>공급가</th><th>마감자</th><th>마감 시각 (한국)</th></tr></thead><tbody>'+list.map(r=>'<tr><td>'+esc(SIDE[r.side])+'</td><td>'+esc(r.party_name)+'</td><td>'+esc(r.first_day)+' ~ '+esc(r.last_day)+'</td><td>'+nf(r.orders)+'</td><td>'+nf(r.amount)+'</td><td>'+esc(r.actor_label||r.actor||'기록 미제공')+'</td><td>'+esc(new Date(r.closed_at).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'}))+'</td></tr>').join('')+'</tbody></table></div>':'<p>해당 운송월의 확정 이력이 없습니다. 다른 월을 선택해 보세요.</p>');
+      }catch(err){if(version===drawVersion)body.textContent='마감 이력 조회 실패 · '+err.message;}
+      return;
+    }
     if(!rateOnly())await ensureSettlement();
     if(version!==drawVersion||!body.isConnected)return;
     let loaded;
@@ -84,10 +102,10 @@ export default function renderSettlement(view, {rateSide = '', closingSide = ''}
     const t = totals(entries), closed = activeClosing();
     const filtered = entries.filter((e) => !q || matchMany([e.customer, e.driver, e.vin, e.destination, ...e.issues].join(' ').toLowerCase(), q.toLowerCase()));
     const pages = Math.max(1, Math.ceil(filtered.length / 100)); page = Math.min(page, pages - 1);
-    body.innerHTML = `<div class="grid grid-4">${kpi({ label: '매출 공급가', value: nf(t.sale), unit: '원', foot: `부가세 ${nf(t.saleVat)}원` })}${kpi({ label: '매입 공급가', value: nf(t.purchase), unit: '원', foot: `부가세 ${nf(t.purchaseVat)}원` })}${kpi({ label: '매출 - 매입', value: nf(t.margin), unit: '원', foot: '공급가 기준 차액' })}${kpi({ label: '확인 필요', value: nf(t.unresolved), unit: '건', tone: t.unresolved ? 'warn' : 'good', foot: `${nf(entries.length)}건 · ${nf(t.count)}대` })}</div>
+    body.innerHTML = `${!closed&&entries.some(e=>e.quantityIssue)?'<p class="insight">대수 확인 필요 '+nf(entries.filter(e=>e.quantityIssue).length)+'건 · 공급가 및 마감 제외</p>':''}<div class="grid grid-4">${kpi({ label: '매출 공급가', value: nf(t.sale), unit: '원', foot: `부가세 ${nf(t.saleVat)}원` })}${kpi({ label: '매입 공급가', value: nf(t.purchase), unit: '원', foot: `부가세 ${nf(t.purchaseVat)}원` })}${kpi({ label: '매출 - 매입', value: nf(t.margin), unit: '원', foot: '공급가 기준 차액' })}${kpi({ label: '확인 필요', value: nf(t.unresolved), unit: '건', tone: t.unresolved ? 'warn' : 'good', foot: `${nf(entries.length)}건 · ${nf(t.count)}대` })}</div>
       <div class="insight layout-margin-16px-0-8e48ce">단가 조건은 빈칸이면 전체 적용, 입력 시 정확히 일치해야 적용됩니다. 기본요금은 우선순위·조건 구체성 순으로 1개를 선택하고, 일치하는 추가요금은 모두 합산합니다. ${closed ? '마감된 금액은 원장·단가를 바꿔도 변하지 않습니다.' : '미등록·충돌 건의 표시금액은 잠정값이며 마감할 수 없습니다.'}</div>
       <div class="row-between layout-margin-16px-0-1059cd"><input class="input" id="st-search" data-ui-layout="layout-max-width-340px-75c592" placeholder="거래처·기사·VIN·확인 사유 검색" value="${esc(q)}"><div class="row layout-gap-8px-491198"><button class="btn btn-ghost" id="st-refresh">단가 재계산</button>${closed ? '<button class="btn btn-ghost" id="st-reopen">마감 해제</button>' : supabaseMode()?'':'<button class="btn btn-primary" id="st-close">월 마감 확정</button>'}</div></div>
-      <div class="card scroll-x"><table class="data settlement-table"><thead><tr><th>운송일 / VIN</th><th>거래처 / 기사</th><th>구간 / 차종</th><th>매출 공급가</th><th>매입 공급가</th><th>차액</th><th>확인</th><th></th></tr></thead><tbody>${columnOrder.rows(filtered,e=>[e.date+' '+e.vin,e.customer+' '+e.driver,e.origin+' '+e.destination,e.sale.amount,e.purchase.amount,e.margin,e.issues.length?'확인 필요':'정상']).slice(page * 100, page * 100 + 100).map((e) => `<tr><td>${esc(e.date)}<div class="tiny muted">${esc(e.vin || '-')}</div></td><td>${esc(e.customer)}<div class="small muted">${esc(e.driver || '미배정')}</div></td><td>${esc(e.origin)} → ${esc(e.destination)}<div class="tiny muted">${esc(e.brand)} ${esc(e.model)} · ${e.count}대 ${e.distanceKm !== '' ? `· ${esc(e.distanceKm)}km` : ''}</div></td><td class="num">${nf(e.sale.amount)}<div class="tiny muted">VAT ${nf(e.sale.vat)}</div></td><td class="num">${nf(e.purchase.amount)}<div class="tiny muted">VAT ${nf(e.purchase.vat)}</div></td><td class="num">${nf(e.margin)}</td><td><span class="badge ${e.issues.length ? 'amber' : 'green'}">${e.issues.length ? '확인 필요' : e.source === 'import' ? '엑셀 금액' : '적용 완료'}</span><div class="tiny muted">${esc(e.issues.join(' · '))}</div></td><td><button class="btn btn-sm btn-ghost" data-st-edit="${esc(e.orderId)}">근거·수정</button></td></tr>`).join('') || '<tr><td colspan="8" class="table-empty">해당 월의 배차 운송건이 없습니다.</td></tr>'}</tbody></table></div>
+      <div class="card scroll-x"><table class="data settlement-table"><thead><tr><th>운송일 / VIN</th><th>거래처 / 기사</th><th>구간 / 차종</th><th>매출 공급가</th><th>매입 공급가</th><th>차액</th><th>확인</th><th></th></tr></thead><tbody>${columnOrder.rows(filtered,e=>[e.date+' '+e.vin,e.customer+' '+e.driver,e.origin+' '+e.destination,e.sale.amount,e.purchase.amount,e.margin,e.issues.length?'확인 필요':'정상']).slice(page * 100, page * 100 + 100).map((e) => `<tr><td>${esc(e.date)}<div class="tiny muted">${esc(e.vin || '-')}</div></td><td>${esc(e.customer)}<div class="small muted">${esc(e.driver || '미배정')}</div></td><td>${esc(e.origin)} → ${esc(e.destination)}<div class="tiny muted">${esc(e.brand)} ${esc(e.model)} · ${e.quantityIssue?esc(e.quantityIssue):esc(e.count)+"대"} ${e.distanceKm !== '' ? `· ${esc(e.distanceKm)}km` : ''}</div></td><td class="num">${nf(e.sale.amount)}<div class="tiny muted">VAT ${nf(e.sale.vat)}</div></td><td class="num">${nf(e.purchase.amount)}<div class="tiny muted">VAT ${nf(e.purchase.vat)}</div></td><td class="num">${nf(e.margin)}</td><td><span class="badge ${e.issues.length ? 'amber' : 'green'}">${e.issues.length ? '확인 필요' : e.source === 'import' ? '엑셀 금액' : '적용 완료'}</span><div class="tiny muted">${esc(e.issues.join(' · '))}</div></td><td><button class="btn btn-sm btn-ghost" data-st-edit="${esc(e.orderId)}">근거·수정</button></td></tr>`).join('') || '<tr><td colspan="8" class="table-empty">해당 월의 배차 운송건이 없습니다.</td></tr>'}</tbody></table></div>
       <div class="table-foot"><span>${nf(filtered.length)}건 · ${page + 1}/${pages}페이지</span><div class="row"><button class="btn btn-sm btn-ghost" id="st-prev" ${page === 0 ? 'disabled' : ''}>이전</button><button class="btn btn-sm btn-ghost" id="st-next" ${page >= pages - 1 ? 'disabled' : ''}>다음</button></div></div>`;
     columnOrder.bind(body.querySelector('.settlement-table'),()=>{page=0;drawLedger();});
   body.querySelector('#st-search').onchange = (e) => { q = e.target.value; page = 0; drawLedger(); };
@@ -96,7 +114,10 @@ export default function renderSettlement(view, {rateSide = '', closingSide = ''}
     body.querySelectorAll('[data-st-edit]').forEach((b) => b.onclick = () => editEntry(entries.find((e) => e.orderId === b.dataset.stEdit)));
     body.querySelector('#st-close')?.addEventListener('click', run(async () => {
       if (!await confirmBox(`${month} 정산 ${entries.length}건을 마감할까요? 확인 대상은 모두 해소되어야 합니다.`, { title: '월 마감', ok: '마감 확정' })) return;
-      await closeMonth(month); toast('월 마감을 확정했습니다.', 'success'); await draw();
+      if(supabaseMode()||!isAuthenticated())throw Error('로컬 관리자 로그인이 필요합니다.');
+      const reason=window.prompt('월 마감 근거를 입력하세요.');
+      if(!reason?.trim())return;
+      await closeMonth(month,{id:accountName(),role:'local-admin'},reason); toast('월 마감을 확정했습니다.', 'success'); await draw();
     }));
     body.querySelector('#st-reopen')?.addEventListener('click', () => reopen(activeClosing()));
   }
@@ -137,7 +158,7 @@ export default function renderSettlement(view, {rateSide = '', closingSide = ''}
     body.querySelectorAll('[data-promote]').forEach(b => b.onclick = () => {
       const e=entries.find(e=>e.orderId===b.dataset.promote), side=b.dataset.side;
       const date=new Date(e.date+'T00:00:00Z'); date.setUTCMonth(date.getUTCMonth()+1,1);
-      const proposal={ side, kind:'base', basis:'trip', price:e[side].amount, vatPercent:e[side].amount ? e[side].vat/e[side].amount*100 : 0, priority:0, active:true, name:'기타 정산 검토 기준', from:date.toISOString().slice(0,10), sourceDate:e.date, sourceOrderId:e.orderId, approvedBy:'관리자', approvedAt:new Date().toISOString(), ...Object.fromEntries(RATE_FIELDS.map(k=>[k,e[k] || ''])) };
+      const proposal={ side, kind:'base', basis:'trip', price:e[side].amount, vatPercent:e[side].amount ? e[side].vat/e[side].amount*100 : 0, priority:0, active:true, name:'기타 정산 검토 기준', from:[date.toISOString().slice(0,10),koreaDay()].sort().at(-1), sourceDate:e.date, sourceOrderId:e.orderId, ...Object.fromEntries(RATE_FIELDS.map(k=>[k,e[k] || ''])) };
       editRate(null, proposal);
     });
   }
@@ -156,13 +177,25 @@ export default function renderSettlement(view, {rateSide = '', closingSide = ''}
     openModal({ title: existing ? '단가 수정' : '단가 등록', sub: '조건은 정확히 일치할 때 적용됩니다. 빈 조건은 전체 대상입니다.', size: 'wide',
       body: `<div class="form-grid">${field('매출 / 매입', select('side', r.side, SIDE))}${field('요금 구분', select('kind', r.kind, { base: '기본요금', extra: '추가요금 (누적)' }))}${field('단가명', input('name', r.name))}${field('과금 기준', select('basis', r.basis, BASIS))}${field('단가 (원 · 부가세 별도)', input('price', r.price, 'number'))}${field('부가세율 (%)', input('vatPercent', r.vatPercent, 'number'))}${RATE_FIELDS.map((k) => field(labels[k], input(k, r[k]))).join('')}${field('최소거리 km', input('minKm', r.minKm, 'number'))}${field('최대거리 km', input('maxKm', r.maxKm, 'number'))}${field('적용 시작일', input('from', r.from, 'date'))}${field('적용 종료일', input('to', r.to, 'date'))}${field('우선순위 (큰 값 우선)', input('priority', r.priority, 'number'))}${field('상태', select('active', String(r.active !== false), { true: '사용', false: '중지' }))}</div>`,
       foot: '<button class="btn btn-ghost" data-close>취소</button><button class="btn btn-primary" id="st-save-rate">단가 저장</button>',
-      onMount(el, close) { el.querySelector('#st-save-rate').onclick = run(async () => {
+      onMount(el, close) {
+        if(r.sourceOrderId){
+          el.querySelector('#st-from').min=koreaDay();
+          el.querySelector('.form-grid').insertAdjacentHTML('beforeend',field('단가화 사유 · 소급 불가 (한국 기준 오늘부터, 원 운송일 이후)',input('approval-reason','')));
+        }
+        el.querySelector('#st-save-rate').onclick = run(async () => {
         const fields = ['side', 'kind', 'name', 'basis', 'price', 'vatPercent', ...RATE_FIELDS, 'minKm', 'maxKm', 'from', 'to', 'priority'];
         const rate = validateRate(Object.fromEntries(fields.map((key) => [key, el.querySelector(`#st-${key}`).value.trim()])));
         if (proposal && (rate.kind !== 'base' || rate.basis !== 'trip' || !RATE_FIELDS.some(k=>rate[k]))) throw Error('기타 최종금액 기준화는 조건이 있는 건당 기본요금으로 등록하세요.');
-        if (proposal && (!rate.from || rate.from <= proposal.sourceDate)) throw Error('기준화 단가는 원 운송일 이후부터 적용해야 합니다.');
+        if(r.sourceOrderId){
+          checkPromotion(rate.from,r.sourceDate);
+          const reason=el.querySelector('#st-approval-reason').value.trim();
+          if(!reason||reason.length>300)throw Error('단가화 사유를 1~300자로 입력하세요.');
+          if(!isAuthenticated()||supabaseMode()&&workspaceProfile()?.role!=='admin')throw Error('단가화는 관리자만 가능합니다.');
+          Object.assign(rate,{approvalReason:reason,approvedBy:workspaceProfile()?.id||accountName(),approvedRole:workspaceProfile()?.role||'local-admin',approvedAt:new Date().toISOString()});
+        }
         if (!rate.name.trim()) throw Error('단가명을 입력하세요.');
         await db.put('rates', { ...r, ...rate, id: r.id || uid('rate'), active: el.querySelector('#st-active').value === 'true', updatedAt: new Date().toISOString() });
+        if(supabaseMode())await confirmSupabaseSaved();
         close(); toast('단가를 저장했습니다. 미마감 운송건에 반영됩니다.', 'success'); await draw();
       }); },
     });
@@ -171,7 +204,7 @@ export default function renderSettlement(view, {rateSide = '', closingSide = ''}
     openModal({ title: `${month} 마감 해제`, sub: '기존 마감본은 이력으로 보관됩니다. 재마감 시 새 버전으로 저장됩니다.', body: field('해제 사유', input('reopen-reason')), foot: '<button class="btn btn-ghost" data-close>취소</button><button class="btn btn-primary" id="st-do-reopen">마감 해제</button>', onMount(el, close) { el.querySelector('#st-do-reopen').onclick = run(async () => { await reopenMonth(closing.id, el.querySelector('#st-reopen-reason').value); close(); toast('마감을 해제했습니다.', 'success'); await draw(); }); } });
   }
   function drawHistory() {
-    body.innerHTML = `<div class="card scroll-x"><table class="data"><thead><tr><th>정산 월 / 버전</th><th>상태</th><th>마감 시각</th><th>매출 / 매입 공급가</th><th>해제 사유</th><th></th></tr></thead><tbody>${data.closings.slice().sort((a, b) => b.closedAt.localeCompare(a.closedAt)).map((c) => `<tr><td>${esc(c.month)} · v${c.version}</td><td>${c.status === 'closed' ? '마감 완료' : '해제됨'}</td><td>${esc(new Date(c.closedAt).toLocaleString('ko-KR'))}</td><td>${nf(c.totals.sale)} / ${nf(c.totals.purchase)}원</td><td>${esc(c.reopenReason || '-')}</td><td><button class="btn btn-sm btn-ghost" data-closing-export="${esc(c.id)}">마감본 내려받기</button></td></tr>`).join('') || '<tr><td colspan="6" class="table-empty">마감 이력이 없습니다.</td></tr>'}</tbody></table></div>`;
+    body.innerHTML = `<div class="card scroll-x"><table class="data"><thead><tr><th>정산 월 / 버전</th><th>상태</th><th>마감자</th><th>마감 시각</th><th>매출 / 매입 공급가</th><th>해제 사유</th><th></th></tr></thead><tbody>${data.closings.slice().sort((a, b) => b.closedAt.localeCompare(a.closedAt)).map((c) => `<tr><td>${esc(c.month)} · v${c.version}</td><td>${c.status === 'closed' ? '마감 완료' : '해제됨'}</td><td>${esc(c.closedBy==='관리자'?'기존 기록 · 관리자':c.closedBy||'미기록')}</td><td>${esc(new Date(c.closedAt).toLocaleString('ko-KR'))}</td><td>${nf(c.totals.sale)} / ${nf(c.totals.purchase)}원</td><td>${esc(c.reopenReason || '-')}</td><td><button class="btn btn-sm btn-ghost" data-closing-export="${esc(c.id)}">마감본 내려받기</button></td></tr>`).join('') || '<tr><td colspan="7" class="table-empty">마감 이력이 없습니다.</td></tr>'}</tbody></table></div>`;
     body.querySelectorAll('[data-closing-export]').forEach((b) => b.onclick = () => { const c = data.closings.find((r) => r.id === b.dataset.closingExport); exportEntries(c.entries, `${c.month}_v${c.version}`); });
   }
   function exportEntries(list, label = month) {

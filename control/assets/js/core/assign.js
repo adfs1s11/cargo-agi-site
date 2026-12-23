@@ -1,3 +1,4 @@
+import {unitsOf} from "./quantity.js";
 import {assignedDriver,carrierAssigned} from './dispatch-metrics.js';
 import {directoryDrivers,primaryDriverId} from './driver-directory.js';
 import {performanceResolver} from './transport-performance.js';
@@ -36,7 +37,7 @@ export function buildContext(date, { historyDays = null, includeAssigned = false
     const name = resolveName(r.driver);
     if (!name) continue;
     const s = ensure(name);
-    const c = num(r.count) || 1;
+    const c = unitsOf(r);
     s.rows += c;
     const reg = r.region || regionOf(r.destination);
     s.regions.set(reg, (s.regions.get(reg) || 0) + c);
@@ -88,7 +89,7 @@ export function buildContext(date, { historyDays = null, includeAssigned = false
   for (const driver of drivers) driver.peers = drivers.filter((peer) => peer.id !== driver.id && peer.history?.rows).map((peer) => ({ name: peer.name, history: peer.history, similarity: driverSimilarity(driver, peer) })).filter((p) => p.similarity >= 0.65).sort((a, b) => b.similarity - a.similarity).slice(0, 3);
 
   const reserved=new Set(reservedPlans.flatMap(p=>p.orderIds||[]));
-  const orders = todayRows.filter((r) => !excludedIds.has(r.id) && statusOk(r) && !carrierAssigned(r) && (includeAssigned ? true : (!assignedDriver(r) && !lockedIds.has(r.id)&&!reserved.has(r.id))));
+  const orders = todayRows.filter((r) => unitsOf(r)>0 && !excludedIds.has(r.id) && statusOk(r) && !carrierAssigned(r) && (includeAssigned ? true : (!assignedDriver(r) && !lockedIds.has(r.id)&&!reserved.has(r.id))));
   return { date, drivers, orders, loads, stats, gradeMap, todayRows, includeAssigned, lockedIds, confirmedCount: confirmed.reduce((n, a) => n + (a.totalCount || 0), 0) };
 }
 
@@ -109,6 +110,7 @@ function share(map, key) {
 }
 
 export function scoreCandidates(order, ctx, { excludeNames = [] } = {}) {
+  if(!unitsOf(order))return [];
   order = classifyOrder(order, state.products);
   const cfg = state.settings.assign;
   const reg = order.region || regionOf(order.destination);
@@ -121,9 +123,9 @@ export function scoreCandidates(order, ctx, { excludeNames = [] } = {}) {
     const remaining = d.policy.capacity*d.policy.maxTurns - d.load;
     const turn=allocateTurn(d.booked,order,d.policy);
     if (turn===null) continue;
-    if (remaining < (num(order.count) || 1)) continue;
+    if (remaining < (unitsOf(order))) continue;
     if (d.equipment && d.equipment.status === 'maintenance') continue;
-    if (d.equipment && (num(d.equipment.capacity) || 5) < (num(order.count) || 1)) continue;
+    if (d.equipment && (num(d.equipment.capacity) || 5) < (unitsOf(order))) continue;
 
     const h = d.history;
     const regionShare = h ? share(h.regions, reg) : 0;
@@ -216,7 +218,7 @@ export function autoAssign(date, { includeAssigned = false, pinned = {}, exclude
     const allocated={...order,turn};
     plan.orders.push(allocated); driver.booked.push(allocated);
     plan.reasons.add('수동 지정');
-    driver.load += num(order.count) || 1;
+    driver.load += unitsOf(order);
     usedOrderIds.add(order.id);
   }
 
@@ -226,7 +228,7 @@ export function autoAssign(date, { includeAssigned = false, pinned = {}, exclude
     .sort((a, b) => b.diff - a.diff);
 
   for (const { order } of pending) {
-    const cands = scoreCandidates(order, ctx).filter((c) => c.remaining >= (num(order.count) || 1));
+    const cands = scoreCandidates(order, ctx).filter((c) => c.remaining >= (unitsOf(order)));
     if (!cands.length) {
       const reason = ctx.drivers.length ? '상차·회전 한도 또는 기존 회전 확인 필요' : '등록된 기사 없음';
       unassigned.push({ order, reason, candidates: 0 });
@@ -238,13 +240,13 @@ export function autoAssign(date, { includeAssigned = false, pinned = {}, exclude
     plan.orders.push(allocated); best.driver.booked.push(allocated);
     plan.scoreSum += best.score;
     best.reasons.slice(0, 2).forEach((r) => plan.reasons.add(r));
-    best.driver.load += num(order.count) || 1;
+    best.driver.load += unitsOf(order);
     usedOrderIds.add(order.id);
   }
 
   const plans = [...assignments.values()].filter((p) => p.orders.length).map((p) => {
     const regions = [...new Set(p.orders.map((o) => o.region || regionOf(o.destination)))];
-    const totalCount = p.orders.reduce((s, o) => s + (num(o.count) || 1), 0);
+    const totalCount = p.orders.reduce((s, o) => s + (unitsOf(o)), 0);
     const totalTurns = rotationLoad(p.orders).usedTurns;
     return {
       id: `plan_${p.driver.id || norm(p.driver.name)}`,
@@ -268,7 +270,7 @@ export function autoAssign(date, { includeAssigned = false, pinned = {}, exclude
 
   const assignedCount = plans.reduce((s, p) => s + p.totalCount, 0);
   const lockedCount = ctx.includeAssigned ? 0 : (ctx.confirmedCount || 0);
-  const demand = ctx.orders.reduce((s, o) => s + (num(o.count) || 1), 0) + lockedCount;
+  const demand = ctx.orders.reduce((s, o) => s + (unitsOf(o)), 0) + lockedCount;
   return {
     date,
     plans,
@@ -318,7 +320,7 @@ export function reassignOrder(result, orderId, driverName) {
   plan.orderIds = plan.orders.map((o) => o.id);
   for (const p of result.plans) {
     p.regions = [...new Set(p.orders.map((o) => o.region || regionOf(o.destination)))];
-    p.totalCount = p.orders.reduce((s, o) => s + (num(o.count) || 1), 0);
+    p.totalCount = p.orders.reduce((s, o) => s + (unitsOf(o)), 0);
     p.totalTurns = rotationLoad(p.orders).usedTurns;
     p.orderTurns=Object.fromEntries(p.orders.map(o=>[o.id,o.turn]));
     const drv = result.context.drivers.find((d) => d.name === p.driverName);
@@ -341,7 +343,7 @@ export function bestForOrder(result, orderId, excludeNames = []) {
   const order = result.plans.flatMap((p) => p.orders).find((r) => r.id === orderId);
   if (!order) return [];
   const owner = result.plans.find((p) => p.orderIds.includes(orderId));
-  const drivers = result.context.drivers.map((d) => ({ ...d, booked:d.booked.filter(o=>o.id!==orderId), load: d.load - (owner?.driverName === d.name ? (num(order.count) || 1) : 0) }));
+  const drivers = result.context.drivers.map((d) => ({ ...d, booked:d.booked.filter(o=>o.id!==orderId), load: d.load - (owner?.driverName === d.name ? (unitsOf(order)) : 0) }));
   return scoreCandidates(order, { ...result.context, drivers }, { excludeNames });
 }
 
@@ -356,7 +358,7 @@ export function planExportRows(plans) {
   const rows = [headers];
   for (const p of plans) {
     for (const o of p.orders) {
-      rows.push([o.date, p.driverName, p.vehicleNo, p.grade, o.region || regionOf(o.destination), num(o.count) || 1, num(o.turn) || 1, o.customer, o.destination, o.vin, `추천 ${Math.round(p.confidence * 100)}%`]);
+      rows.push([o.date, p.driverName, p.vehicleNo, p.grade, o.region || regionOf(o.destination), unitsOf(o), num(o.turn) || 1, o.customer, o.destination, o.vin, `추천 ${Math.round(p.confidence * 100)}%`]);
     }
   }
   return rows;

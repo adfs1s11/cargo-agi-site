@@ -1,3 +1,4 @@
+import {unitsOf} from "./quantity.js";
 import * as db from './db.js';
 import {reloadAll,invalidateDispatch} from './data.js';
 import {duplicateGroups} from './dispatch-identity.js';
@@ -22,7 +23,7 @@ export async function reviewDuplicates(from,to,apply=false){
  const closed=new Set(v.closings.filter(c=>c.status==='closed').map(c=>c.month));
  const groups=duplicateGroups(v.dispatch,from,to).map(input=>{const group=planDuplicateGroup(input);const protectedGroup=group.rows.some(r=>linked.has(r.id)||settled.has(r.id)||closed.has(r.date.slice(0,7))||!['normal',undefined,''].includes(r.status));return {...group,protectedGroup,canArchive:!protectedGroup&&!group.conflict};});
  const archived=groups.filter(g=>g.canArchive).flatMap(g=>g.rows.slice(1));
- result={protectedGroups:groups.filter(g=>g.protectedGroup).length,conflictGroups:groups.filter(g=>!g.protectedGroup&&g.conflict).length,totalRows:v.dispatch.filter(r=>r.date>=from&&r.date<=to).length,multipleUnits:v.dispatch.filter(r=>r.date>=from&&r.date<=to&&Number(r.count)>1).length,groups,archiveCount:archived.length,archiveUnits:archived.reduce((n,r)=>n+Number(r.count||1),0),lastArchive:v.meta.filter(m=>m.key.startsWith('duplicateArchive:')&&!m.restoredAt).sort((a,b)=>b.at.localeCompare(a.at))[0]};
+ result={protectedGroups:groups.filter(g=>g.protectedGroup).length,conflictGroups:groups.filter(g=>!g.protectedGroup&&g.conflict).length,totalRows:v.dispatch.filter(r=>r.date>=from&&r.date<=to).length,multipleUnits:v.dispatch.filter(r=>r.date>=from&&r.date<=to&&Number(r.count)>1).length,groups,archiveCount:archived.length,archiveUnits:archived.reduce((n,r)=>n+unitsOf(r),0),lastArchive:v.meta.filter(m=>m.key.startsWith('duplicateArchive:')&&!m.restoredAt).sort((a,b)=>b.at.localeCompare(a.at))[0]};
  if(apply&&archived.length){const at=new Date().toISOString();const keepers=groups.filter(g=>g.canArchive).map(g=>({before:g.rows[0],after:g.keeper}));tx.objectStore('meta').put({key:'duplicateArchive:'+at,at,from,to,rows:archived,keepers,reason:'동일 일자·VIN·구간 중복: 빈칸 보완 후 원본 보관'});for(const k of keepers)tx.objectStore('dispatch').put(k.after);for(const r of archived)tx.objectStore('dispatch').delete(r.id);}
  }catch(e){failure=e;tx.abort();}};
  tx.oncomplete=()=>resolve(result);tx.onabort=()=>reject(failure||tx.error||Error('중복 점검 실패'));tx.onerror=()=>reject(tx.error);

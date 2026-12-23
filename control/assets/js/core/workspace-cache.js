@@ -31,6 +31,15 @@ export async function installWorkspaceCache(records,{expected=null,stores=Object
        const google=current.settings.find(r=>r.key==='settings')?.value?.google;
        if(row||google)target.put({key:'settings',value:{...row?.value,...(google?{google}:{})}});
        else target.delete('settings');
+      }else if(expected&&stores.includes(store)){
+       const key=db.STORES[store].keyPath;
+       const previous=new Map(current[store].map(row=>[row[key],row]));
+       for(const row of records[store]||[]){
+        const id=row[key],old=previous.get(id);
+        if(!old||canonical(old)!==canonical(row))target.put(row);
+        previous.delete(id);
+       }
+       for(const id of previous.keys())target.delete(id);
       }else{target.clear();for(const row of records[store]||[])target.put(row);}
      }
      const settings=tx.objectStore('settings');

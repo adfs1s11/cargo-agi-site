@@ -1,3 +1,4 @@
+import {unitsOf} from "../../core/quantity.js";
 import {directoryDrivers} from '../../core/driver-directory.js';
 import {loadDispatchReview,needsReviewBeforeAssignment} from '../../core/dispatch-review.js';
 import {ensureReferenceHistory,referenceHistoryReady} from '../../core/supabase-cloud.js';
@@ -21,8 +22,8 @@ export default function renderAssign(view,{date=state.workdate || todayStr()}={}
   const overlay = plannedOverlay(date);
   const reserved = new Set(assignmentsOn(date).filter(p=>p.status==='draft').flatMap(p=>p.orderIds||[]));
   const unassigned = counted.filter((r) => !hasDriver(r) && !overlay.has(r.id) && !reserved.has(r.id));
-  const total = counted.reduce((s, r) => s + (num(r.count) || 1), 0);
-  const assigned = counted.filter(hasDriver).reduce((s, r) => s + (num(r.count) || 1), 0);
+  const total = counted.reduce((s, r) => s + (unitsOf(r)), 0);
+  const assigned = counted.filter(hasDriver).reduce((s, r) => s + (unitsOf(r)), 0);
 
 
   view.innerHTML = `
@@ -59,7 +60,7 @@ export default function renderAssign(view,{date=state.workdate || todayStr()}={}
           </div>
         </div>
         <div class="row layout-gap-6px-3f0497">
-          <span class="pill"><span class="dot" data-ui-layout="${(unassigned.length ? 'layout-background-var---amber--d8c44d' : 'layout-background-var---green--2eeb30')}"></span>초안 없는 미배차 ${nf(unassigned.reduce((n, r) => n + (num(r.count) || 1), 0))}대</span>
+          <span class="pill"><span class="dot" data-ui-layout="${(unassigned.length ? 'layout-background-var---amber--d8c44d' : 'layout-background-var---green--2eeb30')}"></span>초안 없는 미배차 ${nf(unassigned.reduce((n, r) => n + (unitsOf(r)), 0))}대</span>
           <span class="pill">기사 ${nf(directoryDrivers(state.drivers).filter((d) => d.status === 'active').length)}명</span>
         </div>
       </div>
@@ -83,7 +84,7 @@ export default function renderAssign(view,{date=state.workdate || todayStr()}={}
     </div>
   `;
 
-  const plannedUnits = counted.filter((r) => !hasDriver(r) && overlay.has(r.id)).reduce((n, r) => n + (num(r.count) || 1), 0);
+  const plannedUnits = counted.filter((r) => !hasDriver(r) && overlay.has(r.id)).reduce((n, r) => n + (unitsOf(r)), 0);
   const plannedDrivers = new Set(assignmentsOn(date).filter((a) => a.status === 'confirmed').map((a) => a.driverName));
   const summaryEl = $('#as-summary');
   const plansEl = $('#as-plans');
@@ -190,7 +191,7 @@ export default function renderAssign(view,{date=state.workdate || todayStr()}={}
               <strong>${esc(o.destination || '-')}</strong>
               <small>${esc(o.customer || '')} · ${esc(o.model || '').slice(0, 28)}</small>
             </span>
-            <span class="badge gray">${nf(num(o.count) || 1)}대 · ${nf(o.turn)}회전</span>
+            <span class="badge gray">${nf(unitsOf(o))}대 · ${nf(o.turn)}회전</span>
             <span class="tiny muted">${esc(shortDate(o.date))}</span>
           </button>`).join('')}
       </div>
@@ -204,7 +205,7 @@ export default function renderAssign(view,{date=state.workdate || todayStr()}={}
     if (!cached.unassigned.length) { unEl.innerHTML = ''; return; }
     unEl.innerHTML = `<div class="unassigned">
       <h4>${icon('warning')} 배정하지 못한 건 ${cached.unassigned.length}건</h4>
-      <ul>${cached.unassigned.slice(0, 8).map((u) => `<li><span>${esc(u.order.destination || u.order.customer)}</span><span class="badge gray">${nf(num(u.order.count) || 1)}대</span><span class="why">${esc(u.reason)}</span></li>`).join('')}</ul>
+      <ul>${cached.unassigned.slice(0, 8).map((u) => `<li><span>${esc(u.order.destination || u.order.customer)}</span><span class="badge gray">${nf(unitsOf(u.order))}대</span><span class="why">${esc(u.reason)}</span></li>`).join('')}</ul>
       ${cached.unassigned.length > 8 ? `<div class="tiny muted layout-margin-top-6px-301647">외 ${cached.unassigned.length - 8}건</div>` : ''}
     </div>`;
   };
@@ -254,7 +255,7 @@ export default function renderAssign(view,{date=state.workdate || todayStr()}={}
     const list = cands;
     const { close } = openModal({
       title: '담당 기사 변경',
-      sub: `${order.customer} · ${order.destination} · ${num(order.count) || 1}대`,
+      sub: `${order.customer} · ${order.destination} · ${unitsOf(order)}대`,
       size: 'wide',
       body: `<div class="stack layout-gap-7px-0b797e">
         ${list.map((c) => `

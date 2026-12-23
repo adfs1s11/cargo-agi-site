@@ -1,3 +1,5 @@
+import {selectKeys} from './selection.js';
+import {settlementIssue,inferredUnit,unitsOf} from "../core/quantity.js";
 import {listOrder} from './column-order.js';
 import {esc,nf,exportXlsx,confirmBox} from '../core/utils.js';
 
@@ -6,6 +8,8 @@ const filters={customer:'오더 거래처',model:'차종',driver:'기사'};
 const limit=80;
 function classify(row,entry,original,side){
   if(row.closed)return {status:'closed',amount:row.closed_amount,vat:row.closed_vat,reason:'기마감'};
+  const issue=settlementIssue(original);
+  if(issue)return {status:'hold',quantityIssue:true,canCheck:inferredUnit(original)&&unitsOf(original)===1&&!!original.vin,blocked:true,amount:null,vat:null,reason:issue};
   if(row.dispatchReview&&side==='purchase')return {status:'hold',blocked:true,reason:row.dispatchReview};
   const quote=entry?.[side];
   if(side==='sale'&&quote?.match?.original){
@@ -25,16 +29,17 @@ function classify(row,entry,original,side){
   return {blocked:!!row.dispatchReview,info,status:reasons.length?'hold':'ready',amount:quote.issues.length?null:quote.amount,vat:quote.issues.length?null:quote.vat,
     missingRate:quote.issues.includes('기본단가 없음'),reason:reasons.join(' · ')||(info?.contract?quote.nt:quote.nt?'구간 승인단가 · '+quote.nt:'단가표 적용'),source:quote.nt?'review':'rate',rateIds};
 }
-export function renderClosingQueue(host,{privateView=false,rows,calculated,dispatchById,side,admin,save,subject,from,to}){
+export function renderClosingQueue(host,{privateView=false,rows,calculated,dispatchById,side,admin,save,reviewQuantity,subject,from,to}){
   const items=rows.map(row=>({...row,...classify(row,calculated.get(row.id),dispatchById.get(row.id),side)}));
   const selected=new Set();
   const labels=privateView?{open:'미마감',draft:'입력안',diff:'단가 확인',ready:'마감 가능',hold:'별도 확인',closed:'마감 완료'}:states;
   const purchase=side==='purchase';
-  const selectable=row=>purchase?row.status!=='closed':admin&&row.status==='ready';
+  const selectable=row=>row.quantityIssue?false:purchase?row.status!=='closed':admin&&row.status==='ready';
   let stage=side==='purchase'?'all':'open',page=0,locked=false,visible=[],filtered=[];
   const label=side==='sale'?'매출':'매입';
   const option=v=>'<option value="'+esc(v)+'">'+esc(v)+'</option>';
-  host.innerHTML=(privateView?'<details class="nt-filters"><summary>거래처 · 차종 · 기사 필터</summary>':'')+'<div class="form-grid">'+Object.entries(filters).map(([key,title])=>{
+  const heldCount=items.filter(r=>r.quantityIssue).length;
+  host.innerHTML=(heldCount?'<p class="insight" role="status">대수 확인 필요 '+nf(heldCount)+'건 · 공급가와 마감 제외. 원본 공란은 실제 1대인 경우에만 확인하고, 나머지는 원배차를 수정하세요.</p>'+(admin&&reviewQuantity?'<button type="button" class="btn" data-qty-approve>선택한 VIN별 1대 확인</button>':''):'')+(privateView?'<details class="nt-filters"><summary>거래처 · 차종 · 기사 필터</summary>':'')+'<div class="form-grid">'+Object.entries(filters).map(([key,title])=>{
     const values=[...new Set(items.map(r=>r[key]).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ko'));
     return '<label>'+title+'<select class="select" data-filter="'+key+'"><option value="">전체</option>'+values.map(option).join('')+'</select></label>';
   }).join('')+'</div>'+(privateView?'</details>':'')+'<div class="tabs" data-stages></div><p><button type="button" class="btn" data-list-export>조회 목록 엑셀</button> '+
@@ -107,7 +112,7 @@ export function renderClosingQueue(host,{privateView=false,rows,calculated,dispa
       const draft=new URLSearchParams({newRate:'1'});
       for(const key of ['customer','origin','destination','model'])draft.set(key,dispatchById.get(r.id)?.[key]||r[key]||'');
       const rateLink=r.missingRate&&!privateView?'<a class="btn btn-sm" href="#/'+(purchase?'purchase':'sale')+'-rates?'+esc(draft.toString())+'">단가 없음 · 등록</a>':'';
-      const pick=selectable(r)?'<label class="check"><input type="checkbox" aria-label="'+esc((r.vin||r.id)+' 선택')+'" data-pick="'+i+'" '+(selected.has(i)?'checked':'')+'> 선택</label>':purchase?'마감 완료':'';
+      const pick=admin&&reviewQuantity&&r.canCheck?'<label><input type="checkbox" data-qty-row="'+i+'"> 1대 확인</label>':selectable(r)?'<label class="check"><input type="checkbox" aria-label="'+esc((r.vin||r.id)+' 선택')+'" data-pick="'+i+'" '+(selected.has(i)?'checked':'')+'> 선택</label>':r.quantityIssue?'대수 확인 필요':purchase?'마감 완료':'';
       const pair=(a,b)=>esc(a||'—')+'<div class="small muted">'+esc(b||'—')+'</div>';
       return '<tr><td>'+pick+'</td><td>'+pair(r.day,r.vin)+'</td><td>'+pair(r.customer,r.driver)+'</td><td>'+pair(r.model,privateView?(dispatchById.get(r.id)?.origin||'—')+' → '+(r.destination||'—'):r.destination)+'</td><td>'+(privateView?pair((dispatchById.get(r.id)?.count??'—')+'대',unit(r)==null?'—':nf(unit(r))+'원')+'</td><td>':'')+pair(r.amount==null?'—':nf(r.amount),r.vat==null?'—':nf(r.vat))+'</td><td><span class="badge '+(r.status==='closed'?'green':r.status==='hold'?'amber':'blue')+'">'+(r.info?.draft?'입력안':states[r.status])+'</span> '+rateLink+' '+esc(r.reason)+proof(r)+(admin&&r.status==='hold'&&!r.blocked?' <button class="btn btn-sm" data-review="'+i+'">금액·사유 검토</button>':'')+'</td></tr>';
     }).join('')+(visible.length?'':'<tr><td colspan="6">해당 조건의 운송 건이 없습니다.</td></tr>')+'</tbody></table></div>';
@@ -131,10 +136,23 @@ export function renderClosingQueue(host,{privateView=false,rows,calculated,dispa
   for(const [key,step] of [['prev',-1],['next',1]])el(key).onclick=()=>{page+=step;if(!purchase)selected.clear();draw();};
   el('orders').onchange=e=>{
     if(e.target.hasAttribute('data-all')){
-      for(const i of visible)if(selectable(items[i])){if(e.target.checked)selected.add(i);else selected.delete(i);} draw();
+      selectKeys(selected,[...visible].filter(i=>selectable(items[i])),e.target.checked); draw();
     }else if(e.target.hasAttribute('data-pick')){
-      const i=Number(e.target.dataset.pick);if(e.target.checked)selected.add(i);else selected.delete(i);totals();
+      const i=Number(e.target.dataset.pick);selectKeys(selected,[i],e.target.checked);totals();
     }
+  };
+  const quantityButton=host.querySelector('[data-qty-approve]');
+  if(quantityButton)quantityButton.onclick=async()=>{
+    if(locked)return;
+    const picks=[...el('orders').querySelectorAll('[data-qty-row]:checked')].map(box=>items[Number(box.dataset.qtyRow)]);
+    if(!picks.length){el('notice').textContent='현재 페이지에서 실제 대수를 확인한 VIN만 선택하세요.';return;}
+    const reason=window.prompt('선택한 '+picks.length+'건을 각각 1대로 확인합니다. 매출·매입에 함께 적용됩니다. 확인 근거를 입력하세요. (마감 확정은 별도)');
+    if(reason===null)return;
+    if(reason.trim().length<2||reason.trim().length>300){el('notice').textContent='확인 근거는 2~300자로 입력하세요.';return;}
+    locked=true;host.inert=true;
+    try{await reviewQuantity(picks.map(r=>r.id),reason.trim());}
+    catch(error){el('notice').textContent='대수 확인 실패 · '+error.message;}
+    finally{locked=false;host.inert=false;}
   };
   el('orders').onclick=e=>{
     const button=e.target.closest('[data-review]');if(!button||locked)return;

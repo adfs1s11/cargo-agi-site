@@ -1,3 +1,4 @@
+import {safeIncidentImage} from "../../core/incident-image.js";
 import {mailInbox} from '../mail-claims.js';
 import {matchMany} from '../../core/multi-search.js';
 import {picker,bindIncidentLinks} from '../incident-links.js';
@@ -324,7 +325,7 @@ export default function renderIncidents(view) {
         </div>
         ${i.gradeBasis?`<p class="small muted">등급 근거 · ${esc(i.gradeBasis)}</p>`:''}${reviewPanel(i,driver)}
         ${i.report?`<h3>사고보고서</h3>${reportFields.map(([key,label])=>`<div class="kv"><span>${label}</span><b>${esc(historyReport(i)[key]||'미기재').replaceAll('\n','<br>')}</b></div>`).join('')}`:''}
-        ${photos.length ? `<div class="section"><div class="section-head"><h3>첨부 사진</h3><span class="hint">${photos.length}장</span></div><div data-ui-layout="layout-display-grid-258d1d">${photos.map((p) => p.unavailable ? '<span>사진을 열지 못했습니다. 다시 조회하세요.</span>' : `<img src="${esc(p.dataUrl)}" data-photo="${esc(p.id)}" data-ui-layout="layout-width-100--3ff765">`).join('')}</div></div>` : ''}
+        ${photos.length ? `<div class="section"><div class="section-head"><h3>첨부 사진</h3><span class="hint">${photos.length}장</span></div><div data-ui-layout="layout-display-grid-258d1d">${photos.map((p) => (p.unavailable||!safeIncidentImage(p.dataUrl)) ? '<span>사진을 열지 못했습니다. 다시 조회하세요.</span>' : `<img src="${esc(p.dataUrl)}" data-photo="${esc(p.id)}" data-ui-layout="layout-width-100--3ff765">`).join('')}</div></div>` : ''}
       `,
       foot: `
         ${i.status==='history'?'':i.status !== 'closed' ? `<button class="btn btn-ghost" id="st-processing">처리중</button><button class="btn btn-primary" id="st-close">${icon('check')} 완료 처리</button>` : '<button class="btn btn-ghost" id="st-reopen" data-ui-layout="layout-margin-left-auto-ca6fc0">다시 열기</button>'}
@@ -336,7 +337,7 @@ export default function renderIncidents(view) {
         el.querySelector('[data-review]')?.addEventListener('click',()=>reviewDialog(i,()=>{close();renderIncidents(view);}));
         el.querySelectorAll('[data-photo]').forEach((img) => img.onclick = () => {
           const p = photos.find((x) => x.id === img.dataset.photo);
-          if (p) openModal({ title: '첨부 사진', body: `<img src="${esc(p.dataUrl)}" data-ui-layout="layout-width-100--a3e186">` });
+          if (p && safeIncidentImage(p.dataUrl)) openModal({ title: '첨부 사진', body: `<img src="${esc(p.dataUrl)}" data-ui-layout="layout-width-100--a3e186">` });
         });
         const update = async (status, msg) => { await setIncidentStatus(i.id, status); close(); toast(msg, 'success'); renderIncidents(view); };
         el.querySelector('#st-processing')?.addEventListener('click', () => update('processing', '처리중으로 변경했습니다.'));
@@ -411,7 +412,7 @@ export default function renderIncidents(view) {
         const drawThumbs = async () => {
           const old = (await originals).filter(p=>existing.includes(p.id));
           thumbs.innerHTML = [
-            ...old.map((p) => p.unavailable ? '<span>기존 첨부 유지 · 사진 조회 실패</span>' : `<div data-ui-layout="layout-position-relative-2a9495"><img src="${esc(p.dataUrl)}" data-ui-layout="layout-width-76px-2536b7"><button type="button" data-old="${esc(p.id)}" data-ui-layout="layout-position-absolute-bebeb6">×</button></div>`),
+            ...old.map((p) => (p.unavailable||!safeIncidentImage(p.dataUrl)) ? '<span>기존 첨부 유지 · 사진 조회 실패</span>' : `<div data-ui-layout="layout-position-relative-2a9495"><img src="${esc(p.dataUrl)}" data-ui-layout="layout-width-76px-2536b7"><button type="button" data-old="${esc(p.id)}" data-ui-layout="layout-position-absolute-bebeb6">×</button></div>`),
             ...newPhotos.map((p, idx) => `<div data-ui-layout="layout-position-relative-2a9495"><img src="${p.preview}" data-ui-layout="layout-width-76px-2536b7"><button type="button" data-new="${idx}" data-ui-layout="layout-position-absolute-bebeb6">×</button></div>`),
           ].join('') || '<span class="tiny muted">첨부된 사진이 없습니다.</span>';
           thumbs.querySelectorAll('[data-new]').forEach((b) => b.onclick = () => { URL.revokeObjectURL(newPhotos.splice(Number(b.dataset.new), 1)[0].preview); drawThumbs(); });

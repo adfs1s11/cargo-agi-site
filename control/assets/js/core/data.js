@@ -1,3 +1,4 @@
+import {unitsOf, storedCount} from "./quantity.js";
 import {reviewableIncident,metricDefaults,evaluationWeights} from './system-use.js';
 import {directoryKey,directoryDrivers} from './driver-directory.js';
 import {directoryPhotoFields} from './directory-photo.js';
@@ -276,7 +277,7 @@ export function unknownDriversFromRows(rows) {
     if (known.has(norm(name))) continue;
     if (!map.has(name)) map.set(name, { name, count: 0, plates: new Map(), phones: new Map(), regions: new Map(), lastDate: '' });
     const item = map.get(name);
-    item.count += num(r.count) || 1;
+    item.count += unitsOf(r);
     if (r.vehicleNo) item.plates.set(r.vehicleNo, (item.plates.get(r.vehicleNo) || 0) + 1);
     if (r.driverPhone) item.phones.set(r.driverPhone, (item.phones.get(r.driverPhone) || 0) + 1);
     if (r.region) item.regions.set(r.region, (item.regions.get(r.region) || 0) + 1);
@@ -324,7 +325,7 @@ export function driversFromDispatch() {
     if (known.has(norm(name))) continue;
     if (!map.has(name)) map.set(name, { name, count: 0, plates: new Set(), lastDate: '' });
     const item = map.get(name);
-    item.count += num(r.count) || 1;
+    item.count += unitsOf(r);
     if (r.vehicleNo) item.plates.add(r.vehicleNo);
     if (r.date > item.lastDate) item.lastDate = r.date;
   }
@@ -751,7 +752,7 @@ export async function bulkAssignOrders(rows, driver, vehicleNo = '') {
       vehicleNo: normalizePlate(vehicleNo) || existing?.vehicleNo || driver.vehicleNo || '',
       orderIds, orderTurns,
       regions: [...new Set(orders.map((r) => r.region || regionOf(r.destination)))],
-      totalCount: orders.reduce((s, r) => s + (num(r.count) || 1), 0),
+      totalCount: orders.reduce((s, r) => s + (unitsOf(r)), 0),
       totalTurns: rotationLoad(orders.map(o=>({...o,turn:orderTurns[o.id] ?? o.turn}))).usedTurns,
       score: existing?.score || 0,
       reasons: [...new Set([...(existing?.reasons || []), '수동 일괄 배차'])],
@@ -760,7 +761,7 @@ export async function bulkAssignOrders(rows, driver, vehicleNo = '') {
       updatedAt: now,
     };
     plans.push(row);
-    assigned += candidates.reduce((s, r) => s + (num(r.count) || 1), 0);
+    assigned += candidates.reduce((s, r) => s + (unitsOf(r)), 0);
   }
   if (plans.length) { await persistScheduledPlans(plans); await reloadAll(); }
   return { assigned, skipped, plans };
@@ -780,12 +781,8 @@ export async function seedDemo() {
   return Object.fromEntries(Object.entries(demo).map(([key, rows]) => [key, rows.length]));
 }
 
-export async function resetEverything() {
-  await db.resetAll();
-  await db.put('meta', { key: 'seeded', value: 9, at: new Date().toISOString() });
-  await db.put('meta', { key: 'publicDemoBootstrap', value: 1 });
-  await db.put('meta', { key: 'safetySeeded', value: 'reset', at: new Date().toISOString() });
-  await db.setSetting('settings', { ...structuredClone(DEFAULT_SETTINGS), demo: false });
+export async function resetEverything(backup) {
+  await db.resetAll(backup,{seeded:9,publicDemoBootstrap:1,safetySeeded:'reset',settings:{...structuredClone(DEFAULT_SETTINGS),demo:false}});
   invalidateDispatch();
 }
 
@@ -806,7 +803,7 @@ export async function clearDemoData() {
         if (!ids.length) tx.objectStore('assignments').delete(plan.id);
         else {
           const orders = realRows.filter(r=>ids.includes(r.id));
-          const kept = { ...plan, orderIds: ids, totalCount: orders.reduce((n,r)=>n+(num(r.count)||1),0), totalTurns: plan.formation?1:rotationLoad(orders.map(r=>({...r,turn:plan.orderTurns?.[r.id]??r.turn}))).usedTurns };
+          const kept = { ...plan, orderIds: ids, totalCount: orders.reduce((n,r)=>n+(unitsOf(r)),0), totalTurns: plan.formation?1:rotationLoad(orders.map(r=>({...r,turn:plan.orderTurns?.[r.id]??r.turn}))).usedTurns };
           keptPlans.push(kept); tx.objectStore('assignments').put(kept);
         }
       }
@@ -879,7 +876,7 @@ async function persistScheduledPlans(rows, replaceDate = null, replaceConfirmed 
 export function normalizeRowForStore(row) {
   return {
     ...row,
-    count: num(row.count) || 1,
+    count: storedCount(row.count),
     turn: num(row.turn) || 1,
     brand: row.brand || brandOf(row),
     region: row.region || regionOf(row.destination),

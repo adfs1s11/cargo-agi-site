@@ -159,14 +159,19 @@ export function updateWorkdateLabel() {
   $('#workdate-label').textContent = dateLabel(displayedDate());
 }
 
+let storageTicket=0;
 export async function updateStorage() {
+  const ticket=++storageTicket;
   const est = await db.estimateStorage();
+  if(ticket!==storageTicket)return;
   state.storage = est;
   const dot = $('#storage-dot');
   const label = $('#storage-label');
+  if(!dot||!label)return;
+  label.title='이 브라우저의 사이트 전체 추정치입니다. 메뉴에 따른 자료 및 캐시 적재로 변동되며 서버 원장 크기와 다릅니다.';
   if (!est) { label.textContent = '저장소 정보 없음'; return; }
   const mb = (n) => `${(n / 1024 / 1024).toFixed(1)}MB`;
-  label.textContent = `로컬 저장 ${mb(est.usage)} / ${mb(est.quota)}`;
+  label.textContent = `브라우저 추정 사용량 ${mb(est.usage)} / ${mb(est.quota)}`;
   dot.className = `dot ${est.ratio > 0.85 ? 'bad' : est.ratio > 0.7 ? 'warn' : ''}`;
 }
 

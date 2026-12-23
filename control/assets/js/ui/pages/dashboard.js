@@ -1,3 +1,4 @@
+import {unitsOf} from "../../core/quantity.js";
 import {orderCustomer} from '../../core/billing-names.js';
 import {retryDashboardRead} from '../../core/workspace-read-recovery.js';
 import {separatedOrder,loadDispatchReview,pendingReview} from '../../core/dispatch-review.js';
@@ -81,7 +82,7 @@ export const dashboardRegion=destinationRegion;
 export function dashboardBrandRegions(rows,overlay=new Map(),assignedIds=null){
  const brands=['MBK','TESLA','VOLVO','POLSTAR','BYD','ZEEKR','KGM','GM','GM 뷰익','기타'].map(name=>({name,regions:Object.fromEntries(DASHBOARD_REGIONS.map(region=>[region,{total:0,allocated:0,pending:0}]))}));
  const totals=Object.fromEntries(DASHBOARD_REGIONS.map(region=>[region,{total:0,allocated:0,pending:0}]));
- for(const r of rows.filter(isCounted)){const units=num(r.count)||1,region=dashboardRegion(r),b=brands.find(b=>b.name===dashboardBrand(r)),allocated=assignedIds?assignedIds.has(r.id):hasDriver(r)||carrierAssigned(r)||overlay.has(r.id);for(const cell of [b.regions[region],totals[region]]){cell.total+=units;cell[allocated?'allocated':'pending']+=units;}}
+ for(const r of rows.filter(isCounted)){const units=unitsOf(r),region=dashboardRegion(r),b=brands.find(b=>b.name===dashboardBrand(r)),allocated=assignedIds?assignedIds.has(r.id):hasDriver(r)||carrierAssigned(r)||overlay.has(r.id);for(const cell of [b.regions[region],totals[region]]){cell.total+=units;cell[allocated?'allocated':'pending']+=units;}}
  return {brands,totals};
 }
 
@@ -161,19 +162,19 @@ export default async function renderDashboard(view,{refreshSummary=false}={}) {
   const metrics=separated?dailyView.ledger.summary:(canonicalMetrics||dailyView.ledger.summary);
   const counted=metrics.counted;
   const overlay = plannedOverlay(date);
-  const orders = counted.reduce((s, r) => s + (num(r.count) || 1), 0);
+  const orders = counted.reduce((s, r) => s + (unitsOf(r)), 0);
   const assignedRows=metrics.assigned;
-  const assigned = assignedRows.reduce((s, r) => s + (num(r.count) || 1), 0);
+  const assigned = assignedRows.reduce((s, r) => s + (unitsOf(r)), 0);
   const carrierUnits=assignedRows.filter(carrierAssigned).reduce((n,r)=>n+num(r.count),0);
   const unassignedRows=metrics.pending.filter(r=>!pendingReview(r,reviewBasis));
   const followup=metrics.pending.filter(r=>pendingReview(r,reviewBasis)).reduce((n,r)=>n+Number(r.count),0);
   const changes=(!separated&&canonical?.changes)||summarizeDispatchChanges(rows,unassignedRows);
-  const unassigned = unassignedRows.reduce((s, r) => s + (num(r.count) || 1), 0);
-  const plannedCount = counted.filter(r=>r.confirmedPlanId).reduce((s, r) => s + (num(r.count) || 1), 0);
+  const unassigned = unassignedRows.reduce((s, r) => s + (unitsOf(r)), 0);
+  const plannedCount = counted.filter(r=>r.confirmedPlanId).reduce((s, r) => s + (unitsOf(r)), 0);
   const driverLoads = new Map();
   const customers = new Map();
   for (const r of counted) {
-    const units = num(r.count) || 1;
+    const units = unitsOf(r);
     const customer = orderCustomer(r.customer) || '거래처 미입력';
     customers.set(customer, (customers.get(customer) || 0) + units);
     if (!hasDriver(r) && !overlay.has(r.id)) continue;
@@ -193,8 +194,8 @@ export default async function renderDashboard(view,{refreshSummary=false}={}) {
   const assignedIds=new Set(assignedRows.map(r=>r.id));
   const brands=['MBK','TESLA','VOLVO','POLSTAR','BYD','ZEEKR','KGM','GM','GM 뷰익','기타'].map(name=>{
     const entries=counted.filter(r=>dashboardBrand(r)===name);
-    const total=entries.reduce((n,r)=>n+(num(r.count)||1),0);
-    const allocated=entries.filter(r=>assignedIds.has(r.id)).reduce((n,r)=>n+(num(r.count)||1),0);
+    const total=entries.reduce((n,r)=>n+(unitsOf(r)),0);
+    const allocated=entries.filter(r=>assignedIds.has(r.id)).reduce((n,r)=>n+(unitsOf(r)),0);
     return {name,total,allocated,pending:total-allocated};
   });
 
@@ -294,7 +295,7 @@ ${regionLoadError?`<p class="badge amber">${esc(regionLoadError)} · 권역 집�
                   <td class="t-title">${esc(orderCustomer(r.customer) || '-')}</td>
                   <td><div data-ui-layout="layout-max-width-230px-b7b129">${esc(r.destination || '-')}</div></td>
                   <td class="small muted">${esc(r.model || '-')}${changeBadges(r)}</td>
-                  <td class="num">${nf(num(r.count) || 1)}</td>
+                  <td class="num">${nf(unitsOf(r))}</td>
                   <td><span class="tag">${esc(destinationRegion(r))}</span></td>
                 </tr>`).join('')}
               </tbody>

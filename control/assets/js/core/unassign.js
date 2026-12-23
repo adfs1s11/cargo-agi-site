@@ -1,3 +1,4 @@
+import {unitsOf} from "./quantity.js";
 import { openDb } from './db.js';
 import { reloadAll } from './data.js';
 import { rotationLoad } from './schedule.js';
@@ -27,7 +28,7 @@ export function unassignChanges(values, from, to, selected, blocked=new Set()) {
     const orderTurns = Object.fromEntries(Object.entries(p.orderTurns || {}).filter(([id]) => !ids.has(id)));
     const orders=orderIds.map(id=>byId.get(id));
     if(orders.some(r=>!r))throw Error('연결된 편성에 원본이 없는 배차가 있습니다. 편성 내역을 확인하세요.');
-    keptPlans.push({...p, orderIds, orderTurns, regions:[...new Set(orders.map(r => r.region).filter(Boolean))], totalCount:orders.reduce((n,r)=>n+Number(r.count || 1),0), totalTurns:p.formation?1:rotationLoad(orders.map(r=>({...r,turn:orderTurns[r.id] ?? r.turn}))).usedTurns, updatedAt:new Date().toISOString()});
+    keptPlans.push({...p, orderIds, orderTurns, regions:[...new Set(orders.map(r => r.region).filter(Boolean))], totalCount:orders.reduce((n,r)=>n+unitsOf(r),0), totalTurns:p.formation?1:rotationLoad(orders.map(r=>({...r,turn:orderTurns[r.id] ?? r.turn}))).usedTurns, updatedAt:new Date().toISOString()});
   }
   const before={dispatch:rows,assignments:plans};
   return {before,updates, keptPlans, removedPlans, count:rows.length, protectedCount:values.dispatch.filter(r=>inRange(r) && (closed.has(r.date.slice(0,7)) || protectedIds.has(r.id))).length};
