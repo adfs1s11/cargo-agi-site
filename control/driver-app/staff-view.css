@@ -28,3 +28,12 @@
 .device .board-check ol{padding:0;margin:0;list-style:none}
 .device .board-check li{padding:9px 0;border-top:1px solid #eddab6;font-size:13px;line-height:1.5;color:#43586c;overflow-wrap:anywhere}
 .device .board-check strong{display:block;font-size:15px;color:#153553;margin:2px 0}
+
+.picker .route-peek{margin-top:14px;padding-top:14px;border-top:1px solid #dae4f1;overflow-wrap:anywhere}
+.picker .route-peek[hidden]{display:none}
+.route-peek h3{margin:0;font-size:17px;color:#143d69}
+.route-peek article{border:1px solid #ebc781;border-radius:12px;background:#fffbef;padding:12px;margin-top:10px}
+.route-peek article b{display:block;color:#88420a;font-size:13px;margin-bottom:5px}
+.route-peek summary{color:#174e84;font-weight:700;cursor:pointer;padding:9px 0}
+.route-peek details{border-top:1px solid #e3ebf3;font-size:14px}
+.picker .route-copy{color:#142f4a;white-space:pre-wrap;line-height:1.6}

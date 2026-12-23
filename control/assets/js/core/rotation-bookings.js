@@ -6,7 +6,20 @@ export const rotationClasses={A:'용차A',B:'용차B',CF:'고정 용차C'};
 export function rotationBookings(date,dispatch,assignments,drivers,equipment){
   const rows=dispatch.filter(r=>r.date===date&&!r.archivedAt&&!r.duplicateOf);
   const ledger=createDispatchLedger(rows,{assignments,drivers});
-  const resolve=performanceResolver(drivers),byPlate=new Map(),counts=new Map(),review=new Set();
+  const byName=performanceResolver(drivers),byEvidence=performanceResolver(drivers,{matchEvidence:true});
+  const byPlate=new Map(),counts=new Map(),review=new Set();
+  // Only resolve ambiguous directory names using a complete plate and consistent driver evidence.
+  const resolve=row=>{
+    const owner=byName(row),plate=normalizePlate(row.vehicleNo);
+    if(!owner.ambiguous||!/^([가-힣]{2})?\d{2,3}[가-힣]\d{4}$/.test(plate))return owner;
+    const matched=byEvidence(row);
+    if(!matched.master||matched.master.status!=='active')return owner;
+    const vehicles=byPlate.get(plate);
+    if(vehicles?.length!==1)return owner;
+    const equipmentOwner=equipmentById.get(vehicles[0])?.driverId;
+    return equipmentOwner&&equipmentOwner!==matched.key?owner:matched;
+  };
+  const equipmentById=new Map(equipment.map(e=>[e.id,e]));
   for(const e of equipment){
     const plate=normalizePlate(e.plateNo);
     if(plate)byPlate.set(plate,[...(byPlate.get(plate)||[]),e.id]);
