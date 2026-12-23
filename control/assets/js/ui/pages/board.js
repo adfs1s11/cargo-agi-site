@@ -25,7 +25,7 @@ import {separatedOrder} from '../../core/dispatch-review.js';
 import {periodView,operatingStage,createFleetLinks} from '../../core/operating-status.js';
 import {loadClosingStatus} from '../../core/closing-status.js';
 import {operatingBadges,operatingLegend} from '../operating-status-view.js';
-import {destinationRegion} from '../../core/destination-regions.js';
+import {REGIONS,destinationRegion} from '../../core/destination-regions.js';
 import {regionLoadError} from '../../core/destination-regions-store.js';
 import {dispatchChanges,CHANGE_FILTERS,needsAttention} from '../../core/dispatch-changes.js';
 import {brandSearchText,canonicalProductBrand} from '../../core/transport-brands.js';
@@ -72,7 +72,7 @@ const COLS = {
   billed: { label: '청구', w: 84, num: true },
   note: { label: '비고', w: 130 },
 };
-const PAGE_SIZE = 100;
+const PAGE_SIZE = 500;
 function monthRange(month) {
   const [year, number] = month.split('-').map(Number);
   const lastDay = new Date(Date.UTC(year, number, 0)).getUTCDate();
@@ -300,7 +300,7 @@ export default async function renderBoard(view, ctx = {}) {
           <option value="planned">가배차 확정</option>
           <option value="exception">취소·미출고·지원</option><option value="review">자료 확인</option><option value="duplicate">동일 중복</option>
         </select>
-        <select class="select select-sm" aria-label="마감 여부" id="f-close"><option value="">마감 여부 전체</option><option value="closed">한쪽 이상 마감</option><option value="sale">매출만 마감</option><option value="purchase">매입만 마감</option><option value="both">양쪽 마감</option><option value="open">양쪽 미마감</option></select><select class="select select-sm" aria-label="마감 자료" id="f-evidence"><option value="">마감 자료 전체</option><option value="yes">자료 있음</option><option value="no">자료 없음</option></select><button class="btn btn-sm btn-ghost" id="f-close-refresh">마감 자료 새로 고침</button><select class="select select-sm" id="f-region" aria-label="도착 권역"><option value="">전체 권역</option></select>
+        <select class="select select-sm" aria-label="마감 여부" id="f-close"><option value="">마감 여부 전체</option><option value="closed">한쪽 이상 마감</option><option value="sale">매출만 마감</option><option value="purchase">매입만 마감</option><option value="both">양쪽 마감</option><option value="open">양쪽 미마감</option></select><select class="select select-sm" aria-label="마감 자료" id="f-evidence"><option value="">마감 자료 전체</option><option value="yes">자료 있음</option><option value="no">자료 없음</option></select><button class="btn btn-sm btn-ghost" id="f-close-refresh">마감 자료 새로 고침</button><select class="select select-sm" id="f-region" hidden aria-label="도착 권역"><option value="">전체 권역</option></select>
         <div class="toolbar-spacer"></div>
         <div class="toolbar-actions">
           <button class="btn btn-sm btn-ghost" id="board-mobile-toggle">${ui.mobileTable?'카드 보기':'표 보기'}</button>
@@ -320,6 +320,11 @@ export default async function renderBoard(view, ctx = {}) {
         <div class="toolbar-spacer"></div>
         <span class="small muted" id="result-meta"></span>
       </div>
+    </div>
+    <div id="board-regions" role="group" aria-label="도착 권역별 오더" class="dispatch-region-strip">
+      <strong>도착 권역</strong>
+      <div class="dispatch-region-options"></div>
+      <span>페이지당 최대 500건</span>
     </div>
     <div class="board-work board-mode" id="board-work">
       <div class="board-panel">
@@ -775,7 +780,7 @@ export default async function renderBoard(view, ctx = {}) {
     if(ui.evidence)rows=closingReady?rows.filter(r=>closingFlags.has(r.id)===(ui.evidence==='yes')):[];
     if(ui.assign==='closed')rows=rows.filter(r=>closingFlags.get(r.id)?.sale||closingFlags.get(r.id)?.purchase);
     if(ui.assign==='duplicate')rows=rows.filter(r=>ledger.byId.get(r.id)?.duplicate);
-    if (ui.region) rows = rows.filter((r) => (destinationRegion(r)) === ui.region);
+
     if(tokens.length)rows=rows.filter(r=>{
       const effective=effectiveRow(r);
       const text=[r.customer,orderCustomer(r.customer),r.destination,r.vin,effective.driver,effective.vehicleNo,r.model,r.origin,r.brand,boardBrand(r),boardBrand(r)==='GM 뷰익'?'GM BUICK':'',brandSearchText(r)].filter(Boolean).join(' ').toLowerCase();
@@ -996,7 +1001,7 @@ export default async function renderBoard(view, ctx = {}) {
     ).join('');
     const jump=id=>`<label class="board-jump">페이지 <select class="select select-sm" id="${id}" aria-label="이동할 페이지" ${pages===1?'disabled':''}>${options}</select> / ${nf(pages)}</label>`;
     const foot=$('#board-foot'), quick=$('#board-page-top');
-    quick.innerHTML=pages>1?jump('board-quick-page'):'';
+    quick.innerHTML=pages>1?jump('board-quick-page')+'<span class="small muted">/ '+nf(pages)+' · '+nf(start+1)+'–'+nf(Math.min(start+PAGE_SIZE,total))+'건</span>':'';
     foot.innerHTML=`<span aria-live="polite">전체 ${nf(total)}건 · ${total?nf(start+1)+'–'+nf(Math.min(start+PAGE_SIZE,total)):'0'}건 표시</span>
       <div class="board-pager">
         <button type="button" class="btn btn-sm" id="board-prev" ${ui.page===0?'disabled':''}>이전</button>
@@ -1029,7 +1034,35 @@ export default async function renderBoard(view, ctx = {}) {
     syncSelection();
   }
 
+  const regionOptions=$('#board-regions .dispatch-region-options');
+  const byRegion=(rows)=>{
+    const buckets=new Map(REGIONS.map(name=>[name,[]]));
+    for(const r of rows){
+      const key=destinationRegion(r)||'기타/미확인';
+      if(!buckets.has(key))buckets.set(key,[]);
+      buckets.get(key).push(r);
+    }
+    if(ui.region&&!buckets.has(ui.region))ui.region='';
+    const names=['',...buckets.keys()];
+    if(regionOptions.childElementCount!==names.length||names.some((key,i)=>regionOptions.children[i].dataset.zone!==key)){
+      regionOptions.replaceChildren(...names.map(key=>{
+        const button=document.createElement('button');
+        button.type='button';button.dataset.zone=key;button.setAttribute('aria-controls','tbl');
+        button.append(key||'전체',document.createElement('span'));
+        return button;
+      }));
+    }
+    for(const button of regionOptions.children){
+      const key=button.dataset.zone, n=key?buckets.get(key).length:rows.length;
+      button.lastElementChild.textContent=nf(n);
+      button.setAttribute('aria-label',(key||'전체')+' '+nf(n)+'건');
+      button.setAttribute('aria-pressed',String(ui.region===key));
+      button.disabled=!!key&&!n&&key!==ui.region;
+    }
+    return ui.region?buckets.get(ui.region):rows;
+  };
   const resetView = (keepLimit = false) => {
+    const priorTop=keepLimit?$('#board-scroll').scrollTop:0;
     refreshOverlay();$('#f-evidence').disabled=$('#f-close').disabled=!closingReady;$('#f-assign option[value=closed]').disabled=!closingReady;$('#board-closing-status').textContent=closingState+' · 금액 없이 마감 여부만 표시합니다.';
     const customerLink=view.querySelector('#board-customer');
     if(customerLink){
@@ -1056,6 +1089,11 @@ export default async function renderBoard(view, ctx = {}) {
     renderDates();
     allRows = filtered();
     if(vinBatch){
+      const hits=matchPastedVins(vinBatch.keys,period.rows,allRows).ids;
+      allRows=allRows.filter(r=>hits.has(r.id));
+    }
+    allRows=byRegion(allRows);
+    if(vinBatch){
       const {ids,missing,ambiguous,hidden}=matchPastedVins(vinBatch.keys,period.rows,allRows);
       allRows=allRows.filter(row=>ids.has(row.id));
       if(selectPasted){ui.selected=new Set(ids);selectPasted=false;}
@@ -1079,6 +1117,7 @@ export default async function renderBoard(view, ctx = {}) {
     renderHeader();
     if (allRows.length) {
       showPage(ui.page);
+      if(priorTop)$('#board-scroll').scrollTop=priorTop;
       if(focused)view.querySelector('#tbody tr[data-id="'+CSS.escape(focused)+'"]')?.focus({preventScroll:true});
     } else {
       ui.page = 0;
@@ -1616,7 +1655,17 @@ export default async function renderBoard(view, ctx = {}) {
   $('#f-close').onchange=e=>{ui.closing=e.target.value;resetView();};
   $('#f-close-refresh').onclick=()=>{period=null;resetView(true);};
   $('#f-assign').addEventListener('change', (e) => { ui.assign = e.target.value; resetView(); });
-  $('#f-region').addEventListener('change', (e) => { ui.region = e.target.value; resetView(); });
+  const selectRegion=name=>{
+    if(ui.region===name)return;
+    ui.region=name;$('#f-region').value=name;
+    ui.selected.clear();ui.selectedId=null;
+    resetView();
+  };
+  regionOptions.onclick=e=>{
+    const button=e.target.closest('button[data-zone]');
+    if(button&&!button.disabled)selectRegion(button.dataset.zone);
+  };
+  $('#f-region').addEventListener('change',e=>selectRegion(e.target.value));
   $$('#range-seg button').forEach((b) => {
     b.onclick = () => {
       const v = b.dataset.range;
