@@ -5,7 +5,7 @@ export function orderZone(row,planning){
  const {zone}=placement(row,planning);
  return ZONES.includes(zone)?zone:'코드 확인';
 }
-export const freeOrder=o=>o.status==='pending'&&!o.draft&&!o.trip;
+export const freeOrder=o=>o.status==='pending'&&!o.draft&&!o.trip&&!o.source?.carriedTo&&!o.resourceId&&!o.assignment;
 const activeOrders=['assigned','transit','completed'];
 export function inventory(data,turn=1){
  const engaged=data.orders.filter(o=>activeOrders.includes(o.status));
