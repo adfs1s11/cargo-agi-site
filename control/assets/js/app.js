@@ -111,6 +111,7 @@ const PAGES = {
   'truck-accounts':{render:loadPage(()=>import('./ui/pages/truck-accounts.js')),title:'상용트럭 담당자 계정 관리',sub:'조회 차량과 담당자 계정을 관리합니다.'},
   'commercial-volvo':{render:view=>renderTrucks(view,{params:new URLSearchParams('brand=Volvo')}),title:'Volvo 트럭 운송',sub:'상용트럭 단계별 관리'},
   'commercial-trucks':{render:renderTrucks,title:'상용트럭 운송',sub:'Mercedes-Benz·Volvo 입항부터 도착까지'},
+  'ops-dashboard':{render:loadPage(()=>import('./ui/pages/ops-dashboard.js')),title:'자동화 운영 현황',sub:'미해결 경고와 배차 대조, 복구 및 문자 발송 이력을 확인합니다.'},
   'notice-monitor':{render:loadPage(()=>import('./ui/pages/notice-monitor.js')),title:'배정 문자 대시보드',sub:'배송 전날 브랜드별 배차 마감과 배정 안내를 확인합니다.'},
   'customer-share':{render:renderCustomerShare,title:'거래처 배차 안내',sub:'고객사별 조회 링크·기간·해제 관리'},
   'lotte-board':{render:loadPage(()=>import('./ui/pages/lotte-board.js')),title:'롯데렌터카 상행 배차',sub:'출발일·도착일 기준 운송 일정과 미정 물량을 확인합니다.'},

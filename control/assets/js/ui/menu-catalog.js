@@ -110,6 +110,9 @@ export const catalog = [
     {label:'경영 현황',items:[
       {"id":"executive","hash":"#/executive","icon":"chart","label":"경영진 대시보드","description":"운송·손익·장비와 사업계획 목표를 확인합니다.","keywords":"경영 관리 경영진 대시보드 경영진 대시보드"},
     ]},
+    {label:'자동화 운영',items:[
+      {"id":"ops-dashboard","hash":"#/ops-dashboard","icon":"chart","label":"자동화 운영 현황","description":"배차 대조, 출고자료, 문자 알림 및 장애 복구를 점검합니다.","keywords":"경영·시스템 자동화 운영 현황 장애 감시 복구 이력 알림"},
+    ]},
     {label:'계정과 권한',items:[
       {"id":"staff-accounts","hash":"#/staff-accounts","icon":"users","label":"직원 계정·권한","description":"휴대폰 아이디와 임시 비밀번호 발급, 권한과 사용 상태를 관리합니다.","keywords":"공지·시스템 관리 직원 계정 관리 직원 계정 관리"},
       {"id":"partner-accounts","hash":"#/partner-accounts","icon":"lock","label":"협력사 계정","description":"협력사를 추가하고 업체별 계정과 소속 기사·운송차량을 확인합니다.","keywords":"수입차 운영 협력사 계정 관리 협력사 계정 관리"},

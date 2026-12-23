@@ -4,7 +4,7 @@ export const NORMAL_STORES=['settings','drivers','equipment','products','inciden
 export function routeStores(id){
  if(id==='actual-review'||id==='agent-app-admin')return [];
  if(id==='lotte-board')return [];
- if(['sale-parties','purchase-parties','notice-monitor','mail-flags','partner-orders','partner-accounts','staff-accounts','truck-accounts'].includes(id))return [];
+ if(['sale-parties','purchase-parties','ops-dashboard','notice-monitor','mail-flags','partner-orders','partner-accounts','staff-accounts','truck-accounts'].includes(id))return [];
  if(['port-import','port-export','port-closing'].includes(id))return [];
  if(id==='executive'||id==='dispatch-advice')return [];
  if(id==='sale-closing')return STARTUP_STORES;
