@@ -1,6 +1,7 @@
 const kinds={cancel:'취소',delay:'연기',block:'출고보류',schedule:'일정변경',place:'도착지·담당변경',change:'배차수정',review:'내용확인',restore:'재개확인',call:'사전연락',return:'회송',info:'운송참고'};
 const hints={urgentAdd:'긴급추가',urgent:'긴급확인',add:'추가요청'};
 export function mailTag(x){
+ if(x.trip)return String(x.summary);
  const s=String(x.summary||'').replace(/\s/g,'');
  if(x.op==='release'||/관리자보류해제/.test(s)&&x.auto)return '#보류해제';
  if(x.op==='unshare')return '#공유종료';

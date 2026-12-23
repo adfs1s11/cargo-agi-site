@@ -166,7 +166,7 @@ function mountMailAttention(){
     link.textContent=['배차 메일',v.blocked?'보류 '+v.blocked+'대':'',v.schedule?'일정 변경 '+v.schedule+'대':'',v.alerts?'미확인 '+v.alerts+'건':v.holds?'보류 요청 '+v.holds+'건':''].filter(Boolean).join(' · ');
     link.classList.toggle('mf-hot',!!(v.alerts||v.holds||v.blocked));
     link.title='연결된 차량을 먼저 표시합니다. 알림 확인과 보류 해제는 별개입니다.';
-    link.onclick=()=>{if(location.hash==='#/mail-flags')document.querySelector('.mf-shell [data-op=alerts]')?.click();};
+    link.onclick=()=>{if(location.hash==='#/mail-flags')document.querySelector('.tf-nav [data-op=alerts],.mf-shell [data-op=alerts]')?.click();};
    }catch{if(valid())link.textContent='배차 메일 · 조회 지연';}
   }
   if(valid())mailAttentionTimer=setTimeout(poll,30000);
@@ -184,7 +184,7 @@ function topbarFor(id) {
   setTopbarActions(`
     ${state.settings.demo ? '<span class="badge amber" title="샘플 데이터가 포함되어 있습니다">샘플</span>' : ''}
     ${sync}
-    ${supabaseMode()&&workspaceProfile()?.role==='admin'&&['mail-flags','dispatch-reference','board'].every(p=>canOpenPage('admin',p))?'<a href="#/mail-flags" class="btn btn-sm btn-outline" data-link id="mail-attention" aria-live="polite">배차 메일</a>':''}
+    ${supabaseMode()&&workspaceProfile()?.role==='admin'&&['mail-flags','dispatch-reference','board'].every(p=>canOpenPage('admin',p))?'<a href="#/mail-flags?tab=alerts" class="btn btn-sm btn-outline" data-link id="mail-attention" aria-live="polite">배차 메일</a>':''}
     <span class="badge blue" title="모든 입력·표시 금액은 공급가이며 부가세는 별도입니다">금액: 부가세 별도</span>
     <button class="btn btn-sm btn-ghost" id="available-popup">가용 기사</button>
     <a class="btn btn-sm btn-ghost" href="#/admin" data-link>관리자</a>

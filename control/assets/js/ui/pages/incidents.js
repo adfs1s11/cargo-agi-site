@@ -458,7 +458,7 @@ export default function renderIncidents(view) {
           const driverName=selected==='legacy'?d.driverName:driver?.name||'';
           const details=Object.fromEntries([..._el.querySelectorAll('[data-report-key]')].map(el=>[el.dataset.reportKey,el.value.trim()]));
           const links=linked();
-          if(isMailClaim(d)){
+          if(isMailClaim(d)||d.type==='사고'&&/^inc_mc_[a-f0-9]{32}$/.test(d.id)){
             links.dispatchId=d.report.dispatchId;
             if(!_el.querySelector('#i-sev').value)return toast('심각도를 선택하세요.','warn');
           }
@@ -557,5 +557,7 @@ export default function renderIncidents(view) {
     select.dispatchEvent(new Event('change'));
   });
   $('#f-status').addEventListener('change', (e) => { ui.status = e.target.value; renderRows(); });
+  const tripVin=new URLSearchParams(location.hash.split('?')[1]||'').get('q')||'';
+  if(/^[A-HJ-NPR-Z0-9]{17}$/.test(tripVin))ui.q=$('#f-q').value=tripVin;
   renderRows();
 }

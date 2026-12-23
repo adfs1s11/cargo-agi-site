@@ -1,3 +1,4 @@
+import {tripHome} from './trip-flags.js';
 import {showReport,period} from './mail-report.js';
 import {workspaceRpc} from '../../core/supabase-session.js';
 import {esc} from '../../core/utils.js';
@@ -146,7 +147,8 @@ function drawHourly(panel,payload,stats){
 }
 
 
-export default async function render(view){
+export default function render(view){return tripHome(view,legacy)}
+async function legacy(view){
  let digestAt=0;
  let range=period(),hours=168;
  let tab='alerts',offset=0,seq=0,rows=[],admin=false,sending=false;

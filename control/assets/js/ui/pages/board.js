@@ -532,6 +532,7 @@ export default async function renderBoard(view, ctx = {}) {
   const queueReason=r=>pendingReview(effectiveRow(r),reviewBasis);
   const eligible=r=>reviewBasis!==null&&ledger.byId.get(r.id)?.kind==='pending'&&!ledger.byId.get(r.id)?.duplicate&&!queueReason(r);
   const mailPanel=view.querySelector('#board-mail');
+  const tripDelay=document.createElement('small');tripDelay.className='mf-trip-delay';mailPanel.before(tripDelay);
   let mailIndex=new Map(),mailRun=0,mailCount=null,mailError=false;
   const mailButton=view.querySelector('#f-mail');
   function paintMailFilter(){
@@ -561,6 +562,7 @@ export default async function renderBoard(view, ctx = {}) {
   const mailKey=r=>JSON.stringify([r.id,r.date,String(r.vin||'').trim().toUpperCase()]);
   const assessmentFor=r=>mailChecks.get(mailKey(r));
   const mailStatus=r=>{
+    if(mailEntries(r).every(x=>x.trip))return '운송 참고';
     const check=assessmentFor(r);
     return check?.verdict==='normal'?'정상 배차 가능':check?.verdict==='review'?'추가 확인 필요':check?.recheck?'재확인 필요':'판단 대기';
   };
@@ -570,7 +572,7 @@ export default async function renderBoard(view, ctx = {}) {
     if(!mailEntries(r).length)return '';
     const first=sortedMail(r)[0],held=mailHeld(r),check=assessmentFor(r);
     const danger=held||check?.verdict==='review';
-    const title=held?'메일 보류 · 자동문자 중지':first.summary.startsWith('운송 일정 변경')?'메일 · 일정 변경':'메일 특이사항';
+    const title=held?'메일 보류 · 자동문자 중지':first.trip?'운송 참고':first.summary.startsWith('운송 일정 변경')?'메일 · 일정 변경':'메일 특이사항';
     return '<button type="button" data-order-detail class="mf-marker mf-inspect '+(danger?'mf-stop':check?.verdict==='normal'?'mf-clear':'mf-wait')+'" title="'+esc(mailFor(r).join(' / '))+'"><span>'+title+' '+esc(mailTag(first))+'</span><strong>'+mailStatus(r)+'</strong></button>';
   }
   const reviewBoxes=new Set();
@@ -589,7 +591,7 @@ export default async function renderBoard(view, ctx = {}) {
     box.className='mf-judgment '+(held||check?.verdict==='review'?'mf-caution':check?.verdict==='normal'?'mf-done':'');
     box.innerHTML='<div class="mf-judgment-head"><b>메일 특이사항</b><strong>'+mailStatus(r)+'</strong></div>'+
       '<div>현재 운송일 <b>'+esc(r.date)+'</b> · '+esc(r.vin)+'</div>'+
-      events.map(x=>'<div class="mf-event"><b>'+esc(mailTag(x))+' · '+esc(x.summary)+'</b><small>'+esc((x.auto?'공용 메일 수신 ':'승인 공유 ')+mailWhen(x.at))+'</small></div>').join('')+
+      events.map(x=>'<div class="mf-event"><b>'+(x.trip?esc(x.summary):esc(mailTag(x))+' · '+esc(x.summary))+'</b><small>'+esc((x.trip?'운송 특이사항 접수 ':x.auto?'공용 메일 수신 ':'승인 공유 ')+mailWhen(x.at))+'</small></div>').join('')+
       (r.note?'<p>기존 비고 · '+esc(r.note)+'</p>':'')+
       (held?'<p class="mf-held-text">자동문자 중지 중입니다. 관리자만 메일 특이사항에서 보류를 해제할 수 있습니다.</p>':'')+
       (check?.at?'<p>'+esc((check.actor||'담당자')+' 확인 · '+mailWhen(check.at))+'</p>':check?.recheck?'<p>이전 판단 뒤 메일 또는 배차가 변경되었습니다.</p>':'')+
@@ -625,11 +627,13 @@ export default async function renderBoard(view, ctx = {}) {
     const n=++mailRun,from=ui.from,to=ui.to;
     if(!validDate(from)||!validDate(to))return;
     const next=new Map(),checks=new Map();
-    let failed=false;
+    let failed=false,tripDelayed=false;
     try{
-      const result=await workspaceRpc('mm_mail_flags',{p_input:{op:'board',from,to}},{timeoutMs:8000});
+      const [result,trip]=await Promise.all([workspaceRpc('mm_mail_flags',{p_input:{op:'board',from,to}},{timeoutMs:8000}),workspaceRpc('mm_trip_flags',{p:{op:'board',from,to}},{timeoutMs:6500}).catch(()=>null)]);
+      tripDelayed=!trip?.ok||Date.now()-Date.parse(trip.ok)>1500000;
+      if(!trip)for(const [key,old] of mailIndex){const keep=old.filter(x=>x.trip);if(keep.length)next.set(key,keep)}
       for(const c of result.checks||[])checks.set(JSON.stringify([c.id,c.day,c.vin]),c);
-      for(const row of result.rows){
+      for(const row of [...result.rows,...(trip?.rows||[])]){
         const key=JSON.stringify([row.id,row.day,row.vin]);
         if(!next.has(key))next.set(key,[]);
         next.get(key).push(row);
@@ -637,6 +641,7 @@ export default async function renderBoard(view, ctx = {}) {
     }catch{failed=true;}
     if(!mailPanel.isConnected||n!==mailRun||from!==ui.from||to!==ui.to)return;
     const changed=!failed&&(mailCount===null||mailIndex.size!==next.size||[...next.keys()].some(k=>!mailIndex.has(k)));
+    tripDelay.textContent=tripDelayed?'운송 특이사항 갱신 지연 · 최근 수신 자료를 확인하세요.':'';
     const errorChanged=mailError!==failed;
     mailError=failed;
     if(!failed){mailIndex=next;mailChecks=checks;}
