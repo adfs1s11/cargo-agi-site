@@ -54,16 +54,18 @@ function addAppAccess(body,admin){
 
 export default async function renderDriverAppAdmin(view){
  const role=workspaceProfile()?.role, admin=role==='admin';
- const sections={...(admin?{screen:'기사 화면 조회'}:{}),...baseSections,tips:'정보 게시판'};
+ const canPreview=admin&&await workspaceRpc('mm_can_preview_driver',{}).then(x=>x===true,()=>false);
+ if(!view.isConnected)return;
+ const sections={...(canPreview?{screen:'기사 화면 조회'}:{}),...baseSections,tips:'정보 게시판'};
  if(['admin','safety','dispatch'].includes(role))sections.vehiclePhotos='차량·안전 사진';
  if(admin||role==='safety')sections.learning='교육·자격 증빙';
  if(admin)sections.credits='운행 리워드';
  const invoke=(action,payload={})=>workspaceRpc('tms_driver_admin',{p_action:action,p_payload:payload});
- let records=null, error='', loading=false, section=admin&&new URLSearchParams(location.hash.split('?')[1]).get('view')==='screen'?'screen':'work';
+ let records=null, error='', loading=false, section=canPreview&&new URLSearchParams(location.hash.split('?')[1]).get('view')==='screen'?'screen':'work';
  view.innerHTML=`<div class="driver-admin"><nav class="da-sections" aria-label="기사 앱 관리 업무">${Object.entries(sections).map(([key,label])=>`<button type="button" data-section="${key}">${label}</button>`).join('')}</nav><div class="da-body"></div></div>`;
  const root=view.querySelector('.driver-admin'), body=root.querySelector('.da-body');
- const access=addAppAccess(body,admin);
- if(admin)access.querySelector('[data-open-screen]').onclick=()=>root.querySelector('[data-section=screen]').click();
+ const access=addAppAccess(body,canPreview);
+ if(canPreview)access.querySelector('[data-open-screen]').onclick=()=>root.querySelector('[data-section=screen]').click();
  async function load(){
    if(loading)return;
    loading=true;error='';draw();
@@ -81,8 +83,8 @@ export default async function renderDriverAppAdmin(view){
  function draw(){
    access.hidden=section!=='work';
    root.querySelectorAll('[data-section]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.section===section)));
-   if(admin&&section==='screen'){
-     const host=document.createElement('div');body.replaceChildren(host);showDriverScreen(host,workspaceRpc,esc);return;
+   if(canPreview&&section==='screen'){
+     const host=document.createElement('div');body.replaceChildren(host);showDriverScreen(host,workspaceRpc,esc,previewScore);return;
    }
    if(section==='vehiclePhotos'){
      const host=document.createElement('section');body.replaceChildren(host);renderOfficePhotos(host,workspaceRpc);return;
@@ -123,4 +125,22 @@ export default async function renderDriverAppAdmin(view){
  }
  root.querySelector('nav').onclick=e=>{const key=e.target.closest('[data-section]')?.dataset.section;if(!key||key===section)return;section=key;if(key==='work'&&!records&&!loading)load();else draw();};
  if(section==='screen')draw();else await load();
+}
+
+async function previewScore(driver,month){
+ const [{ensureWorkspaceStores,readScorePeriod},{reportMasters},{evaluate,GRADE_RANGES},{confirmedPenalty}]=await Promise.all([
+  import('../../core/supabase-cloud.js'),import('../board-period-report.js'),import('../../core/evaluation.js'),import('../../core/system-use.js')
+ ]);
+ const from=month+'-01',to=new Date(Date.UTC(+month.slice(0,4),+month.slice(5),0)).toISOString().slice(0,10);
+ const signal=AbortSignal.timeout(30000);
+ await ensureWorkspaceStores(['settings','incidents','drivers','assignments'],()=>{},signal);
+ const period=await readScorePeriod({from,to},{history:true,signal}),masters=await reportMasters(period,signal);
+ const ev=evaluate({from,to,data:{dispatch:period.records.dispatch,drivers:masters.drivers,assignments:masters.assignments,settings:state.settings,incidents:state.incidents,transportHistory:period.records.transportHistory||[]}});
+ const r=ev.results.find(x=>x.driverId===driver);
+ const cfg=state.settings.eval,tier=[100,80,60].find(n=>r?.days>=Math.ceil(n*ev.factor));
+ const events=state.incidents.filter(x=>x.driverId===driver&&x.date>=from&&x.date<=to).map(x=>({
+  day:x.date,grade:Number(x.accidentGrade)||0,pending:!!x.gradePending,type:['사고','클레임','원인 불명 데미지'].indexOf(x.type),
+  status:({history:0,received:1,open:1,processing:2,progress:2,closed:3,completed:3,done:3})[x.status]??4,points:confirmedPenalty([x],cfg.penalties.incident)
+ }));
+ return {grade:r?.count||r?.usage.checked?r.grade:'',score:r?.total,penalty:r?.penalty||0,events,detail:r&&{base:r.baseScore,available:r.available,count:r.count,days:r.days,customers:r.customers,destinations:r.destinations,used:r.usage.used,checked:r.usage.checked,bonus:tier?(cfg.bonus?.['d'+tier]??({60:4,80:6,100:8})[tier]):0,targets:ev.standards,weights:ev.weights,scores:r.subscores,grades:GRADE_RANGES}};
 }

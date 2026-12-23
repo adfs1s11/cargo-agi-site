@@ -37,3 +37,11 @@
 .route-peek summary{color:#174e84;font-weight:700;cursor:pointer;padding:9px 0}
 .route-peek details{border-top:1px solid #e3ebf3;font-size:14px}
 .picker .route-copy{color:#142f4a;white-space:pre-wrap;line-height:1.6}
+
+.device #app{position:relative}
+.device .staff-read article{padding:12px;border:1px solid #d5e2ef;border-radius:12px;margin-block:10px;background:#fff;overflow-wrap:anywhere}
+.device .read-body{white-space:pre-wrap}
+.device .staff-read img{max-width:100%}
+.device .route-warning-dialog[open]{position:absolute;inset:14px auto auto 50%;transform:translateX(-50%);margin:0;max-width:94%;width:360px;box-shadow:0 0 0 200vmax #09234065;z-index:12}
+.device .route-warning-dialog[hidden]{display:none}
+.device [disabled]{cursor:not-allowed;opacity:.68}

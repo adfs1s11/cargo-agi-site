@@ -3,7 +3,7 @@ import {allowedGroups,activeTask} from './menu-catalog.js';
 import {validDate} from '../core/schedule.js';
 import {dispatchWorkflow,workflowHash} from './dispatch-workflow.js';
 import {workspaceStoresReady} from '../core/supabase-cloud.js';
-import {supabaseMode,workspaceProfile} from '../core/supabase-session.js';
+import {supabaseMode,workspaceProfile,workspaceRpc} from '../core/supabase-session.js';
 import {canOpenPage} from '../core/workspace-access.js';
 import { $, $$, esc, icon, dateLabel, todayStr, addDays, toast, openModal, num } from '../core/utils.js';
 import { state, setWorkdate, subscribe, seoulWorkday, operatingWorkdate } from '../core/data.js';
@@ -232,9 +232,10 @@ export function openWorkdatePicker() {
   });
 }
 
-export function openMobileHub() {
+export async function openMobileHub() {
+ const canPreview=workspaceProfile()?.role==='admin'&&supabaseMode()&&await workspaceRpc('mm_can_preview_driver',{}).then(x=>x===true,()=>false);
   if(supabaseMode()){
-    openModal({title:'현장 접속 안내',body:'<div class="wm-portals">'+(workspaceProfile()?.role==='admin'?'<a class="btn btn-primary" href="#/driver-app-admin?view=screen" data-close>기사 화면 조회</a><a class="btn" href="driver-app/">기사 본인 로그인</a>':'<a class="btn" href="driver-app/">기사 앱</a>')+'<a class="btn" href="customer/">고객사 배차 조회</a></div><p>고객은 발급받은 거래처 전용 링크로 배송 목록을 확인합니다.</p>'});
+    openModal({title:'현장 접속 안내',body:'<div class="wm-portals">'+(canPreview?'<a class="btn btn-primary" href="#/driver-app-admin?view=screen" data-close>기사 화면 조회</a><a class="btn" href="driver-app/">기사 본인 로그인</a>':'<a class="btn" href="driver-app/">기사 앱</a>')+'<a class="btn" href="customer/">고객사 배차 조회</a></div><p>고객은 발급받은 거래처 전용 링크로 배송 목록을 확인합니다.</p>'});
     return;
   }
   openModal({

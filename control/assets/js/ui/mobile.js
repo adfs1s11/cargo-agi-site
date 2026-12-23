@@ -1,7 +1,7 @@
 import {unitsOf} from "../core/quantity.js";
 import {matchMany} from '../core/multi-search.js';
 import {mountAgentYard} from './agent-yard.js';
-import {workspaceProfile,supabaseMode} from '../core/supabase-session.js';
+import {workspaceProfile,supabaseMode,workspaceRpc} from '../core/supabase-session.js';
 import {canOpenPage} from '../core/workspace-access.js';
 import {effectiveOrders} from '../core/schedule.js';
 import {formationGroups,resolveFormationDriver} from '../core/formation-policy.js';
@@ -17,10 +17,11 @@ const DONE_KEY = 'mmtc.tripdone.v1';
 const getDone = () => { try { return JSON.parse(localStorage.getItem(DONE_KEY) || '{}'); } catch { return {}; } };
 const setDone = (obj) => localStorage.setItem(DONE_KEY, JSON.stringify(obj));
 
-export function renderMobileHub(view) {
+export async function renderMobileHub(view) {
+ const canPreview=workspaceProfile()?.role==='admin'&&supabaseMode()&&await workspaceRpc('mm_can_preview_driver',{}).then(x=>x===true,()=>false);
  view.innerHTML=`${pageHead('현장 모바일','기사와 현장 직원의 접속 경로를 구분해 안내합니다.','')}
  <div class="grid grid-3">
- ${workspaceProfile()?.role==='admin'?'<a href="#/driver-app-admin?view=screen" data-link class="card card-pad"><h3>기사 화면 조회</h3><p>기사를 선택해 실제 배차와 공지를 읽기 전용으로 확인합니다.</p></a>':''}
+ ${canPreview?'<a href="#/driver-app-admin?view=screen" data-link class="card card-pad"><h3>기사 화면 조회</h3><p>기사를 선택해 기사 앱을 읽기 전용으로 확인합니다.</p></a>':''}
  <a href="driver-app/" class="card card-pad"><h3>기사 본인 로그인</h3><p>본인 휴대폰 번호와 관리자 발급 비밀번호로 로그인합니다.</p><p>공지 · 내 배차 · 안전작업계획서 · 점검 · 사진 제출 · 피드백</p><span class="badge blue">기사에게 공유할 링크</span></a>
  <a href="#/agent-app-admin" data-link class="card card-pad"><h3>주재원용 앱 관리</h3><p>테슬라 검수 엑셀 등록 및 위치 반영 현황</p></a><a href="#/m/agent" data-link class="card card-pad"><h3>주재원용</h3><p>QR로 배차를 확인하고 상품차량 위치를 입력합니다.</p></a>
  <a href="#/customer-share" data-link class="card card-pad"><h3>고객 조회 링크 관리</h3><p>허용 거래처·브랜드·기간을 선택해 고객별 읽기 전용 링크를 발급합니다.</p></a></div>

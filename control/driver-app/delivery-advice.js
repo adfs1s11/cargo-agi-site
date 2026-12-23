@@ -48,6 +48,11 @@ export function bindDeliveryAdvice(host,{rpc,getDay,showRouteWarnings=false,snap
    }
    box.addEventListener('cancel',e=>{e.preventDefault();later();});
    box.querySelector('[data-later]').onclick=later;
+   if(snapshot!==null){
+     box.querySelector('[data-ack]').disabled=true;
+     box.querySelector('[data-later]').textContent='미리보기 닫기';
+     box.show();return;
+   }
    box.querySelector('[data-ack]').onclick=e=>ack(row,e.currentTarget,box);
    box.showModal();
  }

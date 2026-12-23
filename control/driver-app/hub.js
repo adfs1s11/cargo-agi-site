@@ -256,3 +256,5 @@ function wallet(box,w,call,active){
  });
  buttons[0].click();
 }
+
+export {tips,wallet,learning};
