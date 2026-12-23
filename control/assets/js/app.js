@@ -150,31 +150,78 @@ const MOBILE = {
   'm/customer': { render: (view)=>{view.innerHTML='<div class="card card-pad"><h2>고객 전용 조회</h2><p>운영자에게 받은 거래처 전용 링크를 이용하세요.</p><a class="btn btn-primary" href="customer/">고객 전용 조회 열기</a></div>';}, title: '고객용', sub: '배송 상태 조회' },
 };
 
-let mailAttentionTimer,mailAttentionRun=0;
-function mountMailAttention(){
+let mailAttentionTimer,mailAttentionState;
+function mountMailAttention(event){
  clearTimeout(mailAttentionTimer);
  const link=document.getElementById('mail-attention');
- const key=++mailAttentionRun;
- if(!link)return;
- const valid=()=>key===mailAttentionRun&&link.isConnected&&workspaceProfile()?.role==='admin';
- async function poll(){
-  if(!valid())return;
-  if(!document.hidden){
-   try{
-    const v=await workspaceRpc('mm_mail_flags',{p_input:{op:'attention'}},{timeoutMs:5500});
-    if(!valid())return;
-    link.textContent=['배차 메일',v.blocked?'보류 '+v.blocked+'대':'',v.schedule?'일정 변경 '+v.schedule+'대':'',v.alerts?'미확인 '+v.alerts+'건':v.holds?'보류 요청 '+v.holds+'건':''].filter(Boolean).join(' · ');
-    link.classList.toggle('mf-hot',!!(v.alerts||v.holds||v.blocked));
-    link.title='연결된 차량을 먼저 표시합니다. 알림 확인과 보류 해제는 별개입니다.';
-    link.onclick=()=>{if(location.hash==='#/mail-flags')document.querySelector('.tf-nav [data-op=alerts],.mf-shell [data-op=alerts]')?.click();};
-   }catch{if(valid())link.textContent='배차 메일 · 조회 지연';}
-  }
-  if(valid())mailAttentionTimer=setTimeout(poll,30000);
+ const user=workspaceSession()?.user?.id,nonce=workspaceSession()?.nonce;
+ if(!link||workspaceProfile()?.role!=='admin'||!user||!nonce){
+  mailAttentionState=null;
+  return;
  }
- poll();
+ if(mailAttentionState?.user!==user||mailAttentionState?.nonce!==nonce){
+  mailAttentionState={user,nonce,ok:0,text:'',fails:0,hot:false};
+ }
+ const a=mailAttentionState;
+ const valid=()=>a===mailAttentionState&&workspaceProfile()?.role==='admin'&&workspaceSession()?.user?.id===user&&workspaceSession()?.nonce===nonce;
+ const current=()=>valid()?document.getElementById('mail-attention'):null;
+ function paint(){
+  const el=current();if(!el)return;
+  const recent=a.ok&&Date.now()-a.ok<120000;
+  const old=a.error&&recent?' · '+new Date(a.ok).toLocaleTimeString('ko-KR',{timeZone:'Asia/Seoul',hour:'2-digit',minute:'2-digit',hour12:false})+' 기준':'';
+  el.textContent=(recent?a.text:'배차 메일')+old+(a.error?' · '+a.error:recent?'':' · 조회 중');
+  el.classList.toggle('mf-hot',!!(recent&&a.hot));
+  el.title=a.error?'최근 조회 상태 · '+a.error:'연결된 차량을 먼저 표시합니다. 알림 확인과 보류 해제는 별개입니다.';
+  el.onclick=()=>{if(location.hash==='#/mail-flags?tab=alerts')document.querySelector('.mf-shell [data-op=refresh]')?.click()};
+ }
+ function plan(delay){
+  clearTimeout(mailAttentionTimer);
+  if(!current()||document.hidden)return;
+  a.next=Date.now()+delay;mailAttentionTimer=setTimeout(poll,delay);
+ }
+ async function poll(){
+  if(!current()||document.hidden||a.running)return;
+  if(navigator.onLine===false){a.error='오프라인';paint();plan(30000);return}
+  a.running=true;
+  let delay=30000;
+  try{
+   const v=await workspaceRpc('mm_mail_flags',{p_input:{op:'attention'}},{timeoutMs:7000});
+   if(!current()||a.again)return;
+   if(!['alerts','holds','schedule','blocked'].every(k=>Number.isInteger(v?.[k])&&v[k]>=0))throw Object.assign(Error(),{code:'format'});
+   a.text=['배차 메일',v.blocked?'보류 '+v.blocked+'대':'',v.schedule?'일정 변경 '+v.schedule+'대':'',v.alerts?'미확인 '+v.alerts+'건':v.holds?'보류 요청 '+v.holds+'건':''].filter(Boolean).join(' · ');
+   a.hot=!!(v.alerts||v.holds||v.blocked);a.ok=Date.now();a.error='';a.fails=0;
+  }catch(e){
+   if(!current()||a.again)return;
+   const auth=e.status===401||e.status===403||e.code==='42501'||/로그인.*(만료|변경|종료|해제)|다시 로그인/.test(e.message);
+   if(auth){
+    a.ok=0;a.text='';a.hot=false;a.error=e.status===403||e.code==='42501'?'권한 확인':'재로그인 필요';
+    a.stop=true;
+   }else{
+    const retryable=e.retryable||!e.status||e.status===408||e.status===429||e.status>=500;
+    a.fails++;delay=retryable&&e.status!==429?([2000,6000][a.fails-1]||30000):30000;
+    const reason=navigator.onLine===false?'오프라인':e.code==='read_timeout'||e.code==='57014'?'응답 지연':e.status>=500||e.status===429?'서버 혼잡':!e.status&&!e.code?'연결 불안정':'조회 오류';
+    a.error=reason+' · '+(delay/1000)+'초 후 재시도';
+    console.warn('배차 메일 집계 조회',{status:e.status||0,reason,attempt:a.fails});
+   }
+  }finally{
+   a.running=false;
+   if(current()){
+    paint();
+    if(!a.stop){plan(a.again?0:delay)}
+    a.again=false;
+   }
+  }
+ }
+ const force=event?.type==='mail-attention-refresh'||event?.type==='online';
+ if(force&&event.type==='mail-attention-refresh'){a.ok=0;a.error=''}
+ paint();
+ if(document.hidden||a.stop)return;
+ if(a.running){if(force)a.again=true;return}
+ if(!force&&a.next>Date.now())plan(a.next-Date.now());else poll();
 }
 window.addEventListener('mail-attention-refresh',mountMailAttention);
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)mountMailAttention();});
+window.addEventListener('online',mountMailAttention);
+document.addEventListener('visibilitychange',mountMailAttention);
 
 function topbarFor(id) {
   const g = state.settings.google;
