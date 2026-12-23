@@ -93,7 +93,7 @@ function shell(){deliveryAdvice?.stop();if(page==='orders'&&data?.features?.orde
    selectedWeek=issue;root.querySelector('[data-page="freight"]')?.click();selectedWeek=undefined;
  });
  document.querySelectorAll('[data-page]').forEach(button=>{button.setAttribute('aria-current',(button.dataset.page===page||button.dataset.page==='notices'&&page==='plans')?'page':'false');button.onclick=()=>{if(dirty&&!confirm('작성 중인 화면을 닫을까요? 입력은 임시 저장 상태를 확인하세요.'))return;dirty=false;page=button.dataset.page;shell();window.scrollTo(0,0);};});
- if(data&&!demo)deliveryAdvice=bindDeliveryAdvice(document.querySelector('#delivery-attention'),{rpc:api.rpc,getDay:()=>page==='orders'?date:today(),showRouteWarnings:page==='orders'});
+ if(data&&!demo)deliveryAdvice=bindDeliveryAdvice(document.querySelector('#delivery-attention'),{rpc:api.rpc,getDay:()=>page==='orders'?date:today(),showRouteWarnings:true,watchDays:()=>{const d=today();return [d,new Date(Date.parse(d+'T00:00:00Z')+86400000).toISOString().slice(0,10)]}});
  updateNoticeIndicator();if(data&&!demo){const generation=epoch;api.rpc('tms_driver_tasks').then(result=>{if(generation===epoch)updateTaskIndicator(result);}).catch(()=>{const nav=document.querySelector('#task-nav');if(nav&&generation===epoch)nav.querySelector('.menu-label').textContent='내 할 일·결과 확인';});}
  document.querySelector('#exit').onclick=run(async()=>{if(dirty&&!confirm('입력 내용을 닫고 로그아웃할까요?'))return;await api.logout();demo=false;login();});
  if(data&&!demo)document.querySelector('#exit').insertAdjacentHTML('beforebegin',connectLink);
