@@ -1001,7 +1001,7 @@ export default async function renderBoard(view, ctx = {}) {
     ).join('');
     const jump=id=>`<label class="board-jump">페이지 <select class="select select-sm" id="${id}" aria-label="이동할 페이지" ${pages===1?'disabled':''}>${options}</select> / ${nf(pages)}</label>`;
     const foot=$('#board-foot'), quick=$('#board-page-top');
-    quick.innerHTML=pages>1?jump('board-quick-page')+'<span class="small muted">/ '+nf(pages)+' · '+nf(start+1)+'–'+nf(Math.min(start+PAGE_SIZE,total))+'건</span>':'';
+    quick.innerHTML=pages>1?jump('board-quick-page')+'<span class="small muted">· '+nf(start+1)+'–'+nf(Math.min(start+PAGE_SIZE,total))+'건</span>':'';
     foot.innerHTML=`<span aria-live="polite">전체 ${nf(total)}건 · ${total?nf(start+1)+'–'+nf(Math.min(start+PAGE_SIZE,total)):'0'}건 표시</span>
       <div class="board-pager">
         <button type="button" class="btn btn-sm" id="board-prev" ${ui.page===0?'disabled':''}>이전</button>
