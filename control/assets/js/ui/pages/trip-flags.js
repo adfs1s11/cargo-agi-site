@@ -6,7 +6,20 @@ const risk=r=>['사고','운송데미지','고객컴플레인'].includes(r.kind)
 const car=o=>[o.day,o.vin,o.driver||'기사 확인',o.plate,o.dest].filter(Boolean).join(' · ');
 const board=o=>'#/board?from='+encodeURIComponent(o.day)+'&date='+encodeURIComponent(o.day)+'&q='+encodeURIComponent(o.vin);
 const b=(op,title,cls='')=>'<button type="button" class="btn btn-sm '+(cls||'btn-outline')+'" data-act="'+op+'">'+title+'</button>';
-const reason=r=>r.off?'표시 제외':r.match?r.manual?'직접 연결':r.day?'운송일 일치':'접수일 대조':!r.vins.length?'VIN 확인 필요':r.vins.length>1?'복수 VIN':r.orders.length>1?'복수 배차':!r.orders.length?'일치 배차 없음':'운송일 확인';
+const nums=r=>{
+ const primary=[...new Set([r.match?.vin,r.manualVin,...(r.vins||[]),...(r.numbers?.extra||[])].filter(Boolean))];
+ const parts=r.numbers?.parts||[],candidates=(r.numbers?.candidates||[]).filter(v=>!primary.includes(v));
+ return {primary,parts,candidates};
+};
+const vinBlock=r=>{
+ const {primary,parts,candidates}=nums(r);
+ const main=primary.map(v=>'<b class="tf-vin">'+esc(v)+'</b>').join('<br>');
+ const possible=candidates.map(v=>'<b class="tf-vin">'+esc(v)+'</b>').join('<br>');
+ return main+(possible?'<small>배차 후보 · 접수 당일 뒷자리 일치</small>'+possible:'')+
+ (parts.length?'<small>시트 번호 단서　'+esc(parts.join(' · '))+'</small>':'')+
+ (!main&&!possible&&!parts.length?'<small>원본에 식별 가능한 차대번호 없음</small>':'');
+};
+const reason=r=>r.off?'표시 제외':r.match?r.manual?'직접 연결':r.day?'운송일 일치':'접수일 대조':!r.vins.length?'미연결':r.vins.length>1?'복수 VIN':r.orders.length>1?'복수 배차':!r.orders.length?'일치 배차 없음':'운송일 확인';
 const label=r=>r.registered?'기존 접수':r.sent?'접수 이력 있음':r.grade==='무결점'?'감점 없음':r.grade?'감점 미확정':'등급 미확인';
 export async function tripHome(view,legacy){
  if(workspaceProfile()?.role!=='admin')return legacy(view);
@@ -33,7 +46,8 @@ async function dashboard(panel){
   const words=q.value.trim().toLowerCase().split(/\s+/);
   const items=data.rows.filter(r=>{
     const day=new Date(Date.parse(r.seen)+32400000).toISOString().slice(0,10);
-    const text=[...r.vins,r.kind,r.tag,r.grade,...r.orders.map(car)].join(' ').toLowerCase();
+    const {primary,parts,candidates}=nums(r);
+    const text=[...primary,...parts,...candidates,r.kind,r.tag,r.grade,...r.orders.map(car)].join(' ').toLowerCase();
     return (!kind.value||kind.value===r.kind)&&(!from.value||from.value<=day)&&(!to.value||day<=to.value)&&words.every(w=>text.includes(w))
   });
   const groups=[['all','전체 접수',()=>true],['on','배차판 표시',r=>!!r.match],['pending','연결 확인',r=>!r.match&&!r.off],['risk','사고·손상·민원',risk],['grade','등급 대기',r=>risk(r)&&!r.grade],['off','표시 제외',r=>r.off]];
@@ -42,11 +56,11 @@ async function dashboard(panel){
   if(offset>=rows.length)offset=0;
   $('.tf-count').textContent=rows.length+'건 · '+(rows.length?(offset+1)+'–'+Math.min(rows.length,offset+20)+'건 보기':'조건에 맞는 접수가 없습니다.')+'  /  비고는 배차판에만 표시됩니다. 원장과 문자 보류 상태는 유지됩니다.';
   list.innerHTML=rows.slice(offset,offset+20).map(r=>{
-    const m=r.match,vin=r.vins.join(' · ')||m?.vin||'VIN 확인 필요';
+    const m=r.match;
     const link=data.source+r.line+':I'+r.line;
     return `<article class="tf-row" data-id="${esc(r.id)}">
      <div><b>${esc(r.kind)}</b><small>접수 ${time(r.seen)}</small>${/^https:\/\/docs\.google\.com\/spreadsheets\//.test(link)?'<a target="_blank" rel="noopener noreferrer" href="'+esc(link)+'">원본 '+r.line+'행 ↗</a>':''}</div>
-     <div><b class="tf-vin">${esc(vin)}</b><small>${esc(m?[m.day,m.driver||'기사 확인',m.plate,m.dest].filter(Boolean).join(' · '):r.day?'운송일 '+r.day:'운송일 미기재')}</small>
+     <div>${vinBlock(r)}<small>${esc(m?[m.day,m.driver||'기사 확인',m.plate,m.dest].filter(Boolean).join(' · '):r.day?'운송일 '+r.day:'운송일 미기재')}</small>
      <span class="tf-tag">${m?'비고':'표시안'}　${esc(r.tag)}</span></div>
      <div><span class="tf-state ${m?'tf-on':''}">${reason(r)}</span>${m?'<a href="'+esc(board(m))+'">배차 보기 →</a>':''}</div>
      <div>${risk(r)?'<b>'+esc(r.grade||'분류 대기')+'</b><small>'+label(r)+'</small>':''}${b('detail','확인 · 이력')}</div>
@@ -61,8 +75,10 @@ async function dashboard(panel){
   if(!box.hidden){box.hidden=true;return}
   box.hidden=false;
   const m=r.match;
+  const {primary,candidates}=nums(r);
+  const suggestion=primary.length===1?primary[0]:!primary.length&&candidates.length===1?candidates[0]:'';
   box.innerHTML=`<div class="tf-flex"><b>운송일과 차대번호 확인</b>${!r.off?b('hide','비고 표시 제외'):''}</div>
-  ${!r.sent?`<div class="tf-flex">${r.vins.length?'<select aria-label="원본 차대번호">'+r.vins.map(v=>'<option>'+esc(v)+'</option>').join('')+'</select>':'<input aria-label="원본 확인 VIN" maxlength="17" placeholder="원본 확인 후 VIN 17자리">'}${b('lookup','배차 찾기')}</div>
+  ${!r.sent?`<div class="tf-flex">${r.vins.length?'<select aria-label="원본 차대번호">'+r.vins.map(v=>'<option>'+esc(v)+'</option>').join('')+'</select>':'<input aria-label="원본 확인 VIN" maxlength="17" value="'+esc(suggestion)+'" placeholder="원본 확인 후 VIN 17자리">'}${b('lookup','배차 찾기')}</div>
   <div data-orders>${r.orders.length?choices(r.orders):'시트 원본에서 차대번호를 확인한 뒤 조회하세요.'}</div>`:''}
   ${risk(r)?`<hr><b>관리자 분류</b><p>분류만으로 점수는 바뀌지 않습니다. 무결점은 감점 검토에서 제외됩니다. 기존 사고의 확정 점수는 사고 화면에서 관리하세요.</p>
   <div class="tf-flex">${!r.sent?['상','중','하','무결점'].map(g=>b('grade',g,r.grade===g?'btn-primary':'btn-outline')).join(' '):'기존 접수에서 관리'}
