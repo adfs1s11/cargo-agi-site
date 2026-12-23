@@ -1614,3 +1614,12 @@ button.btn[data-approve][hidden]{display:none!important}
 .sheet-change-log table.data td{white-space:pre-wrap;overflow-wrap:anywhere}
 .sheet-change-log table.data tr:has(td[rowspan])>*{border-top:1px solid var(--line)}
 .sheet-change-log table.data td:last-child{background:#f0faf6;color:#135948}
+
+.agent-yard .yard-workday{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px 8px;padding:13px 14px;border-radius:11px;background:#edf6ff;color:#153957;border:1px solid #c3def7}
+.agent-yard .yard-workday span,.agent-yard .yard-workday small{grid-column:1/-1;font-size:13px;line-height:1.45;font-weight:600}
+.agent-yard .yard-workday strong{font-size:clamp(18px,5.2vw,23px);line-height:1.35;letter-spacing:-.03em;color:#093660}
+.agent-yard .yard-workday b{font-size:14px;color:#095596}
+.agent-yard .yard-workday small{color:#465f77;font-weight:500}
+.agent-yard .yard-workday[data-tone="wait"]{background:#fff8ed;border-color:#efd4a9}
+.agent-yard .yard-workday[data-tone="wait"] strong{color:#884812}
+@media(max-width:360px){.agent-yard .yard-workday b{grid-column:1/-1}}

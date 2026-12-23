@@ -32,12 +32,17 @@ export function mountAgentYard(host,request=args=>workspaceRpc('mm_agent_yard',a
  function retryPanel(n,raw,message=''){
   if(!current(n))return;
   const readByQR=qrRead;panel.hidden=false;
-  panel.innerHTML='<b>배차가 안 보이나요?</b><p>구글시트의 운송일을 선택하세요. 갱신 후 같은 차대번호를 다시 찾습니다.</p>'+
+  const next=inspection.nextDay();
+  const later=next>workDay(1);
+  panel.innerHTML='<b>배차가 안 보이나요?</b><p>'+(later?'다음 근무일 '+esc(next)+' 배차도 조회합니다. 다음 근무일 시트는 자동으로 갱신됩니다.':'구글시트의 운송일을 선택하세요. 갱신 후 같은 차대번호를 다시 찾습니다.')+'</p>'+
    '<div class="yard-days"><button type="button" class="btn btn-primary" data-sync="0">오늘 갱신</button><button type="button" class="btn btn-primary" data-sync="1">내일 갱신</button></div>'+
    '<p role="status" data-progress></p><button type="button" class="btn" data-again>같은 차량 다시 조회</button><p>계속 없으면 배차 담당자에게 운송일과 차대번호 끝 7자리를 알려주세요.</p>';
   const note=panel.querySelector('[data-progress]');
   const here=()=>current(n)&&note.isConnected;
   note.textContent=message;
+  if(later){
+   panel.querySelector('[data-again]').textContent='다음 근무일 '+next.slice(5).replace('-','/')+' 포함 · 다시 조회';
+  }
   panel.querySelector('[data-again]').onclick=()=>{if(here())lookup(raw,reset(''),'',readByQR);};
   for(const button of panel.querySelectorAll('[data-sync]')){
    const offset=Number(button.dataset.sync),day=workDay(offset);

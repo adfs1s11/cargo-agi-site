@@ -24,6 +24,9 @@ export function mountInspection(host,api,call=(p_action,p_day,p_data={})=>worksp
  box.innerHTML=`
  <div class="row-between"><strong>배차판 QR 위치 입력</strong><button class="btn" type="button" data-reload>새로고침</button></div>
  <select data-days aria-label="검수일과 운송일"><option>목록 확인 중…</option></select>
+ <div class="yard-workday" data-workday role="status" aria-live="polite">
+  <span>다음 근무일</span><strong data-workdate>확인 중…</strong><b data-total></b><small data-check></small>
+ </div>
  <p role="status" data-info></p><div data-report hidden></div>
  <details data-search hidden><summary>차량 찾기 · 검수 진행 현황</summary>
  <div class="ti-row"><input data-key type="search" placeholder="차대번호·위치" aria-label="차대번호 또는 위치 검색">
@@ -33,6 +36,54 @@ export function mountInspection(host,api,call=(p_action,p_day,p_data={})=>worksp
  const q=s=>box.querySelector(s),sel=q('[data-days]'),info=q('[data-info]'),report=q('[data-report]'),search=q('[data-search]'),list=q('.ti-list');
  const now=()=>fmt(Date.now()).slice(0,10);
  let days=[],day='',rows=[],loading=true,busy=false,failed=false,seq=0,limit=40,editor=null,changed=false;
+ const work=q('[data-workday]'),workDate=q('[data-workdate]'),total=q('[data-total]'),check=q('[data-check]');
+ const pretty=d=>new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',month:'long',day:'numeric',weekday:'short'}).format(new Date(d+'T00:00:00+09:00')).replace(' (','(');
+ let cycle=0,workTimer,workDay='',checkedOn='';
+ function paintWork(title,count,detail,tone){
+  work.dataset.tone=tone;
+  workDate.textContent=title;total.textContent=count;check.textContent=detail;
+  const option=sel.querySelector('option[value=""]');
+  if(option)option.textContent='배차판 기준'+(workDay?' · 다음 근무일 '+pretty(workDay):' · 다음 근무일 확인');
+ }
+ async function loadWorkday(){
+  clearTimeout(workTimer);
+  const id=++cycle;
+  if(!box.isConnected||work.hidden)return;
+  if(!workDay||checkedOn!==now()){
+   workDay='';paintWork('확인 중…','','배차판의 운송일을 대조하고 있습니다.','loading');
+  }
+  try{
+   const data=await workspaceRpc('mm_yard_days',{},{timeoutMs:7000});
+   if(id!==cycle||!box.isConnected)return;
+   if(!data?.today)throw Error();
+   checkedOn=data.today;workDay=data.day||'';
+   if(!workDay){
+    paintWork('배차 대기','','다음 근무일 배차가 확인되면 자동으로 표시합니다.','wait');
+   }else{
+    const ok=data.status==='verified';
+    const last=data.checked?' · 마지막 대조 '+fmt(data.checked).slice(5).replace('-','/'):'';
+    paintWork(pretty(workDay),'테슬라 '+Number(data.total).toLocaleString('ko-KR')+'대',
+     (ok?'배차판 기준':'원본 재확인 필요')+last,ok?'ready':'wait');
+   }
+  }catch{
+   if(id!==cycle)return;
+   workDay='';paintWork('조회 실패','','새로고침으로 다시 확인하세요. 차량 조회는 계속할 수 있습니다.','wait');
+  }finally{
+   if(id===cycle&&box.isConnected&&!work.hidden){
+    const kst=new Date(Date.now()+32400000);
+    const midnight=86400000-(kst.getTime()%86400000)+1200;
+    workTimer=setTimeout(()=>{if(!document.hidden)loadWorkday();},Math.min(midnight,workDay?300000:60000));
+   }
+  }
+ }
+ const resume=()=>{if(!document.hidden&&!work.hidden)loadWorkday();};
+ const dispose=new MutationObserver(()=>{
+  if(box.isConnected)return;
+  dispose.disconnect();clearTimeout(workTimer);cycle++;
+  document.removeEventListener('visibilitychange',resume);
+ });
+ dispose.observe(document.body,{childList:true,subtree:true});
+ document.addEventListener('visibilitychange',resume);
  const unlock=()=>{busy=false;box.querySelectorAll('button,input,select').forEach(b=>b.disabled=false);};
  const lock=()=>{busy=true;box.querySelectorAll('button,input,select').forEach(b=>b.disabled=true);};
  function allowReset(){
@@ -49,15 +100,17 @@ export function mountInspection(host,api,call=(p_action,p_day,p_data={})=>worksp
   q('[data-more]').hidden=found.length<=limit;
  }
  async function refresh(want){
+  cycle++;clearTimeout(workTimer);work.hidden=!!want;
+  if(!want){workDay='';paintWork('확인 중…','','','loading');}
   const token=++seq;loading=true;failed=false;box.dataset.ready='no';rows=[];report.hidden=search.hidden=true;sel.disabled=true;
   info.textContent='검수 목록 확인 중…';
   try{
    days=workspaceProfile()?.role==='field_inspector'?[]:await call('days',null);if(token!==seq)return;
    day=want||'';
-   sel.innerHTML=days.map(x=>'<option value="'+esc(x.day)+'">검수 '+esc(x.inspect.slice(5))+' · 운송 '+esc(x.day)+'</option>').join('')+'<option value="">배차판 기준 · 오늘 / 내일 / 테슬라 다음 운송일</option>';
+   sel.innerHTML=days.map(x=>'<option value="'+esc(x.day)+'">검수 '+esc(x.inspect.slice(5))+' · 운송 '+esc(x.day)+'</option>').join('')+'<option value="">배차판 기준 · 다음 근무일 확인</option>';
    if(day&&!days.some(x=>x.day===day))throw Error('선택한 검수일이 없습니다.');
    sel.value=day;sel.hidden=!days.length;
-   if(!day){info.textContent='배차판에서 차량을 찾습니다. QR을 촬영한 후 실제 위치를 선택하세요.';return;}
+   if(!day){info.textContent='오늘·내일과 다음 근무일 배차를 함께 찾습니다. 위치를 저장하기 전에 운송일을 확인하세요.';return;}
    const data=await call('list',day);if(token!==seq)return;rows=data.rows;
    const done=rows.filter(r=>r.checked).length,sent=rows.filter(r=>r.sync==='sent').length,review=rows.filter(r=>['ambiguous','conflict'].includes(r.sync)).length;
    info.textContent=(data.released?'일괄 반영 시작 · '+(data.reason==='complete'?'전체 검수 완료':'마감 시각 경과'):'전체 검수 완료 또는 '+fmt(data.cutoff)+'에 위치 일괄 반영');
@@ -65,7 +118,7 @@ export function mountInspection(host,api,call=(p_action,p_day,p_data={})=>worksp
    report.innerHTML='<div class="ti-result"><b>검수 '+done+' / '+rows.length+'대 · 미검수 '+(rows.length-done)+'대</b><p>위치 반영 '+sent+' · 대기 '+(done-sent-review)+' · 확인 필요 '+review+'</p><p>'+(data.last?'최근 대조 '+fmt(data.last):'실제 배차와 연결된 차량의 위치만 반영됩니다.')+'</p></div>';
    showList();
   }catch(e){failed=true;if(!day){sel.hidden=true;info.textContent='배차판에서 직접 조회하세요. 이전 검수 목록은 새로고침으로 확인하세요.';return;}info.textContent=(e.message||'검수 목록 조회 실패')+' · 새로고침으로 다시 확인하세요.';}
-  finally{if(token===seq){loading=false;sel.disabled=false;box.dataset.ready='yes';}}
+  finally{if(token===seq){loading=false;sel.disabled=false;box.dataset.ready='yes';if(!day)loadWorkday();}}
  }
  function reset(want){if(!allowReset()){sel.value=day;return;}api.clear();search.open=false;q('[data-key]').value=q('[data-filter]').value='';limit=40;refresh(want);}
  q('[data-reload]').onclick=()=>reset(failed?undefined:day);
@@ -133,5 +186,5 @@ export function mountInspection(host,api,call=(p_action,p_day,p_data={})=>worksp
   return true;
  }
  refresh();
- return {edit,allowReset,fill(value){if(!editor)return false;editor.fill(value);return true;},active:()=>!!editor};
+ return {edit,allowReset,nextDay:()=>checkedOn===now()?workDay:'',fill(value){if(!editor)return false;editor.fill(value);return true;},active:()=>!!editor};
 }
