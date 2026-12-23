@@ -169,9 +169,9 @@ function mountMailAttention(event){
   const el=current();if(!el)return;
   const recent=a.ok&&Date.now()-a.ok<120000;
   const old=a.error&&recent?' · '+new Date(a.ok).toLocaleTimeString('ko-KR',{timeZone:'Asia/Seoul',hour:'2-digit',minute:'2-digit',hour12:false})+' 기준':'';
-  el.textContent=(recent?a.text:'배차 메일')+old+(a.error?' · '+a.error:recent?'':' · 조회 중');
+  el.textContent=(recent?a.text:'배차 메일')+old+(a.step?' · 확인 중 '+a.step+'/3':a.error?' · '+a.error:recent?'':' · 확인 중');
   el.classList.toggle('mf-hot',!!(recent&&a.hot));
-  el.title=a.error?'최근 조회 상태 · '+a.error:'연결된 차량을 먼저 표시합니다. 알림 확인과 보류 해제는 별개입니다.';
+  el.title=a.step?['','연결 상태 확인','미확인·보류 건수 조회','응답 검증 및 표시'][a.step]:a.error?'최근 조회 상태 · '+a.error:'연결된 차량을 먼저 표시합니다. 알림 확인과 보류 해제는 별개입니다.';
   el.onclick=()=>{if(location.hash==='#/mail-flags?tab=alerts')document.querySelector('.mf-shell [data-op=refresh]')?.click()};
  }
  function plan(delay){
@@ -183,10 +183,13 @@ function mountMailAttention(event){
   if(!current()||document.hidden||a.running)return;
   if(navigator.onLine===false){a.error='오프라인';paint();plan(30000);return}
   a.running=true;
+   a.step=1;paint();
   let delay=30000;
   try{
+   a.step=2;paint();
    const v=await workspaceRpc('mm_mail_flags',{p_input:{op:'attention'}},{timeoutMs:7000});
    if(!current()||a.again)return;
+   a.step=3;paint();
    if(!['alerts','holds','schedule','blocked'].every(k=>Number.isInteger(v?.[k])&&v[k]>=0))throw Object.assign(Error(),{code:'format'});
    a.text=['배차 메일',v.blocked?'보류 '+v.blocked+'대':'',v.schedule?'일정 변경 '+v.schedule+'대':'',v.alerts?'미확인 '+v.alerts+'건':v.holds?'보류 요청 '+v.holds+'건':''].filter(Boolean).join(' · ');
    a.hot=!!(v.alerts||v.holds||v.blocked);a.ok=Date.now();a.error='';a.fails=0;
@@ -204,7 +207,7 @@ function mountMailAttention(event){
     console.warn('배차 메일 집계 조회',{status:e.status||0,reason,attempt:a.fails});
    }
   }finally{
-   a.running=false;
+   a.running=false;a.step=0;
    if(current()){
     paint();
     if(!a.stop){plan(a.again?0:delay)}
