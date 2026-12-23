@@ -514,3 +514,16 @@ button.kc-tile:is(:hover,[aria-pressed=true]):not(:disabled){background:#eef7ff;
 .kgm-workspace .kv-main+.kw-panel .kw-tools{margin:3px 0}
 .kgm-workspace .kv-fold{margin:4px 0;padding:6px 10px}
 @media(max-width:700px){.kgm-workspace .kv-kpis{display:flex;flex-wrap:wrap}.kgm-workspace .kv-kpis .kgm-kpi{gap:8px;flex:1;white-space:nowrap}.kgm-workspace .kv-sort{margin-left:0}}
+.kgm-dialog.kx[open]{width:min(740px,96vw);padding:16px}
+.kx form{gap:10px;grid-template-columns:minmax(0,1fr)}.kx h2{font-size:20px}
+.kx-leg{padding:10px 14px;background:#f1f6fb;border-left:4px solid #1a70a6;border-radius:8px;min-width:0}
+.kx-leg>div:first-child{display:flex;align-items:center;gap:12px;flex-wrap:wrap;color:#134d76}
+.kx-leg input[data-leg]{width:155px;min-height:30px;height:32px;padding:2px 6px}
+.kx-leg input[readonly]{background:#e5eef6}
+.kx-leg [data-copy],.kg-grid .kx-edit{padding:4px 8px;border:1px solid #9bbfda;background:white;color:#064f85;border-radius:5px;font-size:13px;cursor:pointer}
+.kx-leg [data-copy]{margin-left:auto}
+.kx-leg .kx-stops{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:end;gap:8px;margin-top:6px}
+.kx-leg .kx-stops span{margin-bottom:10px}.kx-stops label{min-width:0}
+.kx-leg small{display:block;overflow-wrap:anywhere;margin-top:5px;color:#405a70}
+.kg-grid .kx-edit{margin:2px;font-size:12px;font-weight:700;line-height:1.25}
+@media(max-width:560px){.kx-leg .kx-stops{grid-template-columns:minmax(0,1fr)}.kx-stops span{display:none}.kx-leg [data-copy]{margin:0}.kx-leg>div:first-child{gap:6px}.kgm-dialog.kx[open]{padding:12px}}

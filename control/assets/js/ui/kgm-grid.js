@@ -149,7 +149,7 @@ export function openKgmGrid(view,data,day,save,reload,options={}){
     '<td><input type="checkbox" aria-label="'+index.get(id)+'행 선택" '+(checks.has(id)?'checked':'')+'></td>'+
     '<td draggable="true" tabindex="0" data-handle title="드래그 또는 붙여넣을 행 지정">'+(r.orderNo?'<b class="kv-number">'+esc(r.orderNo)+'</b>':index.get(id))+'</td>'+
     '<td title="'+esc(full)+'"><div class="kg-crew-line">'+bandLabel(bands.get(id))+'<span class="kg-stage">'+esc(shortStatus)+'</span><b>'+esc(driver||'')+'</b><span class="kg-tp">'+esc(tp||'')+'</span><small>'+esc(trip)+'</small></div></td>'+
-    '<td title="'+esc([r.model,r.chassis].join(' · '))+'"><div class="kg-car-line"><span class="kg-model">'+esc(r.model)+'</span><b>'+esc(r.chassis)+'</b></div>'+(r.routeKind?'<small class="kroute-info" title="'+esc(pathText(r))+'">'+esc(legLabel(r)+' · '+r.origin+' 출발')+'</small>':'')+'</td>'+
+    '<td title="'+esc([r.model,r.chassis].join(' · '))+'"><div class="kg-car-line"><span class="kg-model">'+esc(r.model)+'</span><b>'+esc(r.chassis)+'</b></div>'+(r.routeKind?'<small class="kroute-info" title="'+esc(pathText(r))+'">'+esc(legLabel(r)+' · '+r.origin+' 출발')+'</small>'+(options.route&&['reverse','special'].includes(r.routeKind)&&r.status==='pending'&&!r.draft&&!r.assignment&&!r.resourceId&&!r.trip&&!r.source?.carriedTo?'<button class="kx-edit" type="button" data-route="amend">경로 수정</button>':''):'')+'</td>'+
     (options.work?'<td class="kr-work">'+options.work(id,r)+'</td>':'')+
     (options.locate?'<td class="kg-found-cell"></td>':'')+cells.join('')+'</tr>';
   }).join('');
@@ -223,7 +223,7 @@ export function openKgmGrid(view,data,day,save,reload,options={}){
   if(!t.hasAttribute('data-col')||!/[\n\r\t]/.test(txt))return;
   e.preventDefault();const rows=txt.replace(/\r\n?/g,'\n').replace(/\n$/,'').split('\n').map(s=>s.split('\t'));
   const list=matched,columns=layout.columns(),start=list.indexOf(t.closest('tr').dataset.id),j=columns.indexOf(+t.dataset.col);
-  if(rows.some((a,i)=>isSplit(base.get(list[start+i])||{})&&a.some((v,c)=>['destination','region'].includes(cols[columns[j+c]]?.[0]))))return info('연결 구간의 도착지와 권역은 개별 변경할 수 없습니다.');
+  if(rows.some((a,i)=>isSplit(base.get(list[start+i])||{})&&a.some((v,c)=>['destination','region'].includes(cols[columns[j+c]]?.[0]))))return info('역탁송·특장작업은 차대번호 아래 경로 수정에서 변경하세요. 권역은 기타로 유지됩니다.');
   if(rows.some(a=>a.some((v,c)=>cols[columns[j+c]]?.[0]==='dispatchMemo'&&v.trim().length>200)))return info('특이사항은 200자 이내로 붙여넣으세요.');
   if(j<0||rows.length>500||rows.some((a,i)=>a.length+j>columns.length||!list[start+i]||!editable(list[start+i])||a.length!==rows[0].length))return info('범위를 벗어나거나 잠긴 행이 포함되어 붙여넣지 않았습니다.');
   if(!confirm(rows.length+'행 × '+rows[0].length+'열을 표시된 순서로 붙여넣을까요? 빈칸은 기존 값을 지웁니다.'))return;
@@ -280,7 +280,7 @@ export function openKgmGrid(view,data,day,save,reload,options={}){
    const warn=m=>{const line=find('[data-route-help]');line.textContent=m;line.classList.add('kv-alert');info(m)};
    if(locate?.busy())return warn('인도 결과 저장 후 다시 시도하세요.');
    if(dirty())return warn('저장 전 수정이 있습니다. 하단에서 저장하거나 되돌린 뒤 실행하세요.');
-   const picked=ids.filter(id=>checks.has(id)).map(id=>base.get(id));
+   const picked=kind==='amend'?[base.get(e.target.closest('tr').dataset.id)]:ids.filter(id=>checks.has(id)).map(id=>base.get(id));
    if(kind){
     if(picked.some(o=>!matched.includes(o.id)))return warn('필터 밖 선택이 있습니다. 전체 선택 해제 후 다시 선택하세요.');
     try{options.route(kind,picked,position())}catch(err){warn(err.message)}
