@@ -89,7 +89,7 @@ export function mountAgentYard(host,request=args=>workspaceRpc('mm_agent_yard',a
   try{
    const rows=await request({p_vin:vin});if(!current(n))return;
    orders=rows;
-   if(!orders.length){status.textContent='오늘 배차 또는 내일 도착 예정에 일치하는 차량이 없습니다. · 끝번호 '+vin.slice(-7);retryPanel(n,vin,feedback);return;}
+   if(!orders.length){status.textContent='오늘·내일 및 테슬라 다음 운송일에서 일치하는 배차를 찾지 못했습니다. · 끝번호 '+vin.slice(-7);retryPanel(n,vin,feedback);return;}
    if(orders.length===1){select(orders[0]);return;}
    status.textContent='일치하는 배차가 여러 건입니다. 운송일과 도착지를 선택하세요.';
    match.innerHTML=orders.map((r,i)=>'<button class="btn" data-order="'+i+'">'+esc(r.day)+(r.round?' · 재출고 -'+esc(r.round):'')+' · '+esc(r.origin||'미입력')+' → '+esc(r.destination||'미입력')+'</button>').join('');

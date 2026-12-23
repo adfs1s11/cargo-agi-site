@@ -147,7 +147,7 @@ export async function reviewSheetRows(batches,{from,to,spreadsheetId:sourceId,ex
       }
       if(!row.customer||!row.origin||!row.destination||!row.vin){fail('거래처·출발지·도착지·차대번호 확인 필요');continue;}
       const originalCount=text(row.count);
-      const inferred=!originalCount&&/^(?:[A-Z0-9]{4,30}|[A-HJ-NPR-Z0-9]{17}-(?:[2-9]|[1-9]\d+))$/.test(text(row.vin).replace(/\s/g,'').toUpperCase())&&!!identity({...row,date});
+      const inferred=!originalCount&&/^(?:[A-Z0-9]{4,30}|[A-HJ-NPR-Z0-9]{17}-(?:[2-9]|[1-9]\d+)|(?:LRW|5YJ|7SA|XP7|7G2)[A-HJ-NPR-Z0-9]{14}-1)$/.test(text(row.vin).replace(/\s/g,'').toUpperCase())&&!!identity({...row,date});
       const {units,issue}=transportCount(row.count);
       if(issue&&!inferred){fail(issue);continue;}
       const amount=inferred?1:units;

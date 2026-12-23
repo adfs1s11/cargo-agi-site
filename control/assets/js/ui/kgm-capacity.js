@@ -83,7 +83,7 @@ export function openCapacity(view,data,api){
   const past=day<data.planning.capacity.today;
   const list=data.resources.filter(r=>r.active);
   body.innerHTML=`<div class="kc-inline"><b>차량별 기본 권역과 운송일 변경</b><button class="btn btn-sm" data-preview-split>묶음 미리보기</button></div>
-   <p>기본 권역은 오늘부터 적용됩니다. ${esc(day)} 하루만 다르게 운행하면 ‘이날만 변경’에서 지정하세요. 미확인 차량은 실제 운행 가능 여부를 확인하고 체크하세요.</p>
+   <p>기본 권역은 오늘부터 적용됩니다. ${esc(day)} 하루만 다르게 운행하면 ‘이날만 변경’에서 지정하세요. 날짜별 상태를 지정하지 않은 활성 차량은 기본 가용입니다. 휴무·정비는 따로 지정하세요. 미확인으로 지정한 차량은 확인 후 가용으로 변경하세요.</p>
    <div class="kc-vehicle-list"><table><thead><tr><th>기사 · 차량</th><th>CAPA</th><th>기본 권역</th><th>이날만 변경</th><th>운송일 가용 상태</th><th>${turn}회전</th></tr></thead><tbody>
    ${list.map((r,i)=>`<tr data-unit="${i}"><td><b>${esc(r.driverName)}</b> · ${esc(r.vehicleNo||r.tp)}</td>
    <td>${Number(r.capacity)}대</td><td>${selectZone('base-zone',r.baseZone,'미지정',past)}</td>

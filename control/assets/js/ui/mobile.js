@@ -212,7 +212,7 @@ function openMobileReport(driverName, date) {
 /* ---------------- agent ---------------- */
 export function renderAgentMobile(view,params=new URLSearchParams()) {
   if(params.get('task')!=='list'&&['admin','dispatch'].includes(workspaceProfile()?.role)){
-    view.innerHTML=roleShell({title:'상품차량 위치',sub:'오늘 배차 · 내일 도착 예정',active:'agent',body:'<section class="agent-yard"></section><a class="btn" href="#/m/agent?task=list">현장 목록</a>'});
+    view.innerHTML=roleShell({title:'상품차량 위치',sub:'오늘·내일 배차 · 테슬라는 다음 운송일 포함',active:'agent',body:'<section class="agent-yard"></section><a class="btn" href="#/m/agent?task=list">현장 목록</a>'});
     mountAgentYard(view.querySelector('.agent-yard'));
     return;
   }

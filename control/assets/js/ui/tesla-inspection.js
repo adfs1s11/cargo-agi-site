@@ -54,7 +54,7 @@ export function mountInspection(host,api,call=(p_action,p_day,p_data={})=>worksp
   try{
    days=workspaceProfile()?.role==='field_inspector'?[]:await call('days',null);if(token!==seq)return;
    day=want||'';
-   sel.innerHTML=days.map(x=>'<option value="'+esc(x.day)+'">검수 '+esc(x.inspect.slice(5))+' · 운송 '+esc(x.day)+'</option>').join('')+'<option value="">배차판 기준 · 오늘 / 내일</option>';
+   sel.innerHTML=days.map(x=>'<option value="'+esc(x.day)+'">검수 '+esc(x.inspect.slice(5))+' · 운송 '+esc(x.day)+'</option>').join('')+'<option value="">배차판 기준 · 오늘 / 내일 / 테슬라 다음 운송일</option>';
    if(day&&!days.some(x=>x.day===day))throw Error('선택한 검수일이 없습니다.');
    sel.value=day;sel.hidden=!days.length;
    if(!day){info.textContent='배차판에서 차량을 찾습니다. QR을 촬영한 후 실제 위치를 선택하세요.';return;}
