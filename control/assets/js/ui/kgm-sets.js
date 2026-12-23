@@ -1,3 +1,5 @@
+import {legLabel,pathText,isSplit} from './kgm-routes.js';
+
 import {orderBands,bandClass,bandLabel} from './kgm-display.js';
 import {inventory} from '../core/kgm-capacity.js';
 import {esc} from '../core/utils.js';
@@ -36,7 +38,7 @@ export function openSets(view,data,chosen,api){
    <div data-left></div></section>
    <section class="kg-right"><header data-fleet-title></header>
     <input class="input" type="search" data-fleet-query aria-label="고정 기사와 차량 검색" placeholder="기사명, TP, 차량번호 검색">
-    <div class="kg-fleet" data-fleet></div>
+    <label class="kr-available"><input type="checkbox" data-fit-only> 선택 회전에 적재 가능한 가용 차량만</label><div class="kg-fleet" data-fleet></div>
    </section></div>
   <footer><div data-preview></div><div class="kg-buttons"><label>회전 <input type="number" class="input" data-turn value="1" min="1" max="20"></label>
   <button class="btn" data-dissolve>세트 해제</button><button class="btn" data-draft>세트로 저장</button>
@@ -65,11 +67,11 @@ export function openSets(view,data,chosen,api){
     q('[data-results]').innerHTML=groups.map((g,i)=>{
      const category=g.draft?'draft':g.turn?'assigned':'sheet';
      if(state!=='all'&&category!==state&&!(['transit','completed'].includes(state)&&g.rows.some(o=>actualStage(o)===state)))return '';
-     if(!withText([g.driver,g.vehicle,...g.rows.flatMap(o=>[o.destination,o.chassis,o.model,o.region])],search.value))return '';
+     if(!withText([g.driver,g.vehicle,...g.rows.flatMap(o=>[o.destination,o.origin,legLabel(o),o.chassis,o.model,o.region])],search.value))return '';
      const app=find(resources,g.rid)?.app;
-     const route=[...new Set(g.rows.map(o=>o.destination||'도착지 미입력'))];
+     const route=[...new Set(g.rows.map(o=>pathText(o)))];
      return `<button class="kg-set ${bandClass(bands.get(g.rows[0].id))}" data-set="${i}"><span>${bandLabel(bands.get(g.rows[0].id))}<b>${esc(groupLabel(g))}</b> ${esc(g.vehicle)} <strong>${g.rows.length}대</strong></span>
-     <span>${esc(route.join(' → '))}</span><small>${esc(statuses(g.rows))}${g.draft?(g.rows.some(r=>r.draft?.changed)?' · 원장 변경 확인':' · 전달 전'):!g.turn?' · 기사명만 확인':app===true?' · 기사 앱 조회 대상':app===false?' · 앱 미연결':''}</small></button>`;
+     <span>${esc(route.join(' / '))}</span><small>${esc(statuses(g.rows))}${g.draft?(g.rows.some(r=>r.draft?.changed)?' · 원장 변경 확인':' · 전달 전'):!g.turn?' · 기사명만 확인':app===true?' · 기사 앱 조회 대상':app===false?' · 앱 미연결':''}</small></button>`;
     }).join('')||'<p class="kgm-empty">표시할 세트가 없습니다. 배차판에서 미배차 차량을 선택해 세트로 저장하세요.</p>';
     q('[data-results]').querySelectorAll('[data-set]').forEach(b=>b.onclick=()=>pick(groups[+b.dataset.set]));
    };
@@ -77,7 +79,7 @@ export function openSets(view,data,chosen,api){
   }else{
    q('[data-left]').innerHTML=`<div class="kg-route-title"><b>${active?esc(groupLabel(active)):'선택한 운송'} · ${rows.length}대</b><p>${esc(statuses(rows))}</p></div>
    ${rows.some(o=>o.draft?.changed)?'<p class="kgm-error">세트 저장 후 변경된 오더가 있습니다. 도착지와 차량을 다시 확인하세요.</p>':''}
-   <ol class="kg-stops">${rows.map(o=>`<li><div><b>${esc(o.destination)}</b> <span>${esc(o.region||'')}</span></div>
+   <ol class="kg-stops">${rows.map(o=>`<li><div>${o.routeKind?'<span class="kroute-tag">'+esc(legLabel(o))+'</span> ':''}<b>${esc(pathText(o))}</b> <span>${esc(o.region||'')}</span></div>
     <div>${esc(o.model)} · ${esc(o.chassis)} <small>${o.trip?'기사 앱 · ':''}${esc(STATUS[actualStage(o)])} ${esc(o.assignment?.driverName||'')} ${o.turn?esc(o.turn)+'회전':''}</small></div>
     ${o.note?'<div class="kg-instruction">'+esc(o.note)+'</div>':''}</li>`).join('')}</ol>`;
   }
@@ -86,13 +88,17 @@ export function openSets(view,data,chosen,api){
   const val=q('[data-fleet-query]').value;
   const slot=cap();
   const eligible=slot?new Set(inventory(data,slot.turn).stats.filter(v=>v.zone===slot.zone&&v.free===slot.limit).map(v=>v.r.id)):null;
-  const filtered=resources.filter(r=>(!eligible||eligible.has(r.id))&&withText([r.driverName,r.vehicleNo,r.tp],val));
+  const fit=r=>r.availability==='available'&&useOf(data,r,rows,turn()).free>=Math.max(1,rows.length)&&!data.orders.some(o=>o.resourceId===r.id&&o.turn===turn()&&['transit','completed'].includes(actualStage(o)));
+  const filtered=resources.filter(r=>(!q('[data-fit-only]').checked||fit(r))&&(!eligible||eligible.has(r.id))&&withText([r.driverName,r.vehicleNo,r.tp],val));
   q('[data-fleet-title]').innerHTML=slot?'<b>'+esc(zoneLabel(slot.zone))+' · '+slot.turn+'회전 · CAPA '+slot.limit+'대</b><small>매칭 가능 '+eligible.size+'대</small>':'<b>고정 차량 · '+resources.length+'대</b><small>'+resources.filter(r=>r.availability==='available').length+'대 가용</small>';
+  filtered.sort((a,b)=>Number(fit(b))-Number(fit(a))||String(a.driverName||'').localeCompare(String(b.driverName||''),'ko',{numeric:true}));
+  if(resource&&!filtered.some(r=>r.id===resource.id))resource=null;
   q('[data-fleet]').innerHTML=filtered.map(r=>{
    const m=useOf(data,r,rows,turn());
    return `<article><button data-rid="${esc(r.id)}" aria-pressed="${r.id===resource?.id}" class="kg-unit">
     <span><b>${esc(r.driverName)} · ${esc(r.vehicleNo||'차량 미연결')}</b><strong class="${r.availability==='available'?'kg-free':'kg-wait'}">${esc(AVAIL[r.availability])}</strong></span>
     <small>${esc(zoneLabel(r.zone)||'권역 미지정')} · TP ${esc(r.tp)} · 한도 ${esc(r.capacity)}대 · ${r.app?'앱 연결':'앱 미연결'}</small>
+    <span class="kr-room">${turn()}회전 · 남은 자리 ${Math.max(0,m.free)}대 / 한도 ${esc(r.capacity)}대</span>
     <span>배차 ${m.assigned} · 운송 중 ${m.transit} · 완료 ${m.completed}${m.unplanned?' · 회전 확인 '+m.unplanned:''}</span>
     ${m.turns.length?'<small>편성 회전 '+m.turns.join(', ')+'</small>':''}</button>
     ${r.availability==='unknown'&&data.canWrite?'<button class="btn btn-sm btn-primary" data-available="'+esc(r.id)+'">'+esc(day.slice(5).replace('-','.'))+' 가용 확인</button>':''}</article>`;
@@ -108,6 +114,7 @@ export function openSets(view,data,chosen,api){
   if(rows.length>20)return '한 번에 20대 이하로 나누어 편성하세요.';
   if(rows.some(o=>o.draft)&&!active?.draft)return '기존 편성 세트를 열거나 해제한 뒤 지정하세요.';
   if(cap()&&rows.some(o=>o.draft?.changed))return '배차 내용 변경 · 세트 해제 후 다시 편성하세요.';
+  if(new Set(rows.map(r=>r.model+'|'+r.chassis)).size!==rows.length)return '같은 차량의 각 구간은 별도 회전으로 편성하세요.';
   if(!resource)return '고정 차량을 선택하세요.';
   if(resource.availability==='unknown')return '이 차량의 운행 가능 여부를 확인한 후 가용 확인을 누르세요.';
   if(resource.availability!=='available')return '선택한 운송일에 운행할 수 있는 차량만 배차할 수 있습니다.';
@@ -155,7 +162,7 @@ export function openSets(view,data,chosen,api){
   close();await api.done(label+' · '+rows.length+'대');
  }
  dialog.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{tab=b.dataset.tab;draw();});
- q('[data-turn]').oninput=()=>{fleet();preview();};q('[data-fleet-query]').oninput=fleet;
+ q('[data-fit-only]').onchange=()=>{if(resource&&!q('[data-fit-only]').checked)note('');fleet();if(resource&&!q('[data-rid][aria-pressed=true]'))resource=null;preview()};q('[data-turn]').oninput=()=>{fleet();preview();};q('[data-fleet-query]').oninput=()=>{fleet();preview();};
  for(const k of ['match','draft','dissolve'])q('[data-'+k+']').onclick=()=>save(k);
  if(active)pick(active);else draw();dialog.showModal();
 }

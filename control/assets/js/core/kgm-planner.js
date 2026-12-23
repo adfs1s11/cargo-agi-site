@@ -27,7 +27,7 @@ export function placement(row,dict){
  const matches=dst&&(!key||text(dst.region)===key);
  const region=key||(matches?dst.region:'');
  const code=entry||dict?.regions?.[region];
- const external=externalMove(key),conflict=!external&&!!(dst&&!matches);
+ const external=externalMove(key)||key==='기타'||['reverse','special','recover'].includes(row.routeKind),conflict=!external&&!!(dst&&!matches);
  const zone=external?'기타':conflict?'미분류':
   ['수도권','충청','강원'].includes(code?.zone)?'수도권':
   ['호남','제주'].includes(code?.zone)?'호남':code?.zone==='경상'?'경상':'미분류';

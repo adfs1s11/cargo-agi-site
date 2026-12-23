@@ -1,3 +1,5 @@
+import {legLabel,pathText,isSplit} from './kgm-routes.js';
+
 import {locateBar,mountLocate,matchKgmOrder} from './kgm-locate.js';
 import {sortButton,sortIndicator,orderBands,bandClass,bandLabel,releaseCell} from './kgm-display.js';
 import {gridControls,installViews,bindKgmScroll} from './kgm-views.js';
@@ -82,7 +84,7 @@ export function openKgmGrid(view,data,day,save,reload,options={}){
   const r=rowFor(id),st=stateField.value;
   if(zoneField.value&&orderZone(r,data.planning)!==zoneField.value)return false;
   if(st&&(st==='free'?!free(id):st==='draft'?!r.draft:actualStage(r)!==st))return false;
-  return !search.value||matchKgmOrder(r,[r.model,r.chassis,r.assignment?.driverName,r.assignment?.vehicleNo,r.sourceDriver,r.sourceTp,r.assignment?.tp,r.releaseDate,...cols.map(([k])=>r[k])],search.value);
+  return !search.value||matchKgmOrder(r,[r.model,r.chassis,r.origin,legLabel(r),r.assignment?.driverName,r.assignment?.vehicleNo,r.sourceDriver,r.sourceTp,r.assignment?.tp,r.releaseDate,...cols.map(([k])=>r[k])],search.value);
  });
  const shown=()=>matched;
  function highlight(){
@@ -132,7 +134,7 @@ export function openKgmGrid(view,data,day,save,reload,options={}){
     const label=index.get(id)+'행 '+name;
     const display=value(id,k).replace(/[\r\n]+/g,' ');
     const attrs=k==='dispatchMemo'?' maxlength="200" autocomplete="off" placeholder="용품 등"':'';
-   const input='<input'+attrs+' data-col="'+j+'" aria-label="'+label+'" value="'+esc(display)+'" '+(can?'':'readonly')+' class="'+(patch[id]?.fields?.[k]!==undefined?'kg-changed':'')+'">';
+   const input='<input'+attrs+' data-col="'+j+'" aria-label="'+label+'" value="'+esc(display)+'" '+((can&&!(isSplit(r)&&['destination','region'].includes(k)))?'':'readonly')+' class="'+(patch[id]?.fields?.[k]!==undefined?'kg-changed':'')+'">';
     const content=k==='destination'?'<div class="kg-stop-line">'+locationBadge(rowFor(id))+input+'</div>':input;
     return '<td data-cell="'+j+'" '+(layout.hidden(j)?'hidden ':'')+(k==='releaseTime'?releaseCell(r,day,true):'>')+content+'</td>';
    });
@@ -141,8 +143,8 @@ export function openKgmGrid(view,data,day,save,reload,options={}){
     '<td><input type="checkbox" aria-label="'+index.get(id)+'행 선택" '+(checks.has(id)?'checked':'')+'></td>'+
     '<td draggable="true" tabindex="0" data-handle title="드래그 또는 붙여넣을 행 지정">'+index.get(id)+'</td>'+
     '<td title="'+esc(full)+'"><div class="kg-crew-line">'+bandLabel(bands.get(id))+'<span class="kg-stage">'+esc(shortStatus)+'</span><b>'+esc(driver||'')+'</b><span class="kg-tp">'+esc(tp||'')+'</span><small>'+esc(trip)+'</small></div></td>'+
-    '<td title="'+esc([r.model,r.chassis].join(' · '))+'"><div class="kg-car-line"><span class="kg-model">'+esc(r.model)+'</span><b>'+esc(r.chassis)+'</b></div></td>'+
-    (options.work?'<td class="kr-work">'+options.work(id)+'</td>':'')+
+    '<td title="'+esc([r.model,r.chassis].join(' · '))+'"><div class="kg-car-line"><span class="kg-model">'+esc(r.model)+'</span><b>'+esc(r.chassis)+'</b></div>'+(r.routeKind?'<small class="kroute-info" title="'+esc(pathText(r))+'">'+esc(legLabel(r)+' · '+r.origin+' 출발')+'</small>':'')+'</td>'+
+    (options.work?'<td class="kr-work">'+options.work(id,r)+'</td>':'')+
     (options.locate?'<td class="kg-found-cell"></td>':'')+cells.join('')+'</tr>';
   }).join('');
   find('[data-removed]').innerHTML=[...removed.values()].map(r=>'<div>'+esc([r.model,r.chassis,r.destination].join(' · '))+' <button type="button" class="btn btn-sm" data-restore="'+esc(r.id)+'">'+(patch[r.id]?'복원 취소':'복원')+'</button></div>').join('');
@@ -215,6 +217,7 @@ export function openKgmGrid(view,data,day,save,reload,options={}){
   if(!t.hasAttribute('data-col')||!/[\n\r\t]/.test(txt))return;
   e.preventDefault();const rows=txt.replace(/\r\n?/g,'\n').replace(/\n$/,'').split('\n').map(s=>s.split('\t'));
   const list=matched,columns=layout.columns(),start=list.indexOf(t.closest('tr').dataset.id),j=columns.indexOf(+t.dataset.col);
+  if(rows.some((a,i)=>isSplit(base.get(list[start+i])||{})&&a.some((v,c)=>['destination','region'].includes(cols[columns[j+c]]?.[0]))))return info('연결 구간의 도착지와 권역은 개별 변경할 수 없습니다.');
   if(rows.some(a=>a.some((v,c)=>cols[columns[j+c]]?.[0]==='dispatchMemo'&&v.trim().length>200)))return info('특이사항은 200자 이내로 붙여넣으세요.');
   if(j<0||rows.length>500||rows.some((a,i)=>a.length+j>columns.length||!list[start+i]||!editable(list[start+i])||a.length!==rows[0].length))return info('범위를 벗어나거나 잠긴 행이 포함되어 붙여넣지 않았습니다.');
   if(!confirm(rows.length+'행 × '+rows[0].length+'열을 표시된 순서로 붙여넣을까요? 빈칸은 기존 값을 지웁니다.'))return;

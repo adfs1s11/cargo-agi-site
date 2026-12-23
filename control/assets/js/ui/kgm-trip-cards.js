@@ -1,3 +1,5 @@
+import {legLabel,pathText,isSplit} from './kgm-routes.js';
+
 import {esc} from '../core/utils.js';
 import {actualStage,groupsFor,zoneLabel} from '../core/kgm-planner.js';
 import {orderBands} from './kgm-display.js';
@@ -50,10 +52,10 @@ export function tripPage(cards,{write,selected,locate,work}){
   return `<tr data-id="${id}" data-status="${esc(r.status)}">
     <td>${write?'<input type="checkbox" aria-label="'+name+' 선택" data-select="'+id+'" '+(selected.has(r.id)?'checked':'')+'>':''}</td>
     <td><div class="kt-line"><button type="button" class="kt-car" data-action="detail" data-id="${id}" title="배차 상세">${name}</button><span>${esc(title)}</span></div>
-     <div class="kt-stop">${esc(r.destination||'도착지 확인')}</div>
+     <div class="kt-stop">${r.routeKind?'<span class="kroute-tag">'+esc(legLabel(r))+'</span> ':''}${esc(pathText(r))}</div>
      <div class="kt-line"><small>${esc(info)}</small>${locate?'<span title="현장 인도 확인">현장 <span class="kg-found-cell"></span></span>':''}</div>
      ${note?'<div class="kt-memo">'+esc(note)+'</div>':''}
-     ${write?'<div class="kt-steps">'+work(r.id)+'</div>':''}</td></tr>`;
+     ${write?'<div class="kt-steps">'+work(r.id,r)+'</div>':''}</td></tr>`;
  };
  return `<div class="kt-summary">${write?'<label><input id="kgm-all" type="checkbox"> 현재 페이지 선택</label>':''} ${locate?'<b>현장 인도 확인 <span data-located-count></span></b>':''} <span>차종·차대번호를 누르면 상세 내용을 확인할 수 있습니다.</span></div>
  <div class="kt-wrap"><div class="kt-cards">${cards.map((g,i)=>{
@@ -63,7 +65,8 @@ export function tripPage(cards,{write,selected,locate,work}){
   return `<article class="kt-card kt-${g.kind}" data-trip="${i}">
    <div class="kt-heading">${write?'<input type="checkbox" data-trip-check aria-label="'+esc(label)+' 표시 차량 선택">':''}
     <div><strong>${esc(label)}</strong>${stats.length?'<small>'+esc(stats.join(' · '))+'</small>':''}</div>
-    <b>${cut?'검색 '+g.rows.length+' / ':''}${g.total}${g.kind==='loose'?'건':'대'}</b></div>
+    <b>${cut?'검색 '+g.rows.length+' / ':''}${g.total}${g.kind==='loose'?'건':'대'}</b>
+    ${write&&!cut&&g.kind!=='loose'&&g.rows.every(o=>['assigned','pending'].includes(actualStage(o)))?'<button class="btn btn-sm" type="button" data-trip-match>'+(g.kind==='draft'?'기사 매칭':'배정 변경')+'</button>':''}</div>
    <table aria-label="${esc(label)}"><tbody>${g.rows.map(renderRow).join('')}</tbody></table></article>`;
  }).join('')||'<p class="kgm-empty">조회할 자료가 없습니다.</p>'}</div></div>`;
 }
