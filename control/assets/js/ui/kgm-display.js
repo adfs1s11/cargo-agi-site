@@ -37,13 +37,13 @@ export function releaseCell(r,day,editor=false){
 }
 
 export const KGM_PAGE_SIZE=50;
-export function kgmPager(count,page){
- const total=Math.max(1,Math.ceil(count/KGM_PAGE_SIZE));
+export function kgmPager(count,page,limit=KGM_PAGE_SIZE,unit='건'){
+ const total=Math.max(1,Math.ceil(count/limit));
  const start=Math.max(0,Math.min(page-3,total-7));
  const go=(i,text,label,current=false)=>'<button type="button" data-kg-page="'+i+'" aria-label="'+label+'"'+(current?' aria-current="page"':'')+(i<0||i>=total?' disabled':'')+'>'+text+'</button>';
  const numbers=[];
  for(let i=start;i<Math.min(total,start+7);i++)numbers.push(go(i,i+1,(i+1)+'페이지',i===page));
- return '<span class="kg-range">'+(count?page*KGM_PAGE_SIZE+1:0)+'–'+Math.min(count,(page+1)*KGM_PAGE_SIZE)+' / '+count+'건</span>'+
+ return '<span class="kg-range">'+(count?page*limit+1:0)+'–'+Math.min(count,(page+1)*limit)+' / '+count+unit+'</span>'+
   go(page===0?-1:0,'«','첫 페이지')+
   go(page-1,'이전','이전 페이지')+numbers.join('')+go(page+1,'다음','다음 페이지')+
   go(page===total-1?total:total-1,'»','끝 페이지')+

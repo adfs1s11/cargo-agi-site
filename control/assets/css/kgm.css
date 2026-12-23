@@ -392,3 +392,36 @@ button.kc-tile:is(:hover,[aria-pressed=true]):not(:disabled){background:#eef7ff;
 .kr-steps span small,.kgm-table .kr-steps span small{display:block;color:inherit;font-size:11px;line-height:1.35;margin:3px 0 0}
 .kr [data-kr-status]{font-weight:700;color:#164b7c}.kr [data-kr-status][role=alert]{color:#a11c23}.kr[aria-busy=true] .kr-tools{pointer-events:none;opacity:.72}
 .kgm-table td.kr-work{width:auto;max-width:none;overflow:visible}.kgm-tabs a.kr-link{color:#125a9a;border:1px solid #9bb9da;background:#f5faff}.kgm-tabs a.kr-link.active{background:#064c84;color:white}
+.kgm-workspace .kt-switch{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:14px 0 8px}
+.kt-switch .btn[aria-pressed=true]{background:#134e7d;border-color:#134e7d;color:white}
+.kt-switch span,.kt-summary span{color:#536784;font-size:13px}
+.kt-summary{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:8px 0}
+.kt-summary label{display:inline-flex;gap:5px;align-items:center;font-weight:700;color:#174971}
+.kt-wrap{overflow:auto;max-height:calc(100dvh - 160px);overscroll-behavior:contain}
+.kt-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,410px),1fr));gap:14px;align-items:start;padding:1px 4px 6px 1px}
+.kt-card{border:1px solid #bfcfdf;border-radius:12px;overflow:hidden;background:white;min-width:0;box-shadow:0 2px 4px #123b5810}
+.kt-card.kt-draft{border-color:#e2c18e}.kt-card.kt-loose{border-color:#cbd4de}
+.kt-heading{display:flex;align-items:center;gap:9px;background:#e5f1fe;border-top:3px solid #2570b1;color:#133e69;padding:10px 12px}
+.kt-draft .kt-heading{background:#fff2d9;color:#794300;border-color:#d79b34}
+.kt-loose .kt-heading{background:#f1f5f9;color:#44556c;border-color:#8fa0b5}
+.kt-heading strong{font-size:15px;line-height:1.3}.kt-heading b{margin-left:auto;white-space:nowrap;font-size:14px}
+.kt-heading small,.kt-line small{display:block;font-size:12px;color:#425b74;line-height:1.5}
+.kt-card table{width:100%;border-collapse:collapse;table-layout:fixed}
+.kt-card tbody tr td{padding:8px 11px 9px 0;vertical-align:top;border-top:1px solid #dfe7ef;background:white;text-align:left;white-space:normal;overflow-wrap:anywhere}
+.kt-card tbody tr td:first-child{width:37px;padding:12px 0 0 12px}
+.kt-card input[type=checkbox]{width:16px;height:16px;min-height:0;flex:none;margin:0;cursor:pointer;accent-color:#16578a}
+.kt-card tr:has([data-select]:checked) td{background:#eef7ff}.kt-card tr.kg-locate-hit td{background:#fff4cf}
+.kt-line{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:3px 8px;color:#48617a;font-size:12px}
+.kt-card .kt-car{color:#064f94;background:transparent;font:inherit;font-weight:750;font-size:14px;cursor:pointer;text-decoration:underline;text-underline-offset:3px;padding:1px 0;border:0}
+.kt-stop{color:#182e48;font-size:14px;font-weight:650;line-height:1.4;margin:3px 0}
+.kt-memo{margin-top:4px;line-height:1.35;font-size:12px;color:#884619;background:#fff6e7;padding:3px 6px;border-radius:4px}
+.kt-steps{margin-top:5px;color:#526780;font-size:12px}
+.kt-card .kr-steps{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:3px}
+.kt-card .kr-steps>span{min-width:0;white-space:normal;padding:4px 1px;line-height:1.3;font-size:12px;word-break:keep-all}
+.kt-card .kr-steps>span small{font-size:11px;font-variant-numeric:tabular-nums;margin-top:2px}
+.kt-card .kg-found-cell button{color:white;background:#087258;border:0;border-radius:4px;cursor:pointer}
+.kg-grid .kg-scroll :is(th,td).kr-work{min-width:calc(380px * var(--kg-scale,1));width:auto;text-align:center;padding:2px 4px}
+.kg-grid .kg-scroll .kr-work .kr-steps{display:flex;gap:2px;align-items:stretch}
+.kg-grid .kg-scroll .kr-steps>span{flex:1;min-width:0;padding:3px 2px;font-size:calc(12px * var(--kg-scale,1));line-height:1.25}
+.kg-grid .kg-scroll .kr-steps small{margin-top:2px;white-space:normal;font-size:calc(11px * var(--kg-scale,1));font-variant-numeric:tabular-nums}
+@media(max-width:560px){.kt-card tbody tr td:first-child{width:26px;padding-left:5px}.kt-heading{padding:9px 5px;gap:5px}.kt-card tbody tr td{padding-right:5px}.kt-card .kr-steps>span{font-size:11px}.kt-card .kr-steps>span small{font-size:10px}}

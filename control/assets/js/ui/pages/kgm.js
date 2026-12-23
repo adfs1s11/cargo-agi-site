@@ -1,3 +1,4 @@
+import {tripSections,tripPage,cardsPerPage} from '../kgm-trip-cards.js';
 import {showRelease,stageCell} from '../kgm-release-panel.js';
 import {canOpenPage} from '../../core/workspace-access.js';
 import {workspaceProfile,syncKgmMap} from '../../core/supabase-session.js';
@@ -47,7 +48,8 @@ export default async function renderKgm(view,{section='kgm',params=new URLSearch
  let boardLocate;
  const locateRpc=preview?api.locate:(args=>workspaceRpc('mm_kgm_locate',args,{timeoutMs:12000}));
  const showLocate=()=>!!(data.canWrite&&locateRpc);
- let boardOrder='destination',boardDesc=false;
+ let boardOrder='destination',boardDesc=false,grouped=true,firstVisible='';
+ const work=id=>releaseError?'작업 단계 조회 실패':stageCell(workById.get(id));
  let data=null,query='',filter='',page=0,selected=new Set(),busy=false,worker=null,workerCounter=0,pending=new Map(),file=null,sha='',sheets=[],sheet='',parsed=null,review=[],candidateList=[],importOffset=0,lastImportResult=null,commonRoster=null,commonRosterError='',phase=day===seoulWorkday()?'daytime':'evening',reviewFilter='all';
  const connected=()=>view.isConnected;
  const dayType=(d,today=seoulWorkday())=>d===today?'당일 배차':d===addDays(today,1)?'익일 배차':'지정일 배차';
@@ -118,8 +120,8 @@ export default async function renderKgm(view,{section='kgm',params=new URLSearch
  function openGrid(ids=[...selected],position=null){
   if(!data.canWrite||!connected())return;
   openKgmGrid(view,data,day,p=>api.grid?api.grid(p):workspaceRpc('tms_kgm_grid',p),load,{
-   locate:locateRpc,
-   selection:ids,position,startId:page||query||filter?boardRows()[page*KGM_PAGE_SIZE]?.id:null,order:boardOrder,descending:boardDesc,
+   locate:locateRpc,work,
+   selection:ids,position,startId:page||query||filter?firstVisible:null,order:boardOrder,descending:boardDesc,
    capacity:data.planning?.capacity?(keys,pos)=>capacityScreen(keys,false,()=>openGrid(pos.selection,pos)):null,
    group:(keys,pos)=>openPlanner(keys,()=>openGrid(keys,pos))
   });
@@ -167,7 +169,7 @@ export default async function renderKgm(view,{section='kgm',params=new URLSearch
  function orderTable(rows,write=true){
   const groups=orderBands(data);
   const head=(k,l)=>sortButton(k,l,boardOrder,boardDesc);
-  return table([write?'<input type="checkbox" id="kgm-all" aria-label="현재 페이지 모두 선택">':'',head('status','배차 상태'),head('driver','기사 / TP · 차량'),head('model','차종 / 차대번호'),...(data.canWrite?['출고 작업 · 현재 단계']:[]),...(showLocate()?['<span class="kg-found-cell">인도완료 <span data-located-count></span></span>']:[]),head('dispatchMemo','특이사항'),head('destination','세부 도착지 / 권역'),head('releaseTime','출고일시 / 원본'),head('customer','매출처 / 고객'),head('note','비고'),'처리'],rows.map(r=>`<tr class="${bandClass(groups.get(r.id))}" data-id="${esc(r.id)}" data-status="${r.status}"><td>${write?`<input type="checkbox" data-select="${r.id}" aria-label="${esc(r.model+' '+r.chassis)} 선택" ${selected.has(r.id)?'checked':''}>`:''}</td><td>${bandLabel(groups.get(r.id))}${r.source?.carriedTo?'<b>이월 → '+esc(r.source.carriedTo)+'</b>':badge(r.status)}${r.source?.carriedFrom?'<small>'+esc(r.source.carriedFrom)+' 이월분</small>':''}${r.assignment?.sheetConfirmed?'<small>기사명 확인 · 회전 지정 필요</small>':''}${r.draft?'<small class="kg-draft-label">편성 대기</small>':''}${r.sourceDriver&&r.status==='pending'?'<small>엑셀 기사 배정 확인 필요</small>':''}</td><td>${r.assignment?`<b>${esc(r.assignment.driverName)}</b><small>TP ${esc(r.assignment.tp)} · ${r.turn?esc(r.turn)+'회전':'회전 미입력'}</small><small>${esc(r.assignment.vehicleNo||'전체 차량번호 미등록')}</small>`:`<span class="kgm-subtle">미지정</span>${r.sourceDriver?`<small>엑셀: ${esc(r.sourceDriver)} / ${esc(r.sourceTp)}</small>`:''}`}</td><td><b>${esc(r.model)}</b><small>${esc(r.chassis)} · 구간 ${esc(r.leg||1)}</small><small>${esc(r.color)} ${esc(r.spec)}</small></td>${data.canWrite?'<td class="kr-work">'+(releaseError?'조회 실패':stageCell(workById.get(r.id)))+'</td>':''}${showLocate()?'<td class="kg-found-cell"></td>':''}<td class="kg-manual" title="${esc(r.dispatchMemo||'')}">${esc(r.dispatchMemo||'')}</td><td>${esc(r.destination)}<small>${destinationSequence(r)?'도착지 '+destinationSequence(r)+'번':'순번 미확인'} · ${esc(r.region)} ${esc(r.section)}</small></td><td ${releaseCell(r,day)}<small>${esc([r.source?.sourceSheet,r.sourceRow?r.sourceRow+'행':''].filter(Boolean).join(' · '))}</small></td><td>${esc(r.customer)}<small>${esc(r.customerName)}</small></td><td>${esc(r.note||"")}</td><td>${button('상세·수정','detail',r.id)}</td></tr>`));}
+  return table([write?'<input type="checkbox" id="kgm-all" aria-label="현재 페이지 모두 선택">':'',head('status','배차 상태'),head('driver','기사 / TP · 차량'),head('model','차종 / 차대번호'),...(data.canWrite?['출고 작업 · 현재 단계']:[]),...(showLocate()?['<span class="kg-found-cell">인도완료 <span data-located-count></span></span>']:[]),head('dispatchMemo','특이사항'),head('destination','세부 도착지 / 권역'),head('releaseTime','출고일시 / 원본'),head('customer','매출처 / 고객'),head('note','비고'),'처리'],rows.map(r=>`<tr class="${bandClass(groups.get(r.id))}" data-id="${esc(r.id)}" data-status="${r.status}"><td>${write?`<input type="checkbox" data-select="${r.id}" aria-label="${esc(r.model+' '+r.chassis)} 선택" ${selected.has(r.id)?'checked':''}>`:''}</td><td>${bandLabel(groups.get(r.id))}${r.source?.carriedTo?'<b>이월 → '+esc(r.source.carriedTo)+'</b>':badge(r.status)}${r.source?.carriedFrom?'<small>'+esc(r.source.carriedFrom)+' 이월분</small>':''}${r.assignment?.sheetConfirmed?'<small>기사명 확인 · 회전 지정 필요</small>':''}${r.draft?'<small class="kg-draft-label">편성 대기</small>':''}${r.sourceDriver&&r.status==='pending'?'<small>엑셀 기사 배정 확인 필요</small>':''}</td><td>${r.assignment?`<b>${esc(r.assignment.driverName)}</b><small>TP ${esc(r.assignment.tp)} · ${r.turn?esc(r.turn)+'회전':'회전 미입력'}</small><small>${esc(r.assignment.vehicleNo||'전체 차량번호 미등록')}</small>`:`<span class="kgm-subtle">미지정</span>${r.sourceDriver?`<small>엑셀: ${esc(r.sourceDriver)} / ${esc(r.sourceTp)}</small>`:''}`}</td><td><b>${esc(r.model)}</b><small>${esc(r.chassis)} · 구간 ${esc(r.leg||1)}</small><small>${esc(r.color)} ${esc(r.spec)}</small></td>${data.canWrite?'<td class="kr-work">'+work(r.id)+'</td>':''}${showLocate()?'<td class="kg-found-cell"></td>':''}<td class="kg-manual" title="${esc(r.dispatchMemo||'')}">${esc(r.dispatchMemo||'')}</td><td>${esc(r.destination)}<small>${destinationSequence(r)?'도착지 '+destinationSequence(r)+'번':'순번 미확인'} · ${esc(r.region)} ${esc(r.section)}</small></td><td ${releaseCell(r,day)}<small>${esc([r.source?.sourceSheet,r.sourceRow?r.sourceRow+'행':''].filter(Boolean).join(' · '))}</small></td><td>${esc(r.customer)}<small>${esc(r.customerName)}</small></td><td>${esc(r.note||"")}</td><td>${button('상세·수정','detail',r.id)}</td></tr>`));}
  function shiftBasis(){
   const last=data.imports?.find(i=>i.result?.phase);
   if(!last)return '';
@@ -191,20 +193,35 @@ export default async function renderKgm(view,{section='kgm',params=new URLSearch
    button('원본 기사명 없음 '+blank+'건','pending-filter','pendingBlank',filter==='pendingBlank')+
    button('전체 보기','pending-filter')+'</div>';
  }
- function board(){const active=data.orders.filter(r=>r.status!=='cancelled'&&!r.source?.carriedTo),counts=Object.fromEntries(Object.keys(STATUS).map(k=>[k,data.orders.filter(r=>r.status===k&&!r.source?.carriedTo).length]));let rows=boardRows(),unranked=rows.filter(r=>!destinationSequence(r)).length;page=Math.min(page,Math.max(0,Math.ceil(rows.length/KGM_PAGE_SIZE)-1));let visible=rows.slice(page*KGM_PAGE_SIZE,(page+1)*KGM_PAGE_SIZE);shell(`${data.canWrite?'<div class="kgm-daybar"><b>'+esc(dayCaption())+' · 등록 '+data.orders.length+'건</b><a class="btn btn-primary btn-sm" data-link href="'+dayLink('kgm-import')+'">'+dayType(day)+' 엑셀 업로드</a></div>':''}${data.planning?'<div class="kg-setbar">'+button('편성 세트 · 고정 차량','sets','',true)+setSummary(data)+'</div>':data.fallback?'<p class="kgm-error">편성 조회 지연 · 기존 배차를 표시합니다. 서버 새로고침으로 다시 확인하세요.</p>':''}${capacityBar(data)}${api.capacity&&!data.planning?.capacity?'<p class="kgm-error">CAPA 조회 지연 · 서버 새로고침 후 다시 확인하세요.</p>':''}${shiftBasis()}${syncSummary(data.sheetSync,day,data.orders.length)}<div class="kgm-kpis">${[['pending','미배차'],['assigned','배차 확정'],['transit','운송 중'],['completed','배송 완료'],['hold','보류']].map(([k,l])=>`<div class="kgm-kpi ${k}">${l}<strong>${counts[k]}<small data-ui-layout="layout-font-size-13px-5e461f"> 건</small></strong></div>`).join('')}</div><div class="kgm-panel"><div class="kgm-actions"><b>운송 ${active.length}건 · 상품차량 ${new Set(active.map(r=>r.model+"|"+r.chassis)).size}대</b><span class="kgm-subtle">취소 ${counts.cancelled}건 · 이월 ${data.orders.filter(r=>r.source?.carriedTo).length}건 별도 · 가용 확인 ${data.resources.filter(r=>r.active&&r.availability==='available').length}대</span>${data.canWrite?button('배차표 편집','open-grid','',true):''}${button('서버 새로고침','refresh')}${button('현재 검색 결과 CSV','export')}</div><div class="kgm-bars" aria-label="배송 진행 비율">${[['pending','#d08b19'],['assigned','#2874ba'],['transit','#7950c5'],['completed','#218664'],['hold','#c84b46']].map(([k,c])=>`<span title="${STATUS[k]} ${counts[k]}대" data-meter="${Math.max(0,Math.min(100,Math.round(active.length?counts[k]/active.length*100:0))) || 0}" data-phase="${k}"></span>`).join('')}</div>${pendingPanel()}${showLocate()?locateBar:''}<div class="kgm-actions"><label>목록 검색<input type="search" id="kgm-search" placeholder="차대번호·도착지·기사·매출처" value="${esc(query)}"></label>${select('filter','진행 상태',filter,{'':'전체',...STATUS,pendingNamed:'미배차 · 원본 기사명 있음',pendingBlank:'미배차 · 원본 기사명 없음'})}<span class="kgm-subtle"><span data-kg-results aria-live="polite">${rows.length}건</span> · 선택 <b id="kgm-selected">${selected.size}</b>건</span></div>${data.canWrite?`<div class="kgm-actions">${button('엑셀 기사 자동매칭','auto-match','',true)}${button('선택 건 기사 매칭','assign','',true)}${button('운송 시작','transit')}${button('배송 완료','completed')}${button('미배차로 해제','pending')}${button('보류','hold')}${button('취소','cancelled')}</div>`:''}<div class="kgm-actions"><button type="button" class="btn btn-sm ${boardOrder==='destination'?'btn-primary':''}" data-kg-destination>도착지 순번 ${boardOrder==='destination'?(boardDesc?'↓':'↑'):'↕'}</button><button type="button" class="btn btn-sm" data-kg-code ${data.planning?.regions?'':'disabled'}>전지역 코드순 ${boardOrder==='code'?(boardDesc?'↓':'↑'):'↕'}</button><button type="button" class="btn btn-sm" data-kg-reset>기존 순서</button><span class="kgm-subtle">${boardOrder==='destination'?(data.fallback?'순번표 조회 실패 · 기존 순서':`순번 확인 <span data-kg-rank>${rows.length-unranked}건 · 미확인 ${unranked}건은 맨 뒤</span>`):'열 제목으로 조회 순서 변경'} · 편성별 배경색 · 출고일이 오래될수록 진한 파랑</span></div><div class="kg-orders"><div class="kg-pages" role="group" aria-label="주문 목록 페이지">${kgmPager(rows.length,page)}</div>${orderTable(visible,data.canWrite)}</div><p class="kgm-subtle">각 행은 상품차량 1대의 운송 구간입니다. 회수·재배송은 구간을 나눠 보관합니다. ST는 엑셀 원문으로 보관하며 배송 완료로 자동 변환하지 않습니다.</p></div><details class="kgm-panel"><summary>최근 업로드 · 변경 이력</summary>${history()}</details>`);
+ function board(){const active=data.orders.filter(r=>r.status!=='cancelled'&&!r.source?.carriedTo),counts=Object.fromEntries(Object.keys(STATUS).map(k=>[k,data.orders.filter(r=>r.status===k&&!r.source?.carriedTo).length]));let rows=boardRows(),unranked=rows.filter(r=>!destinationSequence(r)).length;
+ let visible=[];
+ function pageContent(target){
+  const items=grouped?tripSections(data,rows):rows;
+  const size=grouped?cardsPerPage:KGM_PAGE_SIZE;
+  if(target){
+   const idx=items.findIndex(x=>grouped?x.rows.some(r=>r.id===target):x.id===target);
+   if(idx>=0)page=Math.floor(idx/size);
+  }
+  page=Math.min(page,Math.max(0,Math.ceil(items.length/size)-1));
+  const part=items.slice(page*size,(page+1)*size);
+  visible=grouped?part.flatMap(g=>g.rows):part;
+  firstVisible=visible[0]?.id;
+  const groupedCount=grouped?items.filter(g=>g.kind!=='loose').length:0;
+  const loose=grouped?items.filter(g=>g.kind==='loose').reduce((n,g)=>n+g.rows.length,0):0;
+  const tools='<div class="kt-switch" role="group" aria-label="배차판 표시 방식">'+
+   '<button type="button" class="btn btn-sm" data-kt-view="group" aria-pressed="'+grouped+'">편성 묶음</button>'+
+   '<button type="button" class="btn btn-sm" data-kt-view="list" aria-pressed="'+(!grouped)+'">목록 보기</button>'+
+   (grouped?'<span>편성 '+groupedCount+'묶음 · 별도 표시 '+loose+'건 · 묶음 선택은 현재 보이는 차량만 포함합니다.</span>':'')+'</div>';
+  return tools+'<div class="kg-pages" role="group" aria-label="주문 목록 페이지">'+kgmPager(items.length,page,size,grouped?'개 카드':'건')+'</div>'+
+   (grouped?tripPage(part,{write:data.canWrite,selected,locate:showLocate(),work}):orderTable(visible,data.canWrite));
+ }
+ shell(`${data.canWrite?'<div class="kgm-daybar"><b>'+esc(dayCaption())+' · 등록 '+data.orders.length+'건</b><a class="btn btn-primary btn-sm" data-link href="'+dayLink('kgm-import')+'">'+dayType(day)+' 엑셀 업로드</a></div>':''}${data.planning?'<div class="kg-setbar">'+button('편성 세트 · 고정 차량','sets','',true)+setSummary(data)+'</div>':data.fallback?'<p class="kgm-error">편성 조회 지연 · 기존 배차를 표시합니다. 서버 새로고침으로 다시 확인하세요.</p>':''}${capacityBar(data)}${api.capacity&&!data.planning?.capacity?'<p class="kgm-error">CAPA 조회 지연 · 서버 새로고침 후 다시 확인하세요.</p>':''}${shiftBasis()}${syncSummary(data.sheetSync,day,data.orders.length)}<div class="kgm-kpis">${[['pending','미배차'],['assigned','배차 확정'],['transit','운송 중'],['completed','배송 완료'],['hold','보류']].map(([k,l])=>`<div class="kgm-kpi ${k}">${l}<strong>${counts[k]}<small data-ui-layout="layout-font-size-13px-5e461f"> 건</small></strong></div>`).join('')}</div><div class="kgm-panel"><div class="kgm-actions"><b>운송 ${active.length}건 · 상품차량 ${new Set(active.map(r=>r.model+"|"+r.chassis)).size}대</b><span class="kgm-subtle">취소 ${counts.cancelled}건 · 이월 ${data.orders.filter(r=>r.source?.carriedTo).length}건 별도 · 가용 확인 ${data.resources.filter(r=>r.active&&r.availability==='available').length}대</span>${data.canWrite?button('배차표 편집','open-grid','',true):''}${button('서버 새로고침','refresh')}${button('현재 검색 결과 CSV','export')}</div><div class="kgm-bars" aria-label="배송 진행 비율">${[['pending','#d08b19'],['assigned','#2874ba'],['transit','#7950c5'],['completed','#218664'],['hold','#c84b46']].map(([k,c])=>`<span title="${STATUS[k]} ${counts[k]}대" data-meter="${Math.max(0,Math.min(100,Math.round(active.length?counts[k]/active.length*100:0))) || 0}" data-phase="${k}"></span>`).join('')}</div>${pendingPanel()}${showLocate()?locateBar:''}<div class="kgm-actions"><label>목록 검색<input type="search" id="kgm-search" placeholder="차대번호·도착지·기사·매출처" value="${esc(query)}"></label>${select('filter','진행 상태',filter,{'':'전체',...STATUS,pendingNamed:'미배차 · 원본 기사명 있음',pendingBlank:'미배차 · 원본 기사명 없음'})}<span class="kgm-subtle"><span data-kg-results aria-live="polite">${rows.length}건</span> · 선택 <b id="kgm-selected">${selected.size}</b>건</span></div>${data.canWrite?`<div class="kgm-actions">${button('엑셀 기사 자동매칭','auto-match','',true)}${button('선택 건 기사 매칭','assign','',true)}${button('운송 시작','transit')}${button('배송 완료','completed')}${button('미배차로 해제','pending')}${button('보류','hold')}${button('취소','cancelled')}</div>`:''}<div class="kgm-actions"><button type="button" class="btn btn-sm ${boardOrder==='destination'?'btn-primary':''}" data-kg-destination>도착지 순번 ${boardOrder==='destination'?(boardDesc?'↓':'↑'):'↕'}</button><button type="button" class="btn btn-sm" data-kg-code ${data.planning?.regions?'':'disabled'}>전지역 코드순 ${boardOrder==='code'?(boardDesc?'↓':'↑'):'↕'}</button><button type="button" class="btn btn-sm" data-kg-reset>기존 순서</button><span class="kgm-subtle">${boardOrder==='destination'?(data.fallback?'순번표 조회 실패 · 기존 순서':`순번 확인 <span data-kg-rank>${rows.length-unranked}건 · 미확인 ${unranked}건은 맨 뒤</span>`):'열 제목으로 조회 순서 변경'} · 편성 묶음은 묶음 단위로 표시하며 목록에서 열별 정렬 가능</span></div><div class="kg-orders">${pageContent()}</div><p class="kgm-subtle">각 행은 상품차량 1대의 운송 구간입니다. 회수·재배송은 구간을 나눠 보관합니다. ST는 엑셀 원문으로 보관하며 배송 완료로 자동 변환하지 않습니다.</p></div><details class="kgm-panel"><summary>최근 업로드 · 변경 이력</summary>${history()}</details>`);
  const input=view.querySelector('#kgm-search'),panel=input.closest('.kgm-panel'),statusField=panel.querySelector('[name=filter]');
  const container=panel.querySelector('.kg-orders');
  boardLocate=null;
  function redraw(target){
   rows=boardRows();
-  if(target){
-   const pos=rows.findIndex(r=>r.id===target);
-   if(pos<0)return;
-   page=Math.floor(pos/KGM_PAGE_SIZE);
-  }
-  page=Math.min(page,Math.max(0,Math.ceil(rows.length/KGM_PAGE_SIZE)-1));
-  visible=rows.slice(page*KGM_PAGE_SIZE,(page+1)*KGM_PAGE_SIZE);
-  container.innerHTML='<div class="kg-pages" role="group" aria-label="주문 목록 페이지">'+kgmPager(rows.length,page)+'</div>'+orderTable(visible,data.canWrite);
+  container.innerHTML=pageContent(target);
   panel.querySelector('[data-kg-results]').textContent=rows.length+'건'+(!rows.length?' · '+day+' 운송일과 진행 상태 확인':'');
   panel.querySelector('#kgm-selected').textContent=selected.size;
   const rank=panel.querySelector('[data-kg-rank]');
@@ -218,11 +235,12 @@ export default async function renderKgm(view,{section='kgm',params=new URLSearch
  input.oninput=e=>{if(!e.isComposing)applySearch();};
  input.oncompositionend=input.onchange=input.onsearch=statusField.onchange=applySearch;
  input.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();applySearch();}};
+ const scroller=()=>container.querySelector(grouped?'.kt-wrap':'.kgm-table-wrap');
  const sortView=key=>{
-  const wrap=view.querySelector('[data-kg-sort]').closest('.kgm-table-wrap');
+  const wrap=scroller();
   const x=wrap.scrollLeft;
   boardDesc=!!key&&boardOrder===key&&!boardDesc;boardOrder=key;page=0;redraw();
-  view.querySelector('[data-kg-sort]').closest('.kgm-table-wrap').scrollLeft=x;
+  scroller().scrollLeft=x;
  };
  view.querySelector('[data-kg-destination]').onclick=()=>sortView('destination');
  view.querySelector('[data-kg-code]').onclick=()=>sortView('code');
@@ -230,11 +248,24 @@ export default async function renderKgm(view,{section='kgm',params=new URLSearch
 
  function bindRows(){
   sortIndicator(container,boardOrder,boardDesc);
-  bindKgmScroll(container.querySelector('.kgm-table-wrap'),container.querySelector('.kg-pages'));
+  container.querySelectorAll('[data-kt-view]').forEach(b=>b.onclick=()=>{
+   if(busy||grouped===(b.dataset.ktView==='group'))return;
+   grouped=!grouped;page=0;redraw();
+  });
+  if(!grouped)bindKgmScroll(scroller(),container.querySelector('.kg-pages'));
   container.querySelectorAll('[data-kg-sort]').forEach(b=>b.onclick=()=>sortView(b.dataset.kgSort));
   container.querySelectorAll('[data-select]').forEach(c=>c.onchange=()=>{c.checked?selected.add(c.dataset.select):selected.delete(c.dataset.select);view.querySelector('#kgm-selected').textContent=selected.size;});const all=view.querySelector('#kgm-all');if(all)all.onchange=()=>{visible.forEach(r=>all.checked?selected.add(r.id):selected.delete(r.id));view.querySelectorAll('[data-select]').forEach(c=>c.checked=all.checked);view.querySelector('#kgm-selected').textContent=selected.size;};
  if(all){
+  const checks=[...container.querySelectorAll('[data-trip-check]')].map(box=>({box,members:[...box.closest('article').querySelectorAll('[data-select]')]}));
+  for(const {box,members} of checks)box.onchange=()=>{
+   for(const c of members){c.checked=box.checked;if(box.checked)selected.add(c.dataset.select);else selected.delete(c.dataset.select);}
+   panel.querySelector('#kgm-selected').textContent=selected.size;
+  };
   const updateAll=()=>{
+   for(const {box,members} of checks){
+    const count=members.filter(c=>selected.has(c.dataset.select)).length;
+    box.checked=count===members.length;box.indeterminate=count>0&&count<members.length;
+   }
    const n=visible.filter(r=>selected.has(r.id)).length;
    all.disabled=!visible.length;all.checked=n>0&&n===visible.length;all.indeterminate=n>0&&n<visible.length;
   };
@@ -242,9 +273,9 @@ export default async function renderKgm(view,{section='kgm',params=new URLSearch
  }
  view.querySelector('.kg-pages').onclick=e=>{
   const to=e.target.closest('[data-kg-page]');if(!to||busy)return;
-  const x=view.querySelector('.kg-orders .kgm-table-wrap').scrollLeft;
+  const x=scroller().scrollLeft;
   page=Number(to.dataset.kgPage);redraw();
-  view.querySelector('.kg-orders .kgm-table-wrap').scrollLeft=x;
+  scroller().scrollLeft=x;
   const current=view.querySelector('.kg-pages [aria-current=page]');
   current.focus({preventScroll:true});current.scrollIntoView({block:'nearest'});
  };
@@ -257,7 +288,7 @@ export default async function renderKgm(view,{section='kgm',params=new URLSearch
   }
   redraw(id);
   const row=[...container.querySelectorAll('tbody tr')].find(tr=>tr.dataset.id===id);
-  const wrap=container.querySelector('.kgm-table-wrap');
+  const wrap=scroller();
   if(row)wrap.scrollTop+=row.getBoundingClientRect().top-wrap.getBoundingClientRect().top-42;
  },()=>!busy);
  }
