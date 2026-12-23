@@ -392,11 +392,14 @@ async function boot() {
     document.body.classList.remove('auth-mode', 'auth-pending');
     if(supabaseMode()&&workspaceProfile()?.role==='kgm_closing'){
       document.body.classList.add('role-mode');
-      document.title='KGM 매출 마감';
-      const pin=()=>{if(location.hash!=='#/kgm?mode=sales')history.replaceState(null,'','#/kgm?mode=sales')};
-      pin();window.addEventListener('hashchange',pin);
       const {mountKgmSale}=await import('./ui/pages/kgm.js');
-      await mountKgmSale($('#view'),logout);
+      const show=()=>{
+       const mode=location.hash==='#/kgm?mode=purchases'?'purchases':'sales',target='#/kgm?mode='+mode;
+       if(location.hash!==target)history.replaceState(null,'',target);
+       document.title=mode==='purchases'?'KGM 매입 마감':'KGM 매출 마감';
+       return mountKgmSale($('#view'),logout,mode);
+      };
+      window.addEventListener('hashchange',show);await show();
       document.body.dataset.ready='1';
       return;
     }

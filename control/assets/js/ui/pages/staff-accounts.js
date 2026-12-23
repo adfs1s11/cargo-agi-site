@@ -119,7 +119,7 @@ async function pendingMobile(view,check,read=()=>workspaceRpc('mm_staff_pending_
  view.innerHTML='<section class="card card-pad"><h2>신규 직원 발급 확인</h2><p>휴대폰 번호가 아이디입니다. 최초 로그인 시 문자 인증 후 본인이 비밀번호를 바꿉니다.</p><p role="status">관리자 인증과 중복 계정을 확인하고 있습니다.</p><div class="scroll-x"><table class="data"><thead><tr><th>직원</th><th>본인 휴대폰</th><th>업무 권한</th><th>발급 상태</th></tr></thead><tbody></tbody></table></div><div class="row"><button type="button" hidden class="btn btn-primary" data-approve></button><a class="btn" href="#/staff-accounts">직원 목록</a></div><p class="small muted">KGM 마감 전용은 타 부서 정산과 배차를 열 수 없습니다. 임시 비밀번호는 24시간 유효하고 발급 후 5분 동안 이 화면에서만 확인할 수 있습니다. 각 직원에게 개별 전달하세요. 문자는 자동 발송되지 않습니다.</p></section>';
  const find=s=>view.querySelector(s),table=find('tbody'),msg=find('[role=status]'),go=find('[data-approve]');
  const valid=()=>{check();if(!table.isConnected||!view.contains(table))throw Error('화면이 변경됐습니다.')};
- const label={dispatch:'배차 담당',kgm_closing:'KGM 매출 마감 전용'},state={new:'신규 등록 대기',prepare:'번호 연결 대기',ready:'발급 대기',blocked:'중복 또는 정보 불일치',issued:'이미 발급됨'};
+ const label={dispatch:'배차 담당',kgm_closing:'KGM 매출·매입 마감 전용'},state={new:'신규 등록 대기',prepare:'번호 연결 대기',ready:'발급 대기',blocked:'중복 또는 정보 불일치',issued:'이미 발급됨'};
  const todo=x=>['new','prepare','ready'].includes(x.state);
  const readList=async()=>{valid();const xs=await read();valid();if(!Array.isArray(xs)||xs.length>2||xs.some(x=>!Object.hasOwn(label,x.role)||!Object.hasOwn(state,x.state)||todo(x)&&(!/^010[0-9]{8}$/.test(x.phone)||!x.phone.endsWith(x.last)||!(x.role==='kgm_closing'?/^mob_kgc[a-f0-9]{21}$/:/^mob_[a-f0-9]{24}$/).test(x.username))))throw Error('대조가 필요합니다.');return xs};
  function reveal(cell,temp){

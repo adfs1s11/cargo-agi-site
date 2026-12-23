@@ -7,7 +7,7 @@ import {initTestAccountForm} from '../../../supabase-pilot/staff-test-account-ui
 
 const roles={
   admin:'관리자',dispatch:'배차 담당',safety:'차량·안전 담당',settlement:'정산 담당',
-  forwarding:'포워딩 담당',finance:'재무팀',executive:'경영진',field_inspector:'현장검차 담당',kgm_closing:'KGM 매출 마감 전용'
+  forwarding:'포워딩 담당',finance:'재무팀',executive:'경영진',field_inspector:'현장검차 담당',kgm_closing:'KGM 매출·매입 마감 전용'
 };
 const regularRoles=['dispatch','safety','settlement','forwarding','finance','executive'];
 const testRoles=['dispatch','settlement','executive','finance'];

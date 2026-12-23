@@ -1575,3 +1575,4 @@ dialog.vp-view::backdrop{background:#051324ce}
 button.btn[data-approve][hidden]{display:none!important}
 .tf-history-preview{grid-column:1/-1;padding:14px;background:#f3f8ff;color:#18324a;border-radius:8px}
 .tf-history-preview .tf-option{display:flex;align-items:center;gap:10px;justify-content:space-between;padding:8px 0;border-bottom:1px solid #cedeed;flex-wrap:wrap}
+.kg-books{margin:14px 0;gap:8px}.kg-books a[aria-current=page]{background:#144d82;color:white;font-weight:700}.kgm-sales-list td:nth-child(6){min-width:135px;white-space:normal}
