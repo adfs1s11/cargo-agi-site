@@ -1,3 +1,4 @@
+import {dispatchEditor,editOperational} from './dispatch-edit.js';
 import {urgentButton,openUrgent} from '../urgent-sms.js';
 import {directoryOrder} from '../../core/directory-sort.js';
 import {openDriverTransport} from '../driver-transport.js';
@@ -218,6 +219,7 @@ export default function renderDrivers(view,ctx={}) {
   }
 
   function openEditor(d = null) {
+    if(dispatchEditor())return editOperational('drivers',d);
     const data = d || { name: '', phone: '', vehicleNo: '', type: '개별', status: 'active', preferred: [], avoid: [], aliases: [], joinedAt: todayStr(), memo: '' };
     const currentFleet=fleetClass(data,state.equipment,state.settings.fleet);
     const editFleet=!!d&&!!currentFleet.code&&(!supabaseMode()||workspaceProfile()?.role==='admin');
@@ -385,6 +387,7 @@ export default function renderDrivers(view,ctx={}) {
   $('#driver-duplicates')?.addEventListener('click',()=>openDirectoryReview(state.drivers,state.equipment,()=>renderDrivers(view,ctx)));
   $('#driver-changes').onclick=()=>openChangeHistory(state.drivers,'driver');
   view.querySelector('#urgent-open')?.addEventListener('click',()=>openUrgent({all:true}));
+  if(dispatchEditor())$('#btn-add').hidden=true;
   $('#btn-add').onclick = () => openEditor();
   if(ctx.params?.get('create')==='port'&&!view.querySelector('#btn-add').hidden)openEditor();
   $('#btn-auto').onclick = ()=>withDispatch(openAutoRegister);

@@ -1,6 +1,6 @@
 import {purgeWorkspaceCache} from './db.js';
 import {deviceId,canRemember,withDeviceLock,readDevice,writeDevice,activateDevice,forgetDevice,onDeviceChange,reserveWorkspaceSlot,releaseWorkspaceSlot} from './staff-device.js';
-import {knownRole,setStaffMenuProfile} from './workspace-access.js';
+import {knownRole,setStaffMenuProfile,canOpenPage} from './workspace-access.js';
 import {requestPasswordRecovery} from './password-recovery.js';
 import {loginIdentity} from './test-account-identity.js';
 const PROJECT='https://wlrtwatqcspdroraeuni.supabase.co',KEY='mmtc.supabase.operating.v1';
@@ -330,7 +330,7 @@ export async function workspaceTaskPhoto(path){
 
 const evidencePath=/^[0-9a-f-]{36}\/(incident|front|rear|evidence)\/([a-f0-9]{64})\.jpg$/;
 async function evidenceRequest(path,blob) {
- if(!evidencePath.test(path)||!(['admin','safety'].includes(profile?.role)||(profile?.role==='dispatch'&&path.split('/')[1]==='incident'&&profile.stores?.includes('incidents'))))throw Error('사진 조회·등록 권한을 확인하세요.');
+ if(!evidencePath.test(path)||!(['admin','safety'].includes(profile?.role)||(profile?.role==='dispatch'&&(path.split('/')[1]==='incident'?profile.stores?.includes('incidents'):canOpenPage('dispatch','vehicle-safety')))))throw Error('사진 조회·등록 권한을 확인하세요.');
  const epoch=generation;
  await ensureToken();
  if(epoch!==generation)throw Error('로그인이 변경됐습니다.');

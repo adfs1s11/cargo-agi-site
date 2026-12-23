@@ -1,3 +1,4 @@
+import {dispatchEditor,editOperational} from './dispatch-edit.js';
 import {directoryOrder} from '../../core/directory-sort.js';
 import {matchMany} from '../../core/multi-search.js';
 import {cleanRegistrationFields,registrationValues} from '../../core/vehicle-registration.js';
@@ -37,7 +38,7 @@ const TYPES = EQUIPMENT_STRUCTURES;
 
 export default function renderEquipment(view,ctx={}) {
   const fleetLinks=createFleetLinks(state.drivers,state.equipment);
-  const editable=canManageEquipment(), planAccess=!supabaseMode()||canOpenPage(workspaceProfile()?.role,'vehicle-safety');
+  const editable=canManageEquipment(), planAccess=!supabaseMode()||!dispatchEditor()&&canOpenPage(workspaceProfile()?.role,'vehicle-safety');
   const canCases=supabaseMode()&&['admin','dispatch','safety'].includes(workspaceProfile()?.role);
   const cases=id=>import('./vehicle-admin.js').then(m=>{if(view.isConnected)m.openVehicleAdmin(state.equipment,id);}).catch(e=>toast(e.message,'error'));
   let filteredRows=[];
@@ -164,10 +165,10 @@ export default function renderEquipment(view,ctx={}) {
     tbody.querySelectorAll('[data-vehicle-safety]').forEach(a=>a.addEventListener('click',e=>e.stopPropagation()));
     tbody.querySelectorAll('[data-case-id]').forEach(b=>b.onclick=event=>{event.stopPropagation();cases(b.dataset.caseId);});
     tbody.querySelectorAll('[data-card]').forEach(button=>button.onclick=async event=>{event.stopPropagation();try{await openEquipmentCard(state.equipment.find(e=>e.id===button.dataset.card),{onSafetySaved:()=>{if(view.querySelector('#btn-ocr-vehicles'))renderEquipment(view,ctx);}});}catch(e){toast(e.message,'error');}});
-    if(!editable)tbody.querySelectorAll('[data-edit]').forEach(button=>button.hidden=true);
+    if(!editable&&!dispatchEditor())tbody.querySelectorAll('[data-edit]').forEach(button=>button.hidden=true);
     tbody.querySelectorAll('tr[data-id]').forEach((tr) => tr.onclick = () => {
       const e = state.equipment.find((x) => x.id === tr.dataset.id);
-      if (e) {if(editable)openEditor(e);else openEquipmentCard(e).catch(error=>toast(error.message,'error'));}
+      if (e) {if(editable||dispatchEditor())openEditor(e);else openEquipmentCard(e).catch(error=>toast(error.message,'error'));}
     });
   };
 
@@ -199,6 +200,7 @@ export default function renderEquipment(view,ctx={}) {
     },true);
   }
   async function openEditor(e = null, incoming = null) {
+    if(dispatchEditor())return editOperational('equipment',e);
     if(!await prepareInspections())return;
     if(e){e=state.equipment.find(item=>item.id===e.id);if(!e)return toast('차량 목록을 다시 조회하세요.','warn');}
     if(!editable)return toast('장비 정보 변경은 관리자에게 요청하세요.','warn');
@@ -398,7 +400,7 @@ export default function renderEquipment(view,ctx={}) {
   if(editId){
     const equipment=state.equipment.find(item=>item.id===editId);
     history.replaceState(null,'','#/equipment?q='+encodeURIComponent(ui.q));
-    if(!editable)return toast('차량 정보 수정은 관리자에게 요청하세요.','warn');
+    if(!editable&&!dispatchEditor())return toast('차량 정보 수정은 관리자에게 요청하세요.','warn');
     if(!equipment)return toast('해당 차량을 찾을 수 없습니다. 차량번호를 확인하세요.','warn');
     openEditor(equipment);
     return;

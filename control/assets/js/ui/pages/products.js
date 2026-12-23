@@ -1,3 +1,4 @@
+import {dispatchEditor,editOperational} from './dispatch-edit.js';
 import {directoryOrder} from '../../core/directory-sort.js';
 import {matchMany} from '../../core/multi-search.js';
 import {openProductUpload} from '../product-upload.js';
@@ -169,6 +170,7 @@ export default function renderProducts(view) {
   $('#btn-history').onclick=openHistory;$('#btn-specs').onclick=()=>openProductSpecUpdate(()=>renderProducts(view));$('#f-mode').onchange=e=>{ui.mode=e.target.value;renderRows();};
 
   function openEditor(p = null) {
+    if(dispatchEditor())return editOperational('products',p);
     const d = p || { brand: '', model: '', trim: '', price: '', dealer: '', region: '전국', sourceUrl: '', updatedAt: todayStr(), note: '' };
     openModal({
       title: p ? '모델 수정' : '모델 추가',
@@ -248,6 +250,7 @@ export default function renderProducts(view) {
     });
   }
 
+  if(dispatchEditor())$('#btn-add').hidden=true;
   $('#btn-add').onclick = () => openEditor();
   $('#btn-monthly')?.addEventListener('click', openMonthly);
   $('#btn-import').disabled=!fullAccess;

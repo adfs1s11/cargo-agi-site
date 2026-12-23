@@ -3,12 +3,14 @@ import * as db from './db.js';
 import {uid,todayStr,addDays} from './utils.js';
 import {state,reloadStores} from './data.js';
 import {compressImage,compressPhotoBlob} from './photos.js';
-import {supabaseMode,uploadEvidenceFile} from './supabase-session.js';
+import {supabaseMode,uploadEvidenceFile,workspaceProfile,workspaceRpc} from './supabase-session.js';
 import {inspectionResult,nextQuarterEnd} from './vehicle-safety-policy.js';
 export const TEMPLATE_KEY='vehicleSafetyTemplates:v1', SOURCE_KEY='vehicleSafetySources:v1';
 export const isVehicleSafety=r=>r?.recordType==='vehicleSafety';
-export async function safetyTemplate(){return (await db.get('meta',TEMPLATE_KEY))?.value;}
-export async function safetyDocuments(){return (await db.getAll('safety')).filter(isVehicleSafety).sort((a,b)=>b.createdAt.localeCompare(a.createdAt));}
+const isDispatch=()=>workspaceProfile()?.role==='dispatch';
+export const dispatchInspections=()=>workspaceRpc('mm_dispatch_field',{p:{store:'vehicle-safety',op:'get'}});
+export async function safetyTemplate(){if(isDispatch())return (await dispatchInspections()).template;return (await db.get('meta',TEMPLATE_KEY))?.value;}
+export async function safetyDocuments(){if(isDispatch())return (await dispatchInspections()).docs;return (await db.getAll('safety')).filter(isVehicleSafety).sort((a,b)=>b.createdAt.localeCompare(a.createdAt));}
 export function latestDocuments(rows){const roots=new Map();for(const r of [...rows].sort((a,b)=>a.createdAt.localeCompare(b.createdAt)))if(['daily','periodic','plan'].includes(r.kind))roots.set(r.rootId||r.id,r);return [...roots.values()];}
 export async function prepareSafetyPhotos(files=[],roles=[]){
   if(files.length>6)throw Error('사진은 한 번에 6장까지 등록하세요.');
@@ -32,6 +34,7 @@ async function writeDocument(row,photos=[],updateEquipment){
     const links=[];
     for(const photo of photos)links.push(await uploadEvidenceFile(photo.role,photo.blob));
     row.photos=links;
+    if(isDispatch())return workspaceRpc('mm_dispatch_field',{p:{store:'vehicle-safety',op:'save',doc:row}});
   }
   const database=await db.openDb();
   await new Promise((resolve,reject)=>{const tx=database.transaction(['safety','photos','equipment'],'readwrite');tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error||Error('안전기록 저장 취소'));
