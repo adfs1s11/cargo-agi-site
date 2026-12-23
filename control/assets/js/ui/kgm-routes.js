@@ -3,13 +3,49 @@ const labels={manual:'수기 오더',reverse:'역탁송',recover:'회수',specia
 export const isSplit=r=>!!r.routeKind&&r.routeKind!=='manual';
 export function legLabel(r){
  if(!r.routeKind)return '';
- return labels[r.routeKind]+(isSplit(r)?' '+r.leg+'/'+r.routeCount+'구간':'');
+ return (r.orderNo?r.orderNo+' · ':'')+labels[r.routeKind]+(isSplit(r)?' '+r.leg+'/'+r.routeCount+'구간':'');
+}
+export function orderMatch(r,query){
+ const tokens=query.trim().split(/[\s,]+/);
+ return tokens.every(s=>/^\d+-[1-3]$/.test(s))?tokens.includes(r.orderNo):null;
 }
 export function pathText(r){return (r.origin?r.origin+' → ':'')+(r.destination||'도착지 미입력');}
 export function routeTools(){
- return '<div class="kroute-tools"><button class="btn btn-primary" data-action="route" data-id="manual">＋ 수기 오더 생성</button><b>기타 권역</b>'+
- ['reverse','recover','special'].map((key,i)=>'<button class="btn" data-action="route" data-id="'+key+'">'+labels[key]+' · '+[2,1,3][i]+'구간</button>').join('')+
- '<small>미편성 차량 1대를 선택한 뒤 운송 유형을 누르세요.</small></div>';
+ return '<div class="kv-tools"><div class="kv-new"><button type="button" class="btn btn-primary" data-route="manual">＋ 수기 오더</button>'+
+ ['reverse','recover','special'].map((key,i)=>'<button type="button" class="btn" data-route="'+key+'">'+labels[key]+' <small>'+[2,1,3][i]+'구간</small></button>').join('')+
+ '</div><span data-route-help role="status">차량을 체크하거나 원하는 운송 유형을 먼저 누르세요.</span>'+
+ '<div class="kv-state"><select aria-label="선택 오더 상태 변경" data-edit-state><option value="">상태 변경</option><option value="transit">운송 시작</option><option value="completed">배송 완료</option><option value="pending">미배차로 해제</option><option value="hold">보류</option></select><button class="btn btn-sm" type="button" data-do="state">적용</button></div></div>';
+}
+function blocked(r){
+ if(r.source?.carriedTo)return '이월된 원본입니다. 이월 후 배차를 확인하세요.';
+ if(isSplit(r)||Number(r.leg||1)!==1)return '이미 구간이 지정된 오더입니다.';
+ if(r.trip||r.status==='transit'||r.status==='completed')return '출발·완료 차량은 변경할 수 없습니다.';
+ if(r.draft)return '편성 세트를 먼저 해제하세요.';
+ if(r.assignment||r.resourceId||r.status==='assigned')return '기사가 배정된 차량입니다. 배정 해제 여부를 확인하세요.';
+ if(r.status!=='pending')return '미배차 상태인 차량만 변경할 수 있습니다.';
+ return '';
+}
+export function chooseRoute(view,kind,day,all,selection,send,done){
+ const open=rows=>routeDialog(view,kind,day,rows,send,done);
+ if(kind==='manual'||selection.length===1&&!blocked(selection[0]))return open(selection);
+ const el=document.createElement('dialog');el.className='kgm-workspace kgm-dialog kv-picker';
+ const hint=selection.length===1?blocked(selection[0]):selection.length?'여러 대가 선택돼 있습니다. 한 대씩 처리하세요.':'차대번호나 도착지로 차량 한 대를 선택하세요.';
+ el.innerHTML='<div class="kroute-title"><h2>'+labels[kind]+' · 차량 선택</h2><button type="button" class="btn" data-dismiss>닫기</button></div>'+
+ '<p role="status">'+esc(hint)+'</p><input class="input" autofocus type="search" aria-label="구간 차량 검색" placeholder="차대번호 · 차종 · 출발지 · 도착지"><div data-count></div><div data-choices></div>';
+ view.append(el);
+ const find=s=>el.querySelector(s),input=find('input'),list=find('[data-choices]');
+ const close=()=>{el.close();el.remove()};
+ find('[data-dismiss]').onclick=close;el.oncancel=e=>{e.preventDefault();close()};
+ const selected=new Set(selection.map(r=>r.id));
+ const choices=all.slice().sort((a,b)=>Number(selected.has(b.id))-Number(selected.has(a.id))||Number(!!blocked(a))-Number(!!blocked(b)));
+ function paint(){
+  const terms=input.value.trim().toUpperCase().split(/[\s,]+/).filter(Boolean);
+  const visible=choices.filter(r=>!terms.length||terms.some(t=>[r.chassis,r.model,r.origin,r.destination,r.orderNo].join(' ').toUpperCase().includes(t)));
+  find('[data-count]').textContent=day+' · '+visible.length+'건 중 변경 가능 '+visible.filter(r=>!blocked(r)).length+'건';
+  list.innerHTML=visible.map((r,i)=>'<button type="button" data-pick="'+i+'" '+(blocked(r)?'disabled':'')+'><b>'+esc(r.model)+' · '+esc(r.chassis)+'</b><span>'+esc(pathText(r))+'</span><small>'+esc(blocked(r)||'선택 →')+'</small></button>').join('')||'<p>일치하는 차량이 없습니다.</p>';
+  list.onclick=e=>{const b=e.target.closest('[data-pick]');if(!b||b.disabled)return;const r=visible[+b.dataset.pick];close();open([r]);};
+ }
+ input.oninput=paint;paint();el.showModal();
 }
 export function routeDialog(view,kind,day,rows,send,done){
  const manual=kind==='manual',special=kind==='special',r=rows[0],n=special?3:kind==='reverse'?2:1,factory='KGM공장';
@@ -58,8 +94,8 @@ export function routeDialog(view,kind,day,rows,send,done){
   saving=true;f.inert=true;
   const msg=f.querySelector('[role=alert]');msg.textContent='배차 대조 및 저장 중…';
   try{
-   const result=await send({...data,request});close();await done(labels[kind]+' 저장 완료 · 추가 '+result.added+'건 · 운송일 '+[...new Set(data.days)].join(', '));
-  }catch(error){msg.textContent=error.message||'저장 결과 확인 필요';}
+   const result=await send({...data,request});close();await done(labels[kind]+' 저장 완료',result,data);
+  }catch(error){msg.textContent=error.message||'저장 결과 확인 필요';msg.scrollIntoView({block:'nearest'});}
   finally{saving=false;f.inert=false}
  };
  preview();el.showModal();

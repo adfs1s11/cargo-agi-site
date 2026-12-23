@@ -1,4 +1,4 @@
-import {legLabel,pathText,isSplit} from './kgm-routes.js';
+import {legLabel,pathText,isSplit,routeTools,orderMatch} from './kgm-routes.js';
 
 import {locateBar,mountLocate,matchKgmOrder} from './kgm-locate.js';
 import {sortButton,sortIndicator,orderBands,bandClass,bandLabel,releaseCell} from './kgm-display.js';
@@ -39,6 +39,7 @@ export function openKgmGrid(view,data,day,save,reload,options={}){
  <button class="btn" data-do="close">닫기</button></div></header>
  ${options.capacity?zoneStrip(data,1,true):''}
  ${gridControls(cols)}
+ ${options.route?routeTools():""}
  ${options.locate?locateBar:''}
  <div class="kg-aux"><strong data-num></strong>
  <button class="btn btn-sm" data-do="cancel">배차 취소</button><button class="btn btn-sm" data-do="resume" title="저장 전 취소는 되돌리고, 이미 취소된 건은 사유 입력 후 미배차로 저장합니다">취소 해제</button><span data-resume-info role="status" hidden></span>
@@ -84,7 +85,7 @@ export function openKgmGrid(view,data,day,save,reload,options={}){
   const r=rowFor(id),st=stateField.value;
   if(zoneField.value&&orderZone(r,data.planning)!==zoneField.value)return false;
   if(st&&(st==='free'?!free(id):st==='draft'?!r.draft:actualStage(r)!==st))return false;
-  return !search.value||matchKgmOrder(r,[r.model,r.chassis,r.origin,legLabel(r),r.assignment?.driverName,r.assignment?.vehicleNo,r.sourceDriver,r.sourceTp,r.assignment?.tp,r.releaseDate,...cols.map(([k])=>r[k])],search.value);
+  return !search.value||(orderMatch(r,search.value)??matchKgmOrder(r,[r.model,r.chassis,r.origin,legLabel(r),r.assignment?.driverName,r.assignment?.vehicleNo,r.sourceDriver,r.sourceTp,r.assignment?.tp,r.releaseDate,...cols.map(([k])=>r[k])],search.value));
  });
  const shown=()=>matched;
  function highlight(){
@@ -98,6 +99,11 @@ export function openKgmGrid(view,data,day,save,reload,options={}){
   const all=find('[data-all-rows]');all.checked=count>0&&count===rows.length;all.indeterminate=count>0&&count<rows.length;
  }
  function status(){
+  if(options.route){
+   const msg=find('[data-route-help]'),r=checks.size===1?base.get([...checks][0]):null;
+   msg.textContent=dirty()?'변경 사항을 저장한 뒤 구간을 설정하세요.':r?[r.model,r.chassis,r.destination].filter(Boolean).join(' · '):'운송 유형을 누르면 차량을 선택할 수 있습니다.';
+   msg.classList.remove('kv-alert');
+  }
   const outside=checks.size-matched.filter(id=>checks.has(id)).length;
   find('[data-num]').textContent='전체 '+ids.length+'건 · '+(filtered()?'검색 '+matched.length+'건 · ':'')+'선택 '+checks.size+'건'+(outside?' (필터 밖 '+outside+'건)':'');
   dialog.querySelectorAll('[data-filter-card]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.filterCard===zoneField.value)));
@@ -141,7 +147,7 @@ export function openKgmGrid(view,data,day,save,reload,options={}){
    const mode=op==='resume'?'resume':op==='cancel'?'cancel':r.status==='cancelled'?'cancelled':'';
    return '<tr data-kstate="'+mode+'" data-id="'+esc(id)+'" class="'+bandClass(bands.get(id))+(op?' kg-touched':'')+'">'+
     '<td><input type="checkbox" aria-label="'+index.get(id)+'행 선택" '+(checks.has(id)?'checked':'')+'></td>'+
-    '<td draggable="true" tabindex="0" data-handle title="드래그 또는 붙여넣을 행 지정">'+index.get(id)+'</td>'+
+    '<td draggable="true" tabindex="0" data-handle title="드래그 또는 붙여넣을 행 지정">'+(r.orderNo?'<b class="kv-number">'+esc(r.orderNo)+'</b>':index.get(id))+'</td>'+
     '<td title="'+esc(full)+'"><div class="kg-crew-line">'+bandLabel(bands.get(id))+'<span class="kg-stage">'+esc(shortStatus)+'</span><b>'+esc(driver||'')+'</b><span class="kg-tp">'+esc(tp||'')+'</span><small>'+esc(trip)+'</small></div></td>'+
     '<td title="'+esc([r.model,r.chassis].join(' · '))+'"><div class="kg-car-line"><span class="kg-model">'+esc(r.model)+'</span><b>'+esc(r.chassis)+'</b></div>'+(r.routeKind?'<small class="kroute-info" title="'+esc(pathText(r))+'">'+esc(legLabel(r)+' · '+r.origin+' 출발')+'</small>':'')+'</td>'+
     (options.work?'<td class="kr-work">'+options.work(id,r)+'</td>':'')+
@@ -269,6 +275,22 @@ export function openKgmGrid(view,data,day,save,reload,options={}){
   const heading=e.target.closest('[data-kg-sort]')?.dataset.kgSort;
   const key=heading?'sort':e.target.dataset.do,restore=e.target.dataset.restore;
   if(saving)return;
+  const kind=e.target.closest('[data-route]')?.dataset.route;
+  if(kind||key==='state'){
+   const warn=m=>{const line=find('[data-route-help]');line.textContent=m;line.classList.add('kv-alert');info(m)};
+   if(locate?.busy())return warn('인도 결과 저장 후 다시 시도하세요.');
+   if(dirty())return warn('저장 전 수정이 있습니다. 하단에서 저장하거나 되돌린 뒤 실행하세요.');
+   const picked=ids.filter(id=>checks.has(id)).map(id=>base.get(id));
+   if(kind){
+    if(picked.some(o=>!matched.includes(o.id)))return warn('필터 밖 선택이 있습니다. 전체 선택 해제 후 다시 선택하세요.');
+    try{options.route(kind,picked,position())}catch(err){warn(err.message)}
+    return;
+   }
+   const action=find('[data-edit-state]').value;
+   if(!action||!picked.length)return warn('차량과 변경할 상태를 선택하세요.');
+   if(picked.some(o=>!matched.includes(o.id)))return warn('필터 밖 선택을 해제하세요.');
+   options.state(action,picked);return;
+  }
   if(locate?.busy()&&['capacity','group','save','close'].includes(key))return info('인도 결과 저장 중입니다.');
   if(key==='focus-table'){
    const on=dialog.classList.toggle('kg-focus');
@@ -397,6 +419,9 @@ export function openKgmGrid(view,data,day,save,reload,options={}){
   row?.querySelector('.kg-found-cell')?.scrollIntoView({block:'center',inline:'center'});
  },id=>!patch[id]&&!saving);
  draw();syncSort();dialog.showModal();
+ if(options.result){
+  const box=find('[data-route-help]');box.classList.add('kv-ok');box.textContent=options.result;info(options.result);
+ }
  if(options.position)find('.kg-scroll').scrollTo(options.position.left,options.position.top);
  else if(checks.size||options.startId){
   const i=checks.size?matched.findIndex(id=>checks.has(id)):matched.indexOf(options.startId);
