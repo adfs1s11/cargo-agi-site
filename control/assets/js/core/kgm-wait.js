@@ -7,7 +7,7 @@ export function completedStage(work){
  return codes.slice().reverse().find(k=>work.times?.[k]&&(k!=='fit'||work.option!==false))||'none';
 }
 export function sinceHand(o,b,now=Date.now()){
- if(!o||!['pending','assigned','hold'].includes(actualStage(o))||o.source?.carriedTo)return -1;
+ if(b?.times?.gate||!o||!['pending','assigned','hold'].includes(actualStage(o))||o.source?.carriedTo)return -1;
  const stamp=String(b?.times?.hand||'').replace(' ','T');
  if(!stamp)return -1;
  const ms=Date.parse(stamp+(/Z$|[+-]\d\d:\d\d$/.test(stamp)?'':'+09:00'));

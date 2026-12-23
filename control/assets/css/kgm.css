@@ -527,3 +527,11 @@ button.kc-tile:is(:hover,[aria-pressed=true]):not(:disabled){background:#eef7ff;
 .kx-leg small{display:block;overflow-wrap:anywhere;margin-top:5px;color:#405a70}
 .kg-grid .kx-edit{margin:2px;font-size:12px;font-weight:700;line-height:1.25}
 @media(max-width:560px){.kx-leg .kx-stops{grid-template-columns:minmax(0,1fr)}.kx-stops span{display:none}.kx-leg [data-copy]{margin:0}.kx-leg>div:first-child{gap:6px}.kgm-dialog.kx[open]{padding:12px}}
+.kt-switch label{display:inline-flex;gap:6px;align-items:center;font-weight:700;color:#1d415e}
+.kt-switch label select.input{width:auto;min-height:32px;padding:4px 8px}
+.kt-card[data-area="수도권"] .kt-heading{background:#e0f1ff;color:#114d87}
+.kt-card[data-area="경상"] .kt-heading{background:#dcf7ef;color:#075c49}
+.kt-card[data-area="호남"] .kt-heading{background:#f0e7ff;color:#65398a}
+.kt-card[data-area="기타"] .kt-heading{background:#fff0d6;color:#763e08}
+.ky-note{font-size:12px;font-weight:700;color:#1d6085;padding:3px 0;line-height:1.4;white-space:normal}
+.ky-note b{color:#a03114}

@@ -1,7 +1,7 @@
 import {esc} from '../core/utils.js';
 import {parseRelease,steps} from '../core/kgm-release.js';
 const when=t=>t?new Date(t).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',hour12:false}):'—';
-const action={new:'신규 배차',bind:'기존 연결',same:'변경 없음',hold:'확인 필요',update:'작업 반영'};
+const action={new:'신규 배차',bind:'기존 연결',same:'변경 없음',hold:'확인 필요',update:'작업 반영',finish:'배송 완료'};
 const states={queued:'발송 대기',sending:'접수 중',accepted:'접수 완료',delivered:'전달 완료',failed:'접수 실패',delivery_failed:'전달 실패',unknown:'접수 미확인',blocked:'발송 보류',unchecked:'결과 미확인'};
 export function stageCell(row){
  if(!row)return '<span class="kgm-subtle">기본자료 미연결</span>';
@@ -77,13 +77,13 @@ export function showRelease({view,day,mode,shell,workerCall,stopWorker,call,load
   const outcome=result.rows.map((v,i)=>({...rows[i],...v}));const all=outcome.concat(bad.map(x=>({...x,why:x.reason,action:'hold'})));
   const counts=Object.keys(action).map(k=>action[k]+' '+all.filter(v=>v.action===k).length);
   status.textContent=alertText+counts.join(' · ')+(base?' · 주소 변환 '+outcome.filter(x=>x.mapped).length+'건':' · 숨김 '+hiddenRows.length+'행');
-  list.innerHTML='<div class="kr-tools"><label><input id="kr-check" type="checkbox"> '+esc(alertText+day)+' 운송일과 반영 범위 확인</label><button id="kr-save" disabled class="btn btn-primary">'+result.changes+'건 반영</button><button class="btn" id="kr-holds">확인 필요만 보기</button></div>'+table(['행','처리','차종 / 차대번호','출고일',base?'도착지':'작업 단계','확인 사항'],all.map(r=>'<tr data-result="'+r.action+'"><td>'+r.line+(r.hidden?' · 숨김':'')+'</td><td>'+action[r.action]+'</td><td>'+esc([r.model,r.chassis].filter(Boolean).join(' · '))+'</td><td>'+esc(r.releaseDate||'')+'</td><td>'+(base?esc(r.destination||r.addr||''):r.times?stageCell(r):'')+'</td><td>'+esc(r.why||(base&&!r.mapped?'원주소 유지':''))+'</td></tr>'));
+  list.innerHTML='<div class="kr-tools"><label><input id="kr-check" type="checkbox"> '+esc(alertText+day)+' 운송일과 반영 범위 확인</label><button id="kr-save" disabled class="btn btn-primary">'+result.changes+'건 반영</button><button class="btn" id="kr-holds">확인 필요만 보기</button></div>'+table(['행','처리','차종 / 차대번호','출고일',base?'도착지':'작업 단계','확인 사항'],all.map(r=>'<tr data-result="'+r.action+'"><td>'+r.line+(r.hidden?' · 숨김':'')+'</td><td>'+action[r.action]+'</td><td>'+esc([r.model,r.chassis].filter(Boolean).join(' · '))+'</td><td>'+esc(r.releaseDate||'')+'</td><td>'+(base?esc(r.destination||r.addr||''):r.times?stageCell(r):'')+'</td><td>'+esc(r.why||(r.driverMissing?'기사 정보 누락':'')||(base&&!r.mapped?'원주소 유지':''))+'</td></tr>'));
   const save=get('#kr-save');
   get('#kr-holds').onclick=e=>{const show=e.target.textContent==='확인 필요만 보기';list.querySelectorAll('tr[data-result]').forEach(r=>r.hidden=show&&r.dataset.result!=='hold');e.target.textContent=show?'전체 보기':'확인 필요만 보기'};
   get('#kr-check').onchange=e=>save.disabled=!result.changes||!e.target.checked;
   save.onclick=run(async()=>{if(!get('#kr-check').checked||file!==picker.files[0]||sheet!==tab.value||!!hidden?.checked!==include)throw Error('다시 미리보기 하세요.');
    save.disabled=true;status.textContent='저장 중…';const v=await call({...req,op:'apply',token:result.token});
-   list.replaceChildren();status.textContent='저장 완료 · '+v.changes+'건 반영 · '+(all.length-v.changes)+'건 유지·보류';
+   list.replaceChildren();status.textContent='저장 완료 · '+v.changes+'건 반영 · '+(all.length-v.changes)+'건 유지·보류 · 출문 기준 배송 완료 '+v.rows.filter(x=>x.action==='finish').length+'건 · 기사 정보 누락 '+v.rows.filter(x=>x.driverMissing).length+'건';
    const link=document.createElement('a');link.className='btn btn-primary';link.href='#/kgm?date='+day;link.textContent='배차판 확인';list.append(link);
   });
  });
