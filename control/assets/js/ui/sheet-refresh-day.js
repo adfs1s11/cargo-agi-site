@@ -4,7 +4,7 @@ import {addDays} from '../core/utils.js';
 
 export function mountSheetRefresh(host,onComplete=()=>{},onRequest=()=>{}){
   const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
-  host.innerHTML='<h3>서버에서 배차 갱신</h3><p>선택한 날의 신규·배정 변경을 원장에 반영합니다. 중복이나 수동 수정 충돌은 확인 대상으로 남습니다.</p><div class="row"><button type="button" class="btn btn-primary" data-offset="0">오늘 갱신</button><button type="button" class="btn btn-ghost" data-offset="1">내일 갱신</button><button type="button" class="btn btn-ghost" data-resume hidden>진행 결과 다시 확인</button></div><p role="status" aria-live="polite"></p>';
+  host.innerHTML='<h3>서버에서 배차 갱신</h3><p>오늘·내일은 운송일과 차량 식별번호가 한 건씩 일치하면 미출발 배차의 수기 수정도 시트 기준으로 갱신합니다. 기사 공개·확정 편성·운행·마감 건과 중복은 보호합니다. 반영 전후는 배차판의 시트 변경 이력에서 확인하세요.</p><div class="row"><button type="button" class="btn btn-primary" data-offset="0">오늘 갱신</button><button type="button" class="btn btn-ghost" data-offset="1">내일 갱신</button><button type="button" class="btn btn-ghost" data-resume hidden>진행 결과 다시 확인</button></div><p role="status" aria-live="polite"></p>';
   const buttons=[...host.querySelectorAll('[data-offset]')],resume=host.querySelector('[data-resume]'),note=host.querySelector('[role=status]');
   let pending=null,busy=false;
   async function run(day,id){

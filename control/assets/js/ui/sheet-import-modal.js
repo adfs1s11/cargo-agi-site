@@ -19,8 +19,8 @@ export function splitSheetCandidates(result,updatesOnly){
 
 export function sheetChangeNotice(changes){
   if(!changes.length)return '';
-  return `<details open class="route-review"><summary><strong>기존 배차 유지 · 변경 확인 ${nf(changes.length)}건</strong></summary>
-    <p>같은 운송일·차대번호로 다른 내용이 등록돼 있습니다. 자동 갱신과 아래 일괄 반영에서 제외합니다. 추가 운송인지 원본 수정인지 확인한 후 배차판에서 처리하세요.</p>
+  return `<details open class="route-review"><summary><strong>원장과 다른 배차 ${nf(changes.length)}건</strong></summary>
+    <p>아래 일괄 반영에서는 중복 오더를 만들지 않습니다. 오늘·내일은 서버 자동 갱신 또는 오늘 갱신·내일 갱신으로 대상 건을 기존 배차에 반영합니다. 기사 공개·확정 편성·운행·마감·중복 건은 별도 확인하세요.</p>
     <div class="scroll-x"><table class="data"><thead><tr><th>운송일 · 차대번호</th><th>변경 항목</th><th>기존 배차</th><th>구글시트</th></tr></thead>
     <tbody>${changes.map(r=>{
       const link='#/board?'+new URLSearchParams({view:'manage',date:r.date,from:r.date,q:r.vin});
@@ -275,7 +275,7 @@ export function openSheetImport({from=state.workdate||todayStr(),to=from,onImpor
           }
           const result=recorded;
           if(!preview?.period){progress('서버 저장 확인 중…');await flushShared();}
-          close();toast(`구글시트 신규 ${nf(result.inserted)}건 불러옴 · 배정 ${nf(result.updated)}건 갱신 · 중복 ${nf(result.duplicates)}건 · 변경 충돌 ${nf(result.conflicts)}건 제외 · 기존 배차 유지 ${nf(preview.rows.filter(r=>r.importDisposition==='coreChanged').length)}건`,'success',6000);onImported();
+          close();toast(`구글시트 신규 ${nf(result.inserted)}건 불러옴 · 배정 ${nf(result.updated)}건 갱신 · 중복 ${nf(result.duplicates)}건 · 변경 충돌 ${nf(result.conflicts)}건 제외 · 최종 시트 별도 대조 ${nf(preview.rows.filter(r=>r.importDisposition==='coreChanged').length)}건`,'success',6000);onImported();
         }catch(e){progress(e.message);get('import').textContent=recorded?'서버 저장 다시 확인':'다시 반영';if(!recorded&&supabaseMode()){preview=null;get('import').textContent='미리보기 필요';if(get('confirm'))get('confirm').checked=false;}toast(e.message,'warn',6000);get('import').disabled=!preview;}finally{saving=false;lock(false);}
       };
     }

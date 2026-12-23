@@ -1602,3 +1602,15 @@ button.btn[data-approve][hidden]{display:none!important}
 }
 
 #board-work #board-page-top:not(:empty){display:inline-flex;align-items:center;gap:6px}
+
+.sheet-change-log form.row{align-items:flex-end}
+.sheet-change-log form label{display:grid;gap:4px;font-weight:650}
+.sheet-change-log [role=status]{color:var(--muted);margin:12px 0}
+.sheet-change-log .scroll-x{max-height:52vh;overflow:auto;border-radius:8px}
+.sheet-change-log table.data{min-width:720px}
+.sheet-change-log table.data tbody th{min-width:90px;padding:9px;text-align:left;border-bottom:1px solid var(--line-2)}
+.sheet-change-log table.data td[rowspan]{width:24%;background:#f6f9fd;line-height:1.75}
+.sheet-change-log table.data td[rowspan] a{color:var(--primary,#10588f);text-decoration:underline}
+.sheet-change-log table.data td{white-space:pre-wrap;overflow-wrap:anywhere}
+.sheet-change-log table.data tr:has(td[rowspan])>*{border-top:1px solid var(--line)}
+.sheet-change-log table.data td:last-child{background:#f0faf6;color:#135948}

@@ -231,7 +231,7 @@ export async function reviewSheetRows(batches,{from,to,spreadsheetId:sourceId,ex
     const relatedChanges=related.map(old=>({recordId:old.id,changes:coreDifferences(old,row)})).filter(x=>x.changes.length).sort((a,b)=>a.changes.length-b.changes.length);
     const change=relatedChanges[0];
     if(excelFile)row.id='dsp_xl_'+await digest(identity(row));
-    fresh.push({...row,importDisposition:change?'coreChanged':'new',relatedRecordId:change?.recordId||'',...(change?{relatedCount:related.length}:{}),coreChanges:change?.changes||[],importReason:change?'기존 배차 유지 · 변경 확인 · '+change.changes.map(c=>c.label).join('·'):'신규 운송'});
+    fresh.push({...row,importDisposition:change?'coreChanged':'new',relatedRecordId:change?.recordId||'',...(change?{relatedCount:related.length}:{}),coreChanges:change?.changes||[],importReason:change?'최종 시트 대조 · '+change.changes.map(c=>c.label).join('·'):'신규 운송'});
   }
   const sourceIdentities=sourceUnique.map(identity);
   const summarize=(rows,withPlans=false)=>{const m=createDispatchLedger(rows.map((r,i)=>({...r,id:r.id||'source_'+i})),withPlans?{assignments,drivers}:{}).summary;return {rawRecords:m.rawRecords,units:m.units,assigned:m.assignedUnits,pending:m.pendingUnits,heldRecords:m.heldRecords,excludedRecords:m.excludedRecords,duplicateRecords:m.duplicateRecords,manualPending:m.manualPendingUnits,modifiedPending:m.modifiedPendingUnits};};

@@ -34,7 +34,7 @@ export function setupSheetWatch(host,{tomorrow,admin,inRange,onComplete}){
      const groups=new Map();
      for(const issue of day.issues||[]){
        const reason=String(issue.reason||'');
-       const category=issue.reviewKind==='routeChanged'||/차대번호·원본 중복·운송 구간 확인/.test(reason)?'차량·구간 확인':issue.reviewKind==='jejuVoyage'?'제주 항해 일정':issue.reviewKind==='departureDiff'?'출발일 확인':/취소/.test(reason)?'취소':/일자 변경|도착일과 탭|일정 확인|운송일 형식|도착일자 형식/.test(reason)?'일정 확인':'';
+       const category=issue.reviewKind==='routeChanged'||/차대번호·원본 중복·운송 구간 확인|보호|별도 확인|식별 불가|최종 시트|운송 대수 변경/.test(reason)?'차량·구간 확인':issue.reviewKind==='jejuVoyage'?'제주 항해 일정':issue.reviewKind==='departureDiff'?'출발일 확인':/취소/.test(reason)?'취소':/일자 변경|도착일과 탭|일정 확인|운송일 형식|도착일자 형식/.test(reason)?'일정 확인':'';
        if(!category)continue;
        if(!groups.has(category))groups.set(category,new Map());
        const byReason=groups.get(category);
@@ -61,7 +61,7 @@ export function setupSheetWatch(host,{tomorrow,admin,inRange,onComplete}){
    }
    headline.textContent='⚠ 배차 특이사항  '+labels.join('  /  ')+'  ·  원본 행 확인';
    const hint=document.createElement('p');
-   hint.textContent='운송일은 도착일 탭 기준입니다. 출발일 차이만 있는 건은 해당 탭으로 대조합니다. 취소·일정 변경은 원본 행과 현재 배차를 확인하세요. 차량·구간 확인은 자동 반영 보류입니다. 구글시트 불러오기 → 일자 확인·미리보기에서 변경 전후를 비교하세요.';
+   hint.textContent='운송일은 도착일 탭 기준입니다. 출발일 차이만 있는 건은 해당 탭으로 대조합니다. 취소·일정 변경은 원본 행과 현재 배차를 확인하세요. 오늘·내일의 일치한 미출발 건은 시트 기준으로 갱신합니다. 반영 내역은 시트 변경 이력에서, 보호·중복 건은 원본과 대조해 확인하세요.';
    body.prepend(hint);
  }
  const el=s=>host.querySelector(s),main=el('summary'),last=el('[data-last]'),report=el('[data-summary]');

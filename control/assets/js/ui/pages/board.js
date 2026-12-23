@@ -52,6 +52,7 @@ import { availabilityOn,validDate } from '../../core/schedule.js';
 
 import { openHistoricalUpload } from './historical-upload.js';
 import { openSheetImport } from '../sheet-import-modal.js';
+import { openSheetHistory } from '../sheet-history.js';
 import { cancelAssignments,restoreBoardEdit } from '../../core/unassign.js';
 
 const PREF_KEY = 'mmtc.board.prefs.v3';
@@ -265,6 +266,7 @@ export default async function renderBoard(view, ctx = {}) {
         </div>`:''}
         <div role="group" aria-label="자료 등록">
           <button class="btn" id="btn-google-import" ${admin?'':'hidden disabled'}>${icon('cloud')} 구글시트 불러오기</button>
+          ${canEdit&&supabaseMode()?'<button type="button" class="btn" id="btn-sheet-history">시트 변경 이력</button>':''}
           ${canEdit?'<button class="btn btn-primary" id="board-files" aria-expanded="false" aria-controls="board-file-tools">'+icon('upload')+' 엑셀 등록 ▾</button>':'<button class="btn" id="btn-template">배차표 양식</button>'}
         </div>
       </div>
@@ -1850,6 +1852,7 @@ export default async function renderBoard(view, ctx = {}) {
       await saved();ui.selected.clear();changes.clear();period=null;resetView();toast(nf(n)+'건을 삭제했습니다.','success');
     }catch(e){toast(e.message,'error');}finally{working=false;}
   };
+  view.querySelector('#btn-sheet-history')?.addEventListener('click',()=>openSheetHistory(ui.from||base,ui.to||base));
   const importSheet=$('#btn-google-import');
   if(!admin){importSheet.hidden=true;importSheet.disabled=true;}
   importSheet.onclick=()=>{
