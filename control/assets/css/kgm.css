@@ -381,3 +381,14 @@ button.kc-tile:is(:hover,[aria-pressed=true]):not(:disabled){background:#eef7ff;
 .kg-grid .kg-scroll input[data-col="9"]::placeholder{color:#8291a3;font-weight:400}
 .kg-grid .kg-scroll input[data-col="9"]:not(:placeholder-shown),.kg-orders .kg-manual:not(:empty){color:#80430b;font-weight:700}
 .kg-orders .kgm-table .kg-manual{min-width:78px;max-width:110px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+
+.kr .kr-tabs,.kr-tools,.kr-note{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin:12px 0}
+.kr h3{font-size:19px;color:#143555;margin:20px 0 6px}.kr p{line-height:1.6}.kr-note{background:#eef6fc;padding:10px 14px;border-radius:8px}
+.kr input[type=file]{max-width:240px}.kr select,.kr input[type=time]{padding:7px;border-radius:5px;border:1px solid #a1b2c7}.kr label{display:inline-flex;gap:6px;align-items:center}
+.kr-scroll{overflow:auto;max-height:56vh}.kr-scroll th{position:sticky;top:0;background:#e9f0f8;color:#103754;z-index:1}.kr-scroll td,.kr-scroll th{padding:9px;border-bottom:1px solid #dce5ef;white-space:nowrap;text-align:left}
+.kr-scroll [data-result=hold] td{background:#fff4e1}.kr-scroll table{width:100%;border-collapse:separate;border-spacing:0}
+.kr-steps{display:inline-flex;align-items:stretch;gap:3px;white-space:nowrap;font-size:12px}.kr-steps>span{padding:4px 6px;font-weight:600;text-align:center;border-radius:5px;background:#f3f6fa;color:#53627a;min-width:65px}
+.kr-steps span.done{color:#075e4b;background:#e0f5ee}.kr-steps span.current{background:#ffdbd9;color:#a11c23;box-shadow:inset 0 0 0 1px #ee9696}.kr-steps span.skip{color:#596375;background:#f6f6f6}
+.kr-steps span small,.kgm-table .kr-steps span small{display:block;color:inherit;font-size:11px;line-height:1.35;margin:3px 0 0}
+.kr [data-kr-status]{font-weight:700;color:#164b7c}.kr [data-kr-status][role=alert]{color:#a11c23}.kr[aria-busy=true] .kr-tools{pointer-events:none;opacity:.72}
+.kgm-table td.kr-work{width:auto;max-width:none;overflow:visible}.kgm-tabs a.kr-link{color:#125a9a;border:1px solid #9bb9da;background:#f5faff}.kgm-tabs a.kr-link.active{background:#064c84;color:white}

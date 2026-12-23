@@ -380,3 +380,5 @@ export async function credentialPhotoUrl(path){
  if(!result.signedURL?.startsWith('/object/sign/driver-credentials/'))throw Error('서류 URL 발급 실패');
  return PROJECT+'/storage/v1'+result.signedURL;
 }
+
+export const syncKgmMap=()=>fetchJson('/functions/v1/kgm-address-read',{},{timeoutMs:24000});
