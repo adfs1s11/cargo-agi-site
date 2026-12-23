@@ -74,6 +74,52 @@ function dispatchNoteTiming(note,destination,day){
   }
   return {hold:stop||(!island&&relative),voyage:island&&(voyage||relative)};
 }
+// A relay needs two distinct source lines and one unambiguous handover.
+function markSheetLegs(rows,batches){
+ const normalize=v=>String(v??'').trim().replace(/\s/g,'').toUpperCase();
+ const group=new Map(),raw=new Map();
+ for(const batch of batches){
+  const vi=batch.headers.findIndex(h=>String(h).trim()==='차대번호');
+  if(vi<0)continue;
+  for(const line of batch.rows){
+   const key=batch.sheetId+'|'+normalize(line.values[vi]);
+   raw.set(key,(raw.get(key)||0)+1);
+  }
+ }
+ for(const r of rows){
+  const key=r.sourceSheetId+'|'+normalize(r.vin);
+  if(raw.get(key)!==2)continue;
+  if(!group.has(key))group.set(key,[]);
+  group.get(key).push(r);
+ }
+ const known=s=>s.length>=2&&!/^(미정|공란|미입력|없음|확인|UNKNOWN|[-.0]+)$/.test(s);
+ function connects(a,b){
+  const [start,end,via,finish]=[a.origin,a.destination,b.origin,b.destination].map(normalize);
+  if(![start,end,via,finish].every(known)||new Set([start,via,finish]).size!==3)return false;
+  if(end===via)return true;
+  const memo=normalize(a.note);
+  if(end!==finish||via.length<3||!memo.startsWith(via))return false;
+  return /^(?:경유|환적|인계)?(?:[-:·/](?:경유|환적|인계|[0-9,]+만?원))?$/.test(memo.slice(via.length));
+ }
+ for(const list of group.values()){
+  if(list.length!==2)continue;
+  const [a,b]=list;
+  if(!/^[A-HJ-NPR-Z0-9]{17}$/.test(normalize(a.vin))||a.date!==b.date||
+    a.sourceRowNumber===b.sourceRowNumber||normalize(a.model)!==normalize(b.model)||
+    list.some(r=>r.status!=='normal'||!r.customer||r.count!==1||r.sourceQuantity?.basis!=='explicit'||
+     /취소|연기|보류|미출고|이월|변경요청|경유\s*(?:안함|없음)/.test(r.note||'')))continue;
+  const ab=connects(a,b),ba=connects(b,a);
+  if(ab===ba)continue;
+  const [first,last]=ab?[a,b]:[b,a];
+  for(const [i,r] of [first,last].entries()){
+   r.sheetLeg=i+1;r.sheetVia=last.origin;r.sheetOriginalDestination=r.destination;
+   // Keep the original memo in the source snapshot; never copy amounts to a driver-facing remark.
+   r.note=String(r.note||'').replace(/[-:·/ ]*\d[\d,]*\s*만?\s*원/g,'').trim();
+  }
+  first.destination=last.origin;
+ }
+}
+
 export async function reviewSheetRows(batches,{from,to,spreadsheetId:sourceId,existing=[],assignments=[],drivers=[],allowProtectedEmpty=false,excelFile='',closedOrders=new Map(),onProgress}) {
   await loadRegionMappings({force:true});
   validatePeriod(from,to);
@@ -195,6 +241,7 @@ export async function reviewSheetRows(batches,{from,to,spreadsheetId:sourceId,ex
 
   const sourceRejected=held.length;let sourceConflicts=0;
   const fresh=[],duplicates=[],updates=[],lookup=sheetMatchIndex(existing),sourceIndex=sheetMatchIndex(),sourceUnique=[];
+  if(!excelFile)markSheetLegs(candidates,batches);
   const allSource=sheetMatchIndex(candidates),contradictory=new Set();
   for(const row of candidates){
     const matches=allSource.matches(row);
@@ -215,6 +262,10 @@ export async function reviewSheetRows(batches,{from,to,spreadsheetId:sourceId,ex
     if(inSource.kind==='duplicate'){duplicates.push({...row,importDisposition:'sourceDuplicate',importReason:'원본 내 중복 · 불러오지 않음'});continue;}
     sourceIndex.add(row);sourceUnique.push(row);
     const decision=excelFile?classifyHistorical(row,lookup):classifyImport(row,lookup);
+    if(!excelFile&&(row.sheetLeg||(lookup.byVin.get(vinKey(row))||[]).some(o=>o.date===row.date&&o.sheetLeg))&&
+       !(row.sheetLeg&&decision.kind==='duplicate'&&decision.matches.length===1&&decision.matches[0].sheetLeg===row.sheetLeg)){
+      held.push({sheet:row.tab,row:row.rowNumber,vin:row.vin,reason:'경유 2구간 · 오늘/내일 서버 갱신에서 두 구간을 함께 대조합니다'});continue;
+    }
     if(!excelFile && row.status==='cancelled' && decision.kind==='new'){
       held.push({sheet:row.tab,row:row.rowNumber,vin:row.vin,reason:'취소 표시 · 신규 운송 제외'});continue;
     }
@@ -313,6 +364,7 @@ function prepareSheet(rows,{from,to,title,sourceIdentities=[],reviewed=null,held
       const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul'}).format(new Date());
       for(const row of rows){
         // A different route for the same vehicle may be a correction or a separate trip.
+        if(!excelFile&&(row.sheetLeg||(lookup.byVin.get(vinKey(row))||[]).some(o=>o.date===row.date&&o.sheetLeg))){out.conflicts++;continue;}
         if(!excelFile && (row.importDisposition==='coreChanged' || (row.importDisposition==='new' &&
           (lookup.byVin.get(vinKey(row))||[]).some(old=>old.date===row.date&&coreDifferences(old,row).length)))){
           out.conflicts++;continue;
