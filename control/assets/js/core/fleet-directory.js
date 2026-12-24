@@ -1,3 +1,5 @@
+import {uid} from './utils.js';
+import {validDriverName} from './driver-master.js';
 import {openDb} from './db.js';
 import {registrationValues} from './vehicle-registration.js';
 import {prepareDirectoryPhoto,uploadDirectoryPhoto} from './directory-photo.js';
@@ -11,56 +13,74 @@ export const norm=v=>String(v??'').normalize('NFC').replace(/\s+/g,'').toLowerCa
 const phone=v=>String(v??'').replace(/\D/g,'');
 const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 const group=(rows,key)=>{const map=new Map();for(const row of rows){const k=key(row);map.set(k,[...(map.get(k)||[]),row]);}return map;};
+const fullPlate=p=>/^([가-힣]{2})?[0-9]{2,3}[가-힣][0-9]{4}$/.test(p);
+const names=d=>[d.name,...(d.aliases||[])].map(norm);
+const structure=r=>/풀트레일러/.test(r.sheet)?'풀트레일러':/추레라|세미트레일러/.test(r.sheet)?'세미트레일러':/^[0-9.]+톤/.test(r.sheet)?'대형트럭':'';
 export function reviewDirectory(source,drivers,equipment){
- const changes=[],held=[],warnings=[];
+ const changes=[],held=[],warnings=[],added=[],matchedRows=[];
  const plates=group(equipment,e=>norm(e.plateNo)),sourcePlates=group(source,r=>norm(r.plate)),sourceNames=group(source,r=>norm(r.name));
- let matched=0;
- for(const r of source){
-  const issues=[],vehicles=plates.get(norm(r.plate))||[],allNames=drivers.filter(d=>[d.name,...(d.aliases||[])].some(n=>norm(n)===norm(r.name)));
-  const eq=vehicles[0],repeat=sourceNames.get(norm(r.name)).length>1;
-  const named=repeat||allNames.length>1?allNames.filter(d=>eq?.driverId===d.id&&norm(d.vehicleNo)===norm(r.plate)&&phone(r.phone).length>=10&&phone(d.phone)===phone(r.phone)):allNames;
-  const driver=named[0],prefix=r.plate+' '+r.name;
-  const reasons=[];
-  if(!r.plate||!r.name)reasons.push('원본 차량번호·기사명 확인');
-  if(sourcePlates.get(norm(r.plate)).length>1)reasons.push('원본 차량번호 중복');
-  if(repeat&&named.length!==1)reasons.push('원본 기사명 중복 · 연락처와 현재 승무 대조 필요');
-  if(vehicles.length!==1)reasons.push(vehicles.length?'등록 차량번호 중복':'전체 차량번호 일치 없음');
-  if(named.length!==1)reasons.push(allNames.length>1?'등록 기사명 중복':!allNames.length?'등록 기사명·별칭 일치 없음':'기사 본인·차량 동시 확인 필요');
-  if(reasons.length){held.push(prefix+' · '+reasons.join(', '));continue;}
-  const plateMatches=norm(driver.vehicleNo)===norm(eq.plateNo),linked=eq.driverId===driver.id;
-  if((eq.driverId&&!linked)||(driver.vehicleNo&&!plateMatches)||(eq.driverName&&!named.some(d=>[d.name,...(d.aliases||[])].some(n=>norm(n)===norm(eq.driverName))))||(!linked&&!plateMatches)){
-   held.push(prefix+' · 현재 승무 연결 확인');continue;
+ const sourcePhones=group(source,r=>phone(r.phone)),existingPhotos=group([...drivers,...equipment],d=>d.directoryCard?.photoHash);
+ const latest=[...drivers,...equipment].reduce((last,x)=>x.directoryCard?.asOf>last?x.directoryCard.asOf:last,'');
+ for(const [index,r] of source.entries()){
+  const p=norm(r.plate),n=norm(r.name),tel=phone(r.phone),prefix=r.plate+' '+r.name,issues=[];
+  const reject=why=>held.push(prefix+' · '+why);
+  if(!fullPlate(p)||!validDriverName(r.name)||r.name.length>40||!r.asOf){reject('성명·전체 차량번호·기준일 확인');continue;}
+  const vehicles=plates.get(p)||[],allNames=drivers.filter(d=>names(d).includes(n));
+  if(vehicles.length>1||sourcePlates.get(p).length>1){reject('차량번호 중복');continue;}
+  let eq=vehicles[0];
+  const repeat=sourceNames.get(n).length>1;
+  const named=repeat||allNames.length>1?allNames.filter(d=>eq?.driverId===d.id&&norm(d.vehicleNo)===p&&tel.length>=10&&phone(d.phone)===tel):allNames;
+  if(named.length>1||(!named.length&&(repeat||allNames.length))){reject('동명이인 또는 원본 기사명 중복');continue;}
+  let driver=named[0];
+  const newDriver=!driver,newEquipment=!eq;
+  if(newDriver||newEquipment){
+   if(r.asOf<latest||r.asOf<eq?.directoryCard?.asOf||r.asOf<driver?.directoryCard?.asOf){reject('최근 조직도보다 과거 자료 · 신규 등록 보류');continue;}
+   if(!/^01[016789]\d{7,8}$/.test(tel)||sourcePhones.get(tel).length!==1||drivers.some(d=>d!==driver&&phone(d.phone)===tel)){reject('휴대폰 중복 또는 등록 기사명 확인');continue;}
+   if(drivers.some(d=>d!==driver&&norm(d.vehicleNo)===p)||equipment.some(e=>e!==eq&&norm(e.driverName)===n)){reject('다른 승무 기록 확인');continue;}
+   if(newDriver&&(!/^[가-힣]{2,6}$/.test(r.name)||eq&&(eq.driverId||norm(eq.driverName)!==n))){reject('기존 장비의 기사 정보 확인');continue;}
+   if(newEquipment&&(!structure(r)||equipment.some(e=>norm(e.plateNo).slice(-4)===p.slice(-4))||source.some(s=>s!==r&&norm(s.plate).slice(-4)===p.slice(-4))||driver&&(norm(driver.vehicleNo)!==p||phone(driver.phone)!==tel))){reject('번호 변경 또는 기존 승무 차량 확인');continue;}
+   if(newDriver)driver={id:'@driver-'+index,name:r.name,phone:r.phone,vehicleNo:r.plate,type:'',status:'active',aliases:[],preferred:[],avoid:[],schedule:{mode:'oncall',weekdays:[],exceptions:{},maxTurns:3,capacity:0}};
+   if(newEquipment)eq={id:'@vehicle-'+index,plateNo:r.plate,driverId:driver.id,driverName:driver.name,type:'카캐리어',structure:structure(r),capacity:0,status:'pending',insuranceExpiry:'',inspectionExpiry:''};
   }
-  matched++;
-  for(const [store,record,field] of [['drivers',driver,'driverPics'],['equipment',eq,'vehiclePics']]){
-   const prior=record.directoryCard||{},patch={};
+  if(driver.status!=='active'||eq.retiredKind||eq.isTest||['inactive','archived','retired'].includes(eq.status)||eq.driverId&&eq.driverId!==driver.id||norm(driver.vehicleNo)!==p||eq.driverName&&!names(driver).includes(norm(eq.driverName))){reject('현재 승무·활동 상태 확인');continue;}
+  if(drivers.some(d=>d!==driver&&norm(d.vehicleNo)===p)||equipment.some(e=>e!==eq&&e.driverId===driver.id)){reject('원장에 중복된 승무 연결');continue;}
+  matchedRows.push(prefix);
+  if(newDriver||newEquipment)added.push(prefix+' · '+[newDriver?'기사':'',newEquipment?'장비':''].filter(Boolean).join(' 및 '));
+  for(const [store,record,field,fresh] of [['drivers',driver,'driverPics',newDriver],['equipment',eq,'vehiclePics',newEquipment]]){
+   const prior=record.directoryCard||{},patch=fresh?{...record}:{};
    if(prior.asOf>r.asOf){issues.push('더 최근 자료 유지');continue;}
    const card={...prior,asOf:r.asOf};
-   const fill=(key,value,current,label,normalize=norm)=>{
+   const fill=(key,value,current,label)=>{
     if(!value)return;
     if(!current)patch[key]=value;
-    else if(normalize(current)!==normalize(value))issues.push(label+' (원장 '+current+' / 엑셀 '+value+')');
+    else if(norm(current)!==norm(value))issues.push(label+' (원장 '+current+' / 엑셀 '+value+')');
    };
    if(store==='drivers'){
-    if(/^01\d\d{7,8}$/.test(phone(r.phone)))fill('phone',r.phone,driver.phone,'연락처',phone);
+    if(!fresh&&tel&&tel!==phone(driver.phone))issues.push('연락처 불일치 · 기존 번호 유지');
     fill('joinedAt',r.joined,driver.joinedAt,'최초계약일');
-    if(r.changed)card.contractChangedAt=r.changed;
+    if(r.changed&&(!card.contractChangedAt||r.changed>card.contractChangedAt))card.contractChangedAt=r.changed;
    }else{
-    const reg=registrationValues(eq);
-    fill('model',r.model,reg.model||eq.sourceRoster?.model,'모델');
+    if(newDriver)patch.driverId=driver.id;
+    const reg=registrationValues(eq),current=reg.model||eq.sourceRoster?.model;
+    fill('model',r.model,current,'모델');
     fill('manufacturedAt',r.manufacturedAt,reg.manufacturedAt,'제작연월');
     if(r.category)card.category=r.category;
+    if(r.model)card.model=r.model;
    }
-   const ref=r[field+'Ref'];
-   if(!ref)issues.push((store==='drivers'?'기사':'차량')+' 사진 확인 필요');
-   const keepManual=card.photoUpdatedOn&&r.asOf<=card.photoUpdatedOn;
-   const photo=ref&&!keepManual&&ref.hash!==card.photoHash?ref:null;
+   const ref=r[field+'Ref'],label=store==='drivers'?'기사':'차량';
+   let photo=null;
+   if(!ref)issues.push(label+' 사진 없음 또는 중복');
+   else if(ref.hash!==card.photoHash){
+    if(card.photoUpdatedOn||card.photoHash&&prior.asOf>=r.asOf||card.photoPath&&!card.photoHash)issues.push(label+' 기존 사진 유지');
+    else if(existingPhotos.has(ref.hash))issues.push(label+' 다른 카드와 동일한 사진 보류');
+    else photo=ref;
+   }
    if(!same(card,prior)||photo)patch.directoryCard=card;
-   if(Object.keys(patch).length)changes.push({store,id:record.id,version:record.updatedAt||'',patch,photo});
+   if(Object.keys(patch).length)changes.push({store,id:record.id,version:record.updatedAt||'',patch,photo,fresh});
   }
   if(issues.length)warnings.push(prefix+' · '+issues.join(', '));
  }
- return {matched,changes,held,warnings};
+ return {matched:matchedRows.length,changes,held,warnings,added};
 }
 async function uploadPhoto(ref,media){
  const blob=await prepareDirectoryPhoto(new Blob([media[ref.path]]));
@@ -82,11 +102,18 @@ export async function commitDirectory(source,review,progress){
    try{
     const fresh=reviewDirectory(source.rows,current.drivers,current.equipment);
     if(!same(review,fresh))throw Error('원장이 변경되었습니다. 엑셀을 다시 대조하세요.');
-    const updatedAt=new Date().toISOString();
+    const updatedAt=new Date().toISOString(),ids=new Map(fresh.changes.filter(c=>c.fresh).map(c=>[c.id,uid(c.store==='drivers'?'drv':'eqp')]));
     for(const change of fresh.changes){
-     const row=current[change.store].find(x=>x.id===change.id),patch=change.patch;
+     const row=current[change.store].find(x=>x.id===change.id),patch={...change.patch};
+     if(change.fresh){
+      if(row)throw Error('신규 등록 키가 중복되었습니다.');
+      patch.id=ids.get(change.id);patch.createdAt=updatedAt;
+     }
+     if(ids.has(patch.driverId))patch.driverId=ids.get(patch.driverId);
      if(change.photo){patch.directoryCard.photoPath=photos.get(change.photo.hash);patch.directoryCard.photoHash=change.photo.hash;}
-     tx.objectStore(change.store).put({...row,...patch,updatedAt});
+     const store=tx.objectStore(change.store);
+     if(change.fresh)store.add({...patch,updatedAt});
+     else store.put({...row,...patch,updatedAt});
     }
    }catch(e){failure=e;tx.abort();}
   };

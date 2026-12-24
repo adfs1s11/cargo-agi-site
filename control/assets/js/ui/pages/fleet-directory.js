@@ -13,14 +13,15 @@ import {readDirectoryBook} from '../../core/fleet-directory-workbook.js';
 function openImport(after){
  let source,review,busy=false;
  const {el}=openModal({title:'카캐리어 차량별 현황 엑셀 반영',size:'wide',canDismiss:()=>!busy,
-  body:'<label class="field">기사·차량 사진이 포함된 현황 파일<input type="file" accept=".xlsx" class="input"></label><p>전체 차량번호와 현재 기사가 일치하는 카드를 반영합니다. 기존 제원·연락처와 다른 값은 확인 목록에 남깁니다.</p><p role="status"></p><div data-review></div>',
-  foot:'<button class="btn btn-ghost" data-close>닫기</button><button class="btn btn-primary" data-apply disabled>일치한 자료 반영</button>'});
+  body:'<label class="field">기사·차량 사진이 포함된 현황 파일<input type="file" accept=".xls,.xlsx" class="input"></label><p>XLS · XLSX 최대 110MB. 기사명과 전체 차량번호로 사진 및 상세 정보를 대조합니다. 중복 없는 신규 기사·장비는 등록하며 기존 계정, 승무 변경, 명단에 빠진 자료는 그대로 유지합니다.</p><p role="status"></p><div data-review></div>',
+  foot:'<button class="btn btn-ghost" data-close>닫기</button><button class="btn btn-primary" data-apply disabled>일치 자료 및 신규 등록</button>'});
  const input=el.querySelector('input'),button=el.querySelector('[data-apply]'),report=el.querySelector('[data-review]'),status=t=>el.querySelector('[role=status]').textContent=t;
  function preview(){
   review=reviewDirectory(source.rows,state.drivers,state.equipment);
   const details=(title,lines)=>lines.length?'<details><summary>'+title+' '+lines.length+'건</summary><ul>'+lines.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul></details>':'';
-  report.innerHTML=details('승무·명부 확인',review.held)+details('기존 값·사진 확인',review.warnings);
+  report.innerHTML='<p><b>조직도 기준일 '+esc(source.rows[0].asOf)+'</b>　신규 기사 '+review.changes.filter(c=>c.fresh&&c.store==='drivers').length+'명 · 신규 장비 '+review.changes.filter(c=>c.fresh&&c.store==='equipment').length+'대</p>'+details('신규 등록 대상',review.added)+details('승무·명부 확인',review.held)+details('기존 값·사진 확인',review.warnings);
   status('원본 '+source.rows.length+'대 · 현재 승무 일치 '+review.matched+'대 · 보류 '+review.held.length+'대 · 변경 기사 '+review.changes.filter(c=>c.store==='drivers').length+'명 / 차량 '+review.changes.filter(c=>c.store==='equipment').length+'대 · 사진 '+review.changes.filter(c=>c.photo).length+'장');
+  if(review.added.length)report.querySelector('details').open=true;
   button.disabled=!review.changes.length;
  }
  input.onchange=async()=>{busy=true;button.disabled=true;input.disabled=true;report.innerHTML='';
@@ -28,7 +29,7 @@ function openImport(after){
   catch(e){status(e.message);}finally{busy=false;input.disabled=false;}
  };
  button.onclick=async()=>{if(busy)return;busy=true;button.disabled=true;input.disabled=true;
-  try{await confirmSupabaseSaved();await commitDirectory(source,review,status);
+  try{if(review.added.length&&!confirm('표시된 신규 대상도 원장에 등록합니다. 기사 앱 계정은 발급하지 않습니다. 계속할까요?')){button.disabled=false;return;}await confirmSupabaseSaved();await commitDirectory(source,review,status);
    const result=reviewDirectory(source.rows,state.drivers,state.equipment);
    if(result.changes.length)throw Error('저장 후 차이가 있습니다. 파일을 다시 대조하세요.');
    status('서버 저장 확인 완료 · 일치 '+result.matched+'대 · 재대조 변경 0건 · 보류 '+result.held.length+'대');after();
@@ -69,7 +70,7 @@ export async function openFleetDirectory(){
  function card({d,eq}){
   const photo=(row,label)=>'<div><b>'+label+'</b><div data-photo="'+label+'">'+(row?.directoryCard?.photoPath?'불러오는 중…':'등록 사진 없음')+'</div></div>';
   const {el:detail}=openModal({title:[d?.name||'기사 미연결',eq?.plateNo||'차량 미연결'].join(' · '),size:'wide',
-   body:'<div class="form-grid">'+photo(d,'기사 사진')+photo(eq,'차량 사진')+'</div><p>장비 '+esc([eq?.directoryCard?.category||eq?.structure,eq?.model,eq?.manufacturedAt].filter(Boolean).join(' · ')||'미등록')+'</p><p>연락처 '+esc(d?.phone||'미등록')+' · 최초계약 '+esc(d?.joinedAt||'미등록')+' · 계약 변경 '+esc(d?.directoryCard?.contractChangedAt||'미등록')+'</p>'+(d?'<div class="form-grid"><label class="field">주력 부서<select class="select"><option value="">미지정</option>'+Object.entries(OPERATIONS).map(([k,v])=>'<option value="'+k+'" '+(d.operationProfile?.primary===k?'selected':'')+'>'+esc(v)+'</option>').join('')+'</select></label><label class="field">팀<input class="input" maxlength="60" value="'+esc(d.operationProfile?.team||'')+'"></label></div>':'')+'<p role="status"></p>',
+   body:'<div class="form-grid">'+photo(d,'기사 사진')+photo(eq,'차량 사진')+'</div><p>장비 '+esc([eq?.directoryCard?.category||eq?.structure,eq?.model,eq?.directoryCard?.model&&eq.directoryCard.model!==eq?.model?'조직도 모델 '+eq.directoryCard.model:'',eq?.manufacturedAt].filter(Boolean).join(' · ')||'미등록')+'</p><p>연락처 '+esc(d?.phone||'미등록')+' · 최초계약 '+esc(d?.joinedAt||'미등록')+' · 계약 변경 '+esc(d?.directoryCard?.contractChangedAt||'미등록')+'</p>'+(d?'<div class="form-grid"><label class="field">주력 부서<select class="select"><option value="">미지정</option>'+Object.entries(OPERATIONS).map(([k,v])=>'<option value="'+k+'" '+(d.operationProfile?.primary===k?'selected':'')+'>'+esc(v)+'</option>').join('')+'</select></label><label class="field">팀<input class="input" maxlength="60" value="'+esc(d.operationProfile?.team||'')+'"></label></div>':'')+'<p role="status"></p>',
    foot:'<button class="btn btn-ghost" data-close>닫기</button>'+(d?'<button class="btn btn-primary" data-save>조직도에 반영</button>':'')});
   for(const [record,label] of [[d,'기사 사진'],[eq,'차량 사진']]){
    const path=record?.directoryCard?.photoPath;if(!path)continue;
