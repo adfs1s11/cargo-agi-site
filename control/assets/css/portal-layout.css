@@ -716,3 +716,21 @@ table.product-compare-table td {text-align:right;font-variant-numeric:tabular-nu
  }
  #view #board-work #tbl tbody td{border-color:#e1e9f0}
 }
+
+#board-work #tbl td[data-col-key=vehicle] .board-vehicle {
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  gap:3px;
+  width:100%;
+  white-space:normal;
+  overflow-wrap:anywhere;
+  line-height:1.4;
+}
+#board-work #tbl td[data-col-key=vehicle] .mono {
+  display:block;
+  white-space:normal;
+  overflow-wrap:anywhere;
+  font-size:13px;
+  font-weight:600;
+  color:inherit;
+}
