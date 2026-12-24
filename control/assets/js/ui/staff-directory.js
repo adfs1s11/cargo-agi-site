@@ -291,7 +291,7 @@ export async function mountStaffDirectory(root,{rpc,call,recover,initial}){
       }else if(['admin','field_inspector','executive_dashboard','kgm_closing'].includes(row.role)){
         const fixed=document.createElement('span');fixed.className='small muted';fixed.textContent='고정 권한';controls.append(fixed);
       }
-      if(row.active&&regularRoles.includes(row.role)&&mobile?.enrolled&&type!=='테스트'&&row.id!==data.self){
+      if(row.active&&(regularRoles.includes(row.role)||row.role==='kgm_closing')&&mobile?.enrolled&&type!=='테스트'&&row.id!==data.self){
         controls.append(action('비밀번호 초기화 · 문자',()=>resetBySms(row,mobile),'btn-primary'));
       }
       if(!lastAdmin&&roles[row.role]){
