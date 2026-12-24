@@ -16,7 +16,7 @@ import {createFleetLinks} from '../../core/operating-status.js';
 import {workspaceProfile} from '../../core/supabase-session.js';
 import {canOpenPage} from '../../core/workspace-access.js';
 import {openOcrVehicles} from './ocr-vehicles.js';
-import {openEquipmentCard,confirmEquipmentSync} from './equipment-card.js';
+import {serviceEditor,bindServiceEditor,openEquipmentCard,confirmEquipmentSync} from './equipment-card.js';
 import {canManageEquipment} from '../../core/equipment-service-store.js';
 import {equipmentAlerts} from '../../core/equipment-management.js';
 import {supabaseMode} from '../../core/supabase-session.js';
@@ -164,11 +164,11 @@ export default function renderEquipment(view,ctx={}) {
     tbody.querySelectorAll('[data-fleet-link]').forEach(a=>a.addEventListener('click',e=>e.stopPropagation()));
     tbody.querySelectorAll('[data-vehicle-safety]').forEach(a=>a.addEventListener('click',e=>e.stopPropagation()));
     tbody.querySelectorAll('[data-case-id]').forEach(b=>b.onclick=event=>{event.stopPropagation();cases(b.dataset.caseId);});
-    tbody.querySelectorAll('[data-card]').forEach(button=>button.onclick=async event=>{event.stopPropagation();try{await openEquipmentCard(state.equipment.find(e=>e.id===button.dataset.card),{onSafetySaved:()=>{if(view.querySelector('#btn-ocr-vehicles'))renderEquipment(view,ctx);}});}catch(e){toast(e.message,'error');}});
+    tbody.querySelectorAll('[data-card]').forEach(button=>button.onclick=async event=>{event.stopPropagation();try{await openEquipmentCard(state.equipment.find(e=>e.id===button.dataset.card));}catch(e){toast(e.message,'error');}});
     if(!editable&&!dispatchEditor())tbody.querySelectorAll('[data-edit]').forEach(button=>button.hidden=true);
-    tbody.querySelectorAll('tr[data-id]').forEach((tr) => tr.onclick = () => {
+    tbody.querySelectorAll('tr[data-id]').forEach((tr) => tr.onclick = event => {
       const e = state.equipment.find((x) => x.id === tr.dataset.id);
-      if (e) {if(editable||dispatchEditor())openEditor(e);else openEquipmentCard(e).catch(error=>toast(error.message,'error'));}
+      if (e) {if(event.target.closest("[data-edit]")&&(editable||dispatchEditor()))openEditor(e);else openEquipmentCard(e).catch(error=>toast(error.message,'error'));}
     });
   };
 
@@ -247,10 +247,12 @@ export default function renderEquipment(view,ctx={}) {
         ${field('검사 만료일', `<input class="input" type="date" id="e-insp" value="${esc(registration.inspectionExpiry)}">`)}
         ${field('메모', `<textarea class="textarea" id="e-memo" placeholder="정비 이력, 특이사항">${esc(d.memo)}</textarea>`, { full: true })}
 </div></details>
-      <details class="ops-fields" ${e?'open':''}><summary>안전장치·정비 점검 입력</summary>${equipmentSafetyFields(d,saf?.survey)}</details><p id="e-save-status" role="status" aria-live="polite" data-ui-layout="layout-white-space-pre-wrap-092af9"></p>`,
+      <details class="ops-fields" ${e?'open':''}><summary>안전장치·정비 점검 입력</summary>${equipmentSafetyFields(d,saf?.survey)}</details>${e?serviceEditor():''}<p id="e-save-status" role="status" aria-live="polite" data-ui-layout="layout-white-space-pre-wrap-092af9"></p>`,
       foot: `${e ? '<button class="btn btn-danger" id="e-del" data-ui-layout="layout-margin-right-auto-b01451">삭제</button>' : ''}<button class="btn btn-ghost" data-close>취소</button><button class="btn btn-primary" id="e-save">저장</button>`,
       onMount(el, close) {
         editor=el;
+        if(e)bindServiceEditor(el,e);
+        if(ctx.params?.get('focusCounts')==='1')el.querySelector('[name="safety-stopperCount"]')?.focus();
         const selectedPhoto=bindDirectoryPhoto(el,e);
         let applied=false;
         const driverSelect=el.querySelector('#e-driver'),driverSearch=el.querySelector('#e-driver-search');
