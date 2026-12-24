@@ -39,37 +39,31 @@ export async function showDriverScreen(host,rpc,esc,review){
  <button data-reload>새로고침</button>
  <p class="state" role="status"></p>
  <section class="route-peek" data-matched hidden></section>
- <details class="route-peek" data-rules><summary>전체 등록 거점·브랜드 공지</summary>
- <p>전시장·브랜드별 등록 기준입니다. 기사에게 표시되는 공지는 위에서 기사와 운송일을 선택해 확인하세요.</p>
- <div data-catalog></div></details></section>
+ </section>
  <div class="device"><div class="idle">기사를 선택하면 로그인 후 화면이 표시됩니다.</div></div>`;
  root.append(wrap);
  const get=s=>wrap.querySelector(s),search=get('[type=search]'),select=get('select'),date=get('[type=date]'),msg=get('.state'),device=get('.device'),refresh=get('[data-reload]');
  date.value=dayKST();
- const matched=get('[data-matched]'),rules=get('[data-rules]'),catalog=get('[data-catalog]');
- let request=0;
- async function loadRules(){
-  const seq=++request;
-  catalog.textContent='등록 공지를 불러오는 중입니다…';
-  try{
-   const list=await rpc('mm_dispatch_advice_admin',{p_action:'list',p_data:{}});
-   if(!host.isConnected||seq!==request)return;
-   const items=list.filter(r=>r.settings?.kind==='route').sort((a,b)=>Number(b.active)-Number(a.active));
-   catalog.innerHTML='<p>게시 중 '+items.filter(r=>r.active).length+'건 · 전체 '+items.length+'건</p>'+items.map(({settings:r,active})=>{
-    const scope=[r.brand,r.origin&&'출발 '+r.origin,r.destination&&'도착 '+r.destination].filter(Boolean).join(' · ');
-    return '<details><summary>'+esc(scope)+'</summary><p>'+esc([active?'게시 중':'게시 종료',r.start+' ~ '+(r.end||'종료일 없음')].join(' · '))+'</p><strong>'+esc(r.title)+'</strong><p class="route-copy">'+esc(r.body||'')+'</p></details>';
-   }).join('');
-  }catch{if(seq===request)catalog.textContent='등록 공지를 조회하지 못했습니다. 새로고침을 눌러 주세요.';}
+ const matched=get('[data-matched]');
+ // The server matches all configured origin, destination and brand fields.
+ // Only preview route notices bound to the selected driver's app-visible orders.
+ function scopedAdvice(data){
+  if(!Array.isArray(data.advice))return null;
+  const ids=new Set(data.orders.filter(o=>o.date===data.day&&o.id).map(o=>o.id));
+  return data.advice.filter(r=>{
+   if(r.kind!=='route')return true;
+   if(r.transportDay&&r.transportDay!==data.day)return false;
+   return Array.isArray(r.orders)&&r.orders.length>0&&r.orders.every(id=>ids.has(id));
+  });
  }
- rules.ontoggle=()=>{if(rules.open)void loadRules();};
  function showRoutes(data){
   matched.hidden=false;
   if(!Array.isArray(data.advice)){matched.textContent='배차 주의사항 조회 결과가 없습니다. 새로고침해 주세요.';return;}
   const routes=data.advice.filter(r=>r.kind==='route');
-  const items=routes.map(r=>'<article><b>'+esc(r.read?'기사 확인 완료':'기사 미확인')+' · '+(r.orders?.length||0)+'대</b><strong>'+esc((r.urgent?'긴급 · ':'')+r.title)+'</strong><p>'+esc(r.route||'')+'</p><p class="route-copy">'+esc(r.body||'')+'</p></article>');
-  matched.innerHTML='<h3>거점·브랜드 주의사항 · '+routes.length+'건</h3><p>'+esc(data.day)+' · '+esc(data.name)+' · 조회 전용</p>'+
-   (items.join('')||'<p>기사 앱에 연결된 배차에 적용되는 공지가 없습니다.</p>')+
-   (data.boardOnly.length?'<p>앱 미연결 '+data.boardOnly.length+'대는 배차 공지 대상에서 제외됩니다.</p>'+boardComparison(data.boardOnly,esc):'');
+  const items=routes.map(r=>'<article><b>'+esc(r.read?'기사 확인 완료':'기사 미확인')+' · '+r.orders.length+'대</b><strong>'+esc((r.urgent?'긴급 · ':'')+r.title)+'</strong><p>'+esc(r.route||'')+'</p><p class="route-copy">'+esc(r.body||'')+'</p></article>');
+  matched.hidden=!routes.length&&!data.boardOnly.length;
+  matched.innerHTML=(items.length?'<h3>거점·브랜드 주의사항 · '+routes.length+'건</h3><p>'+esc(data.day)+' · '+esc(data.name)+' · 조회 전용</p>'+items.join(''):'')+
+   (data.boardOnly.length?boardComparison(data.boardOnly,esc):'');
  }
  let drivers=[],ticket=0,page='orders',current=null;
  function clear(note){
@@ -105,7 +99,7 @@ export async function showDriverScreen(host,rpc,esc,review){
    const result=await rpc('mm_admin_driver_preview',{p_driver:id,p_date:day});
    if(seq!==ticket||!host.isConnected)return;
    if(result.driver!==id||result.day!==day||!Array.isArray(result.orders)||!Array.isArray(result.notices)||!Array.isArray(result.boardOnly))throw Error();
-   current=result;draw();showRoutes(result);
+   current={...result,advice:scopedAdvice(result)};draw();showRoutes(current);
    msg.textContent=timeKST(result.checkedAt)+' 조회 · 기사 앱 '+result.orders.length+'대 · 배차판 미연결 '+result.boardOnly.length+'대 · 일반 공지 '+result.notices.length+'건';
   }catch{
    if(seq!==ticket||!host.isConnected)return;
@@ -182,6 +176,6 @@ export async function showDriverScreen(host,rpc,esc,review){
  select.onchange=()=>{page='orders';load();};
  date.oninput=()=>{if(select.value){clear('운송일을 선택하세요.');msg.textContent='';}};
  date.onchange=()=>{if(select.value)load();};
- refresh.onclick=()=>{if(rules.open)void loadRules();return select.value?load():list();};
+ refresh.onclick=()=>select.value?load():list();
  await list();
 }
