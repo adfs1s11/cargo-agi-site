@@ -31,7 +31,7 @@ export function matchPls(rows,orders,actual){
     const conflict=!!(ok&&(a.plans>1||a.stale||a.decision==='hold'));
     const entry={person,driverId:clean(record.driverId),plate,turn:clean(o.formationSlot?.turn||o.turn),changed,conflict,
       confirmed:!!(ok&&a.done&&!a.blocked&&!conflict&&person&&plate),
-      route:yard(o.origin),dest:clean(o.destination),origin:clean(o.origin)};
+      route:yard(o.origin),customer:clean(o.customer),dest:clean(o.destination),origin:clean(o.origin)};
     add(byVin,vin(o.vin),entry);
     if(entry.route)add(byTp,number(truck(plate)),entry);
   }
@@ -64,7 +64,7 @@ export function matchPls(rows,orders,actual){
     const matched=!!(linked&&tp&&tp===truck(o.plate)&&assigned);
     const label=verified?'실운송 확인':matched?'배차·T/P 일치':assigned?'배차 기준':'';
     return {...r,assigned,verified,candidate,plate:linked?o.plate:'',turn:linked?o.turn:'',
-      boardDest:linked?o.dest:'',boardOrigin:linked?o.origin:'',
+      boardCustomer:linked?o.customer:'',boardDest:linked?o.dest:'',boardOrigin:linked?o.origin:'',
       match:[label,...checks].filter(Boolean).join(' · '),review:checks.length>0,matched,mismatch};
   });
 }

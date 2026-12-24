@@ -17,10 +17,10 @@ function screenRow(r){
   const badge='<span class="badge '+(isPending(r)?'amber':r.state==='check'?'red':'gray')+'">'+esc(plsStates[r.state])+'</span>';
   const crew='<strong>'+esc(r.assigned||'기사 미연결')+'</strong>'+
     (r.verified?'<br><span class="badge green">실운송 확인</span>':'');
-  const truck=lines(Number(r.turn)>0?r.turn+'회전':r.turn&&r.turn!=='0'&&r.turn,r.plate);
+  const truck=lines([Number(r.turn)>0?r.turn+'회전':r.turn&&r.turn!=='0'&&r.turn,r.plate].filter(Boolean).join(' · '));
   return '<tr>'+
     td(crew+(truck?'<br>'+truck:''))+
-    td('<strong>'+esc(r.vin)+'</strong><br>'+lines(r.brand,r.model))+
+    td('<strong>'+esc(r.vin)+'</strong><br>'+lines([r.brand,r.model].filter(Boolean).join(' · ')))+
     td(lines(r.arrival,r.dest))+
     td(badge+'<br>'+lines(r.approval&&'승인 '+r.approval,[r.release,r.time].filter(Boolean).join(' ')))+
     td(lines(r.match,r.tp&&'PLS T/P '+r.tp,r.candidate&&'T/P 기사 후보 '+r.candidate))+
@@ -46,7 +46,7 @@ function scrollControls(q){
   return ()=>observer.disconnect();
 }
 
-export function mountPls(root,day,orders=[]){
+export function mountPls(root,day,orders,shared){
   root.innerHTML=`
     <div class="toolbar">
       <button type="button" class="btn btn-primary" data-pls-reload>최신 출고자료 조회</button>
@@ -59,7 +59,7 @@ export function mountPls(root,day,orders=[]){
     <p class="small">딜러도착일 ${esc(day)} · 엑셀의 출고일과 시간 기준입니다. 직접 연 엑셀은 이 창에서만 보이며, 최신 출고자료 조회를 누르면 자동 수집 자료로 돌아갑니다.</p></details>
     <p role="status" data-pls-msg></p>
     <div data-pls-view hidden>
-      <div class="toolbar" data-pls-states role="group" aria-label="PLS 출고 상태"></div>
+      <div data-pls-regions></div><div class="toolbar" data-pls-states role="group" aria-label="PLS 출고 상태"></div>
       <div class="toolbar">
         <select class="select" data-pls-match aria-label="기사 대조">
           <option value="all">기사 대조 전체</option><option value="assigned">배차 기사 연결</option>
@@ -110,8 +110,10 @@ export function mountPls(root,day,orders=[]){
   const matches={all:()=>true,verified:r=>r.verified,assigned:r=>r.assigned,tp:r=>r.matched,review:r=>r.review,diff:r=>r.mismatch,candidate:r=>r.candidate,none:r=>!r.assigned};
   function draw(){
     const terms=find.value.trim().toUpperCase().split(/\s+/);
-    const base=rows.filter(r=>matches[matchFilter.value](r)&&(!brand.value||r.brand===brand.value)&&(!dest.value||r.dest===dest.value)&&
+    const found=rows.filter(r=>matches[matchFilter.value](r)&&(!brand.value||r.brand===brand.value)&&(!dest.value||r.dest===dest.value)&&
       terms.every(t=>[r.vin,r.model,r.brand,r.dest,r.dealer,r.tp,r.assigned,r.verified,r.plate,r.candidate,r.boardDest,r.match].join(' ').toUpperCase().includes(t)));
+    shared.controls(q('regions'),found.filter(filters[selected][1]),draw);
+    const base=shared.subset(found);
     q('states').replaceChildren(...filters.map(([label,test],i)=>{
       const b=document.createElement('button');
       b.type='button';b.className='btn'+(selected===i?' btn-primary':'');
@@ -126,12 +128,13 @@ export function mountPls(root,day,orders=[]){
     q('export').disabled=!shown.length;
     root.querySelector('tbody').innerHTML=shown.map(screenRow).join('')||'<tr><td colspan="'+columns.length+'">조건에 맞는 차량이 없습니다.</td></tr>';
   }
-  function reset(){selected=0;matchFilter.value='all';brand.value=dest.value=find.value='';draw();}
+  function reset(){shared.reset();selected=0;matchFilter.value='all';brand.value=dest.value=find.value='';draw();}
   q('reset').onclick=reset;
   matchFilter.onchange=brand.onchange=dest.onchange=find.oninput=draw;
   q('open').onclick=()=>file.click();
   file.onchange=async()=>{
     const f=file.files[0];if(!f)return;
+    shared.publish(2,[],'파일 확인 중');
     seq++;busy=false;local=true;stale=false;msg.classList.remove('text-red');reload.disabled=q('open').disabled=file.disabled=true;view.hidden=true;rows=[];shown=[];msg.textContent='출고관리 파일 확인 중…';
     try{
       if(f.size>30*1024*1024)throw Error('30MB 이하의 출고관리 파일을 선택하세요.');
@@ -142,9 +145,10 @@ export function mountPls(root,day,orders=[]){
       const report=parsePls(data,day);
       const linked=await link(report.list);rows=linked.records;lookupFailed=linked.failed;
       options(brand,'브랜드 전체','brand');options(dest,'도착지 전체','dest');
+      shared.publish(2,rows.filter(isPending),'','','직접 연 엑셀 · '+report.printed);
       reset();view.hidden=false;
       msg.textContent='PLS 출력 '+report.printed+' 기준 · 딜러도착일 '+day+' · 당사 운송 '+rows.length+'대';
-    }catch(e){msg.textContent='조회하지 못했습니다. '+e.message;}
+    }catch(e){shared.publish(2,[],'파일 확인 필요');msg.textContent='조회하지 못했습니다. '+e.message;}
     finally{file.value='';reload.disabled=q('open').disabled=file.disabled=false;}
   };
   q('export').onclick=async()=>{
@@ -161,7 +165,7 @@ export function mountPls(root,day,orders=[]){
   const stamp=t=>new Date(new Date(t).getTime()+32400000).toISOString().slice(0,16).replace('T',' ');
   const errors={VPN:'VPN 연결 확인',LOGIN:'전용 창 로그인 필요',DENIED:'재로그인 중단 · 직접 확인 필요',BROWSER:'전용 창 복구 중',NETWORK:'통신 지연',SETTINGS:'검색 조건 확인 필요',REVIEW:'원본 검증 보류',PORTAL:'PLS 화면 확인 필요',STORE:'관제 저장 확인 필요'};
   async function refresh(force=false){
-    if(busy||!root.isConnected||root.hidden||(!force&&(local||document.hidden)))return;
+    if(busy||!root.isConnected||(root.hidden&&!shared.visible())||(!force&&(local||document.hidden)))return;
     const n=++seq;
     busy=true;reload.disabled=true;
     if(force||!rows.length)msg.textContent='관제에 저장된 PLS 보고서를 확인하고 있습니다…';
@@ -177,7 +181,7 @@ export function mountPls(root,day,orders=[]){
       msg.classList.toggle('text-red',stale);
       const warning=health?' · '+health:'';
       if(!snap.observed||!snap.records.length){
-        view.hidden=true;rows=[];shown=[];
+        view.hidden=true;rows=[];shown=[];shared.publish(2,[],'자료 없음');
         msg.textContent='선택한 딜러도착일의 자동 수집 자료가 없습니다. 미출고 0대를 의미하지 않습니다.'+warning;
         return;
       }
@@ -192,10 +196,11 @@ export function mountPls(root,day,orders=[]){
       }
       const detail=snap.screen!==snap.total?' · PLS 화면 '+snap.screen+'대 / 엑셀 '+snap.total+'대 (집계 기준 차이 확인 필요)':'';
       msg.textContent=(stale?'현재 출고 미확인 · 이전 기록':today?'자동 수집':'보관 기록')+' · PLS 출력 '+stamp(snap.observed)+' · 관제 수신 '+stamp(snap.received).slice(11)+warning+detail;
-      view.hidden=false;draw();
+      shared.publish(2,rows.filter(isPending),stale?'지연 · 이전 자료':'',snap.observed,lookupFailed?'기사 대조 지연':detail?'집계 차이 확인':'');
+      view.hidden=false;if(!root.hidden)draw();
     }catch{
       if(n!==seq)return;
-      stale=true;
+      stale=true;shared.publish(2,[],'조회 실패');
       msg.classList.add('text-red');
       msg.textContent='자동 수집 자료를 읽지 못했습니다. '+(rows.length?(local?'직접 연 파일':'이전 기록')+'을 표시합니다. ':'')+'다시 조회하거나 엑셀을 열어 주세요.';
       if(rows.length)draw();
@@ -205,5 +210,5 @@ export function mountPls(root,day,orders=[]){
   const timer=setInterval(()=>refresh(),60000);
   const visible=()=>refresh();
   document.addEventListener('visibilitychange',visible);
-  return {load:()=>refresh(),stop(){stopScroll();seq++;clearInterval(timer);document.removeEventListener('visibilitychange',visible);}};
+  return {load:()=>refresh(),show(){if(!view.hidden)draw();refresh();},stop(){stopScroll();seq++;clearInterval(timer);document.removeEventListener('visibilitychange',visible);}};
 }

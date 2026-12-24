@@ -1623,3 +1623,46 @@ button.btn[data-approve][hidden]{display:none!important}
 .agent-yard .yard-workday[data-tone="wait"]{background:#fff8ed;border-color:#efd4a9}
 .agent-yard .yard-workday[data-tone="wait"] strong{color:#884812}
 @media(max-width:360px){.agent-yard .yard-workday b{grid-column:1/-1}}
+
+/* Outbound reports share a compact grid without changing the dispatch ledger. */
+.release-view .modal.wide{width:min(1440px,96vw);max-width:96vw;max-height:95dvh}
+.release-view .modal-body{padding:10px 16px}
+.release-view :is(.modal-head,.modal-foot){padding:9px 16px}
+.release-view .modal-body :is(p,.toolbar,details,.row){margin:4px 0;line-height:1.35}
+.release-view .modal-body p:empty{display:none}
+.release-view .modal-body .btn{min-height:30px;padding:5px 10px;line-height:1.25;font-size:13px}
+.release-view .modal-body .toolbar{gap:5px;padding:2px 0;border:0;box-shadow:none;background:none}
+.release-view .modal-body .release-totals .btn{height:auto!important;min-width:0;overflow-wrap:anywhere;white-space:normal!important}
+.release-view .modal-body .release-totals .btn>*{max-width:100%}
+.release-view .modal-body .release-totals .btn:focus-visible{outline:2px solid #155689;outline-offset:1px}
+.release-view .modal-body :is(summary,p,.check){font-size:13px}
+.release-view :is([data-table],[data-audit-body] .scroll-x,[data-results],[data-audit-list],[data-combined]){max-height:62dvh;overflow:auto;border-radius:6px}
+.release-view [data-combined]{max-height:calc(95dvh - 300px);min-height:150px}
+.release-view table.data{width:100%;min-width:1020px}
+.release-view .modal-body table.data :is(td,th){font-size:13px;line-height:1.28;padding:4px 8px;vertical-align:middle;text-align:left;white-space:normal;word-break:keep-all;overflow-wrap:anywhere}
+.release-view .modal-body table.data th{position:sticky;top:0;z-index:2;background:#eaf2fa;color:#173754;padding-block:7px}
+.release-view table.data tbody tr:hover td{background:#edf7ff}
+.release-view .modal-body table.data td .badge{font-size:12px;line-height:1.25;min-height:0;padding:1px 5px}
+.release-view .modal-body table.data td strong{font-size:13px}
+.release-view :is([data-table],[data-results],[data-audit-body],[data-audit-list]) table td:nth-child(2){min-width:164px}
+.release-view [data-combined] table :is(th,td):is(:nth-child(1),:nth-child(2),:nth-child(4)){white-space:nowrap;width:1%}
+.release-view [data-combined] td:nth-child(4){font-weight:650;font-variant-numeric:tabular-nums;color:#17416c}
+.release-view [data-combined] td:nth-child(3){max-width:285px}
+.release-view .release-regions,.release-view .release-tools{display:flex;align-items:center;flex-wrap:wrap;gap:5px;margin:7px 0;font-size:13px}
+.release-view .release-tools{justify-content:space-between}
+.release-view .release-regions strong{margin-right:6px}
+.release-view .release-regions .btn[aria-pressed=true]{color:#fff;background:#155689;border-color:#155689}
+.release-view .release-totals{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:8px 0}
+.release-view .release-totals .btn{display:flex;justify-content:flex-start;flex-wrap:wrap;gap:5px 12px;text-align:left;white-space:normal;padding:10px 12px;background:#f6faff;border:1px solid #c6d7e9;color:#153b65}
+.release-view .release-totals .btn:hover{background:#e7f2ff;border-color:#1769a3}
+.release-view .release-totals b{font-size:15px}
+.release-view .release-totals small{margin-left:auto;font-size:12px;color:#47637d}
+@media(max-width:760px){
+  .release-view .modal-body{padding:8px}
+  .release-view .modal-body .release-totals .btn{display:grid;grid-template-columns:minmax(0,1fr);gap:3px;align-content:start;justify-items:center;text-align:center;padding:7px 3px}
+  .release-view .release-totals b{font-size:14px}
+  .release-view .release-totals small{margin:0}
+  .release-view .modal-body .btn{min-height:36px}
+  .release-view .release-regions{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px}
+  .release-view .release-regions .btn{flex:none;white-space:nowrap}
+}

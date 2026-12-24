@@ -11,11 +11,11 @@ function tr({row,old,other,order:o,notes,label,changes,duplicate},locations){
   const position=field?.position;
   const crew=slot?.driver||o?.driver||(duplicate?'배차 중복':o?'기사 미지정':row?'배차 미연결':'—');
   return '<tr><td><strong>'+lines(crew)+'</strong><br>'+
-    lines(Number(turn)>0&&turn+'회전',o?.vehicleNo,r?.tp&&'PH T/P '+r.tp)+'</td><td><strong>'+
+    lines([Number(turn)>0&&turn+'회전',o?.vehicleNo].filter(Boolean).join(' · '),r?.tp&&'PH T/P '+r.tp)+'</td><td><strong>'+
     lines(r?.vin||o?.vin)+'</strong><br>'+lines(r?.model||o?.model,[r?.option,r?.exterior,r?.interior].filter(Boolean).join(' · '))+
     '</td><td>'+lines(o&&'배차 '+o.date+' · '+(o.destination||'미입력'),r&&(row?'PH ':other?'다른 일자 ':'이전 ')+r.day+' · '+(r.destination||'미입력'))+
     '</td><td><span class="badge '+(state==='미출고'?'amber':'')+'">'+state+'</span><br>'+
-    lines(row?.release,r?.status,r?.code)+'</td><td>'+lines(r&&'PH '+[r.yard||'—',r.line||'—',r.cell||'—'].join(' / '),
+    lines(row?.release,[r?.status,r?.code].filter(Boolean).join(' · '))+'</td><td>'+lines(r&&'PH '+[r.yard||'—',r.line||'—',r.cell||'—'].join(' / '),
       (o||position)&&'현장 '+(position||'미입력'))+'</td><td>'+lines(row&&o&&'VIN 일치',label,...notes,...changes)+'</td></tr>';
 }
 // This device preference contains no login details.
@@ -44,7 +44,7 @@ function bindPhReport(root,day,webUrl){
   update();
 }
 
-export function mountPh(root,day,orders){
+export function mountPh(root,day,orders,view,positions){
   root.innerHTML='<div class="toolbar"><button type="button" class="btn btn-primary" data-latest>구글시트 최신 불러오기</button>'+
     '<button type="button" class="btn" data-read>저장 자료 다시 조회</button>'+
     '<a class="btn" data-ph-link href="https://phspdi.com/" target="_blank" rel="noopener noreferrer">PH선광 출고 리포트 열기</a></div>'+
@@ -52,7 +52,7 @@ export function mountPh(root,day,orders){
     '<p data-ph-help class="small muted" hidden>PH선광 전용 연결 프로그램을 설치한 PC에서 사용하세요. 열기 요청을 허용하면 선택일로 조회합니다. 창이 열리지 않으면 일반 창을 이용하세요.</p>'+
     '<p data-message role="status"></p><p data-summary aria-live="polite"></p><p class="text-red" data-health role="alert"></p>'+
     '<p class="small">매일 05~17시 매시 5분 자동 조회 · 한국시간 기준 13회 · 딜러도착일로 조회하고 출고일 공란만 미출고로 표시합니다.</p>'+
-    '<div data-options class="toolbar" role="group" aria-label="PH선광 출고 목록"></div>'+
+    '<div data-regions></div><div data-options class="toolbar" role="group" aria-label="PH선광 출고 목록"></div>'+
     '<details data-ph-audit><summary>전체 배차 대조 및 변경 내역</summary>'+
     '<p class="small">VIN 17자리로 대조합니다. 배차만 있는 차량은 원본 미확인으로 구분합니다. VIN이 일치해도 미출고 또는 도착지가 불분명하면 확인이 필요합니다.</p>'+
     '<div data-groups class="toolbar" role="group" aria-label="PH선광 대조 조건"></div><div data-audit-list class="scroll-x"></div></details>'+
@@ -63,7 +63,7 @@ export function mountPh(root,day,orders){
   bindPhReport(root,day,'https://phspdi.com/');
   const audit=q('[data-ph-audit]');
   function list(target,key){
-    const rows=groups[key];
+    const rows=view.subset(groups[key]);
     const empty=!snap.at&&key!=='nearby'?'선택일 자료가 없습니다.':key==='changes'&&!snap.previousAt?'두 번째 정상 조회부터 변경 사항을 확인할 수 있습니다.':
       key==='pending'?'해당하는 미출고 차량이 없습니다.':'해당 내역이 없습니다.';
     target.innerHTML=rows.length?'<table class="data"><thead><tr>'+
@@ -72,11 +72,13 @@ export function mountPh(root,day,orders){
   }
   function buttons(area,names,selected,select){
     area.innerHTML=Object.entries(names).map(([k,label])=>'<button type="button" class="btn '+(selected===k?'btn-primary':'btn-ghost')+'" data-key="'+k+'" aria-pressed="'+(selected===k)+'">'+label+' '+
-      ((!snap.at&&k!=='nearby'||k==='changes'&&!snap.previousAt)?'—':groups[k].length)+'</button>').join('');
+      ((!snap.at&&k!=='nearby'||k==='changes'&&!snap.previousAt)?'—':view.subset(groups[k]).length)+'</button>').join('');
     area.querySelectorAll('button').forEach(b=>b.onclick=()=>select(b.dataset.key));
   }
   function showAudit(){
-    if(!groups||!audit.open)return;
+    if(!groups)return;
+    view.controls(q('[data-regions]'),groups[audit.open?auditFilter:filter],render);
+    if(!audit.open)return;
     buttons(q('[data-groups]'),{review:'확인 필요',matched:'VIN 일치',unknown:'원본 미확인',unlinked:'배차 미연결',changes:'변경',nearby:'다른 도착일',all:'전체 배차 대조'},auditFilter,k=>{
       auditFilter=k;showAudit();
     });
@@ -86,8 +88,12 @@ export function mountPh(root,day,orders){
     q('[data-results]').hidden=audit.open;
     showAudit();
   };
+  let failed=false;
   function render(){
     const sync=snap.sync;
+    const status=failed?'조회 실패':!snap.at?'자료 없음':sync.error?'수집 오류':snap.archived?'이전 자료':sync.running?'수집 중':'';
+    view.publish(1,groups.pending,status,snap.at,yardFailed?'위치 확인 필요':'',locations);
+    if(root.hidden)return;
     const counts=(snap.at?(snap.archived||sync.error?'이전 자료 · ':'')+'선택일 '+groups.report.length+'대 · 출고 '+groups.released.length+'대 · 미출고 '+groups.pending.length+'대':'선택일 자료 없음')+
       (groups.returns.length?' · PH선광 회송 '+groups.returns.length+'건 제외':'');
     q('[data-summary]').innerHTML='<strong>'+esc(day)+' · '+counts+'</strong><br>마지막 동기화 '+esc(stamp(sync.at))+
@@ -104,7 +110,7 @@ export function mountPh(root,day,orders){
   async function readPositions(){
     const request=++version;
     let rows;
-    try{rows=await workspaceRpc('mm_staff_yard',{p_day:day},{timeoutMs:8000});}
+    try{rows=await positions();}
     catch{rows=null;}
     if(closed||version!==request)return;
     yardFailed=!Array.isArray(rows);
@@ -125,7 +131,7 @@ export function mountPh(root,day,orders){
         if(closed)return;
         if(!data.sync.running||!snap){
           const next=comparePh(day,orders,data);
-          groups=next;snap=data;render();
+          failed=false;groups=next;snap=data;render();
         }
         if(!data.sync.running){
           say(data.sync.error?(data.sync.at?'마지막 정상 자료를 유지합니다.':'동기화되지 않았습니다.'):fresh?'최신 시트 확인 완료':'');
@@ -136,12 +142,13 @@ export function mountPh(root,day,orders){
         await new Promise(r=>setTimeout(r,2500));
       }
     }catch(e){
+      failed=true;view.publish(1,[],'조회 실패');
       if(!closed)say((/timeout|시간 초과/i.test(e.message)?'조회 시간 초과':/권한|로그인/.test(e.message)?'직원 로그인과 조회 권한을 확인하세요.':'서버 연결을 확인하세요.')+
         (snap?.at?' · 마지막 정상 자료를 표시합니다.':'')+' 저장 자료 다시 조회를 눌러 주세요.');
     }finally{busy=false;q('[data-read]').disabled=q('[data-latest]').disabled=false;}
   }
   q('[data-read]').onclick=()=>load();
   q('[data-latest]').onclick=()=>load(true);
-  const timer=setInterval(()=>{if(!document.hidden&&!root.hidden&&root.isConnected)load();},5*60000);
-  return {load,stop(){closed=true;clearInterval(timer);}};
+  const timer=setInterval(()=>{if(!document.hidden&&(!root.hidden||view.visible())&&root.isConnected)load();},5*60000);
+  return {load,show(){if(snap)render();load();},stop(){closed=true;clearInterval(timer);}};
 }
