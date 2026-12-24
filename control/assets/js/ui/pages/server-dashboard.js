@@ -4,14 +4,15 @@ import {loadDispatchReview,pendingReview,reviewNotice} from '../../core/dispatch
 import {brandTable} from '../dashboard-performance.js';
 import {trendChart} from '../dispatch-desk.js';
 import {dashboardChangeLinks} from '../dispatch-change-view.js';
-import {workspaceAction,workspaceProfile} from '../../core/supabase-session.js';
+import {workspaceAction,workspaceProfile,workspaceSession} from '../../core/supabase-session.js';
 import {state,setWorkdate} from '../../core/data.js';
 import {esc,icon,nf,todayStr} from '../../core/utils.js';
 import {pageHead,kpi} from '../components.js';
-import {showQueryProgress} from '../../core/query-progress.js';
+import {showQueryProgress,createSummaryPreview} from '../../core/query-progress.js';
 import {koreaTime,showRevisionTime} from '../../core/workspace-freshness.js';
 import {displayedWorkspaceBasis} from '../../core/supabase-cloud.js';
 
+const serverPreview=createSummaryPreview();
 export default async function renderServerDashboard(view,staffControls=null){
  const param=new URLSearchParams(location.hash.split('?')[1]).get('date');
  const date=/^20\d\d-\d\d-\d\d$/.test(param||'')&&Number.isFinite(Date.parse(param))&&new Date(param).toISOString().slice(0,10)===param?param:state.workdate||todayStr(),request=Symbol('dashboard');view.dashboardRequest=request;
@@ -26,13 +27,19 @@ export default async function renderServerDashboard(view,staffControls=null){
  if(staffControls)void staffControls(date);
  const result=view.querySelector('#server-dashboard-result');
  const queryStatus=view.querySelector('[data-query-status]');
- const progress=showQueryProgress(result,date+' 운송 현황 서버 집계 중…');
+ const nonce=workspaceSession()?.nonce,profile=workspaceProfile();
+ const preview=serverPreview({session:nonce,profile,date,basis:displayedWorkspaceBasis()});
+ const progress=showQueryProgress(preview.mount(result),date+' 운송 현황 서버 집계 중…');
  try{
-  const current=()=>view.dashboardRequest===request&&result.isConnected;
+  const current=()=>view.dashboardRequest===request&&result.isConnected&&workspaceSession()?.nonce===nonce&&
+   ['id','role','accessRevision'].every(k=>workspaceProfile()?.[k]===profile?.[k]);
   const reviewsTask=staffControls?retryDashboardRead(()=>loadDispatchReview(date,date),current).catch(()=>null):Promise.resolve({});
   const d=await retryDashboardRead(()=>workspaceAction('dashboard.summary',{date,...(staffControls?{regions:true,queues:true}:{})}),current);
   if(view.dashboardRequest!==request||!result.isConnected)return;
+  if(!current())return;
+  if(d.date!==date)throw Error('요청한 날짜와 집계 날짜가 다릅니다.');
   const s=d.summary,basis=displayedWorkspaceBasis();
+  preview.remember(d.revision,s);
   const brands=d.brands.map(b=>({name:b.brand,total:b.units,allocated:b.assignedUnits,pending:b.pendingUnits}));
   const queueRows=d.queueRows;
   const split=staffControls&&Array.isArray(queueRows)&&queueRows.reduce((n,r)=>n+Number(r.count),0)===s.pendingUnits;
@@ -62,6 +69,7 @@ export default async function renderServerDashboard(view,staffControls=null){
  }catch(e){
   if(view.dashboardRequest!==request||!result.isConnected)return;
   queryStatus.textContent='조회 실패';
+  preview.clear();
   const timedOut=e.name==='AbortError'||/timeout|시간.*초과/i.test(e.message||'');
   result.innerHTML=`<section class="card layout-padding-20px-dcb416" role="alert"><h3>대시보드 집계를 불러오지 못했습니다</h3><p>${timedOut?'서버 집계 응답이 지연되고 있습니다. 잠시 후 다시 조회해 주세요.':esc(e.message||'서버 조회에 실패했습니다.')}</p><p class="muted">조회일 ${esc(date)} · 조회 실패는 배차가 0건이라는 뜻이 아닙니다.</p><button class="btn btn-primary" id="server-dashboard-retry">다시 조회</button>${['admin','dispatch','settlement'].includes(workspaceProfile()?.role)?` <a class="btn" href="#/board?date=${esc(date)}">같은 날짜 배차판 확인</a>`:''}</section>`;
   result.querySelector('#server-dashboard-retry').onclick=()=>renderServerDashboard(view,staffControls);

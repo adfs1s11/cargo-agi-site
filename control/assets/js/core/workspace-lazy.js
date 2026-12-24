@@ -1,36 +1,40 @@
 // Whole-store write snapshots and read-only day views have separate lifecycles.
 export const STARTUP_STORES=['settings','drivers','assignments'];
 export const NORMAL_STORES=['settings','drivers','equipment','products','incidents','assignments','imports','dispatch','safety','historyImports','rates','settlements','closings','settlementImports','photos','meta'];
+// Full writable snapshots are explicit. Date-bounded dispatch reads stay outside this map.
+const routeRequirements = new Map();
+function register(ids,stores){
+ const list=Object.freeze([...stores]);
+ for(const id of ids.split(' ')){
+  if(routeRequirements.has(id))throw Error('Duplicate menu '+id);
+  routeRequirements.set(id,list);
+ }
+}
+register('work-menu actual-review agent-app-admin lotte-board sale-parties purchase-parties ops-dashboard notice-monitor mail-flags partner-orders partner-accounts staff-accounts truck-accounts port-import port-export port-closing executive dispatch-advice',[]);
+register('sale-closing settings commercial-trucks commercial-volvo admin crew-check customer-share monthly-history mobile fleet dashboard dispatch-reference destination-regions forwarding forwarding-orders forwarding-containers forwarding-settlement forwarding-advances kgm kgm-notify kgm-import kgm-resources',STARTUP_STORES);
+register('schedule purchase-closing driver-safety load-efficiency',[...STARTUP_STORES,'equipment']);
+register('driver-notices',[...STARTUP_STORES,'products']);
+register('formation',['settings','drivers','equipment','assignments','products','closings','settlements','meta']);
+register('safety',['settings','drivers','equipment','safety']);
+register('vehicle-safety m/safety',['settings','drivers','equipment','safety','meta','products']);
+register('safety-training',['settings','drivers','meta']);
+const engineStores=['settings','drivers','equipment','incidents','assignments','dispatch','products','historyImports'];
+register('engine',engineStores);
+register('assign',[...engineStores,'closings','settlements','meta']);
+register('evaluation',['settings','drivers','equipment','incidents','assignments','products','meta']);
+register('products',['settings','products']);
+register('drivers',['settings','drivers','equipment','incidents','assignments']);
+register('sale-rates purchase-rates',['settings','rates','products']);
+register('incidents',['settings','incidents']);
+register('equipment',['settings','drivers','equipment','incidents']);
+register('driver-app-admin',['settings','drivers','equipment','assignments']);
+// Preserve legacy read/write requirements until each editor is audited.
+register('board settlement m/driver m/agent m/customer',NORMAL_STORES);
 export function routeStores(id){
- if(id==='actual-review'||id==='agent-app-admin')return [];
- if(id==='lotte-board')return [];
- if(['sale-parties','purchase-parties','ops-dashboard','notice-monitor','mail-flags','partner-orders','partner-accounts','staff-accounts','truck-accounts'].includes(id))return [];
- if(['port-import','port-export','port-closing'].includes(id))return [];
- if(id==='executive'||id==='dispatch-advice')return [];
- if(id==='sale-closing')return STARTUP_STORES;
- if(id==='purchase-closing')return [...STARTUP_STORES,'equipment'];
- if(['settings','commercial-trucks','commercial-volvo','admin'].includes(id))return STARTUP_STORES;
- if(id==='driver-safety')return [...STARTUP_STORES,'equipment'];
- if(id==='crew-check'||id==='customer-share')return STARTUP_STORES;
- if(id==='load-efficiency')return [...STARTUP_STORES,'equipment'];
- if(id==='driver-notices')return [...STARTUP_STORES,'products'];
- if(id==='formation')return ['settings','drivers','equipment','assignments','products','closings','settlements','meta'];
- if(id==='safety')return ['settings','drivers','equipment','safety'];
- if(['vehicle-safety','m/safety'].includes(id))return ['settings','drivers','equipment','safety','meta','products'];
- if(id==='safety-training')return ['settings','drivers','meta'];
- if(id==='engine')return ['settings','drivers','equipment','incidents','assignments','dispatch','products','historyImports'];
- if(id==='monthly-history')return STARTUP_STORES;
- if(id==='evaluation')return ['settings','drivers','equipment','incidents','assignments','products','meta'];
- if(id==='assign')return ['settings','drivers','equipment','incidents','assignments','dispatch','products','historyImports','closings','settlements','meta'];
- if(id==='products')return ['settings','products'];
- if(id==='drivers')return ['settings','drivers','equipment','incidents','assignments'];
- if(id==='sale-rates'||id==='purchase-rates')return ['settings','rates','products'];
- if(id==='incidents')return ['settings','incidents'];
- if(id==='equipment')return ['settings','drivers','equipment','incidents'];
- if(id==='driver-app-admin')return ['settings','drivers','equipment','assignments'];
- if(id==='mobile'||id==='fleet'||id==='dashboard'||id==='dispatch-reference'||id==='destination-regions'||id.startsWith('forwarding')||id.startsWith('kgm'))return STARTUP_STORES;
- // Until a legacy editor has an audited dependency list, load its complete stores.
- return ['engine','assign','evaluation'].includes(id)?[...NORMAL_STORES,'transportHistory']:NORMAL_STORES;
+ const stores=routeRequirements.get(id);
+ if(!stores&&['localhost','127.0.0.1','[::1]'].includes(globalThis.location?.hostname))
+  console.warn('메뉴별 저장소 등록 필요',id);
+ return stores||STARTUP_STORES;
 }
 export function storesReady(snapshot,stores){
  return !!snapshot&&stores.every(s=>!snapshot.manifest.profile.stores.includes(s)||snapshot.loadedStores.includes(s));

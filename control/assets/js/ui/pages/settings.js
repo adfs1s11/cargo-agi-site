@@ -1,3 +1,5 @@
+import {menuTimings,heapTrend} from '../../core/query-progress.js';
+import {menuLabel} from '../menu-catalog.js';
 import {supabaseMode,workspaceRpc,workspaceSession} from '../../core/supabase-session.js';
 import {showRevisionTime} from '../../core/workspace-freshness.js';
 import {confirmSupabaseSaved,displayedWorkspaceBasis,ensureWorkspaceStores,ensureReferenceHistory} from '../../core/supabase-cloud.js';
@@ -316,12 +318,24 @@ export default function renderSettings(view, ctx = {}) {
       body.querySelector('button').onclick=drawStorage;return;
     }finally{clearTimeout(timer);}
     const s=state.settings;
+    const heap=performance.memory?.usedJSHeapSize;
+    const timings=menuTimings(storageScope);
+    const samples=heapTrend(storageScope);
+    const point=sample=>new Date(sample.at).toLocaleTimeString('ko-KR',{timeZone:'Asia/Seoul'})+' · '+(sample.bytes/1048576).toFixed(1)+' MiB';
     body.innerHTML = `
+      <details class="card card-pad">
+       <summary>화면 준비 시간 · JS 힙 ${Number.isFinite(heap)?(heap/1048576).toFixed(1)+' MiB (추정)':'측정 미지원'}</summary>
+       ${samples.length>=2?'<p>최근 '+samples.length+'회 화면 전환 시 JS 힙 추이 (한국 시간) · '+esc(point(samples[0]))+' → '+esc(point(samples.at(-1)))+' · 최대 '+(Math.max(...samples.map(s=>s.bytes))/1048576).toFixed(1)+' MiB</p>':''}
+       <p class="small muted">이번 접속에서 메뉴 선택 후 화면 렌더 함수가 끝날 때까지의 시간입니다. 이후 추가로 받는 자료는 제외합니다.</p>
+       <div class="scroll-x"><table class="data"><thead><tr><th>메뉴</th><th>첫 조회</th><th>최근 재조회</th><th>횟수</th></tr></thead>
+       <tbody>${timings.map(t=>'<tr><td>'+esc(menuLabel(t.id)||(t.id==='board-available'?'가용 기사·장비':t.id))+'</td><td>'+t.first+' ms</td><td>'+(t.visits>1?t.last+' ms':'—')+'</td><td>'+t.visits+'</td></tr>').join('')}</tbody></table></div>
+      </details>
       <div class="grid grid-2">
         <div class="card card-pad">
-          <div class="section-head"><h3>브라우저 저장공간</h3></div>
+          <div class="section-head"><h3>브라우저 저장공간 · 디스크 추정치</h3></div>
+          <p class="small muted">이 사이트의 IndexedDB와 캐시 등을 합산한 값입니다. 실행 중인 메모리와 다릅니다.</p>
           ${est ? `
-            <div class="row-between small"><span>사용량</span><b>${(est.usage / 1048576).toFixed(1)}MB / ${(est.quota / 1048576).toFixed(0)}MB</b></div>
+            <div class="row-between small"><span>사용량</span><b>${(est.usage / 1048576).toFixed(1)} MiB / ${(est.quota / 1048576).toFixed(0)} MiB</b></div>
             <div class="progress ${est.ratio > 0.85 ? 'bad' : est.ratio > 0.7 ? 'warn' : ''}" data-ui-layout="layout-margin-top-8px-43a97f"><span data-meter="${Math.max(0,Math.min(100,Math.round(Math.min(100, est.ratio * 100)))) || 0}"></span></div>
             <div class="tiny muted layout-margin-top-6px-301647">${Math.round(est.ratio * 100)}% 사용 중</div>` : '<div class="small muted">브라우저가 저장공간 정보를 제공하지 않습니다.</div>'}
           <div class="divider"></div>

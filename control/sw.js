@@ -32,7 +32,7 @@ const ASSETS = [
   "./assets/js/ui/port-manifest.js?v=20261208-ops-review",
   "./assets/js/ui/port-counts.js?v=20261208-ops-review",
   "./assets/NotoSansKR-ui.woff2",
-  "./assets/css/app.css?v=20261208-yard-scan-r2",
+  "./assets/css/app.css?v=20261224-menu-progress",
   "./assets/css/dashboard-ci.css?v=20261206-origin-status",
   "./assets/css/executive-dashboard.css?v=20261208-closing-review",
   "./assets/css/fonts.css?v=20261205-stability",

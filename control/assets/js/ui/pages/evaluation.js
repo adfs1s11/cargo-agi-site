@@ -1,3 +1,4 @@
+import {showQueryProgress,querySkeleton} from '../../core/query-progress.js';
 import {unitsOf} from "../../core/quantity.js";
 import {matchMany} from '../../core/multi-search.js';
 import {gradeLabel} from '../../core/system-use.js';
@@ -26,15 +27,22 @@ export default async function renderEvaluation(view,options={}) {
   if(supabaseMode()){
     pending.setAttribute('role','status');pending.textContent='선택 기간의 평가 자료를 조회하고 있습니다.';
     view.replaceChildren(pending);
+    pending.insertAdjacentHTML('afterend',querySkeleton);
+    const skeleton=pending.nextElementSibling;
+    const controller=new AbortController();
+    view.cancelEvaluation=()=>controller.abort();
+    const tracker=showQueryProgress(pending,'선택 기간의 평가 자료를 조회하고 있습니다.',{cancel(){
+      controller.abort();location.hash='#/work-menu';
+    }});
     try{
       const range=preset==='custom'&&custom?validateEvaluationRange(custom):evaluationMonthRange(selectedMonth);
-      const period=await readScorePeriod(range,{history:includeHistory,preset,progress:p=>{
+      const period=await readScorePeriod(range,{history:includeHistory,preset,signal:controller.signal,progress:p=>{
         if(!pending.isConnected)throw Error('조회 종료');
-        pending.textContent=(p.store==='dispatch'?'운영 배차':'참고 이력')+' · '+p.from+' ~ '+p.to+' · '+nf(p.loaded)+'건 · '+Math.round((Date.now()-started)/1000)+'초';
+        tracker.stage((p.store==='dispatch'?'운영 배차':'참고 이력')+' · '+p.from+' ~ '+p.to+' · '+nf(p.loaded)+'건');
       }});
       if(!pending.isConnected)return;
       const {reportMasters}=await import('../board-period-report.js');
-      const masters=await reportMasters(period);
+      const masters=await reportMasters(period,controller.signal);
       data={...state,...period.records,drivers:masters.drivers,assignments:masters.assignments};
       serverRange={from:period.from,to:period.to};
     }catch(error){
@@ -45,7 +53,7 @@ export default async function renderEvaluation(view,options={}) {
         const monthly=document.createElement('button');monthly.textContent='이번 달만 조회';monthly.className='btn';monthly.onclick=()=>renderEvaluation(view);pending.append(monthly);
       }
       return;
-    }
+    }finally{tracker.stop();skeleton.remove();}
     if(!pending.isConnected)return;
   }
   const selectedRange=serverRange||(preset==='month'||preset==='custom'&&!custom?evaluationMonthRange(selectedMonth):preset==='custom'?validateEvaluationRange(custom):periodRange(preset,custom));

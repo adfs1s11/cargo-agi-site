@@ -1,3 +1,6 @@
+import {menuLabel} from '../menu-catalog.js';
+import {dashboardDay,reloadSupabase,workspaceStoresReady} from '../../core/supabase-cloud.js';
+import {showQueryProgress} from '../../core/query-progress.js';
 import {listOrder} from '../column-order.js';
 const scheduleKeys=r=>[r.driver.name,r.driver.vehicleNo||r.equipment?.plateNo,PRIORITY_REGIONS[r.region]||'기타',statusText(r),r.orders,r.capacity];
 import {matchMany} from '../../core/multi-search.js';
@@ -10,10 +13,67 @@ import { availabilityRows, scheduleLabel, SCHEDULE_MODES, WEEKDAYS, validDate, e
 import { esc, nf, todayStr, addDays, openModal, toast } from '../../core/utils.js';
 import { pageHead, field, kpi } from '../components.js';
 
-const rowsOn = date => availabilityRows(state.drivers, date, state.equipment, state.dispatch, state.assignments);
+const rowsOn = (date,dispatch) => availabilityRows(state.drivers,date,state.equipment,dispatch,state.assignments);
+const pageSize=100;
+function pagedTable(rows,edit,page){
+ const pages=Math.max(1,Math.ceil(rows.length/pageSize)),current=Math.min(page,pages-1),start=current*pageSize;
+ const nav='<nav class="row sc-pages" aria-label="기사 목록 페이지"><span>전체 '+nf(rows.length)+'행 · '+(rows.length?nf(start+1)+'–'+nf(Math.min(start+pageSize,rows.length)):'0')+'행</span>'+
+ '<button class="btn btn-sm" data-sc-page="'+(current-1)+'" '+(current?'':'disabled')+'>이전</button><span>'+nf(current+1)+' / '+nf(pages)+'</span>'+
+ '<button class="btn btn-sm" data-sc-page="'+(current+1)+'" '+(current+1<pages?'':'disabled')+'>다음</button></nav>';
+ return nav+table(rows.slice(start,start+pageSize),edit);
+}
+function bindPages(host,go){
+ host.querySelectorAll('[data-sc-page]').forEach(b=>b.onclick=()=>{
+  go(Number(b.dataset.scPage));
+  host.querySelector('.sc-pages button:not(:disabled)')?.focus({preventScroll:true});
+ });
+}
+// Keep exactly one day per mounted screen. A later selection invalidates an earlier response.
+function dayReader(host,prefix,render){
+ const get=suffix=>host.querySelector('#'+prefix+'-'+suffix);
+ let generation=0,model=null,dispatch=null,active,loadedDay;
+ const draw=()=>{if(model)render(model)};
+ async function load(refresh=false){
+  active?.abort();
+  const token=++generation,day=get('date').value,controller=new AbortController();
+  active=controller;
+  const current=()=>token===generation&&host.isConnected&&day===get('date').value;
+  model=dispatch=null;
+  for(const id of ['tabs','summary','list','totals','scope'])get(id)?.replaceChildren();
+  const list=get('list');
+  if(!validDate(day)){list.textContent='올바른 조회일을 입력하세요.';return;}
+  list.innerHTML='<div class="card card-pad"><p role="status"></p><div class="query-skeleton" aria-hidden="true"></div></div>';
+  const tracker=showQueryProgress(list.querySelector('p'),day+' 배차 확인 중…',{cancel(){
+   if(!current())return;
+   generation++;controller.abort();list.textContent='조회를 취소했습니다. 새로고침으로 다시 조회하세요.';
+  }});
+  try{
+   if(refresh)await (supabaseMode()?reloadSupabase():reloadAll());
+   if(!current())return;
+   const rows=supabaseMode()&&!workspaceStoresReady(['dispatch'])
+     ?await dashboardDay(day,n=>tracker.stage(day+' 배차 '+nf(n)+'건 수신'),controller.signal):state.dispatch;
+   if(!current())return;
+   dispatch=rows;loadedDay=day;
+   rebuild();
+  }catch(error){
+   if(!current())return;
+   list.textContent=error.message+' · 새로고침해 주세요.';
+  }finally{tracker.stop();}
+ }
+ function rebuild(){
+  if(!dispatch||!host.isConnected||loadedDay!==get('date').value)return;
+  const day=get('date').value;
+  model=regionalSchedule(rowsOn(day,dispatch),effectiveOrders(day,dispatch,state.assignments),state.equipment);
+  draw();
+  return model;
+ }
+ function stop(){generation++;active?.abort();model=dispatch=null;}
+ host.cancelSchedule=stop;
+ return {load,draw,rebuild};
+}
 const statusText = r => r.conflict ? '배차 재확인' : r.review && r.available ? '상차·회전 확인 필요' : r.canAssign ? '추가 배차 가능' : r.available ? '일일 한도 도달' : '운행 불가';
 const statusBadge = r => `<span class="badge ${r.conflict ? 'red' : r.free ? 'green' : r.available ? 'blue' : 'gray'}">${statusText(r)}</span>`;
-const table = (rows, edit = false) => `<div class="card scroll-x"><table class="data schedule-table"><thead><tr><th>기사 / 연락처</th><th>차량 / 유형</th><th>우선 배정 권역 / 스케줄</th><th>상태 / 사유</th><th>운송량 / 회전</th><th>상차 한도 / 여유</th>${edit ? '<th></th>' : ''}</tr></thead><tbody>${rows.slice(0,200).map(r=>`<tr><td><b>${esc(r.driver.name)}</b><div class="small muted">${esc(r.driver.phone || '-')}</div></td><td>${esc(r.driver.vehicleNo || r.equipment?.plateNo || '차량 미등록')}<div class="small muted">${esc(r.equipment?.type || r.driver.type || '')}</div><div class="small strong">${esc(fleetClass(r.driver,state.equipment,state.settings.fleet).label)}</div></td><td><span class="badge blue">${esc(PRIORITY_REGIONS[r.region]||'기타')}</span><div class="small muted">${esc(r.source||'')}</div><div class="small">선호: ${esc((r.driver.preferred||[]).join(' · ')||'미등록')}</div>${esc(r.fromEquipment?'기사 연결 후 설정':scheduleLabel(r.driver))}<div class="small muted">${esc(r.driver.availableFrom || '')}${r.driver.availableTo ? ' ~ '+esc(r.driver.availableTo) : ''}</div></td><td>${statusBadge(r)}<div class="small muted">${esc(r.reason)}</div></td><td>${nf(r.orders)}건 / <b>${nf(r.count)}대</b><div>${nf(r.usedTurns)} / ${nf(r.maxTurns)}회전</div><div class="small muted">${r.turns.map(t=>`${t.turn || "미확인"}회전 ${nf(t.count)}대`).join(" · ")}</div></td><td>${r.capacity ? nf(r.capacity)+"대 / 회전" : "상차 대수 미설정"}<div>남은 ${nf(r.remainingTurns)}회전 · ${r.canAssign?nf(r.remainingCount)+'대 추가 가능':'추가 가능량 확인 필요'}</div><div class="small muted">${esc(r.extraReason)}</div></td>${edit ? `<td><button class="btn btn-sm btn-ghost" ${r.fromEquipment?'disabled title="기사 명부를 먼저 연결하세요"':''} data-schedule-edit="${esc(r.driver.id)}">스케줄 설정</button></td>` : ''}</tr>`).join('') || `<tr><td colspan="${edit ? 7 : 6}" class="table-empty">조건에 맞는 기사가 없습니다.</td></tr>`}</tbody></table></div>${rows.length>200 ? '<p class="small muted">상위 200명 표시 · 이름·차량 검색으로 범위를 줄이세요.</p>' : ''}`;
+const table = (rows, edit = false) => `<div class="card scroll-x"><table class="data schedule-table"><thead><tr><th>기사 / 연락처</th><th>차량 / 유형</th><th>우선 배정 권역 / 스케줄</th><th>상태 / 사유</th><th>운송량 / 회전</th><th>상차 한도 / 여유</th>${edit ? '<th></th>' : ''}</tr></thead><tbody>${rows.map(r=>`<tr><td><b>${esc(r.driver.name)}</b><div class="small muted">${esc(r.driver.phone || '-')}</div></td><td>${esc(r.driver.vehicleNo || r.equipment?.plateNo || '차량 미등록')}<div class="small muted">${esc(r.equipment?.type || r.driver.type || '')}</div><div class="small strong">${esc(fleetClass(r.driver,state.equipment,state.settings.fleet).label)}</div></td><td><span class="badge blue">${esc(PRIORITY_REGIONS[r.region]||'기타')}</span><div class="small muted">${esc(r.source||'')}</div><div class="small">선호: ${esc((r.driver.preferred||[]).join(' · ')||'미등록')}</div>${esc(r.fromEquipment?'기사 연결 후 설정':scheduleLabel(r.driver))}<div class="small muted">${esc(r.driver.availableFrom || '')}${r.driver.availableTo ? ' ~ '+esc(r.driver.availableTo) : ''}</div></td><td>${statusBadge(r)}<div class="small muted">${esc(r.reason)}</div></td><td>${nf(r.orders)}건 / <b>${nf(r.count)}대</b><div>${nf(r.usedTurns)} / ${nf(r.maxTurns)}회전</div><div class="small muted">${r.turns.map(t=>`${t.turn || "미확인"}회전 ${nf(t.count)}대`).join(" · ")}</div></td><td>${r.capacity ? nf(r.capacity)+"대 / 회전" : "상차 대수 미설정"}<div>남은 ${nf(r.remainingTurns)}회전 · ${r.canAssign?nf(r.remainingCount)+'대 추가 가능':'추가 가능량 확인 필요'}</div><div class="small muted">${esc(r.extraReason)}</div></td>${edit ? `<td><button class="btn btn-sm btn-ghost" ${r.fromEquipment?'disabled title="기사 명부를 먼저 연결하세요"':''} data-schedule-edit="${esc(r.driver.id)}">스케줄 설정</button></td>` : ''}</tr>`).join('') || `<tr><td colspan="${edit ? 7 : 6}" class="table-empty">조건에 맞는 기사가 없습니다.</td></tr>`}</tbody></table></div>`;
 const filterRows = (rows, filter, query) => rows.filter(r => (!query || matchMany(`${r.driver.name} ${r.driver.phone} ${r.driver.vehicleNo} ${r.equipment?.plateNo || ''}`.toLowerCase(), query.toLowerCase())) && (filter === 'all' || filter === 'free' && r.free || filter === 'additional' && r.canAssign || filter === 'working' && r.available || filter === 'off' && !r.available || filter === 'conflict' && r.conflict));
 const filters = '<option value="additional">추가 배차 가능</option><option value="free">가용 · 미배차</option><option value="working">운행 가능 전체 (배차 포함)</option><option value="off">운행 불가</option><option value="conflict">배차 재확인</option><option value="all">전체</option>';
 
@@ -25,25 +85,60 @@ function regionTotals(model){const line=(label,s,total=false)=>'<tr class="'+(to
 function capacityCards(s,label){return kpi({label:label+' · 운행 가능 장비',value:s.available,unit:'대',foot:'등록 장비 '+nf(s.equipment)+'대 / 기사 '+nf(s.drivers)+'명'})+kpi({label:'1회 운송 가능',value:s.tripCapacity,unit:'대',foot:'운행 가능 장비의 적재대수 합계'})+kpi({label:'일일 이론 운송 한도',value:s.dailyCapacity,unit:'대',foot:'적재대수 × 등록 회전 한도'})+kpi({label:'추가 배차 가능',value:s.remaining,unit:'대',tone:'good',foot:'적재 미설정 '+nf(s.unknownCapacity)+'대 · 연결/배차 확인 '+nf(s.review)+'건'});}
 
 export function openAvailability(date = state.workdate || todayStr()) {
- let region='';
- openModal({title:'가용 기사 · 차량',sub:'권역별 우선 장비와 운송 가능 대수를 확인합니다.',size:'wide',body:regionStyles+'<div class="schedule-toolbar"><label>조회일 <input class="input" id="av-date" type="date" value="'+esc(date)+'"></label><label>표시 <select class="select" id="av-filter">'+filters+'</select></label><label>검색 <input class="input" id="av-search" placeholder="이름·차량번호·연락처"></label><button class="btn btn-ghost" id="av-refresh">새로고침</button></div><div id="av-tabs"></div><div id="sc-region-panel" role="tabpanel"><div id="av-summary" class="sc-region-kpis"></div><div id="av-list"></div></div>',foot:'<a class="btn btn-ghost" href="#/schedule" data-close>스케줄 관리</a><button class="btn btn-primary" data-close>닫기</button>',onMount(el){
-  const columnOrder=listOrder();
-  const draw=()=>{const day=el.querySelector('#av-date').value;if(!validDate(day))return;const model=regionalSchedule(rowsOn(day),[],state.equipment),scope=model.rows.filter(r=>!region||r.region===region),visible=filterRows(scope,el.querySelector('#av-filter').value,el.querySelector('#av-search').value);el.querySelector('#av-tabs').innerHTML=regionTabs(model,region);bindTabs(el.querySelector('#av-tabs'),key=>{region=key;draw();});el.querySelector('#av-summary').innerHTML=capacityCards(model.summarize(visible),PRIORITY_REGIONS[region]||'전체');el.querySelector('#av-list').innerHTML='<p class="small muted">선택한 권역·검색·상태 기준 · '+nf(model.summarize(visible).drivers)+'명</p>'+table(columnOrder.rows(visible,scheduleKeys));columnOrder.bind(el.querySelector('#av-list'),draw);};
-  el.querySelector('#av-date').onchange=draw;el.querySelector('#av-filter').onchange=draw;el.querySelector('#av-search').oninput=draw;el.querySelector('#av-refresh').onclick=async()=>{try{await reloadAll();draw();}catch(e){toast(e.message,'warn');}};draw();
+ let region='',cancel;
+ openModal({onClose:()=>cancel?.(),title:'가용 기사 · 차량',sub:'권역별 우선 장비와 운송 가능 대수를 확인합니다.',size:'wide',body:regionStyles+'<div class="schedule-toolbar"><label>조회일 <input class="input" id="av-date" type="date" value="'+esc(date)+'"></label><label>표시 <select class="select" id="av-filter">'+filters+'</select></label><label>검색 <input class="input" id="av-search" placeholder="이름·차량번호·연락처"></label><button class="btn btn-ghost" id="av-refresh">새로고침</button></div><div id="av-tabs"></div><div id="sc-region-panel" role="tabpanel"><div id="av-summary" class="sc-region-kpis"></div><div id="av-list"></div></div>',foot:'<a class="btn btn-ghost" href="#/schedule" data-close>스케줄 관리</a><button class="btn btn-primary" data-close>닫기</button>',onMount(el){
+  const columnOrder=listOrder(),list=el.querySelector('#av-list');
+  let page=0;
+  const reader=dayReader(el,'av',model=>{
+   const scope=model.rows.filter(r=>!region||r.region===region),visible=filterRows(scope,el.querySelector('#av-filter').value,el.querySelector('#av-search').value);
+   el.querySelector('#av-tabs').innerHTML=regionTabs(model,region);
+   bindTabs(el.querySelector('#av-tabs'),key=>{region=key;reset();});
+   el.querySelector('#av-summary').innerHTML=capacityCards(model.summarize(visible),PRIORITY_REGIONS[region]||'전체');
+   list.innerHTML=pagedTable(columnOrder.rows(visible,scheduleKeys),false,page);
+   bindPages(list,n=>{page=n;reader.draw();});columnOrder.bind(list,reset);
+  });
+  cancel=el.cancelSchedule;
+  function reset(){page=0;reader.draw();}
+  el.querySelector('#av-date').onchange=()=>{page=0;reader.load();};
+  el.querySelector('#av-filter').onchange=reset;el.querySelector('#av-search').oninput=reset;
+  el.querySelector('#av-refresh').onclick=()=>reader.load(true);reader.load();
  }});
 }
-export default function renderSchedule(view){
- let date=state.workdate||todayStr(),filter='all',query='',overview=false,region='';
- view.innerHTML=regionStyles+pageHead('기사 스케줄 · 운송 현황','권역별 우선 배정 장비와 일일 운송 가능 대수를 확인합니다.','<button class="btn btn-primary" id="sc-popup">가용 기사 팝업</button>')+'<div class="schedule-toolbar card card-pad"><label>조회일 <input class="input" id="sc-date" type="date" value="'+date+'"></label><label>표시 <select class="select" id="sc-filter">'+filters+'</select></label><label>검색 <input class="input" id="sc-search" placeholder="이름·차량번호·연락처"></label><button class="btn btn-ghost" id="sc-refresh">새로고침</button><a class="btn btn-ghost" href="#/drivers" data-link>기사 등록</a></div><div id="sc-totals" data-ui-layout="layout-margin-top-16px-92c18f"></div><div id="sc-tabs"></div><section id="sc-region-panel" role="tabpanel" aria-label="선택 권역 현황"><div id="sc-summary" class="sc-region-kpis"></div><p class="small muted" id="sc-scope"></p><details class="insight"><summary>분류·운송 가능 대수 기준</summary><p>스케줄 설정에서 지정한 우선 배정 권역을 먼저 사용합니다. 미지정 시 기존 선호 권역이 한 권역에 속하면 해당 탭에 표시하고, 복수 권역·미등록은 기타에 표시합니다. 강원·제주 등은 기타입니다. 우선 권역·스케줄 변경은 관리자 계정에서 할 수 있습니다. 우선 권역은 독점 예약이 아니며 다른 부서 배차는 통합 가용 차량에서도 확인하세요.</p><p>날짜별 출근·휴무가 기본 스케줄보다 우선합니다. 차량 적재대수와 회전 한도를 등록해야 운송 가능 대수를 계산합니다. 잔여 대수는 이론상 여유이며 이동 시간·적재 적합성은 별도로 확인하세요.</p></details><div class="row layout-margin-16px-0-1efbc8"><button class="btn btn-primary" id="sc-manage">가용 기사 관리</button><button class="btn btn-ghost" id="sc-overview">전체 운송 현황</button></div><div id="sc-list"></div></section>';
+export default function renderSchedule(view,{params}={}){
+ let date=validDate(params?.get('date'))?params.get('date'):state.workdate||todayStr(),filter='all',query='',overview=false,region='';
+ view.innerHTML=regionStyles+pageHead(menuLabel('schedule'),'권역별 우선 배정 장비와 일일 운송 가능 대수를 확인합니다.','<button class="btn btn-primary" id="sc-popup">가용 기사 팝업</button>')+'<div class="schedule-toolbar card card-pad"><label>조회일 <input class="input" id="sc-date" type="date" value="'+date+'"></label><label>표시 <select class="select" id="sc-filter">'+filters+'</select></label><label>검색 <input class="input" id="sc-search" placeholder="이름·차량번호·연락처"></label><button class="btn btn-ghost" id="sc-refresh">새로고침</button><a class="btn btn-ghost" href="#/drivers" data-link>기사 등록</a></div><div id="sc-totals" data-ui-layout="layout-margin-top-16px-92c18f"></div><div id="sc-tabs"></div><section id="sc-region-panel" role="tabpanel" aria-label="선택 권역 현황"><div id="sc-summary" class="sc-region-kpis"></div><p class="small muted" id="sc-scope"></p><details class="insight"><summary>분류·운송 가능 대수 기준</summary><p>스케줄 설정에서 지정한 우선 배정 권역을 먼저 사용합니다. 미지정 시 기존 선호 권역이 한 권역에 속하면 해당 탭에 표시하고, 복수 권역·미등록은 기타에 표시합니다. 강원·제주 등은 기타입니다. 우선 권역·스케줄 변경은 관리자 계정에서 할 수 있습니다. 우선 권역은 독점 예약이 아니며 다른 부서 배차는 통합 가용 차량에서도 확인하세요.</p><p>날짜별 출근·휴무가 기본 스케줄보다 우선합니다. 차량 적재대수와 회전 한도를 등록해야 운송 가능 대수를 계산합니다. 잔여 대수는 이론상 여유이며 이동 시간·적재 적합성은 별도로 확인하세요.</p></details><div class="row layout-margin-16px-0-1efbc8"><button class="btn btn-primary" id="sc-manage">가용 기사 관리</button><button class="btn btn-ghost" id="sc-overview">전체 운송 현황</button></div><div id="sc-list"></div></section>';
  view.querySelector('#sc-filter').value=filter;
  const columnOrder=listOrder();
- const draw=()=>{const model=regionalSchedule(rowsOn(date),effectiveOrders(date,state.dispatch,state.assignments),state.equipment),scope=model.rows.filter(r=>!region||r.region===region),visible=filterRows(scope,filter,query);
+ let page=0;
+ const draw=()=>{page=0;reader.draw();};
+ const reader=dayReader(view,'sc',model=>{
+  const scope=model.rows.filter(r=>!region||r.region===region),visible=filterRows(scope,filter,query);
   view.querySelector('#sc-totals').innerHTML=regionTotals(model);view.querySelector('#sc-tabs').innerHTML=regionTabs(model,region);bindTabs(view.querySelector('#sc-tabs'),key=>{region=key;draw();});
   view.querySelector('#sc-summary').innerHTML=capacityCards(model.summarize(visible),PRIORITY_REGIONS[region]||'전체');view.querySelector('#sc-scope').textContent=(PRIORITY_REGIONS[region]||'전체')+' · 검색/상태 적용 '+nf(model.summarize(visible).drivers)+'명 · 표시 '+nf(visible.length)+'행 · 권역은 도착지가 아닌 우선 배정 장비 기준입니다.';
-  const visibleOrders=new Set(visible.flatMap(r=>r.booked.map(o=>o.id))),scopeOrders=model.scopedOrders(region).filter(o=>(filter==='all'||visibleOrders.has(o.id))&&(!query||visibleOrders.has(o.id)||matchMany([o.driver,o.vehicleNo].join(' ').toLowerCase(), query.toLowerCase())));
-  view.querySelector('#sc-list').innerHTML=overview?overviewTable(date,visible,query,scopeOrders):table(columnOrder.rows(visible,scheduleKeys),!supabaseMode()||workspaceProfile()?.role==='admin');if(!overview)columnOrder.bind(view.querySelector('#sc-list'),draw);view.querySelectorAll('[data-schedule-edit]').forEach(b=>b.onclick=()=>editSchedule(b.dataset.scheduleEdit,date,draw));view.querySelector('#sc-manage').className='btn '+(!overview?'btn-primary':'btn-ghost');view.querySelector('#sc-overview').className='btn '+(overview?'btn-primary':'btn-ghost');
+  let scopeOrders;
+  if(overview){
+   const visibleOrders=new Set(visible.flatMap(r=>r.booked.map(o=>o.id)));
+   scopeOrders=model.scopedOrders(region).filter(o=>(filter==='all'||visibleOrders.has(o.id))&&(!query||visibleOrders.has(o.id)||matchMany([o.driver,o.vehicleNo].join(' ').toLowerCase(), query.toLowerCase())));
+  }
+  view.querySelector('#sc-list').innerHTML=overview?overviewTable(date,visible,query,scopeOrders):pagedTable(columnOrder.rows(visible,scheduleKeys),!supabaseMode()||workspaceProfile()?.role==='admin',page);
+  bindPages(view.querySelector('#sc-list'),n=>{page=n;reader.draw();});
+  if(!overview)columnOrder.bind(view.querySelector('#sc-list'),draw);view.querySelectorAll('[data-schedule-edit]').forEach(b=>b.onclick=()=>editSchedule(b.dataset.scheduleEdit,date,reader.rebuild));view.querySelector('#sc-manage').className='btn '+(!overview?'btn-primary':'btn-ghost');view.querySelector('#sc-overview').className='btn '+(overview?'btn-primary':'btn-ghost');
+ });
+ view.querySelector('#sc-date').onchange=e=>{
+  date=e.target.value;page=0;
+  if(validDate(date)&&location.hash.startsWith('#/schedule')){
+   const params=new URLSearchParams(location.hash.split('?')[1]);params.set('date',date);
+   history.replaceState(history.state,'','#/schedule?'+params);
+  }
+  reader.load();
  };
- view.querySelector('#sc-date').onchange=e=>{if(validDate(e.target.value)){date=e.target.value;draw();}};view.querySelector('#sc-filter').onchange=e=>{filter=e.target.value;draw();};view.querySelector('#sc-search').oninput=e=>{query=e.target.value;draw();};view.querySelector('#sc-manage').onclick=()=>{overview=false;draw();};view.querySelector('#sc-overview').onclick=()=>{overview=true;draw();};view.querySelector('#sc-popup').onclick=()=>openAvailability(date);view.querySelector('#sc-refresh').onclick=async()=>{try{await reloadAll();draw();}catch(e){toast(e.message,'warn');}};draw();
+ view.querySelector('#sc-filter').onchange=e=>{filter=e.target.value;draw();};
+ view.querySelector('#sc-search').oninput=e=>{query=e.target.value;draw();};
+ view.querySelector('#sc-manage').onclick=()=>{overview=false;draw();};
+ view.querySelector('#sc-overview').onclick=()=>{overview=true;draw();};
+ view.querySelector('#sc-popup').onclick=()=>{if(validDate(date))openAvailability(date);};
+ view.querySelector('#sc-refresh').onclick=()=>reader.load(true);
+ return reader.load();
 }
 
 function editSchedule(id,date,onSaved) {
@@ -64,7 +159,7 @@ function editSchedule(id,date,onSaved) {
           if(action!=='keep')for(let day=from;day<=to;day=addDays(day,1)){if(action==='reset')delete exceptions[day];else exceptions[day]={status:action,reason};}
           return {...current,mode,weekdays,exceptions,priorityRegion:el.querySelector('#sc-priority-region').value,capacity:Number(el.querySelector('#sc-capacity').value),maxTurns:Number(el.querySelector('#sc-turns').value),extraReason:el.querySelector('#sc-extra').value};
         });
-        close();onSaved();const conflicts=rowsOn(date).filter(r=>r.driver.id===id&&r.conflict).length;
+        close();const conflicts=onSaved()?.rows.some(r=>r.driver.id===id&&r.conflict);
         toast(conflicts?'스케줄 저장 · 기존 배차를 재확인하세요.':'스케줄을 저장했습니다.',conflicts?'warn':'success');
       }catch(e){toast(e.message,'warn',6000);}finally{button.disabled=false;}
     };}
@@ -74,7 +169,14 @@ function editSchedule(id,date,onSaved) {
 function overviewTable(date,rows,query,orders){
  const owners=new Map();for(const r of rows)for(const o of r.booked)owners.set(o.id,[...(owners.get(o.id)||[]),r.driver.id]);
  const items=[],matched=new Set();
- for(const r of rows){const booked=orders.filter(o=>(owners.get(o.id)||[]).length===1&&owners.get(o.id)[0]===r.driver.id);if(!booked.length)continue;booked.forEach(o=>matched.add(o.id));items.push({...r,name:r.driver.name,vehicle:r.driver.vehicleNo||r.equipment?.plateNo||'-',booked,...rotationLoad(booked,r.capacity),orders:booked.length});}
+ const byOwner=new Map();
+ for(const o of orders){
+  const ids=owners.get(o.id);
+  if(ids?.length!==1)continue;
+  if(!byOwner.has(ids[0]))byOwner.set(ids[0],[]);
+  byOwner.get(ids[0]).push(o);
+ }
+ for(const r of rows){const booked=byOwner.get(r.driver.id)||[];if(!booked.length)continue;booked.forEach(o=>matched.add(o.id));items.push({...r,name:r.driver.name,vehicle:r.driver.vehicleNo||r.equipment?.plateNo||'-',booked,...rotationLoad(booked,r.capacity),orders:booked.length});}
  const others=new Map();for(const o of orders.filter(o=>!matched.has(o.id))){const name=assignedDriver(o)?o.driver:carrierAssigned(o)?o.driver+' · 실기사 입력 대기':'미배차';const key=name+'|'+(o.vehicleNo||'');if(!others.has(key))others.set(key,{name,vehicle:o.vehicleNo||'미등록',booked:[]});others.get(key).booked.push(o);}
  for(const r of others.values())items.push({...r,...rotationLoad(r.booked),orders:r.booked.length,maxTurns:null,capacity:0});
  const total=orders.reduce((n,o)=>n+(Number(o.count)||0),0),assigned=orders.filter(o=>assignedDriver(o)||carrierAssigned(o)).reduce((n,o)=>n+(Number(o.count)||0),0);

@@ -12,7 +12,7 @@ import {loadWorkbookLibrary} from './core/utils.js';
 import {loadedWorkspaceStores} from './core/supabase-cloud.js';
 import {installDirectoryLinks} from './core/driver-directory.js';
 import {routeStores} from './core/workspace-lazy.js';
-import {showQueryProgress} from './core/query-progress.js';
+import {showQueryProgress,measureMenu,loadingCard} from './core/query-progress.js';
 import {readFailureReason} from './core/workspace-read-recovery.js';
 import {refreshFleetClasses} from './core/fleet.js';
 
@@ -289,6 +289,12 @@ function route({ path, segments, params }) {
   // A distinct host makes stale asynchronous responses unable to overwrite the next page.
   menuRead?.abort();menuRead=null;
   const previous=$('#view'),view=previous.cloneNode(false);
+  // A successful gate reroutes once. Carry the original start time across that boundary.
+  const timingId=storePage==='board'&&boardView==='available'?'board-available':storePage;
+  const done=previous.gateTiming?.hash===location.hash?previous.gateTiming.done:measureMenu(timingId,workspaceSession()?.nonce||'local');
+  previous.rememberBoard?.();
+  previous.cancelSchedule?.();
+  previous.cancelEvaluation?.();
   view.classList.remove('notice-center','nc-admin','forwarding-workspace','kgm-workspace');view.dataset.kgmDirty='false';delete view.dataset.kgmHash;view.dataset.forwardingDirty='false';delete view.dataset.forwardingHash;view.dataset.regionDirty='false';previous.replaceWith(view);
   document.body.classList.remove('board-focus');
   document.body.classList.toggle('role-mode', path.startsWith('m/'));
@@ -300,22 +306,15 @@ function route({ path, segments, params }) {
   if(!editor&&supabaseMode()&&workspaceProfile()?.role!=='forwarding'&&storePage!=='executive'&&!workspaceStoresReady(neededStores)){
     renderSidebar(flow?'formation':storePage);
     setPageMeta(PAGES[segments[0]]?.title||'업무 자료', '선택한 메뉴에 필요한 자료를 준비합니다.');
-    view.innerHTML='<section class="card card-pad"><h3>메뉴 자료 불러오기</h3><p>처음 여는 메뉴는 자료를 한 번 준비합니다. 다른 메뉴로 이동해도 원본은 유지됩니다.</p><p data-load-progress role="status">서버 확인 중…</p><button class="btn" data-load-cancel>취소</button> <button class="btn btn-primary" data-load-minimal>이 메뉴에 필요한 자료만 불러오기</button></section>';
-    if(storePage==='formation'){
-      const head=view.querySelector('h3');
-      head.textContent='배차 편성 준비 중';
-      head.nextElementSibling.textContent='필요한 자료를 확인한 후 자동으로 목록을 표시합니다.';
-      const skeleton=document.createElement('div');skeleton.className='board-skeleton';skeleton.setAttribute('aria-hidden','true');
-      skeleton.textContent='기사 / 차량　 장비　 회전　 등록 한도　 이번 목표';
-      view.firstElementChild.append(skeleton);
-    }
+    view.innerHTML=loadingCard();
+    const gate=view.firstElementChild;
+    gate.insertAdjacentHTML('beforeend','<p data-load-progress role="status"></p><button class="btn" data-load-cancel>취소</button>');
     const progress=view.querySelector('[data-load-progress]');
     const tracker=showQueryProgress(progress,'원장 버전과 메뉴 자료 확인 중…');
     const controller=new AbortController();menuRead=controller;
     const stop=()=>{controller.abort();tracker.stop();};
     view.querySelector('[data-load-cancel]').onclick=()=>{stop();location.hash='#/work-menu';};
-    view.querySelector('[data-load-minimal]').onclick=()=>{stop();renderRoute();};
-    ensureWorkspaceStores(neededStores,p=>tracker.stage(progressLabel(p)),controller.signal).then(()=>{if(progress.isConnected)renderRoute();}).catch(e=>{if(controller.signal.aborted||!progress.isConnected)return;progress.textContent=e.message;const retry=document.createElement('button');retry.className='btn btn-primary';retry.textContent='다시 조회';retry.onclick=renderRoute;progress.after(retry);}).finally(tracker.stop);
+    ensureWorkspaceStores(neededStores,p=>tracker.stage(progressLabel(p)),controller.signal).then(()=>{if(progress.isConnected&&!controller.signal.aborted){view.gateTiming={hash:location.hash,done};renderRoute();}}).catch(e=>{if(controller.signal.aborted||!progress.isConnected)return;gate.querySelector('h3').textContent='자료를 불러오지 못했습니다';gate.querySelector('p').remove();gate.querySelector('.query-skeleton').remove();progress.textContent=e.message;const retry=document.createElement('button');retry.className='btn btn-primary';retry.textContent='다시 조회';retry.onclick=renderRoute;progress.after(retry);}).finally(tracker.stop);
     return;
   }
 
@@ -323,13 +322,22 @@ function route({ path, segments, params }) {
     const m = MOBILE[path];
     setPageMeta(m.title, m.sub);
     document.title = `${m.title} · M&M`;
-    if(path==='m/safety')loadWorkbookLibrary().then(()=>{if(view.isConnected)m.render(view,params);}).catch(e=>{view.textContent=e.message;});else m.render(view, params);
+    view.innerHTML=loadingCard();
+    const pending=view.firstElementChild;
+    Promise.resolve().then(async()=>{
+      if(path==='m/safety')await loadWorkbookLibrary();
+      if(!view.isConnected)return;
+      await m.render(view,params);
+      pending.remove();
+      if(view.isConnected)done();
+    }).catch(e=>{if(view.isConnected)view.textContent=e.message;});
     window.scrollTo(0, 0);
     return;
   }
 
   const id = flow?.page || (PAGES[segments[0]] ? segments[0] : 'dashboard');
   const page = PAGES[id];
+  view.innerHTML=loadingCard();
   const menuId = flow ? 'formation' : id;
   renderSidebar(menuId);
   const entry = menuEntry(menuId);
@@ -363,7 +371,12 @@ function route({ path, segments, params }) {
       }
       const excelPages=['drivers','equipment','products','safety','safety-plans','safety-plan-center','sale-closing','purchase-closing','sale-rates','purchase-rates','settlement','commercial-trucks','commercial-volvo','destination-regions','engine','assign','fleet','vehicle-safety','driver-safety','formation','equipment-safety'];
       if(excelPages.includes(id))await loadWorkbookLibrary();
-      if(view.isConnected)return page.render(view,{tab:params.get('tab'),params,date:flow?.date});}).catch(err=>{if(!view.isConnected)return;console.error(err);view.innerHTML=`<div class="card card-pad"><h3>화면을 표시하지 못했습니다</h3><p>${esc(err.message)}</p><button class="btn btn-primary" id="route-retry">다시 조회</button></div>`;view.querySelector('#route-retry').onclick=renderRoute;});
+      if(view.isConnected){
+        const placeholder=view.querySelector('[data-menu-preparing]');
+        await page.render(view,{tab:params.get('tab'),params,date:flow?.date});
+        placeholder?.remove();
+        if(view.isConnected&&location.hash===routeHash)done();
+      }}).catch(err=>{if(!view.isConnected)return;console.error(err);view.innerHTML=`<div class="card card-pad"><h3>화면을 표시하지 못했습니다</h3><p>${esc(err.message)}</p><button class="btn btn-primary" id="route-retry">다시 조회</button></div>`;view.querySelector('#route-retry').onclick=renderRoute;});
     if(id==='board'&&editor)loadRegionMappings().catch(e=>console.warn(e.message)).finally(()=>{if(view.isConnected&&location.hash===routeHash)renderPage();});
       else if(['drivers','schedule','equipment','assign','engine','formation'].includes(id))refreshFleetClasses().catch(e=>console.warn(e.message)).finally(()=>{if(view.isConnected&&location.hash===routeHash)renderPage();});
       else renderPage();

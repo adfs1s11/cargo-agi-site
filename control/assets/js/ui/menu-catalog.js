@@ -158,6 +158,8 @@ export const tabLinks = [
   }
 ];
 // Keep formation in the permission catalog while its navigation is paused.
+const labels=new Map(catalog.flatMap(group=>group.tasks.flatMap(task=>task.items.map(item=>[item.id,item.label]))));
+export const menuLabel=id=>labels.get(id);
 export function allowedGroups(allowed) {
  return catalog.map(group=>{
    const tasks=group.tasks.map(task=>({...task,items:task.items.filter(item=>item.id!=='formation'&&allowed(item.id))})).filter(t=>t.items.length);

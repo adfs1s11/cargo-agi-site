@@ -49,6 +49,17 @@ export function taskHash(item, current) {
   if(isKgmPage(item.id)&&isKgmPage(current.path)&&validDate(current.params.get('date'))){
     return target+(target.includes('?')?'&':'?')+'date='+current.params.get('date');
   }
+  if(['board','formation','dashboard','schedule','customer-share','sale-closing','purchase-closing'].includes(current.path)&&
+     !(['board','formation'].includes(current.path)&&item.id==='board')&&
+     ['board','schedule','customer-share','sale-closing','purchase-closing'].includes(item.id)&&item.id!==current.path){
+    const day=current.params.get('date')||current.params.get('day')||
+      (current.path==='board'&&supabaseMode()?(current.params.get('follow')==='tomorrow'?addDays(seoulWorkday(),1):seoulWorkday()):state.workdate);
+    if(validDate(day)){
+      const query=new URLSearchParams({date:day});
+      if(item.id==='customer-share')query.set('day',day);
+      return target+(target.includes('?')?'&':'?')+query;
+    }
+  }
   if (!['board','formation'].includes(item.id) || !['board','formation','assign','engine'].includes(current.path)) return target;
   if(current.path==='board'&&!current.params.has('date')&&supabaseMode()){
     const follow=current.params.get('follow');

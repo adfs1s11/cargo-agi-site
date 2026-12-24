@@ -1,3 +1,4 @@
+import {showQueryProgress,querySkeleton} from '../../core/query-progress.js';
 import {customerEndpoint} from '../../core/customer-endpoint.js';
 import renderMail from './zeekr-mail.js';
 import {matchMany} from '../../core/multi-search.js';
@@ -86,7 +87,12 @@ function renderPassengerShare(view){
  const partyTitles=list=>[...new Set(list.map(partyTitle))];
  let ownerView=false,accountCounts=null,favorites=[],grants=[],showArchived=false,loadNumber=0;const selected=new Set();const $=s=>view.querySelector(s);
  view.innerHTML=`${pageHead('거래처 배차 안내','즐겨찾기로 고객별 조회 링크를 간편하게 발급합니다.','<button class="btn btn-ghost" id="favorite-new">즐겨찾기 추가</button><button class="btn btn-primary" id="customer-new">고객 조회 링크 발급</button>')}<div class="insight layout-margin-bottom-16px-bf4a21"><div><b>고객 전용 · 읽기 전용</b><p>정확한 거래처 표기와 허용 브랜드·운송일을 서버에서 확인합니다. 같은 고객이 여러 브랜드를 관리하면 해당 거래처와 브랜드를 함께 선택하세요.</p><p>제공: 운송일·브랜드·차종·VIN·출발지·도착지·대수·배정 상태·담당 기사명·전화번호. 단가·정산·기타 기사 개인정보·내부 메모·다른 거래처 자료는 제외합니다.</p><p>즐겨찾기는 직원 공용 발급 설정입니다. 발급한 주소는 직원 로그인 후 발급 내역의 ‘링크 보기·복사’에서 다시 확인할 수 있습니다. 발급할 때 운송일을 다시 확인하세요. 신규 링크는 기본 7일 유지되며, 링크 설정에서 만료일 지정 또는 해제 전까지 유지로 변경할 수 있습니다.</p></div></div><div class="card card-pad layout-margin-bottom-16px-bf4a21"><div class="row-between"><h3>고객 안내 즐겨찾기</h3><button class="btn btn-ghost" id="customer-refresh">새로고침</button></div><div id="customer-favorites" data-ui-layout="layout-margin-top-12px-0ee7f6">확인 중…</div></div><div class="card card-pad"><h3>발급 내역 관리</h3><div class="row layout-gap-12px-b02502"><label>내역 구분 <select class="select" id="grant-mode"><option value="current">발급 내역</option><option value="archived">삭제 내역</option></select></label><label>검색 <input class="input" id="grant-search" type="search" placeholder="고객 표시명·거래처 검색"></label><button class="btn btn-danger" id="grant-delete" disabled>선택 삭제</button><span id="grant-selected" role="status">0건 선택</span></div><p class="small muted">선택 삭제하면 고객 조회가 즉시 차단됩니다. 삭제 내역에서 목록을 복원할 수 있지만, 해제된 링크는 다시 활성화되지 않습니다.</p><div id="customer-grants" data-ui-layout="layout-margin-top-12px-0ee7f6">확인 중…</div></div>`;
- async function load(){const n=++loadNumber;try{
+ async function load(){
+  const n=++loadNumber;
+  const list=$('#customer-grants');
+  if(n===1)$('#customer-favorites').innerHTML=querySkeleton;
+  const tracker=n===1?showQueryProgress(list,'고객 조회 링크와 즐겨찾기 확인 중…'):null;
+  try{
   if(!sharedOnlineMode())throw Error('공용 서버 연결 후 사용할 수 있습니다.');
   const [owner,g,f,counts,names]=await Promise.all([
  workspaceProfile()?.role==='admin'?workspaceRpc('mm_customer_owner_view',{},{timeoutMs:5000}).catch(()=>null):null,
@@ -99,7 +105,7 @@ sharedCall('customer.grants.list'),sharedCall('customer.favorites.list'),['admin
   view.querySelectorAll('[data-gfavorite]').forEach(b=>b.onclick=()=>{const g=grants.find(g=>g.id===b.dataset.gfavorite);create({label:g.label,customers:g.customers,brands:g.brands},true);});
   view.querySelectorAll('[data-farchive]').forEach(b=>b.onclick=async()=>{if(!await confirmBox('즐겨찾기를 보관할까요? 발급한 링크에는 영향이 없습니다.',{title:'즐겨찾기 보관',ok:'보관'}))return;const f=favorites.find(f=>f.id===b.dataset.farchive);try{b.disabled=true;await sharedCall('customer.favorites.archive',{id:f.id,updatedAt:f.updatedAt});await load();}catch(e){b.disabled=false;toast(e.message,'warn');}});
   view.querySelectorAll('[data-revoke]').forEach(b=>b.onclick=async()=>{if(!await confirmBox('이 링크의 새 조회를 즉시 차단할까요?',{title:'고객 조회 해제',ok:'해제'}))return;try{b.disabled=true;await sharedCall('customer.grants.revoke',{id:b.dataset.revoke});await load();toast('고객 조회 링크를 해제했습니다.','success');}catch(e){b.disabled=false;toast(e.message,'warn');}});
- }catch(e){for(const id of ['customer-favorites','customer-grants']){const a=$('#'+id);if(a)a.innerHTML=`<p class="small text-red">${esc(e.message)} · 서버 연결을 확인하세요.</p>`;}}}
+ }catch(e){if(n!==loadNumber||!view.isConnected)return;for(const id of ['customer-favorites','customer-grants']){const a=$('#'+id);if(a)a.innerHTML=`<p class="small text-red">${esc(e.message)} · 서버 연결을 확인하세요.</p>`;}}finally{tracker?.stop();}}
  function bindGrantActions(){
   view.querySelectorAll('[data-contact-account]').forEach(button=>button.onclick=async()=>{
    button.disabled=true;

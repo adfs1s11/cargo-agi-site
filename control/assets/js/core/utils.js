@@ -294,15 +294,35 @@ export function toast(message, type = '', ms = 3200) {
 
 /* ---------------- Modal ---------------- */
 function bindDialogDismissal(overlay, onClose, canDismiss) {
+  const opener=document.activeElement;
+  const topmost=()=>overlay.isConnected&&overlay.parentElement?.lastElementChild===overlay;
+  const controls=()=>[...overlay.querySelectorAll('button,input,textarea,select,a[href],[tabindex],[contenteditable="true"]')]
+    .filter(el=>el.tabIndex>=0&&!el.matches(':disabled')&&!el.closest('[inert],[hidden]')&&el.getClientRects().length&&getComputedStyle(el).visibility!=='hidden');
+  queueMicrotask(()=>{
+    if(!topmost()||overlay.contains(document.activeElement))return;
+    const list=controls();
+    const first=list.find(el=>el.hasAttribute('autofocus'))||list.find(el=>el.matches('input:not([readonly]),select,textarea:not([readonly])'))||list[0];
+    first?.focus({preventScroll:true});
+  });
   let startedOnBackdrop = false;
   const close = () => {
     if (!overlay.isConnected) return;
+    const restore=topmost();
     overlay.remove();
     document.removeEventListener('keydown', onKey);
+    if(restore&&opener?.isConnected)opener.focus({preventScroll:true});
     onClose?.();
   };
   const dismiss = () => { if (!canDismiss || canDismiss()) close(); };
   const onKey = (event) => {
+    if(event.key==='Tab'&&topmost()&&!event.defaultPrevented&&!event.isComposing){
+      const list=controls(),index=list.indexOf(document.activeElement);
+      if(index<0||index===(event.shiftKey?0:list.length-1)){
+        event.preventDefault();
+        list[event.shiftKey?list.length-1:0]?.focus();
+      }
+      return;
+    }
     if (event.key !== 'Escape' || event.isComposing || event.keyCode === 229 ||
         event.defaultPrevented || overlay.parentElement?.lastElementChild !== overlay) return;
     event.preventDefault();

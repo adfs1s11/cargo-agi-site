@@ -1,5 +1,6 @@
+import {showQueryProgress,querySkeleton} from '../core/query-progress.js';
 import {matchMany} from '../core/multi-search.js';
-import {workspaceRpc,workspaceAction,workspaceProfile} from '../core/supabase-session.js';
+import {workspaceRpc,workspaceAction,workspaceProfile,workspaceSession} from '../core/supabase-session.js';
 import {BRANDS,esc,todayStr} from '../core/utils.js';
 import {canonicalProductBrand} from '../core/brand-policy.js';
 import {state} from '../core/data.js';
@@ -9,6 +10,14 @@ import {openZeekrContactImport} from './zeekr-contact-import.js';
 const brands=new Map(BRANDS.map(label=>[canonicalProductBrand(label),label==='쉐보레'?'GM (쉐보레)':label==='KG모빌리티'?'KGM (KG모빌리티)':label]));
 const phaseLabels={assigned:'차량 배정',departed:'배송 출발',completed:'배송 완료',pending:'배정 확인'};
 const matchKey=value=>String(value||'').trim().replace(/\s+/g,' ').toLowerCase();
+// Carry an opaque reference only; never preselect a recipient or an order for sending.
+let boardFocus,focusExpiry;
+export function showroomLink(id,day,brand){
+ const key=crypto.randomUUID();
+ boardFocus={key,id,day,brand,session:workspaceSession()?.nonce};
+ clearTimeout(focusExpiry);focusExpiry=setTimeout(()=>{boardFocus=null;},120000);
+ return '#/customer-share?'+new URLSearchParams({tab:'showrooms',source:'dispatch',day,date:day,brand,focus:key});
+}
 export function renderShowrooms(view){
  const params=new URLSearchParams(location.hash.split('?')[1]);
  const practice=params.get('practice')==='1';
@@ -375,6 +384,8 @@ function customersAllowed(){
   const canSet=!practice&&workspaceProfile()?.role==='admin'&&clientRows.length>0&&el('brand').value!=='TESLA'&&!clientRows.some(r=>r.ruleConflict)&&new Set(clientRows.map(r=>r.ruleBrand)).size===1;
   el('channel-wrap').hidden=!canSet;el('save-channel').hidden=!canSet;
   if(canSet)el('channel').value=clientRows[0].channel;
+  const target=!practice&&boardFocus&&boardFocus.key===params.get('focus')&&boardFocus.session===workspaceSession()?.nonce&&
+   boardFocus.day===el('day').value&&boardFocus.brand===el('brand').value?boardFocus.id:null;
   const stages={all:'전체',...phaseLabels};
   el('phase-tabs').innerHTML=Object.entries(stages).map(([key,label])=>'<button class="btn '+(phaseFilter===key?'btn-primary':'')+'" data-phase="'+key+'" aria-pressed="'+(phaseFilter===key)+'">'+label+' '+matches.filter(r=>key==='all'||r.phase===key).length+'</button>').join(' ');
   el('phase-tabs').querySelectorAll('button').forEach(b=>b.onclick=()=>{phaseFilter=b.dataset.phase;receiptFilter='all';if(['assigned','departed'].includes(phaseFilter))receiptStage=phaseFilter;draw();});
@@ -388,8 +399,13 @@ function customersAllowed(){
    const receiver=r.external?(r.channel==='internal'?'사내 처리':'자체 안내'):r.last4?esc(r.manager)+' · 끝 '+esc(r.last4):attach?'<button class="btn" data-match="'+idx+'">담당자 연결</button>':'—';
    const action=receiptFilter!=='all'&&receiptStage!==r.phase?'':desk?.version&&!desk.canSend&&!r.reason?'지정 담당자만 발송':r.status==='queued'?'출문 문자 접수 대기':r.reason?esc(r.reason):'<button class="btn btn-primary" data-preview="'+idx+'">'+(r.phase==='departed'?'출발 문자 작성':'배정 문자 작성')+'</button>';
    const pick=bulk?'<td>'+(eligible(r)?'<input type="checkbox" data-pick="'+idx+'" aria-label="'+esc(r.destination+' '+r.vinEnd)+' 문자 선택">':'—')+'</td>':'';
-   return '<tr>'+pick+'<td><strong class="sms-phase" data-state="'+esc(r.phase)+'">'+esc(phaseLabels[r.phase]||'확인 필요')+'</strong>'+(r.arrivalWindow?'<br>도착 예정 '+esc(r.arrivalWindow):'')+'</td><td>'+esc(r.customer)+'<br>'+esc([r.showroom,r.destination].filter(Boolean).join(' · '))+'</td><td>'+esc(r.model)+' · '+esc(r.vinEnd)+'<br><strong>'+esc([r.driverLabel,r.truckLabel].filter(Boolean).join(' · ')||'기사 확인 필요')+'</strong></td><td>'+receiver+'</td><td>'+resultBadge(r)+action+'</td></tr>';
+   return (target&&r.id===target?'<tr class="notice-from-board">':'<tr>')+pick+'<td>'+(target&&r.id===target?'<strong class="badge blue">배차판에서 본 차량</strong> ':'')+'<strong class="sms-phase" data-state="'+esc(r.phase)+'">'+esc(phaseLabels[r.phase]||'확인 필요')+'</strong>'+(r.arrivalWindow?'<br>도착 예정 '+esc(r.arrivalWindow):'')+'</td><td>'+esc(r.customer)+'<br>'+esc([r.showroom,r.destination].filter(Boolean).join(' · '))+'</td><td>'+esc(r.model)+' · '+esc(r.vinEnd)+'<br><strong>'+esc([r.driverLabel,r.truckLabel].filter(Boolean).join(' · ')||'기사 확인 필요')+'</strong></td><td>'+receiver+'</td><td>'+resultBadge(r)+action+'</td></tr>';
   }).join('')+'</tbody></table>':loaded?'선택한 조건의 운송이 없습니다.':'';
+  if(target&&loaded){
+   const row=el('orders').querySelector('.notice-from-board');
+   el('count').textContent+=row?' · 배차판에서 본 차량을 강조했습니다.':' · 현재 결과에 배차판에서 본 차량이 없습니다.';
+   if(row)row.parentElement.prepend(row);
+  }
   if(bulk){
    const checks=[...el('orders').querySelectorAll('[data-pick]')],all=el('all-eligible');
    const selected=()=>checks.filter(c=>c.checked).map(c=>rows[+c.dataset.pick]);
@@ -426,12 +442,19 @@ function customersAllowed(){
  }
  el('editor').ontoggle=loadContacts;
  async function load(){
-  const t=++ticket,query=scope();desk=null;receiptFilter='all';el('center').hidden=true;gateChange();loaded=false;rows=[];contacts=[];contactsReady=false;contactRequest=null;matchDestination='';edit();draw();enableEditor(false);el('directory').replaceChildren();destinations();loadContacts();el('feedback').textContent='선택한 운송일의 배차를 조회하고 있습니다…';
+  const t=++ticket,query=scope();desk=null;receiptFilter='all';el('center').hidden=true;gateChange();loaded=false;rows=[];contacts=[];contactsReady=false;contactRequest=null;matchDestination='';edit();draw();enableEditor(false);el('directory').replaceChildren();destinations();loadContacts();el('orders').innerHTML=querySkeleton;
+  const tracker=showQueryProgress(el('feedback'),query.day+' 배송 안내 대상 조회 중…');
   try{
    const orders=await workspaceAction('showroom.notice',{...query,mode:'list'});
    if(t!==ticket||!view.isConnected)return;
    desk=orders.center;rows=orders.records.filter(r=>String(r.id).startsWith('zt-')===practice).map((row,screenIndex)=>({...row,screenIndex}));loaded=true;
-  }catch(error){if(t===ticket&&view.isConnected)el('feedback').textContent='배차 조회 · '+error.message+' · 새로고침을 눌러 다시 조회하세요.';return;}
+  }catch(error){
+   if(t===ticket&&view.isConnected){
+    el('orders').replaceChildren();
+    el('feedback').textContent='배차 조회 · '+error.message+' · 새로고침을 눌러 다시 조회하세요.';
+   }
+   return;
+  }finally{tracker.stop();}
   const oldClient=el('client').value,clients=[...new Set(rows.map(r=>r.customer).filter(Boolean))].sort();
   el('client').innerHTML='<option value="">전체 거래처</option>'+clients.map(c=>'<option value="'+esc(c)+'">'+esc(c)+'</option>').join('');
   if(clients.includes(oldClient))el('client').value=oldClient;

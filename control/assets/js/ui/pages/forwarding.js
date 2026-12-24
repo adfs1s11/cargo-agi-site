@@ -1,7 +1,8 @@
+import {menuLabel} from '../menu-catalog.js';
 import {esc,todayStr} from '../../core/utils.js';
 import {readForwarding,saveForwarding} from '../../core/forwarding-store.js';
 import {JOB_STATUS,CONTAINER_STATUS,REVIEW,MODE,money,paid,balance,csv} from '../../core/forwarding-model.js';
-const tabs=[['forwarding','업무현황'],['forwarding-orders','오더 관리'],['forwarding-containers','컨테이너 운송 주선'],['forwarding-settlement','매출·매입 정산'],['forwarding-advances','대납금 관리']];
+const tabs=[['forwarding','업무현황'],['forwarding-orders',menuLabel('forwarding-orders')],['forwarding-containers','컨테이너 운송 주선'],['forwarding-settlement','매출·매입 정산'],['forwarding-advances','대납금 관리']];
 const currency={KRW:'KRW 원',USD:'USD 달러',EUR:'EUR 유로',JPY:'JPY 엔',CNY:'CNY 위안'},directions={import:'수입',export:'수출',domestic:'국내'},transports={sea:'해상',air:'항공',road:'육상'},customs={pending:'확인 전',not_required:'해당 없음',submitted:'신고 중',cleared:'수리 완료',hold:'보류'},taxes={pending:'검토 필요',taxable:'과세',zero:'영세',exempt:'면세'};
 const badge=(v,dict)=>`<span class="fw-badge ${esc(v)}">${esc(dict[v]||v||'—')}</span>`;
 const field=(key,label,value='',type='text',required=false)=>`<label>${esc(label)}${required?' *':''}<input name="${key}" type="${type}" value="${esc(value??'')}" ${required?'required':''} ${type==='number'?'min="0" max="10000000000" step="0.01"':'maxlength="200"'}></label>`;

@@ -287,9 +287,14 @@ export async function ensureWorkspaceStores(stores=NORMAL_STORES,progress=()=>{}
  })().catch(e=>{signal?.throwIfAborted();throw e;}).finally(()=>{loadingStores=null;});
  return loadingStores;
 }
-export async function dashboardDay(date,progress){
+export async function dashboardDay(date,progress,signal){
  await confirmSupabaseSaved();
- return readDashboardDay(api,snapshot.manifest,date,progress);
+ signal?.throwIfAborted();
+ const channel=signal?{
+   head:()=>workspaceRpc('tms_workspace_head',{},{signal}),
+   page:args=>workspaceRpc('tms_workspace_page_fast',args,{signal})
+ }:api;
+ return readDashboardDay(channel,snapshot.manifest,date,progress);
 }
 
 export async function rotationDay(date){

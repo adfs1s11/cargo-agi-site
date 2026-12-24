@@ -175,14 +175,43 @@ export default function renderSettlement(view, {rateSide = '', closingSide = ''}
   function editRate(existing, proposal = null, initialSide = 'sale',seed={}) {
     const r = existing || proposal || { side: initialSide, kind: 'base', basis: 'vehicle', price: '', vatPercent: 0, priority: 0, active: true,...seed };
     openModal({ title: existing ? '단가 수정' : '단가 등록', sub: '조건은 정확히 일치할 때 적용됩니다. 빈 조건은 전체 대상입니다.', size: 'wide',
-      body: `<div class="form-grid">${field('매출 / 매입', select('side', r.side, SIDE))}${field('요금 구분', select('kind', r.kind, { base: '기본요금', extra: '추가요금 (누적)' }))}${field('단가명', input('name', r.name))}${field('과금 기준', select('basis', r.basis, BASIS))}${field('단가 (원 · 부가세 별도)', input('price', r.price, 'number'))}${field('부가세율 (%)', input('vatPercent', r.vatPercent, 'number'))}${RATE_FIELDS.map((k) => field(labels[k], input(k, r[k]))).join('')}${field('최소거리 km', input('minKm', r.minKm, 'number'))}${field('최대거리 km', input('maxKm', r.maxKm, 'number'))}${field('적용 시작일', input('from', r.from, 'date'))}${field('적용 종료일', input('to', r.to, 'date'))}${field('우선순위 (큰 값 우선)', input('priority', r.priority, 'number'))}${field('상태', select('active', String(r.active !== false), { true: '사용', false: '중지' }))}</div>`,
+      body: `<div class="form-grid">${field('매출 / 매입', select('side', r.side, SIDE))}${field('요금 구분', select('kind', r.kind, { base: '기본요금', extra: '추가요금 (누적)' }))}${field('단가명', input('name', r.name))}${field('과금 기준', select('basis', r.basis, BASIS))}${field('단가 (원 · 부가세 별도)', input('price', r.price, 'number'))}${field('부가세율 (%)', input('vatPercent', r.vatPercent, 'number'))}${RATE_FIELDS.map((k) => field(labels[k], input(k, r[k]))).join('')}${field('최소거리 km', input('minKm', r.minKm, 'number'))}${field('최대거리 km', input('maxKm', r.maxKm, 'number'))}${field('적용 시작일', input('from', r.from??'', 'date'),{help:existing?'기존 시작일을 유지하거나 한국 기준 오늘 이후의 날짜로 변경하세요.':'오늘(한국 기준)부터 적용 가능하며 과거 날짜는 차단됩니다.'})}${field('적용 종료일', input('to', r.to, 'date'))}${field('우선순위 (큰 값 우선)', input('priority', r.priority, 'number'))}${field('상태', select('active', String(r.active !== false), { true: '사용', false: '중지' }))}</div>`,
       foot: '<button class="btn btn-ghost" data-close>취소</button><button class="btn btn-primary" id="st-save-rate">단가 저장</button>',
       onMount(el, close) {
         if(r.sourceOrderId){
-          el.querySelector('#st-from').min=koreaDay();
           el.querySelector('.form-grid').insertAdjacentHTML('beforeend',field('단가화 사유 · 소급 불가 (한국 기준 오늘부터, 원 운송일 이후)',input('approval-reason','')));
         }
+        const start=el.querySelector('#st-from'),promoted=!!r.sourceOrderId;
+        const earliest=()=>{
+          const today=koreaDay();
+          return promoted&&r.sourceDate>=today&&/^20\d\d-\d\d-\d\d$/.test(r.sourceDate)&&Number.isFinite(Date.parse(r.sourceDate))
+            ?new Date(Date.parse(r.sourceDate)+86400000).toISOString().slice(0,10):today;
+        };
+        const required=['side','kind','basis','name','price','vatPercent','active'];
+        if(!existing||promoted||r.from)required.push('from');
+        if(promoted)required.push('approval-reason');
+        for(const key of required){
+          const input=el.querySelector('#st-'+key),label=input.closest('.field').querySelector('label');
+          input.required=true;label.htmlFor=input.id;label.insertAdjacentHTML('beforeend',' <span class="req">*</span>');
+        }
+        const warning=document.createElement('div');
+        warning.setAttribute('role','alert');warning.className='req';start.after(warning);
+        function checkStart(){
+          const unchanged=existing&&!promoted&&start.value===(existing.from||'')&&!start.validity.badInput;
+          start.min=unchanged?'':earliest();
+          const invalid=!unchanged&&(!start.value||start.value<start.min);
+          warning.textContent=invalid?'소급 적용 불가 · '+start.min+'부터 적용할 수 있습니다.':'';
+          start.setCustomValidity(warning.textContent);
+          return !invalid;
+        }
+        if(!existing&&!start.value)start.value=earliest();
+        checkStart();start.addEventListener('input',checkStart);start.addEventListener('change',checkStart);
         el.querySelector('#st-save-rate').onclick = run(async () => {
+        if(!checkStart()){start.reportValidity();return;}
+        for(const key of required){
+          const input=el.querySelector('#st-'+key);
+          if(!input.value.trim()||!input.checkValidity()){input.focus();input.reportValidity();throw Error('필수 항목을 확인하세요.');}
+        }
         const fields = ['side', 'kind', 'name', 'basis', 'price', 'vatPercent', ...RATE_FIELDS, 'minKm', 'maxKm', 'from', 'to', 'priority'];
         const rate = validateRate(Object.fromEntries(fields.map((key) => [key, el.querySelector(`#st-${key}`).value.trim()])));
         if (proposal && (rate.kind !== 'base' || rate.basis !== 'trip' || !RATE_FIELDS.some(k=>rate[k]))) throw Error('기타 최종금액 기준화는 조건이 있는 건당 기본요금으로 등록하세요.');

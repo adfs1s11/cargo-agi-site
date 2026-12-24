@@ -35,11 +35,14 @@ export function renderWorkMenu(view) {
     const allowed=new Set(selected.flatMap(g=>g.items.map(i=>i.id)));
     view.querySelectorAll('[data-dept]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.dept===area)));
     const current=parseHash();
-    const sections = selected.map(group => {
+    // Split groups by relevance while preserving the original task order within a rank.
+    const key=searchable(q);
+    const rank=item=>{const label=searchable(item.label);return label===key?0:label.startsWith(key)?1:2;};
+    const sections = (key?[0,1,2]:[1]).flatMap(level=>selected.map(group => {
       const blocks = group.tasks.map(task => {
         const oldNames={'drivers':'기사 관리·평가','evaluation':'기사 관리·평가','fleet':'가용 차량·스케줄','schedule':'가용 차량·스케줄','customer-share':'고객 안내·도착 권역','destination-regions':'고객 안내·도착 권역','vehicle-safety':'차량 점검·안전계획서','safety':'차량 점검·안전계획서'};
         const items = task.items.filter(item =>
-          matchMany(searchable([group.group,task.label,item.label,item.description,item.keywords,oldNames[item.id]].join(' ')), q));
+          rank(item)===level&&matchMany(searchable([group.group,task.label,item.label,item.description,item.keywords,oldNames[item.id]].join(' ')), q));
         count += items.length;
         if (!items.length) return '';
         const title = `<h4>${esc(task.label)}</h4>`;
@@ -48,12 +51,12 @@ export function renderWorkMenu(view) {
         ).join('')}</div>`;
       }).join('');
       return blocks ? `<section class="wm-dept" data-area="${esc(group.workspace)}"><h3>${esc(group.group)}</h3>${blocks}</section>` : '';
-    });
+    }));
     view.querySelector('[data-wm-groups]').innerHTML = sections.join('');
     const matches = shortcuts.filter(([id,label,,extra]) =>
       allowed.has(id) && (!extra || allowed.has(extra)) && matchMany(searchable(label), q));
     quick.hidden = !matches.length;
-    if (q || !input.value) quick.open = Boolean(q && matches.length);
+    quick.open=Boolean(q&&matches.length&&!count);
     quick.querySelector('div').innerHTML = matches.map(([id,label,query]) => {
       const params = new URLSearchParams(query);
       if (validDate(day) && ['board','formation'].includes(id)) params.set('date',day);

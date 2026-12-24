@@ -95,10 +95,28 @@ export function allocateTurn(booked, order, policy) {
 }
 export function availabilityRows(drivers, date, equipment = [], dispatch = [], assignments = []) {
   const orders=effectiveOrders(date,dispatch,assignments);
-  return drivers.map(driver=>{
+  // Use row positions so two records with the same name or ID retain the old matching rules.
+  const byId=new Map(),byName=new Map(),buckets=drivers.map(()=>[]);
+  function index(map,key,i){
+    if(!map.has(key))map.set(key,new Set());
+    map.get(key).add(i);
+  }
+  drivers.forEach((driver,i)=>{
+    index(byId,driver.id,i);
+    for(const name of [driver.name,...(driver.aliases||[])])index(byName,norm(name),i);
+  });
+  for(const order of orders){
+    if(order.assignmentConflict){
+      for(const id of new Set(order.conflictingDriverIds))
+        for(const i of byId.get(id)||[])buckets[i].push(order);
+    }else{
+      const owners=order.driverId?byId.get(order.driverId):order.driver&&byName.get(norm(order.driver));
+      for(const i of owners||[])buckets[i].push(order);
+    }
+  }
+  return drivers.map((driver,i)=>{
     const result=availabilityOn(driver,date,equipment), eq=equipmentFor(driver,equipment), policy=loadPolicy(driver,equipment);
-    const names=[driver.name,...(driver.aliases || [])].map(norm);
-    const booked=orders.filter(r=>r.assignmentConflict?r.conflictingDriverIds.includes(driver.id):r.driverId ? r.driverId===driver.id : !!r.driver && names.includes(norm(r.driver)));
+    const booked=buckets[i];
     const load=rotationLoad(booked,policy.capacity), remainingTurns=Math.max(0,policy.maxTurns-load.usedTurns);
     const review=booked.some(r=>r.assignmentConflict)||load.unknown>0 || load.invalidCount>0 || load.unreviewedMixedOrigin || !policy.capacity;
     const over=load.overloaded || load.usedTurns>policy.maxTurns;

@@ -1,3 +1,4 @@
+import {createSummaryPreview,showQueryProgress} from '../core/query-progress.js';
 import {tripPanel} from './desk-activity.js';
 export {tripPanel};
 import {showDayWork,mayReadDayWork} from './day-work.js';
@@ -10,7 +11,7 @@ import {indexDispatchDrivers,assignedDriver,carrierAssigned,createDispatchLedger
 import {needsAttention} from '../core/dispatch-changes.js';
 import {workspaceAction,workspaceRpc,workspaceProfile,workspaceSession} from '../core/supabase-session.js';
 import {canOpenPage} from '../core/workspace-access.js';
-import {readServerPeriod,ensureWorkspaceStores,hasPendingSupabase} from '../core/supabase-cloud.js';
+import {displayedWorkspaceBasis,readServerPeriod,ensureWorkspaceStores,hasPendingSupabase} from '../core/supabase-cloud.js';
 import {resolveDashboardLedger} from '../core/dashboard-ledger.js';
 import {koreaTime,sheetDayText,watchDispatchClock} from '../core/workspace-freshness.js';
 import {state,operatingWorkdate,seoulWorkday} from '../core/data.js';
@@ -81,13 +82,15 @@ function card(title,value,detail,url){
  return '<a class="desk-kpi" href="'+esc(url)+'"><span>'+esc(title)+'</span><strong>'+esc(value)+'</strong><small>'+esc(detail)+'</small></a>';
 }
 
+const deskPreview=createSummaryPreview();
 export async function renderDispatchDesk(view,attachSheets){
  const params=new URLSearchParams(location.hash.split('?')[1]),requested=params.get('date'),today=seoulWorkday();
  const date=validDate(requested)?requested:params.get('follow')==='today'?today:operatingWorkdate();
  const followsToday=!validDate(requested)&&date===today;
  const board=(params={})=>href('board',{...(followsToday?{follow:'today'}:{date}),...params});
  const role=workspaceProfile()?.role,nonce=workspaceSession()?.nonce,token=Symbol();view.deskToken=token;
- const alive=()=>view.isConnected&&view.deskToken===token&&workspaceSession()?.nonce===nonce;
+ const {id,accessRevision}=workspaceProfile()||{};
+ const alive=()=>view.isConnected&&view.deskToken===token&&workspaceSession()?.nonce===nonce&&workspaceProfile()?.id===id&&workspaceProfile()?.role===role&&workspaceProfile()?.accessRevision===accessRevision;
  const go=d=>{if(validDate(d))location.hash=dayLink(d);};
  view.innerHTML='<div class="dispatch-desk"><section class="desk-head"><nav class="desk-dates" aria-label="운송일">'+link(dayLink(addDays(date,-1)),'← 전날')+'<label>운송일 <input type="date" data-day value="'+esc(date)+'"></label>'+link(dayLink(addDays(date,1)),'다음날 →')+link(href('dashboard',{follow:'today'}),'오늘')+'<label>자료 있는 날 <select data-days><option>최근 14일</option></select></label><button class="btn" data-refresh>다시 조회</button><small data-clock role="status">조회 중…</small></nav><nav class="desk-actions">'+link(board(),'배차판 열기')+link(href('formation',{date,tab:'packing'}),'배차 편성 · 묶음')+link(href('fleet',{date}),'가용 차량 · 기사')+'<button class="btn" id="dashboard-source-refresh">구글시트 즉시 대조</button></nav><nav class="desk-depts" aria-label="다른 부서 현황"></nav></section><div data-body role="region" aria-label="수입차 배차 현황"><p role="status">선택일 배차와 최근 추이를 확인하고 있습니다.</p></div><section class="desk-panel"><h3>구글시트 자동 연동</h3><p data-sync>금일·익일 갱신 기록 확인 중…</p><details id="dashboard-sources"><summary>갱신 기록 · 연결 설정</summary></details></section></div>';
  if(['admin','dispatch'].includes(role))tripPanel(view.querySelector('.desk-head'),date,alive);
@@ -144,6 +147,8 @@ export async function renderDispatchDesk(view,attachSheets){
 
 
  const host=view.querySelector('[data-body]');
+ const preview=deskPreview({session:nonce,profile:workspaceProfile(),date,basis:displayedWorkspaceBasis()});
+ const tracker=showQueryProgress(preview.mount(host),'선택일 배차와 최근 추이를 확인하고 있습니다.');
  const referenceData=Promise.all([
    loadDispatchReview(date,date).catch(()=>null),
    loadRegionMappings().then(()=>true,()=>false),
@@ -153,7 +158,7 @@ export async function renderDispatchDesk(view,attachSheets){
  try{
   const {d,raw,m}=await retryWorkspaceRead(async()=>{
    const [period,response]=await Promise.all([readServerPeriod(date,date,stage=>{
-    if(alive())host.textContent=stage.retry?'일부 자료를 다시 불러오는 중 · '+(stage.message||'조회 지연'):date+' 배차 '+nf(stage.loaded)+'행 확인 · 서버 집계 대조 중…';
+    if(alive())tracker.stage(stage.retry?'일부 자료를 다시 불러오는 중 · '+(stage.message||'조회 지연'):date+' 배차 '+nf(stage.loaded)+'행 확인 · 서버 집계 대조 중…');
    },['dispatch']),latestSummary||workspaceAction('dashboard.summary',{date,view:'full'})]);
    if(!alive())throw Error('다른 화면으로 이동했습니다.');
    const d=response;
@@ -162,8 +167,9 @@ export async function renderDispatchDesk(view,attachSheets){
    requireSameRevision(d.revision,period.revision);
    const m=resolveDashboardLedger(raw,{assignments:state.assignments,drivers:state.drivers},d,{date,revision:period.revision});
    return {d,raw,m};
-  },msg=>{if(alive())host.textContent=msg;});
+  },msg=>{if(alive())tracker.stage(msg);});
   if(!alive())return;
+  tracker.stop();preview.remember(d.revision,m);
   host.innerHTML=panel('선택일 배차', '<p>유효 운송 '+nf(m.units)+'대 · 배정 '+nf(m.assignedUnits)+'대</p>'+link(board(),'일자별 배차 열기')+'<p role="status">권역·기사 구분 확인 중…</p>');
   const [review,mapped,classesReady]=await referenceData;
   if(!alive())return;
@@ -267,10 +273,11 @@ export async function renderDispatchDesk(view,attachSheets){
   host.querySelector('[data-safety]').innerHTML=allowed('safety')?link('#/safety',safetyText):esc(safetyText);
  }catch(error){
   if(!alive())return;
+  preview.clear();
   const summary=latestSummary?.date===date&&latestSummary.summary;
   host.innerHTML='<section class="desk-panel" role="alert"><h3>선택일 배차 상세를 확인하고 있습니다</h3><p>'+esc(error.message||'서버 연결 확인 필요')+'</p>'+
    (summary?'<p>서버 집계 · 유효 '+nf(summary.units)+'대 / 배정 '+nf(summary.assignedUnits)+'대</p>':'')+
    link(board(),'같은 날 배차판 열기')+'</section>';
   view.querySelector('[data-clock]').textContent='상세 조회 실패 · 다시 조회 가능';
- }finally{if(alive())refreshButton.disabled=false;}
+ }finally{tracker.stop();if(alive())refreshButton.disabled=false;}
 }
