@@ -1,8 +1,9 @@
-import {createDispatchLedger} from './dispatch-metrics.js';
+import {createDispatchLedger,teslaDispatchView} from './dispatch-metrics.js';
 
 // Full records stay on the server. Use canonical IDs to select already-authorized local rows.
 export function resolveDashboardLedger(rows,options,response,{date,revision}){
  if(response?.date!==date||response.revision!==revision||response.ledger?.version!==1)throw Error('대시보드와 원장의 기준이 다릅니다. 최신 자료를 다시 확인하세요.');
+ rows=teslaDispatchView(rows,options.assignments).rows;
  const local=createDispatchLedger(rows,options),selected={};
  const groupOrder=new Map([...local.groups.values()].map((group,index)=>[group,index]));
  for(const name of ['counted','assigned','pending','excluded']){

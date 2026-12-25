@@ -12,7 +12,7 @@ import {summarizeDispatchChanges} from '../../core/dispatch-changes.js';
 import {changeBadges,dashboardChangeLinks} from '../dispatch-change-view.js';
 import {koreaTime,showRevisionTime,showStartupSheets} from '../../core/workspace-freshness.js';
 import {showQueryProgress} from '../../core/query-progress.js';
-import {createDispatchLedger,carrierAssigned} from '../../core/dispatch-metrics.js';
+import {carrierAssigned} from '../../core/dispatch-metrics.js';
 import {boardBrand as transportBrand} from '../../core/board-brand.js';
 import { icon, nf, num, dateLabel, addDays, todayStr, round, esc, regionOf, shortDate, confirmBox, toast } from '../../core/utils.js';
 import { state, hasDriver, isCounted, plannedOverlay, clearDemoData, saveSettings, setWorkdate } from '../../core/data.js';
@@ -204,8 +204,8 @@ export default async function renderDashboard(view,{refreshSummary=false}={}) {
 
   const recentDays = Array.from({ length: 14 }, (_, i) => addDays(date, i - 13));
   const trend = canonical?canonical.trend.map(r=>({label:shortDate(r.date),value:r.date===date?orders:r.units,dim:r.date!==date})):recentDays.map((d) => {
-    const rs = state.dispatch.filter((r) => r.date === d && isCounted(r));
-    return { label: shortDate(d), value:createDispatchLedger(rs,{assignments:state.assignments,drivers:state.drivers}).summary.units, dim:d!==date };
+    const rs = periodView(state,d,d).ledger.summary;
+    return { label: shortDate(d), value:rs.units, dim:d!==date };
   });
   const maxTrend = Math.max(0, ...trend.map((t) => t.value));
 
@@ -345,7 +345,7 @@ ${regionLoadError?`<p class="badge amber">${esc(regionLoadError)} · 권역 집�
 <details class="card card-pad section" id="dashboard-sources"><summary>집계 기준과 원본 기록</summary>
       <p class="small muted layout-margin-top-10px-df9281">선택한 날짜의 배차·브랜드·기사 현황을 표시합니다. 배차 추이는 선택한 날짜까지 최근 14일입니다.</p>
       <p class="small muted layout-margin-top-6px-301647">운송일 ${esc(date)} · 해당 일자 배차에 남은 최근 구글시트 대조·가져오기 기록 ${esc(koreaTime(sourceChecked,'없음'))} (한국시간)</p>
-${dayOnly?`<p class="small muted" role="status">빠른 조회 · 선택일 ${data.dispatch.length.toLocaleString()}건 · 최근 14일 집계 · ${( (performance.now()-started)/1000).toFixed(1)}초. 다른 날짜는 날짜 선택으로 조회하세요.</p>`:''}
+${dayOnly?`<p class="small muted" role="status">빠른 조회 · 선택일 ${rows.length.toLocaleString()}건 · 최근 14일 집계 · ${( (performance.now()-started)/1000).toFixed(1)}초. 다른 날짜는 날짜 선택으로 조회하세요.</p>`:''}
       <p class="small muted layout-padding-12px-18px-0-bc6eab">각 칸은 전체 운송 대수와 배정·미배차 대수입니다. 서울·경기·인천 → 수도권 / 부산·대구·울산·경상 → 경상 / 대전·세종·천안·충청 → 충청 / 전주·광주광역시·전라 → 호남. 강원·제주는 별도 표시합니다. 저장된 도착지·권역 전환표가 우선 적용됩니다. 광주·고성 등 시·도 구분이 없거나 여러 권역이 섞인 도착지는 확인 후 전환표에서 지정하세요.</p>
       <p class="small muted layout-padding-12px-18px-32c363">MBK: 메르세데스벤츠코리아 · TESLA: 삼성SDS · GS: 차종에 따라 VOLVO/POLSTAR/BYD. KGM·GM은 해당 거래처명이 명시된 건만 분류합니다. 브랜드·차종에 지커 또는 ZEEKR가 명시된 건과 PH선광의 7X는 지커로 분류합니다. 확인되지 않은 차종은 기타로 집계합니다. 취소·미출고·지원 제외.</p>
 </details>

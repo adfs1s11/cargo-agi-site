@@ -1,4 +1,4 @@
-import {createDispatchLedger} from './dispatch-metrics.js';
+import {createDispatchLedger,teslaDispatchView} from './dispatch-metrics.js';
 import {normalizePlate,norm} from './utils.js';
 export const OPERATING_STAGES={pending:{label:'미배차',tone:'pending'},assigned:{label:'배차 완료',tone:'assigned'},held:{label:'자료 확인',tone:'held'},excluded:{label:'운송 제외',tone:'excluded'}};
 export function operatingStage(record,closing){
@@ -13,9 +13,10 @@ export function createPeriodViews(){
  return function get(data,from='',to='9999-12-31'){
   const next=[data.dispatch,data.assignments,data.drivers];if(next.some((v,i)=>v!==refs[i])){refs=next;byDate=new Map();order=new Map();cache.clear();for(const [index,row] of (data.dispatch||[]).entries()){order.set(row,index);const day=row.date||'';if(!byDate.has(day))byDate.set(day,[]);byDate.get(day).push(row);}}
   const key=JSON.stringify([from,to]);if(cache.has(key)){const hit=cache.get(key);cache.delete(key);cache.set(key,hit);return hit;}
-  const rows=[...byDate].filter(([date])=>(!from||date>=from)&&(!to||date<=to)).flatMap(([,rows])=>rows).sort((a,b)=>order.get(a)-order.get(b));
+  const sourceRows=[...byDate].filter(([date])=>(!from||date>=from)&&(!to||date<=to)).flatMap(([,rows])=>rows).sort((a,b)=>order.get(a)-order.get(b));
   const assignments=(data.assignments||[]).filter(p=>(!from||p.date>=from)&&(!to||p.date<=to));
-  const value={rows,assignments,ledger:createDispatchLedger(rows,{assignments,drivers:data.drivers||[]})};cache.set(key,value);if(cache.size>32)cache.delete(cache.keys().next().value);return value;
+  const {rows,simpleDuplicates}=teslaDispatchView(sourceRows,assignments);
+  const value={rows,simpleDuplicates,assignments,ledger:createDispatchLedger(rows,{assignments,drivers:data.drivers||[]})};cache.set(key,value);if(cache.size>32)cache.delete(cache.keys().next().value);return value;
  };
 }
 export const periodView=createPeriodViews();

@@ -1,3 +1,4 @@
+import {teslaDispatchView} from '../core/dispatch-metrics.js';
 import {matchMany} from '../core/multi-search.js';
 import {mountTripGroups} from './board-trip-groups.js';
 import {loadRegionMappings} from '../core/destination-regions-store.js';
@@ -115,7 +116,8 @@ export default async function renderBoardViews(view,ctx={}){
     refresh.disabled=true;panel.innerHTML='<p role="status">선택일의 배차 원장을 확인하고 있습니다…</p>';
     try{
       const basis=displayedWorkspaceBasis(),live=supabaseMode();
-      const rows=live?await readBoardSource('선택일 배차 원장',()=>dashboardDay(date,count=>{panel.textContent='배차 원장 '+nf(count)+'건 확인 중…';}),panel):state.dispatch.filter(r=>r.date===date);
+      const sourceRows=live?await readBoardSource('선택일 배차 원장',()=>dashboardDay(date,count=>{panel.textContent='배차 원장 '+nf(count)+'건 확인 중…';}),panel):state.dispatch.filter(r=>r.date===date);
+      const {rows}=teslaDispatchView(sourceRows,state.assignments);
       if(!view.isConnected)return;
       if(mode==='groups'){
         panel.textContent='기사·장비 구분과 도착 권역을 확인하고 있습니다…';

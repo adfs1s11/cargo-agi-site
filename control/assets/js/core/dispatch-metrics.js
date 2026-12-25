@@ -61,6 +61,30 @@ export function indexDispatchDrivers(drivers,equipment){
   return candidates.length===1?candidates[0]:null;
  };
 }
+// Read-only projection. Keep the source ledger intact for audit and settlement.
+export function teslaDispatchView(rows,assignments=[]){
+ const planned=new Set(),confirmed=new Set(),groups=new Map(),simpleDuplicates=new Map();
+ for(const plan of assignments)if(!['cancelled','deleted'].includes(plan.status))
+  for(const id of plan.orderIds||[]){planned.add(id);if(plan.status==='confirmed')confirmed.add(id);}
+ for(const r of rows){
+  if(!r.id||!validDate(r.date)||dispatchUnits(r)!==1||!['normal','pending','assigned','transit','completed','departed','delivered'].includes(dispatchStatus(r)))continue;
+  if(!/^(LRW|5YJ|7SA|XP7|7G2)/i.test(String(r.vin||'').trim())&&!/테슬라|tesla|삼성\s*sds|samsung\s*sds|(?:model|모델)\s*[3ysx]/i.test([r.brand,r.customer,r.model].join(' ')))continue;
+  const key=transportKey(r);
+  if(!key||r.archivedAt||r.duplicateOf)continue;
+  if(!groups.has(key))groups.set(key,[]);
+  groups.get(key).push(r);
+ }
+ for(const group of groups.values()){
+  if(group.length<2)continue;
+  const blank=group.filter(r=>!String(r.driver||'').trim()&&!r.driverId&&!planned.has(r.id)&&
+   ['normal','pending'].includes(dispatchStatus(r))&&
+   !['vehicleNo','driverPhone','confirmedPlanId','publishedAt','driverPublishedAt','departedAt','completedAt','deliveredAt','closedAt','settledAt','manualAssignmentClearedAt','manualPositionAt','positionManualAt'].some(k=>r[k]));
+  const keep=group.find(r=>assignedDriver(r)||carrierAssigned(r)||r.driverId||confirmed.has(r.id))||
+   (blank.length===group.length?blank.slice().sort((a,b)=>String(a.createdAt||a.importedAt||'').localeCompare(String(b.createdAt||b.importedAt||''))||String(a.id).localeCompare(String(b.id)))[0]:null);
+  if(keep)for(const r of blank)if(r.id!==keep.id)simpleDuplicates.set(r.id,{duplicateOf:keep.id,reason:'단순 중복 등록'});
+ }
+ return {rows:simpleDuplicates.size?rows.filter(r=>!simpleDuplicates.has(r.id)):rows,simpleDuplicates};
+}
 export function createDispatchLedger(rows,{assignments=[],drivers=[]}={}){
  const masters=new Map(drivers.map(d=>[d.id,d])),plans=new Map(),byId=new Map(),groups=new Map();
  for(const p of assignments)if(p.status==='confirmed')for(const id of p.orderIds||[]){const list=plans.get(id)||[];list.push(p);plans.set(id,list);}
