@@ -6,7 +6,7 @@ import {esc,nf,addDays,normalizePlate,openModal,dateLabel} from '../core/utils.j
 import {REGIONS,destinationRegion} from '../core/destination-regions.js';
 import {loadRegionMappings} from '../core/destination-regions-store.js';
 import {boardBrand as transportBrand,boardBrands} from '../core/board-brand.js';
-import {pendingReview,loadDispatchReview} from '../core/dispatch-review.js';
+import {pendingReview,loadDispatchReview,separatedOrder} from '../core/dispatch-review.js';
 import {indexDispatchDrivers,assignedDriver,carrierAssigned,createDispatchLedger,dispatchOrigin} from '../core/dispatch-metrics.js';
 import {needsAttention} from '../core/dispatch-changes.js';
 import {workspaceAction,workspaceRpc,workspaceProfile,workspaceSession} from '../core/supabase-session.js';
@@ -27,9 +27,30 @@ const link=(url,label)=>'<a href="'+esc(url)+'">'+esc(String(label))+'</a>';
 const panel=(title,body)=>'<section class="desk-panel"><h3>'+esc(title)+'</h3>'+body+'</section>';
 const validDate=d=>/^20\d\d-\d\d-\d\d$/.test(d)&&Number.isFinite(Date.parse(d))&&new Date(d).toISOString().slice(0,10)===d;
 const dayLink=d=>href('dashboard',{date:d});
+// Preserve the server's confirmed-plan overlay. The board counts a transport
+// group as long as at least one of its original rows remains in scope.
+export function deskScope(raw,ledger,summary,review){
+ if(!review)throw Error('원본 대조 결과를 불러오지 못했습니다. 다시 조회하세요.');
+ const rows=raw.filter(row=>!separatedOrder(row,review));
+ const removed=raw.length-rows.length;
+ if(!removed)return {rows,metrics:summary,removed};
+ const groups=new Set(rows.map(row=>ledger.byId.get(row.id)?.group).filter(Boolean));
+ const keep=row=>groups.has(ledger.byId.get(row.id)?.group);
+ const counted=summary.counted.filter(keep),assigned=summary.assigned.filter(keep),pending=summary.pending.filter(keep);
+ const totals=ledger.summaryFor(rows);
+ return {rows,removed,metrics:{...summary,...totals,counted,assigned,pending,
+   units:units(counted),assignedUnits:units(assigned),pendingUnits:units(pending)}};
+}
+
+export function deskTrend(trend,date,summary,reviews){
+ return trend.map(point=>point.date===date?{...point,units:summary.units}:
+   Object.keys(reviews[point.date]?.separate||{}).length?{...point,units:null}:point);
+}
+
 export function trendChart(rows,date){
  const peak=Math.max(1,...rows.map(r=>Number(r.units)));
  return '<nav class="desk-trend" aria-label="날짜별 운송 대수">'+rows.map(r=>{
+  if(r.units===null)return '<a data-link href="'+esc(dayLink(r.date))+'" title="'+esc(r.date)+' · 원본 대조 제외분이 있어 선택일 조회 필요"><span>확인</span><span>'+esc(r.date.slice(-2))+'</span></a>';
   const height=82*r.units/peak,label=r.date+' · '+nf(r.units)+'대';
   return '<a data-link href="'+esc(dayLink(r.date))+'" aria-label="'+esc(label)+'" title="'+esc(label)+'"'+(r.date===date?' aria-current="date"':'')+'><svg viewBox="0 0 24 105" aria-hidden="true"><rect class="'+(r.date===date?'desk-selected':'desk-bar')+'" x="3" y="'+(96-height)+'" width="18" height="'+Math.max(1,height)+'"/></svg><span>'+esc(r.date.slice(-2))+'</span></a>';
  }).join('')+'</nav>';
@@ -150,13 +171,13 @@ export async function renderDispatchDesk(view,attachSheets){
  const preview=deskPreview({session:nonce,profile:workspaceProfile(),date,basis:displayedWorkspaceBasis()});
  const tracker=showQueryProgress(preview.mount(host),'선택일 배차와 최근 추이를 확인하고 있습니다.');
  const referenceData=Promise.all([
-   loadDispatchReview(date,date).catch(()=>null),
+   loadDispatchReview(addDays(date,-13),date).catch(()=>null),
    loadRegionMappings().then(()=>true,()=>false),
    refreshFleetClasses().then(()=>true,()=>false)
  ]);
  let latestSummary;
  try{
-  const {d,raw,m}=await retryWorkspaceRead(async()=>{
+  const {d,raw,m:original}=await retryWorkspaceRead(async()=>{
    const [period,response]=await Promise.all([readServerPeriod(date,date,stage=>{
     if(alive())tracker.stage(stage.retry?'일부 자료를 다시 불러오는 중 · '+(stage.message||'조회 지연'):date+' 배차 '+nf(stage.loaded)+'행 확인 · 서버 집계 대조 중…');
    },['dispatch']),latestSummary||workspaceAction('dashboard.summary',{date,view:'full'})]);
@@ -169,10 +190,12 @@ export async function renderDispatchDesk(view,attachSheets){
    return {d,raw,m};
   },msg=>{if(alive())tracker.stage(msg);});
   if(!alive())return;
-  tracker.stop();preview.remember(d.revision,m);
-  host.innerHTML=panel('선택일 배차', '<p>유효 운송 '+nf(m.units)+'대 · 배정 '+nf(m.assignedUnits)+'대</p>'+link(board(),'일자별 배차 열기')+'<p role="status">권역·기사 구분 확인 중…</p>');
+  tracker.stage('배차판 원본 대조 제외분 확인 중…');
   const [review,mapped,classesReady]=await referenceData;
   if(!alive())return;
+  const ledger=createDispatchLedger(raw,{assignments:state.assignments,drivers:state.drivers});
+  const {metrics:m,rows:scope,removed}=deskScope(raw,ledger,original,review);
+  tracker.stop();preview.remember(d.revision,m);
   const selector=view.querySelector('[data-days]');selector.innerHTML='<option value="">최근 14일</option>'+d.trend.filter(x=>x.rawRecords||x.units).slice().reverse().map(x=>'<option value="'+esc(x.date)+'">'+esc(x.date)+'</option>').join('');
   view.querySelector('[data-clock]').textContent='조회 '+koreaTime(new Date().toISOString());
   const assigned=new Set(m.assigned.map(r=>r.id));
@@ -186,12 +209,11 @@ export async function renderDispatchDesk(view,attachSheets){
    if(!assignedDriver(r)||carrierAssigned(r))continue;
    const key=r.driverId||r.driver,driver=staff.get(key)||{name:r.driver,n:0};driver.n+=n;staff.set(key,driver);
   }
-  const ledger=createDispatchLedger(raw,{assignments:state.assignments,drivers:state.drivers});
-  const attention=raw.filter(r=>needsAttention(r,ledger.byId.get(r.id))).length;
+  const attention=scope.filter(r=>needsAttention(r,ledger.byId.get(r.id))).length;
   const rate=m.units?Math.round(100*m.assignedUnits/m.units)+'%':'—';
   const number=(v,u)=>v==null?'확인 필요':nf(v)+u;
   const queue=(label,url,n)=>'<li>'+link(url,label+(n==null?'':' · '+n))+'</li>';
-  host.innerHTML='<div class="desk-kpis">'+[
+  host.innerHTML=(removed?'<p class="small">'+link(board({assign:'sourceMissing'}),'원본 대조 제외 '+nf(removed)+'행')+' · 배차판과 동일하게 유효 운송과 배차율에서 제외했습니다.</p>':'')+'<div class="desk-kpis">'+[
    card('유효 운송 · 배차율',nf(m.units)+'대 · '+rate,'배정 '+nf(m.assignedUnits)+'대 · 제외 '+nf(m.excludedRecords)+'행',board({assign:'effective'})),
    card('기사 섭외 필요',number(other==null?null:m.pendingUnits-other,'대'),'원본 대조 후 섭외할 운송',board({assign:'unassigned'})),
    card('업체 의뢰',number(company,'대'),'의뢰 확정 · 실기사 대기',board({assign:'carrier'})),
@@ -199,7 +221,7 @@ export async function renderDispatchDesk(view,attachSheets){
    card('투입 기사 · 가용 차량',nf(staff.size)+'명','가용·대기 차량 조회',href('fleet',{date})),
    '<button type="button" class="desk-kpi" data-vin-status disabled><span>기사 앱 차량 미확인</span><strong>조회 중</strong><small>실기사 배정 건의 VIN 확인 기록</small></button>',
    card('변경·취소·중복 검토',nf(attention)+'행','여러 사유가 겹친 행은 한 번 집계',board({assign:'attention'}))
-  ].join('')+'</div><div class="desk-core">'+panel('브랜드 × 도착 권역','<div class="desk-switch"><button data-focus="0" aria-pressed="true">전체</button><button data-focus="1" aria-pressed="false">미확정만 강조</button></div><div data-matrix></div>')+'<div>'+panel('출발 거점별 배정 현황',siteList(siteCounts(m,review,dispatchOrigin),date,true))+panel('지금 처리할 배차 예외','<ol>'+queue('업체 의뢰 · 실기사 대기',board({assign:'carrier'}),company+'대')+queue('별도 확인',board({assign:'followup'}),number(other,'대'))+queue('변경·취소·중복 검토',board({assign:'attention'}),attention+'행')+queue('고객 안내 · 전시장 공유','#/customer-share')+'</ol>')+'</div></div><div class="desk-bottom">'+panel('최근 14일 배차 추이',trendChart(d.trend,date))+panel('기사별 배정 · 안전 확인','<p>고정 장비 용차A '+number(classesReady?ab.A.size:null,'대')+' · 용차B '+number(classesReady?ab.B.size:null,'대')+'</p><ul>'+[...staff.values()].sort((a,b)=>b.n-a.n).slice(0,3).map(v=>'<li class="desk-count-row"><span>'+esc(v.name)+'</span><b>'+v.n+'대</b></li>').join('')+'</ul><p data-safety></p>')+'</div>';
+  ].join('')+'</div><div class="desk-core">'+panel('브랜드 × 도착 권역','<div class="desk-switch"><button data-focus="0" aria-pressed="true">전체</button><button data-focus="1" aria-pressed="false">미확정만 강조</button></div><div data-matrix></div>')+'<div>'+panel('출발 거점별 배정 현황',siteList(siteCounts(m,review,dispatchOrigin),date,true))+panel('지금 처리할 배차 예외','<ol>'+queue('업체 의뢰 · 실기사 대기',board({assign:'carrier'}),company+'대')+queue('별도 확인',board({assign:'followup'}),number(other,'대'))+queue('변경·취소·중복 검토',board({assign:'attention'}),attention+'행')+queue('고객 안내 · 전시장 공유','#/customer-share')+'</ol>')+'</div></div><div class="desk-bottom">'+panel('최근 14일 배차 추이',trendChart(deskTrend(d.trend,date,m,review),date))+panel('기사별 배정 · 안전 확인','<p>고정 장비 용차A '+number(classesReady?ab.A.size:null,'대')+' · 용차B '+number(classesReady?ab.B.size:null,'대')+'</p><ul>'+[...staff.values()].sort((a,b)=>b.n-a.n).slice(0,3).map(v=>'<li class="desk-count-row"><span>'+esc(v.name)+'</span><b>'+v.n+'대</b></li>').join('')+'</ul><p data-safety></p>')+'</div>';
   const sitePanel=host.querySelector('.desk-core>div .desk-panel');
   const places=document.createElement('details');
   places.innerHTML='<summary>상품차량 위치별 배정 현황</summary><div role="status"></div>';
@@ -274,9 +296,7 @@ export async function renderDispatchDesk(view,attachSheets){
  }catch(error){
   if(!alive())return;
   preview.clear();
-  const summary=latestSummary?.date===date&&latestSummary.summary;
   host.innerHTML='<section class="desk-panel" role="alert"><h3>선택일 배차 상세를 확인하고 있습니다</h3><p>'+esc(error.message||'서버 연결 확인 필요')+'</p>'+
-   (summary?'<p>서버 집계 · 유효 '+nf(summary.units)+'대 / 배정 '+nf(summary.assignedUnits)+'대</p>':'')+
    link(board(),'같은 날 배차판 열기')+'</section>';
   view.querySelector('[data-clock]').textContent='상세 조회 실패 · 다시 조회 가능';
  }finally{tracker.stop();if(alive())refreshButton.disabled=false;}
