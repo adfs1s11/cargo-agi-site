@@ -1,0 +1,18 @@
+.mm-driver .carrier-panel,.mm-driver .carrier-dock,.mm-driver .carrier-turns{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.mm-driver .carrier-panel{margin:12px 0;font-size:14px;color:#163854}
+.mm-driver .carrier-progress,.mm-driver .carrier-turns{width:100%;font-weight:700}
+.mm-driver .carrier-panel button,.mm-driver .carrier-dock button,.mm-driver .carrier-choice button{width:auto;min-height:45px;padding:8px 10px;margin:0;font-size:15px;border-radius:10px;background:#16446a;color:white}
+.mm-driver .carrier-panel button[aria-pressed=false]{background:#edf3f9;color:#153958}
+.mm-driver .carrier-panel button[aria-pressed=true],.mm-driver .carrier-dock [data-next]{background:#006c60}
+.mm-driver .carrier-dock{position:sticky;bottom:0;background:white;z-index:5;box-shadow:0 -3px 14px #15395822;padding:8px 2px calc(8px + env(safe-area-inset-bottom));flex-wrap:nowrap}
+.mm-driver .carrier-dock button{flex:auto;padding:6px 3px;font-size:14px;word-break:keep-all}
+.mm-driver .carrier-dock button:disabled{opacity:.48}
+.mm-driver .run-card[hidden],.carrier-dock[hidden],.carrier-panel[hidden]{display:none!important}
+.mm-driver .carrier-choice,.mm-driver dialog.trip-checkpoint{max-height:85dvh;overflow:auto;overflow-wrap:anywhere}
+.mm-driver .carrier-choice{width:min(94vw,460px);padding:16px;border:0;border-radius:16px;color:#132e49;box-sizing:border-box}
+.carrier-choice::backdrop{background:#10253999}
+.mm-driver .carrier-choice fieldset{min-width:0;margin:14px 0;border:1px solid #b5cadd;border-radius:10px}
+.mm-driver .carrier-choice label{display:flex;align-items:center;gap:10px;min-height:54px;border-bottom:1px solid #dae4ed;padding:8px 0}
+.mm-driver .carrier-choice input[type=checkbox]{width:24px;height:24px;flex:none;accent-color:#006c60}
+.mm-driver .carrier-choice fieldset button:last-child{width:100%;background:#006c60;margin-top:10px}
+.mm-driver .run-sheet:has(.carrier-dock) .run-card{scroll-margin-bottom:90px}

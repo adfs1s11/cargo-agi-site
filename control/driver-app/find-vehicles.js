@@ -23,6 +23,7 @@ export function mountFinder(host,rows,esc){
  function filter(){
   let hits=0;
   result.innerHTML=rows.map((r,i)=>{
+   if(host.querySelector('[data-row="'+i+'"]')?.hidden)return '';
    const pos=String(r.position||'').trim();
    const text=[r.vin,r.model,r.origin,r.destination,pos,r.turn&&r.turn+'회전'].map(compact).join(' ');
    if((unknown&&pos)||!matchMany(text,input.value))return '';

@@ -1,3 +1,4 @@
+import {turn,remember,mountCarrier,tripTitle,unchanged} from './carrier.js';
 import {installFirstUse} from './first-use.js';
 import {installSearchInputs} from '../assets/js/core/multi-search.js';
 import {bindLoginInput} from './login-input.js';
@@ -13,10 +14,10 @@ import {renderGwangmyeong} from './gwangmyeong.js?v=20261211-gm-turns';
 import {renderPortWork} from './port-work.js?v=20261207-port-crew';
 import {watchWeek,weeklyFreight} from './weekly-freight.js?v=20261222-week';
 let selectedWeek;
-import {renderFreight,tripControls,eventChoice,saveEvent,eventPoint} from './transport.js?v=20261222-week';
+import {renderFreight,tripControls,eventChoice,saveEvent,eventPoint} from './transport.js?v=carrier1';
 import {renderRegistration} from './registration.js?v=20261203-touch';
 import {scanPortPhoto} from './port-work.js?v=20261211-gm-load';
-import {ordersView,displayOrders,paintMatches} from './route-card.js';
+import {ordersView,displayOrders,paintMatches} from './route-card.js?v=carrier1';
 import {loadTool} from './lazy-tool.js';
 import {renderReview} from './my-review.js';
 import {renderHub,attachReward} from './hub.js';
@@ -130,7 +131,11 @@ function shell(){deliveryAdvice?.stop();if(page==='orders'&&data?.features?.orde
  else if(page==='reports'){const generation=epoch;renderEquipmentReports(document.querySelector('#content'),{data,demo,onDirty:value=>{if(generation===epoch)dirty=value;}}).catch(error=>{if(generation===epoch)alert(error.message);});}
  else ({orders:renderOrders,safety:renderSafety,notices:renderNotices,photos:renderPhotos})[page]();
 }
-async function renderOrders(){const seq=++orderRequest,day=date;orders=[];const content=document.querySelector('#content'),generation=epoch;content.innerHTML=ordersView(esc(day));
+let tripBusy=false;
+const demoKey=(day,row)=>day+'|'+row.id;
+async function renderOrders(){const seq=++orderRequest,day=date;orders=[];const content=document.querySelector('#content'),generation=epoch;
+ const state=content.querySelector('.run-sheet')?.dataset.day===day?remember(content):{};
+ content.innerHTML=ordersView(esc(day));content.querySelector('.run-sheet').dataset.day=day;
  touchFields(content);
  document.querySelector('#query').onclick=run(async()=>{if(!document.querySelector('#day').value)return;date=document.querySelector('#day').value;void deliveryAdvice?.refresh();await renderOrders();});
  let yardAvailable=demo;
@@ -139,12 +144,18 @@ async function renderOrders(){const seq=++orderRequest,day=date;orders=[];const 
  const shoot=content.querySelector('#shoot'),photo=content.querySelector('#vin-photo');
  shoot.onclick=()=>{if(active())photo.click()};
  const resetScan=()=>{answer.replaceChildren();paintMatches(content,orders)};
- content.querySelector('#day').addEventListener('input',()=>{resetScan();content.querySelector('#find-vehicles').hidden=!active();content.querySelector('#order-list').hidden=!active();shoot.disabled=!active()||!orders.length;content.querySelector('#run-count').hidden=!active();content.querySelector('#gate-panel').inert=!active()});
+ content.querySelector('#day').addEventListener('input',()=>{resetScan();content.querySelectorAll('.carrier-dock,.carrier-panel').forEach(el=>el.hidden=!active());content.querySelector('#find-vehicles').hidden=!active();content.querySelector('#order-list').hidden=!active();shoot.disabled=!active()||!orders.length;content.querySelector('#run-count').hidden=!active();content.querySelector('#gate-panel').inert=!active()});
  input.oninput=resetScan;
  const candidate=vin=>{input.value=vin;content.querySelector('#manual').open=true;content.querySelector('#compare').click();answer.scrollIntoView({block:'center'})};
- document.querySelector('#compare').onclick=()=>{if(!active()){alert('운송일을 조회한 뒤 비교하세요.');return;}const result=compareVin(document.querySelector('#vin').value,orders);paintMatches(content,orders,result.matches);document.querySelector('#vin-result').innerHTML=`<div class="${result.status}">${esc(result.message)}${(result.matches||[]).map(r=>`<p>${esc(r.origin)} → ${esc(r.destination)} · ${esc(r.position||'위치 미입력')}</p>`).join('')}</div>`;bindVinConfirmation(answer,result,async row=>{if(!active()||normalizeVin(input.value)!==normalizeVin(row.vin))throw Error('운송일과 VIN을 다시 확인하세요.');if(demo)demoTrips.set(day,{...demoTrips.get(day),vinCheckedAt:new Date().toISOString()});else await api.rpc('mm_driver_yard',{p_day:day,p_order:row.id,p_scope:row.scope,p_vin:normalizeVin(row.vin)});if(active()){const index=orders.indexOf(row);await renderOrders();if(generation===epoch&&seq+1===orderRequest&&orders[index]?.id===row.id)content.querySelector('[data-row="'+index+'"]')?.scrollIntoView({block:'center'});}},yardAvailable);};
+ document.querySelector('#compare').onclick=()=>{if(!active()){alert('운송일을 조회한 뒤 비교하세요.');return;}const result=compareVin(input.value,orders.filter(r=>{const t=content.querySelector('.run-sheet').dataset.turn;return !t||t===turn(r)}));if(result.status==='mismatch'&&content.querySelector('.run-sheet').dataset.turn)result.message='선택한 회전과 일치하지 않습니다. 운송일과 회전을 다시 확인하세요.';
+ paintMatches(content,orders,result.matches);document.querySelector('#vin-result').innerHTML=`<div class="${result.status}">${esc(result.message)}${(result.matches||[]).map(r=>`<p>${esc(r.origin)} → ${esc(r.destination)} · ${esc(r.position||'위치 미입력')}</p>`).join('')}</div>`;bindVinConfirmation(answer,result,async row=>{if(!active()||tripBusy||normalizeVin(input.value)!==normalizeVin(row.vin))throw Error('운송일과 VIN을 다시 확인하세요.');if(demo)demoTrips.set(demoKey(day,row),{...demoTrips.get(demoKey(day,row)),vinCheckedAt:new Date().toISOString()});else await api.rpc('mm_driver_yard',{p_day:day,p_order:row.id,p_scope:row.scope,p_vin:normalizeVin(row.vin)});if(active()){await renderOrders();
+ if(generation===epoch&&seq+1===orderRequest&&orders.some(x=>x.id===row.id&&x.vinCheckedAt)){
+  const result=content.querySelector('#vin-result');
+  result.textContent='✓ '+normalizeVin(row.vin).slice(-6)+' 실차 확인 완료 · 다음 차량을 촬영하세요.';
+  content.querySelector('#shoot').scrollIntoView({block:'center'});
+ }}},yardAvailable);};
  document.querySelector('#vin-photo').onchange=run(async e=>{const file=e.target.files?.[0];photo.value='';if(!file)return;resetScan();input.value='';if(file.size>15*1024*1024)throw Error('15MB 이하 사진을 선택하세요.');let worker,url;shoot.disabled=true;answer.textContent='차대번호 확인 중…';try{const hits=await scanPortPhoto(file).catch(()=>[]);if(!active())return;if(hits.length===1){candidate(hits[0]);return;}if(hits.length>1){answer.textContent='여러 차대번호가 보입니다. 한 대만 촬영하세요.';return;}answer.textContent='사진에서 문자를 읽고 있습니다…';const Tesseract=await loadTool('Tesseract');if(!active())return;const base=new URL('../driver/vendor/',location.href).href;worker=await Tesseract.createWorker('eng',1,{workerPath:base+'worker.min.js',corePath:base,langPath:base,cacheMethod:'none'});url=URL.createObjectURL(file);const result=await worker.recognize(url),candidates=vinCandidates(result.data.text);if(!active())return;if(candidates.length===1)candidate(candidates[0]);else{answer.textContent='차대번호를 읽지 못했습니다. 다시 촬영하거나 직접 입력하세요.';content.querySelector('#manual').open=true;}}catch{if(active())answer.textContent='사진을 읽지 못했습니다. 다시 촬영하거나 직접 입력하세요.';}finally{if(active())shoot.disabled=false;await worker?.terminate();if(url)URL.revokeObjectURL(url);}});
- try{let progressAvailable=true;const result=demo?{orders:[{id:'demo-order',vin:'ABCDEFGH123456789',date,model:'체험 상품차량',customer:'체험 거래처',origin:'체험 출고장',destination:'체험 도착지',position:'A구역 12열',turn:1,channel:'internal',distanceKm:72,driverNote:'도착 전 담당자에게 연락',arrivalTime:'14:30',...demoTrips.get(day)}]}:await api.rpc('mm_driver_yard',{p_day:day}).then(rows=>{yardAvailable=true;return rows;}).catch(e=>{if(!/could not find the function|schema cache|PGRST202/i.test(e.message))throw e;return api.rpc('mm_zeekr_driver_orders',{p_date:day});}).catch(e=>{if(!/could not find the function|schema cache|PGRST202/i.test(e.message))throw e;return api.rpc('mm_driver_trips',{p_date:day});}).then(orders=>({orders})).catch(async e=>{if(!/could not find the function|schema cache|PGRST202/i.test(e.message))throw e;progressAvailable=false;return api.rpc('tms_driver_orders',{p_date:day});});if(!active())return;orders=result.orders.map(order=>{if(demo||order.departmentLabel==='KGM'||['field','workbook'].includes(order.positionSource))return order;const {position,positionUpdatedAt,...clean}=order;return clean;});
+ try{let progressAvailable=true;const result=demo?{orders:[{id:'demo-order',vin:'ABCDEFGH123456789',date,model:'체험 상품차량',customer:'체험 거래처',origin:'체험 출고장',destination:'체험 도착지',position:'A구역 12열',turn:1,channel:'internal',distanceKm:72,driverNote:'도착 전 담당자에게 연락',arrivalTime:'14:30',...demoTrips.get(day+'|demo-order')}]}:await api.rpc('mm_driver_yard',{p_day:day}).then(rows=>{yardAvailable=true;return rows;}).catch(e=>{if(!/could not find the function|schema cache|PGRST202/i.test(e.message))throw e;return api.rpc('mm_zeekr_driver_orders',{p_date:day});}).catch(e=>{if(!/could not find the function|schema cache|PGRST202/i.test(e.message))throw e;return api.rpc('mm_driver_trips',{p_date:day});}).then(orders=>({orders})).catch(async e=>{if(!/could not find the function|schema cache|PGRST202/i.test(e.message))throw e;progressAvailable=false;return api.rpc('tms_driver_orders',{p_date:day});});if(!active())return;orders=result.orders.map(order=>{if(demo||order.departmentLabel==='KGM'||['field','workbook'].includes(order.positionSource))return order;const {position,positionUpdatedAt,...clean}=order;return clean;});
  if(!demo&&orders.length){const pending=await api.rpc('mm_gm_pending_orders',{p_day:day}).catch(err=>{if(/PGRST202|could not find the function|schema cache/i.test(err.message))return [];throw err;});if(!active())return;const reserved=new Set(pending);orders=orders.filter(r=>!reserved.has(r.id));}
  if(!demo)bindGate(content.querySelector('#gate-panel'),orders,day,async body=>{
    const share=!!content.querySelector('[data-gate-share]')?.checked;
@@ -156,7 +167,67 @@ async function renderOrders(){const seq=++orderRequest,day=date;orders=[];const 
  },async msg=>{if(epoch!==generation||seq!==orderRequest)return;await renderOrders();alert(msg);});
  displayOrders(content,orders,esc,yardAvailable||demo,progressAvailable);
  if(!demo)void attachReward(content,orders,day,active,()=>document.querySelector('[data-page="credits"]')?.click()).catch(()=>{});
- deliveryAdvice?.paintOrders();document.querySelectorAll('[data-trip]').forEach(b=>b.onclick=run(async()=>{const row=orders.find(r=>r.id===b.dataset.trip),action=b.dataset.action;if(!row||!active())return;const title=(row.vin||row.model)+' · '+row.destination+' '+(action==='depart'?'출발':'도착 완료');const choice=demo?confirm(title+'를 기록할까요?'):await eventChoice(title,action==='depart',day);if(!choice||!active())return;let feedback='';if(demo){const times=demoTrips.get(day)||{};times[action==='depart'?'departedAt':'arrivedAt']=new Date().toISOString();demoTrips.set(day,times);}else {await api.rpc('mm_driver_trips',{p_date:day,p_order:row.id,p_action:action,p_scope:row.scope});if(generation===epoch)feedback=await saveEvent(api.rpc,day,action,[{id:row.id,scope:row.scope,eta:choice.eta}],choice);}if(generation===epoch&&seq===orderRequest){await renderOrders();if(feedback&&generation===epoch)alert(feedback);}}));}catch(e){if(epoch===generation&&seq===orderRequest){orders=[];document.querySelector('#order-list').textContent='조회 실패 · 이전 자료를 표시하지 않습니다.';alert(e.message);}}
+ deliveryAdvice?.paintOrders();
+ async function report(items,action,batch=false){
+  if(tripBusy||!active()||items.some(r=>!orders.includes(r)))return;
+  tripBusy=true;
+  let completed=0,feedback='',attempt=false,choiceForEvent;
+  const sheet=content.querySelector('.run-sheet');
+  try{
+   const title=tripTitle(items,action,yardAvailable,batch);
+   if(!title)return;
+   const mixed=new Set(items.map(r=>r.destination)).size>1;
+   const choice=demo?confirm(title+' 처리할까요?'):await eventChoice(title,action==='depart',day,!mixed);
+   if(!choice||!active())return;
+   choiceForEvent=choice;sheet.inert=true;attempt=true;
+   if(batch&&!demo){
+    const fresh=await api.rpc('mm_driver_yard',{p_day:day});
+    const reserved=await api.rpc('mm_gm_pending_orders',{p_day:day});
+    if(!active())return;
+    if(!unchanged(items,fresh,reserved,action)){feedback='배차가 변경되었습니다. 다시 선택하세요.';return}
+   }
+   for(const row of items){
+    if(!active())break;
+    const indicator=sheet.querySelector('.carrier-panel [role=status]');
+    if(indicator)indicator.textContent='처리 중 '+(completed+1)+' / '+items.length+'대';
+    const dock=sheet.querySelector('.carrier-dock');
+    if(dock)dock.textContent='운행 보고 중 · '+(completed+1)+' / '+items.length+'대';
+    if(demo){
+     const k=demoKey(day,row),times=demoTrips.get(k)||{};
+     times[action==='depart'?'departedAt':'arrivedAt']=new Date().toISOString();
+     demoTrips.set(k,times);
+    }else{
+     await api.rpc('mm_driver_trips',{p_date:day,p_order:row.id,p_action:action,p_scope:row.scope});
+    }
+    completed++;
+   }
+  }catch(e){
+   feedback=attempt?'처리 중단 · '+(completed===0&&batch?'배차와 연결 상태를 확인하세요. ':'')+'자동 재전송하지 않습니다. 운행 상태를 다시 확인하세요.':e.message;
+  }finally{
+   try{
+    if(active()&&attempt){
+     if(!demo&&completed){
+      const result=await saveEvent(api.rpc,day,action,items.slice(0,completed).map(r=>({id:r.id,scope:r.scope,eta:choiceForEvent?.eta})),choiceForEvent);
+      feedback=[feedback,result].filter(Boolean).join(' ');
+     }
+     if(active()){
+      await renderOrders();
+      if(generation===epoch&&seq+1===orderRequest&&(batch||feedback)){
+       if(!content.querySelector('.carrier-panel')){alert('운행 결과를 확인할 수 없습니다. 다시 조회한 뒤 처리하세요.');return}
+       const unresolved=items.filter(r=>!orders.some(x=>x.id===r.id&&x.scope===r.scope&&(action==='depart'?x.departedAt||x.arrivedAt:x.arrivedAt)));
+       const saved=items.length-unresolved.length;
+       if(unresolved.length)feedback+=' 확인 필요 · '+unresolved.map(r=>turn(r)+' '+String(r.vin||r.model).slice(-6)).join(', ');
+       alert('조회 결과 · '+(action==='depart'?'출발':'도착')+' 확인 '+saved+' / '+items.length+'대. '+feedback);
+      }
+     }
+    }else if(active()&&feedback)alert(feedback);
+   }finally{sheet.inert=false;tripBusy=false}
+  }
+ }
+ mountCarrier(content,orders,state,report,progressAvailable&&yardAvailable);
+ content.querySelectorAll('[data-trip]').forEach(b=>b.onclick=()=>report([orders[Number(b.closest('[data-row]').dataset.row)]],b.dataset.action));
+ return true;
+ }catch(e){if(epoch===generation&&seq===orderRequest){orders=[];document.querySelector('#order-list').textContent='조회 실패 · 이전 자료를 표시하지 않습니다.';alert(e.message);}}
 }
 function renderSafety(){const generation=epoch;renderEquipmentInspection(document.querySelector('#content'),{data,demo,onDirty:value=>{if(generation===epoch)dirty=value;}}).catch(error=>{if(generation===epoch)alert(error.message);});}
 let jumpNotice=false,noticePending=false;

@@ -2,7 +2,7 @@ import {icon} from './touch-controls.js';
 import {vinNotice,vehicleCard} from './yard.js';
 import {validVin} from './domain.js';
 import {tripControls} from './transport.js';
-import {mountFinder} from './find-vehicles.js';
+import {mountFinder} from './find-vehicles.js?v=carrier1';
 
 export function ordersView(day){
  return `<section class="run-sheet"><div class="run-top"><h1>내 배차</h1><span id="run-count"></span></div>
