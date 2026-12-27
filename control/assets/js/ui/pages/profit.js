@@ -1,3 +1,4 @@
+import {expenseView} from './profit-expense.js';
 import {brandView} from './profit-brand.js';
 import {state} from '../../core/data.js';
 import {workspaceProfile,workspaceRpc,supabaseMode,readFinanceSheet} from '../../core/supabase-session.js';
@@ -19,7 +20,7 @@ export default function profit(view,{tab}={}){
  let raw=localStorage.getItem(key),book=JSON.parse(raw||'{}');
  let y=online?2026:Number((state.workdate||todayStr()).slice(0,4)),u=37,q=0,mode='actual';
  view.innerHTML=`<section id="profit">
- <div class="pf-tools pf-nav"><button id="pf-main" aria-pressed="true">월별 손익표</button><button id="pf-sim" aria-pressed="false">사업계획 · 브랜드 시뮬레이션</button>
+ <div class="pf-tools pf-nav"><button id="pf-main" aria-pressed="true">월별 손익표</button><button id="pf-sim" aria-pressed="false">사업계획 · 브랜드 시뮬레이션</button><button id="pf-cost" aria-pressed="false">판관비·영업이익</button>
  <span></span><button id="pf-mask" aria-pressed="false">화면 가리기</button><button id="pf-focus" aria-pressed="false">설정 숨기기</button><button id="pf-print" class="primary">보고서 인쇄</button></div>
  <div id="pf-private" hidden>손익 및 사업계획 화면을 가렸습니다.</div>
  <div id="pf-ledger">
@@ -44,7 +45,7 @@ export default function profit(view,{tab}={}){
  <div class="pf-line"><span id="ledger-info" aria-live="polite"></span><span id="pf-legend"></span></div>
  <div class="grid"></div>
  <details id="pf-deltas" hidden><summary></summary><div></div></details>
- </div><div id="pf-brand" hidden></div></section>`;
+ </div><div id="pf-brand" hidden></div><div id="pf-expense" hidden></div></section>`;
  const root=view.querySelector('#profit'),get=s=>root.querySelector(s),msg=t=>get('[role=status]').textContent=t;
  get('#year').value=y;get('#unit').value=u;
  let ledger=null,ticket=0;
@@ -54,12 +55,18 @@ export default function profit(view,{tab}={}){
  const period=()=>q?months.slice(q*3-3,q*3):months;
  const title=()=>`M&M통운㈜ ${y}년 월별 손익실적표(${units[u]}) · ${modes[mode]}`;
  const sim=brandView(get('#pf-brand'),{rpc:workspaceRpc,allowed,actual:ms=>sheet(book,2026,'actual',37,ms),cloud:()=>!!ledger});
- function showBrand(open){
-  get('#pf-ledger').hidden=open;get('#pf-brand').hidden=!open;
-  get('#pf-main').setAttribute('aria-pressed',String(!open));get('#pf-sim').setAttribute('aria-pressed',String(open));
-  if(open)sim.open();
+ const budget=expenseView(get('#pf-expense'),{allowed,ledger:id=>!ledger&&sourceInfo.includes('조회 중')?null:months.map(m=>sheet(book,2026,'actual',id,[m])),origin:()=>ledger?'2026 구글시트':'2026 브라우저 원장',brand:sim.bridge});
+ function show(page){
+  const fromBrand=!get('#pf-brand').hidden,fromExpense=!get('#pf-expense').hidden;
+  for(const [button,panel] of [['main','ledger'],['sim','brand'],['cost','expense']]){
+   get('#pf-'+panel).hidden=page!==panel;
+   get('#pf-'+button).setAttribute('aria-pressed',String(page===panel));
+  }
+  if(page==='brand')sim.open(fromExpense?budget.selection():null);
+  if(page==='expense')budget.open(fromBrand);
  }
- get('#pf-main').onclick=()=>showBrand(false);get('#pf-sim').onclick=()=>showBrand(true);
+ get('#pf-main').onclick=()=>show('ledger');get('#pf-sim').onclick=()=>show('brand');
+ get('#br-op').onclick=get('#pf-cost').onclick=()=>show('expense');
  get('#pf-focus').onclick=e=>{
   const on=root.classList.toggle('pf-focus');
   e.currentTarget.setAttribute('aria-pressed',String(on));e.currentTarget.textContent=on?'설정 보이기':'설정 숨기기';
@@ -81,7 +88,7 @@ export default function profit(view,{tab}={}){
    if(!allowed()||localStorage.getItem(key)!==raw)throw Error('권한 또는 저장 내용이 변경됐습니다. 새로고침하세요.');
    const next=JSON.parse(raw||'{}');
    edit((next[y]??={})[mode]??={});
-   const json=JSON.stringify(next);localStorage.setItem(key,json);raw=json;book=next;if(ledger)(book[2026]??={}).actual=ledger;sim.update();msg('이 브라우저에 저장됨');
+   const json=JSON.stringify(next);localStorage.setItem(key,json);raw=json;book=next;if(ledger)(book[2026]??={}).actual=ledger;sim.update();budget.refresh();msg('이 브라우저에 저장됨');
   }catch(e){msg('저장 실패 · '+e.message);}
   draw();
  }
@@ -133,7 +140,7 @@ export default function profit(view,{tab}={}){
   book=JSON.parse(raw||'{}');
   if(ledger)(book[2026]??={}).actual=ledger;
   get('#source').replaceChildren();
-  msg('');info(notice);draw();sim.update();
+  msg('');info(notice);draw();sim.update();budget.refresh();
  }
  async function readLedger(selectYear){
   if(!online||!allowed())return;
@@ -147,7 +154,7 @@ export default function profit(view,{tab}={}){
    sim.source(r.brandPlan);
    switchBook(r.data,'구글시트 · '+r.notice+' · '+new Date(r.readAt).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'}));
   }catch(e){
-   if(version===ticket&&root.isConnected){sim.fail();info('조회 실패 · '+e.message+(ledger?' · 이전 구글시트 조회본 유지':' · 브라우저 원장 표시'));}
+   if(version===ticket&&root.isConnected){sim.fail();info('조회 실패 · '+e.message+(ledger?' · 이전 구글시트 조회본 유지':' · 브라우저 원장 표시'));budget.refresh();}
   }finally{if(version===ticket)get('#google-read').disabled=false;}
  }
  get('#google-read').onclick=()=>readLedger(true);
@@ -176,8 +183,8 @@ export default function profit(view,{tab}={}){
   }catch(e){msg(e.message);}
  };
  draw();
- if(tab==='brand')showBrand(true);
  if(online)readLedger(false);
+ if(tab==='brand'||tab==='expense')show(tab);
  get('#load').onclick=async()=>{
   if(!allowed()||!user.financeOwner)return;
   const ticket=++generation,box=get('#source');box.textContent='조회 중…';

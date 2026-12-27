@@ -24,7 +24,7 @@ export function brandView(host,{rpc,allowed,actual,cloud}){
  <select id="br-period" aria-label="시뮬레이션 기간">${options(periods)}</select>
  <select id="br-name" aria-label="브랜드"></select>
  <button id="br-sync">배차·마감 갱신</button><button id="br-open">계획표 열기</button><input id="br-file" type="file" hidden accept=".xlsx">
- <button id="br-export">비교표 엑셀</button></div>
+ <button id="br-op" class="primary">판관비·영업이익 검토</button><button id="br-export">비교표 엑셀</button></div>
  <div class="pf-head"><div><b>M&amp;M통운㈜　/　운송사업부</b><h3></h3></div><div class="pf-meta"></div></div>
  <div class="pf-kpis"></div><div class="pf-line" id="br-note"></div>
  <div class="pf-tools pf-settings" id="br-bulk"><b>선택 범위 일괄 증감</b>
@@ -38,6 +38,7 @@ export function brandView(host,{rpc,allowed,actual,cloud}){
  const msg=t=>get('#br-msg').textContent=t;
  const alive=()=>host.isConnected&&allowed();
  let plan=null,local=null,records=null,error='',failed=false,pending=false,opened=false,shown=[],exportRows=[];
+ let bridge=null;
  const cases=new Map();
  const current=()=>[val('#br-source'),val('#br-year'),val('#br-period')].join('.');
  const edits=()=>{const k=current();if(!cases.has(k))cases.set(k,new Map());return cases.get(k);};
@@ -71,6 +72,12 @@ export function brandView(host,{rpc,allowed,actual,cloud}){
    return {b,row,excel:[a.brand,a.desc,a.qty,b.qty,a.bq,b.bq,a.sRate,b.sRate,a.bRate,b.bRate,a.sale,b.sale,a.buy,b.buy,diff(b.sale,b.buy),delta,label]};
   });
   const a=aggregate(shown),b=aggregate(entries.map(e=>e.b));
+  const changed=shown.some(r=>changes.has(r.id));
+  const ready=changed&&s!==4&&a.gp!=null&&b.gp!=null;
+  bridge={year:val('#br-year'),period:val('#br-period'),
+   impact:ready?{sale:b.sale-a.sale,buy:b.buy-a.buy,label:sources[s]+' · '+(selection||'전체 브랜드')}:null,
+   reason:!changed?'브랜드 조정 없음 · 매출과 매출원가는 비교 기준을 유지합니다.':
+    s===4?'배정 대수는 기준 단가가 없어 증감액을 반영하지 않았습니다.':'매출·매입 단가가 미입력되어 브랜드 증감 반영을 보류했습니다.'};
   const stats=(records?.stats||[]).filter(x=>period.includes(x.m));
   const included=facts.filter(x=>period.includes(x.m)&&(s!==2||x.closed)&&(!selection||x.brand===selection));
   const empty=s===0?(failed?'첨부 기준표 조회 실패 · 원장 새로고침 또는 계획표 열기를 이용하세요.':'첨부 기준표 조회 중…'):s===3?'매출추정 2026 매출 시트가 있는 계획표를 열어 주세요.':pending?'관제 집계 조회 중…':error||'선택 기간에 조건을 충족한 배차가 없습니다.';
@@ -188,5 +195,12 @@ export function brandView(host,{rpc,allowed,actual,cloud}){
   }
   draw();
  };
- return {open(){opened=true;draw();},source(data){plan=data;failed=!data;},update:draw,fail(){failed=true;draw();}};
+ return {bridge:()=>bridge,open(selection){
+  if(selection&&(val('#br-year')!==selection.year||val('#br-period')!==selection.period)){
+   get('#br-year').value=selection.year;get('#br-period').value=selection.period;
+   for(const el of host.querySelectorAll('#br-bulk input[data-field]'))el.value='';
+   msg('');
+  }
+  opened=true;draw();
+ },source(data){plan=data;failed=!data;},update:draw,fail(){failed=true;draw();}};
 }

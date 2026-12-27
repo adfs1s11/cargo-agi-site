@@ -86,3 +86,36 @@
  #profit #br-table td{min-width:75px}
  #profit #br-table .pf-box input{width:76px}
 }
+
+#profit.pf-masked #pf-expense,#profit .xp-value,#profit.pf-focus .xp-edit{display:none!important}
+#profit.pf-focus .xp-value{display:inline!important}
+#profit #xp-error:not(:empty){color:#9e3922;background:#fff5eb;padding:10px;font-weight:650}
+#profit #xp-summary td:nth-child(7){font-weight:700;color:#076457;background:#f0f9f6}
+#profit #xp-summary .xp-detail th{padding-left:20px;font-weight:500}
+#profit #xp-summary td:nth-child(5) input{width:116px}
+#profit #xp-summary td{height:32px}
+#profit .xp-title{display:flex;align-items:center;gap:16px;margin:20px 0 6px;border-top:2px solid #1b4965;padding-top:12px}
+#profit .xp-title h4{font-size:16px;color:#153551;margin:0}
+#profit .xp-person{border:1px solid #cadde5;background:#f5f9fb;padding:6px 14px 16px;margin:10px 0}
+#profit .xp-person input[type=number]{padding:6px;width:95px;text-align:right;font-variant-numeric:tabular-nums;background:#fff;border-color:#a7c8da}
+#profit .xp-person select{max-width:210px}
+#profit .xp-pay{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
+#profit .xp-pay label{display:block;color:#375470;font-size:12px}
+#profit .xp-pay input[type=number]{display:block;width:100%;margin-top:4px}
+#profit #xp-calendar tr:nth-last-child(2)>*{font-weight:700;background:#e0edf3}
+#profit #xp-calendar td{min-width:100px}
+#profit #xp-team-totals p{font-size:13px;font-weight:600;color:#144361}
+@media screen and (max-width:1190px){#profit .xp-pay{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media screen and (max-width:720px){#profit .xp-pay{grid-template-columns:repeat(2,minmax(0,1fr))}#profit #pf-expense th:first-child{min-width:116px}#profit #xp-summary .xp-detail th{padding-left:8px}}
+@media print{
+ #profit #pf-expense .xp-edit{display:none!important}
+ #profit #pf-expense .xp-value{display:inline!important}
+ #profit .xp-title{margin:8pt 0 3pt;padding-top:3pt}
+ #profit .xp-title h4{font-size:10pt}
+ #profit #pf-expense table{font-size:9pt}
+ #profit #pf-expense table tr>*{padding:3pt}
+ #profit #pf-expense table tr>:first-child{width:15%}
+ #profit #xp-summary td{height:auto}
+ #profit #xp-team-totals p{font-size:8pt}
+ #profit #xp-calendar table{font-size:7.7pt}
+}
