@@ -1,0 +1,124 @@
+import {state} from '../../core/data.js';
+import {workspaceProfile,workspaceRpc,supabaseMode} from '../../core/supabase-session.js';
+import {canOpenPage} from '../../core/workspace-access.js';
+import {calculateSettlement,loadSettlementData} from '../../core/settlement.js';
+import {esc,todayStr} from '../../core/utils.js';
+import {units,labels} from './profit-form.js';
+import {sheet,months,groups,detail,totals,rates,importSheet,sum} from './profit-model.js';
+import {report} from './profit-export.js';
+
+const modes={actual:'실적',plan:'사업계획',forecast:'예상 실적'};
+const fmt=(v,r)=>v==null?'—':rates.includes(r)?(100*v).toFixed(1)+'%':Math.round(v).toLocaleString('ko-KR');
+const options=list=>list.map((s,i)=>`<option value="${i}">${esc(s)}</option>`).join('');
+export default function profit(view){
+ const online=supabaseMode(),user=workspaceProfile();
+ const allowed=()=>!online||user?.id&&workspaceProfile()?.id===user.id&&canOpenPage(workspaceProfile()?.role,'profit');
+ if(!allowed())throw Error('손익 조회 권한이 없습니다.');
+ const key='mm.profit.v1.'+(user?.id||'offline');
+ let raw=localStorage.getItem(key),book=JSON.parse(raw||'{}');
+ let y=Number((state.workdate||todayStr()).slice(0,4)),u=37,q=0,mode='actual';
+ view.innerHTML=`<section id="profit"><h2>월별 손익 · 사업계획</h2><header>
+ <select aria-label="연도" id="year">${Array.from({length:31},(_,i)=>'<option>'+(2020+i)+'</option>').join('')}</select>
+ <select aria-label="부문" id="unit">${options(units)}</select>
+ <select aria-label="자료" id="mode">${Object.entries(modes).map(([k,v])=>'<option value="'+k+'">'+v+'</option>').join('')}</select>
+ <select aria-label="기간" id="quarter">${options(['연간','1분기','2분기','3분기','4분기'])}</select>
+ <button id="excel">엑셀 · 전 부문 연간표</button><label>보세운송-일진 <select id="iljin"><option value="-1">연결 안 함</option>${options(units)}</select></label><button class="primary"  id="slides">회의자료 PPTX</button></header>
+ <p>공급가 기준 · 원 단위 · 파란 칸에 입력하면 이 브라우저에 자동 저장됩니다. 공란은 미입력이며 합계는 입력분만 반영합니다.</p>
+ <details><summary>배차·마감 대조 및 반영</summary><p>운송사업부 전체 기준입니다. 배차 추정은 현재 불러온 배차 중 양쪽 정산이 가능한 건만 포함합니다. 마감과 배차는 합산하지 않습니다.</p>
+ <button id="load">선택 기간 조회</button><div id="source"></div></details>
+ <details><summary>손익 원장 가져오기</summary><p>원본 38개 시트 중 세부 부문의 선택 기간을 현재 연도·자료 구분에 덮어씁니다. 합계는 다시 계산합니다.</p><input id="file" type="file" accept=".xlsx"></details>
+ <button hidden id="reset">선택 기간 전체 반영액 해제 · 세부 합계 복원</button><p role="status"></p><h3></h3><div class="grid"></div></section>`;
+ const root=view.querySelector('#profit'),get=s=>root.querySelector(s),msg=t=>get('[role=status]').textContent=t;
+ get('#year').value=y;get('#unit').value=u;
+ const period=()=>q?months.slice(q*3-3,q*3):months;
+ const title=()=>`M&M통운㈜ ${y}년 월별 손익실적표(${units[u]}) · ${modes[mode]}`;
+ function save(edit){
+  try{
+   if(!allowed()||localStorage.getItem(key)!==raw)throw Error('권한 또는 저장 내용이 변경됐습니다. 새로고침하세요.');
+   const next=structuredClone(book);
+   edit((next[y]??={})[mode]??={});
+   const json=JSON.stringify(next);localStorage.setItem(key,json);raw=json;book=next;msg('이 브라우저에 저장됨');
+  }catch(e){msg('저장 실패 · '+e.message);}
+  draw();
+ }
+ function draw(){
+  const p=period(),cols=[sheet(book,y,mode,u,p),...p.map(m=>sheet(book,y,mode,u,[m]))];
+  get('#reset').hidden=u!==37||!p.some(m=>[10,22].some(r=>book[y]?.[mode]?.[[37,m,r]]!=null));
+  get('#reset').onclick=()=>save(a=>{for(const m of p)for(const r of [10,22])delete a[[37,m,r]];});
+  const adjustments=Object.entries(book[y]?.[mode]||{}).filter(([k])=>{
+   const [type,m,id]=k.split(',');
+   return type==='delta'&&+id===u&&p.includes(+m);
+  }).map(([k,v])=>{const [,m,,r]=k.split(',');return m+'월 '+labels[r]+' '+fmt(v)+'원';});
+  get('h3').textContent=title()+(groups[u]?' · 합계는 세부 부문에서 입력':'')+(adjustments.length?' · 원본 분류 차이 반영 '+adjustments.join(', '):'');
+  get('#slides').disabled=mode==='plan';
+  get('.grid').innerHTML='<table><thead><tr><th>항목</th><th>누계</th>'+p.map(m=>'<th>'+m+'월</th>').join('')+'</tr></thead><tbody>'+
+   labels.slice(5).map((label,i)=>{
+    const r=i+5;
+    return '<tr class="'+(totals.includes(r)?'total':'')+'"><th>'+esc(label)+'</th>'+cols.map((a,j)=>{
+     const k=[u,p[j-1],r];
+     return '<td>'+(j&&!groups[u]&&detail.includes(r)?`<input aria-label="${p[j-1]}월 ${esc(label)}" data-key="${k}" value="${a[r]??''}">`:(j&&u===37&&book[y]?.[mode]?.[[37,p[j-1],r]]!=null?'● ':'')+fmt(a[r],r))+'</td>';
+    }).join('')+'</tr>';
+   }).join('')+'</tbody></table>';
+ }
+ get('.grid').onchange=e=>{
+  const k=e.target.dataset.key,v=e.target.value.replaceAll(',','').trim();
+  if(!k)return;
+  if(v&&!/^-?\d+$/.test(v)||v&&!Number.isSafeInteger(Number(v))){msg('원 단위 정수를 입력하세요.');draw();return;}
+  save(a=>{if(v)a[k]=Number(v);else delete a[k];});
+ };
+ let generation=0;
+ get('header').onchange=()=>{
+  y=+get('#year').value;u=+get('#unit').value;q=+get('#quarter').value;mode=get('#mode').value;
+  generation++;get('#source').replaceChildren();msg('');draw();
+ };
+ get('#file').onchange=async e=>{
+  const file=e.target.files[0],ticket=generation;e.target.value='';if(!file)return;
+  try{
+   const bytes=await file.arrayBuffer();if(ticket!==generation||!root.isConnected)return;
+   const wb=globalThis.XLSX.read(bytes,{type:'array'}),p=period(),data=importSheet(wb,p[0],p.at(-1));
+   if(!Object.keys(data).length)throw Error('입력할 금액이 없습니다.');
+   if(confirm(file.name+' → '+y+'년 '+modes[mode]+' '+p[0]+'~'+p.at(-1)+'월 전 부문을 교체할까요?'))save(a=>{
+    for(const k of Object.keys(a))if(p.includes(+k.split(',')[1]))delete a[k];
+    Object.assign(a,data);
+   });
+  }catch(err){msg(err.message);}
+ };
+ for(const [id,ext] of [['excel','xlsx'],['slides','pptx']])get('#'+id).onclick=async()=>{
+  try{
+   const ticket=generation;
+   if(ext==='pptx'&&!confirm('전 부문 '+(q?q+'분기':'연간')+' 계획·'+modes[mode]+'·전년 비교표를 생성합니다. 미입력 자료는 — 로 표시하며 보세운송-일진은 '+get('#iljin').selectedOptions[0].textContent+' 기준입니다. 계속할까요?'))return;
+   const bytes=await report(ext,book,y,mode,u,q,title(),+get('#iljin').value);
+   if(!allowed()||ticket!==generation||!root.isConnected)return;
+   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([bytes]));
+   a.download=(ext==='xlsx'?title():y+'년 '+(q?q+'분기':'연간')+' '+modes[mode]+'회의')+'.'+ext;
+   a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+  }catch(e){msg(e.message);}
+ };
+ draw();
+ get('#load').onclick=async()=>{
+  const ticket=++generation,box=get('#source');box.textContent='조회 중…';
+  try{
+   const data=await loadSettlementData(),rows=[];
+   for(const m of period()){
+    if(!root.isConnected||generation!==ticket||!allowed())return;
+    const month=y+'-'+String(m).padStart(2,'0');
+    const entries=calculateSettlement(state.dispatch.filter(d=>d.date?.startsWith(month)),data.rates,data.settlements,state.assignments,state.products);
+    const good=entries.filter(e=>!e.quantityIssue&&!e.issues.length);
+    const closed=data.closings.find(c=>c.month===month&&c.status==='closed');
+    const history=online?await workspaceRpc('tms_billing_history',{p_from:month+'-01',p_to:new Date(Date.UTC(y,m,0)).toISOString().slice(0,10)}):null;
+    const pair=['sale','purchase'].map(side=>online?sum(history.filter(h=>h.side===side).map(h=>{
+     if(h.amount==null||!Number.isFinite(+h.amount))throw Error('마감 공급가 확인 필요');
+     return +h.amount;
+    })):sum((closed?.entries||[]).map(e=>e[side]?.amount)));
+    rows.push({m,pair,guess:['sale','purchase'].map(side=>sum(good.map(e=>e[side].amount))),held:entries.length-good.length});
+   }
+   if(ticket!==generation||!root.isConnected||!allowed())return;
+   box.innerHTML='<div class="scroll-x"><table><tr><th>월</th><th>마감 매출</th><th>마감 매입</th><th>배차 매출</th><th>배차 매입</th><th>제외 건수</th></tr>'+rows.map(x=>'<tr><th>'+x.m+'월</th>'+[...x.pair,...x.guess,x.held].map(v=>'<td>'+fmt(v)+'</td>').join('')+'</tr>').join('')+'</table></div>'+
+    (u===37&&mode!=='plan'?'<button>전체 '+(mode==='actual'?'마감':'배차')+' 금액을 '+modes[mode]+'에 반영</button>':'운송사업부 계의 실적 또는 예상 실적에서 반영 가능합니다.');
+   if(box.querySelector('button'))box.querySelector('button').onclick=()=>{
+    if(!confirm('조회된 전체 금액으로 운송료 수입과 판매직접운송비 총계를 대체합니다. 세부 부문 합계보다 우선하며, 공란은 유지합니다. 계속할까요?'))return;
+    save(a=>rows.forEach(x=>(mode==='actual'?x.pair:x.guess).forEach((v,i)=>{if(v!=null)a[[37,x.m,i?22:10]]=v;})));
+   };
+  }catch(e){if(ticket===generation)box.textContent='조회 실패 · '+e.message;}
+ };
+}

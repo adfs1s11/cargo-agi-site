@@ -103,6 +103,7 @@ export const catalog = [
       {"id":"sale-closing","hash":"#/sale-closing","icon":"chart","label":"매출 마감","description":"매출처와 기간을 선택해 운송 건별로 마감합니다.","keywords":"정산·마감 운송 마감 매출 마감"},
       {"id":"purchase-closing","hash":"#/purchase-closing","icon":"chart","label":"매입 마감","description":"기사 또는 소속회사별 지급 대상 건을 확인하고 마감합니다.","keywords":"정산·마감 운송 마감 매입 마감"},
       {"id":"port-closing","hash":"#/port-closing","icon":"chart","label":"보세·수출운송 마감","description":"별도 운송 건의 매출과 매입을 개별 마감하고 주간 실적을 조회합니다.","keywords":"정산·마감 운송 마감 보세·수출운송 마감"},
+      {"id":"profit","hash":"#/profit","icon":"chart","label":"월별 손익·사업계획","description":"월별 손익과 분기·연간 계획 및 예상 실적을 비교합니다.","keywords":"정산 마감 회의자료 PPT"},
       {"id":"settlement","hash":"#/settlement","icon":"chart","label":"정산 자료","description":"정산·마감 현황과 재무용 자료를 확인합니다.","keywords":"정산·마감 운송 단가표 정산 자료"},
     ]},
   ]},

@@ -1,0 +1,11 @@
+#profit{color:#19354a;background:white;padding:18px;border-radius:12px}
+ #profit header,#profit .actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:12px 0}
+ #profit select,#profit button,#profit input{font:inherit;border:1px solid #bed0db;border-radius:5px;padding:6px;background:white;color:inherit}
+ #profit button{cursor:pointer;background:#eef5fa}#profit button.primary{background:#145671;color:white}
+ #profit .grid{overflow:auto;max-height:65vh}#profit table{border-collapse:separate;border-spacing:0;font-size:13px;width:100%;white-space:nowrap}
+ #profit td,#profit th{padding:6px;text-align:right;border:solid #dce5eb;border-width:0 1px 1px 0;min-width:120px}
+ #profit th:first-child{text-align:left;position:sticky;left:0;background:#f5f8fa;min-width:168px}
+ #profit thead th{position:sticky;top:0;z-index:2;background:#164763!important;color:white}
+ #profit thead th:first-child{z-index:3}#profit .total>*{background:#deedf4!important;font-weight:bold}
+ #profit td input{width:120px;text-align:right;padding:2px;border-color:transparent;background:#f3fbff}
+ #profit td input:focus{border-color:#167b94}#profit details{margin:12px 0}#profit summary{cursor:pointer;font-weight:bold}

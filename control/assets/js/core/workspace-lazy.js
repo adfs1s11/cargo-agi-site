@@ -29,7 +29,7 @@ register('incidents',['settings','incidents']);
 register('equipment',['settings','drivers','equipment','incidents']);
 register('driver-app-admin',['settings','drivers','equipment','assignments']);
 // Preserve legacy read/write requirements until each editor is audited.
-register('board settlement m/driver m/agent m/customer',NORMAL_STORES);
+register('board settlement profit m/driver m/agent m/customer',NORMAL_STORES);
 export function routeStores(id){
  const stores=routeRequirements.get(id);
  if(!stores&&['localhost','127.0.0.1','[::1]'].includes(globalThis.location?.hostname))
