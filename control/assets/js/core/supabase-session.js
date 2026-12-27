@@ -11,22 +11,22 @@ export const workspaceProfile=()=>profile;
 export const workspaceSession=()=>session;
 export const supabaseAuthenticated=()=>!!(session?.access_token&&profile&&session.expiresAt>Date.now());
 const DAY=86400000;
-const dayExpired=()=>session&&(!Number.isSafeInteger(session.deadline)||Date.now()>=session.deadline||session.deadline>Date.now()+DAY);
-for(const event of ['pageshow','focus','visibilitychange'])window.addEventListener(event,()=>{if(dayExpired())void expireSession();});
+const dayExpired=()=>session&&(!Number.isSafeInteger(session.deadline)||Date.now()>=session.deadline||session.deadline>Date.now()+(session.personal===true?30:1)*DAY+120000);
+for(const event of ['pageshow','focus','visibilitychange'])window.addEventListener(event,()=>{void checkDeadline();});
 let deadlineTimer, warningTimer, warnedDevice;
 function armDeviceDeadline(){
  clearTimeout(deadlineTimer);
  clearTimeout(warningTimer);
  if(!session?.deadline)return;
  const id=session.user.id, remaining=session.deadline-Date.now();
- if(remaining>0&&warnedDevice!==id)warningTimer=setTimeout(()=>{
+ if(remaining>0&&remaining<=2*DAY&&warnedDevice!==id)warningTimer=setTimeout(()=>{
    if(session?.user?.id!==id)return;
    warnedDevice=id;
    window.dispatchEvent(new Event('workspace-device-expiring'));
  },Math.max(0,remaining-10*60*1000));
  deadlineTimer=setTimeout(()=>{
-   if(dayExpired())void expireSession();else armDeviceDeadline();
- },Math.max(0,remaining));
+   if(dayExpired())void checkDeadline();else armDeviceDeadline();
+ },Math.min(DAY,Math.max(0,remaining)));
 }
 function persist(){armDeviceDeadline();sessionStorage.setItem(KEY,JSON.stringify(session));}
 export const deviceLoginEnabled=()=>!!session?.device&&deviceId()===session.device;
@@ -48,6 +48,76 @@ export async function rememberThisBrowser(){
    activateDevice(id);session.device=id;session.deviceExpiresAt=deviceExpiresAt;session.deviceWorkspace=current.nonce;session.nonce=nonce;persist();
  });
 }
+export const personalBrowserEnabled=()=>deviceLoginEnabled()&&session.personal===true;
+const personalNotice='mmtc.staff.device.touch.v1';
+let personalPending=false,nextAttempt=0;
+function applyPersonal(until,at){
+ session.personal=true;session.personalUsedAt=at;
+ session.deadline=until;session.deviceExpiresAt=until;
+ warnedDevice=null;persist();
+ window.dispatchEvent(new Event('workspace-personal-changed'));
+}
+async function checkSavedDeadline(){
+ const current=session,id=current?.device;
+ if(!id||deviceId()!==id)return;
+ await withDeviceLock(async()=>{
+   const saved=await readDevice(id);
+   if(session===current&&saved?.personal&&saved.userId===current.user.id&&
+      (!current.personal||saved.expiresAt>current.deadline))applyPersonal(saved.expiresAt,saved.usedAt);
+ });
+}
+async function checkDeadline(){
+ if(!dayExpired())return;
+ const epoch=generation;
+ if(session.device)await checkSavedDeadline().catch(()=>{});
+ if(epoch===generation&&dayExpired())await expireSession();
+}
+window.addEventListener('storage',e=>{
+ if(e.key===personalNotice&&session?.device)void checkSavedDeadline().catch(()=>{});
+});
+async function personalUpdate(mode){
+ const epoch=generation,actor=profile?.id,id=session?.device;
+ if(!actor||profile.role!=='admin'||!id||deviceId()!==id)throw Error('관리자 로그인과 브라우저 설정을 확인하세요.');
+ // Do not take the device lock until after the RPC. Token refresh uses the same lock.
+ const reply=await workspaceRpc('mm_personal_browser',{p_mode:mode,p_device:id},{timeoutMs:15000});
+ if(epoch!==generation||session?.device!==id||profile?.id!==actor)return;
+ if(reply?.busy)throw Error('다른 브라우저에 30일 유지가 설정되어 있습니다. 등록된 브라우저에서 먼저 로그아웃하세요.');
+ if(reply?.expired){await expireSession();throw Error('개인 PC 인증이 만료되었습니다. 다시 로그인하세요.');}
+ const until=reply?.until,at=reply?.at;
+ if(!Number.isSafeInteger(until)||!Number.isSafeInteger(at)||until<=Date.now()||
+    until<=at||until-at>30*DAY||at>Date.now()+120000)throw Error('개인 PC 인증 시각을 확인할 수 없습니다.');
+ await withDeviceLock(async()=>{
+   const saved=await readDevice(id);
+   if(epoch!==generation||session?.device!==id||deviceId()!==id||saved?.userId!==actor||!saved.refresh)
+     throw Error('로그인이 변경되었습니다. 다시 확인하세요.');
+   if(saved.personal&&saved.expiresAt>=until){applyPersonal(saved.expiresAt,saved.usedAt);return;}
+   const updated={...session,personal:true,personalUsedAt:at,refresh_token:saved.refresh,deadline:until};
+   await writeDevice(id,updated);
+   if(epoch!==generation||session?.device!==id||deviceId()!==id){await forgetDevice(id);return;}
+   applyPersonal(until,at);
+   try{localStorage.setItem(personalNotice,String(at));}catch{}
+ });
+}
+export async function enablePersonalBrowser(){
+ if(profile?.role!=='admin'||!canRemember())throw Error('본인 관리자 계정과 전용 브라우저에서만 사용할 수 있습니다.');
+ if(!deviceLoginEnabled())await rememberThisBrowser();
+ await personalUpdate('register');
+ if(!personalBrowserEnabled())throw Error('개인 PC 등록을 확인할 수 없습니다.');
+}
+function personalActivity(event){
+ if(!event.isTrusted||document.visibilityState!=='visible'||!session?.personal||
+    profile?.role!=='admin'||personalPending||Date.now()<nextAttempt)return;
+ // No keepalive on focus, automatic polling, timers, or scripted scrolling.
+ if(dayExpired()){void checkDeadline();return;}
+ if(Date.now()-(session.personalUsedAt||0)<5*60000)return;
+ personalPending=true;
+ void personalUpdate('touch').catch(()=>{
+   nextAttempt=Date.now()+30000;
+   if(session?.personal)window.dispatchEvent(new Event('workspace-personal-delayed'));
+ }).finally(()=>{personalPending=false;});
+}
+for(const name of ['pointerdown','keydown','wheel','touchstart'])
+ window.addEventListener(name,personalActivity,{capture:true,passive:true});
 let cleaning = Promise.resolve();
 // Old remembered devices had no issuance date. Require a password and retain
 // only the workspace identifier so that pending edits can be recovered by its owner.
@@ -81,7 +151,7 @@ export function clearSupabaseSession(){
  const owner=profile?.id||current?.user?.id;
  if(owner){try{localStorage.removeItem('mmtc.sheet.connection.v1:'+owner);}catch{/* Storage can be blocked in private browsing. */}}
  const marker=sessionStorage.getItem('mmtc.supabase.cache');
- clearTimeout(deadlineTimer);clearTimeout(warningTimer);warnedDevice=null;
+ clearTimeout(deadlineTimer);clearTimeout(warningTimer);warnedDevice=null;nextAttempt=0;
  generation++;session=null;profile=null;setStaffMenuProfile(null);refreshing=null;
  for(const key of Object.keys(sessionStorage)){
    if(key===KEY||key==='mmtc.login.notice'||key==='mmtc.shared.session.v1'||key==='mmtc.admin.session.v1'||key.startsWith('mmtc.supabase.action.')||key.startsWith('mmtc.sheet.connection.v1:'))sessionStorage.removeItem(key);
@@ -150,7 +220,7 @@ async function fetchJson(path,body,{auth=true,method='POST',timeoutMs=60000,sign
 }
 async function ensureToken(){
  if(!session)throw Error('개인 이메일로 로그인하세요.');
- if(dayExpired()){await expireSession();throw Error('24시간 로그인 기간이 끝났습니다. 다시 로그인하세요.');}
+ if(dayExpired()){await checkDeadline();if(!session||dayExpired())throw Error('로그인 기간이 끝났습니다. 다시 로그인하세요.');}
  if(session.device&&(!deviceLoginEnabled()||!(session.deviceExpiresAt>Date.now()))){await expireSession();throw Error('이 브라우저의 로그인 유지가 해제되었습니다.');}
  if(session.expiresAt>Date.now()+60000)return;
  if(!refreshing){
@@ -163,7 +233,7 @@ async function ensureToken(){
      const next=await fetchJson('/auth/v1/token?grant_type=refresh_token',{refresh_token:saved?.refresh||current.refresh_token},{auth:false,timeoutMs:15000});
      if(epoch!==generation||(id&&deviceId()!==id))throw Error('로그인 계정이 변경되었습니다.');
      if(!next.access_token||!next.refresh_token||!(next.expires_in>0)||next.user?.id!==current.user?.id)throw Error('로그인 갱신 응답을 확인할 수 없습니다.');
-     const renewed={...next,deadline:current.deadline,expiresAt:Date.now()+next.expires_in*1000,nonce:current.nonce,...(id?{device:id,deviceWorkspace:saved.first,deviceExpiresAt:saved.expiresAt}:{})};
+     const renewed={...next,deadline:saved?.expiresAt??current.deadline,expiresAt:Date.now()+next.expires_in*1000,nonce:current.nonce,...(id?{device:id,deviceWorkspace:saved.first,personal:saved.personal===true,personalUsedAt:saved.usedAt,deviceExpiresAt:saved.expiresAt}:{})};
      if(id)await writeDevice(id,renewed,saved.issuedAt);
      if(epoch!==generation||(id&&deviceId()!==id)){if(id)forgetDevice(id);throw Error('로그인이 변경되었습니다.');}
      session=renewed;persist();
@@ -217,7 +287,7 @@ export async function initSupabaseSession(settings){
        return purgeSessionDatabases({user:{id:old.userId},nonce:old.first},true);
      });
      if(!saved?.userId||!saved.refresh){await forgetDevice(id);await clearSupabaseSession();return true;}
-     session={user:{id:saved.userId},nonce:saved.first,deviceWorkspace:saved.first,device:id,deviceExpiresAt:saved.expiresAt,deadline:saved.expiresAt,expiresAt:0};
+     session={user:{id:saved.userId},nonce:saved.first,deviceWorkspace:saved.first,device:id,personal:saved.personal===true,personalUsedAt:saved.usedAt,deviceExpiresAt:saved.expiresAt,deadline:saved.expiresAt,expiresAt:0};
    }
  }
  if(session){
@@ -228,7 +298,7 @@ export async function initSupabaseSession(settings){
      persist();
    }
    if((!session.device&&(!session.refresh_token||!session.access_token))||!session.nonce){await clearSupabaseSession();return true;}
-   try{await loadProfile();armDeviceDeadline();}catch(e){
+   try{if(session.device)await checkSavedDeadline();await loadProfile();armDeviceDeadline();}catch(e){
      profile=null;
      if(rejectedCredential(e)||e.status===403||e.code==='42501'){await clearSupabaseSession();sessionStorage.setItem('mmtc.login.notice',e.status===403||e.code==='42501'?'denied':'expired');}
      else throw e;
@@ -275,6 +345,9 @@ async function finishStaffLogin(next,epoch){
  }catch(e){if(epoch===generation)await clearSupabaseSession();throw e;}
 }
 export async function supabaseLogout(){
+ if(session?.personal&&session.device){
+   try{await workspaceRpc('mm_personal_browser',{p_mode:'release',p_device:session.device},{timeoutMs:5000});}catch{}
+ }
  const token=session?.access_token;
  if(token&&config){
    // Allow sign-out to reach the server after navigation, even on a slow connection.

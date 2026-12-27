@@ -49,7 +49,7 @@ import renderBoard,{mountBoardTabs} from './ui/board-views.js';
 
 
 import renderLogin from './ui/login.js';
-import {workspaceRpc,supabaseMode,workspaceProfile,workspaceSession,canRemember,rememberThisBrowser,deviceLoginEnabled} from './core/supabase-session.js';
+import {workspaceRpc,supabaseMode,workspaceProfile,workspaceSession,canRemember,rememberThisBrowser,deviceLoginEnabled,enablePersonalBrowser,personalBrowserEnabled} from './core/supabase-session.js';
 import {canOpenPage,firstPage,cacheScope} from './core/workspace-access.js';
 import { initAccount, isAuthenticated, logout } from './core/auth.js';
 import { renderMobileHub, renderDriverMobile, renderAgentMobile, renderCustomerMobile } from './ui/mobile.js';
@@ -241,10 +241,22 @@ function topbarFor(id) {
     <button class="btn btn-sm btn-ghost" id="available-popup">가용 기사</button>
     <a class="btn btn-sm btn-ghost" href="#/admin" data-link>관리자</a>
     ${supabaseMode()&&canRemember()?'<button class="btn btn-sm btn-ghost" id="remember-browser" title="개인 업무용 브라우저에서만 사용하세요. 로그아웃하면 해제됩니다.">'+(deviceLoginEnabled()?'이 PC 로그인 유지 중':'이 PC 로그인 유지')+'</button>':''}
+    ${supabaseMode()&&canRemember()&&workspaceProfile()?.role==='admin'?'<button class="btn btn-sm btn-ghost" id="personal-browser" title="본인 전용 브라우저 한 곳에서만 설정합니다.">개인 PC 30일 유지</button>':''}
     <button class="btn btn-sm btn-ghost" id="auth-logout">로그아웃</button>
     <a class="btn btn-sm btn-ghost" href="#/mobile" data-link title="현장 모바일">${icon('mobile')} 모바일</a>
   `);
   $('[data-sync]')?.addEventListener('click', () => { location.hash = '#/settings'; });
+  const personal=$('#personal-browser');
+  if(personal){
+    showPersonalBrowser();
+    personal.onclick=async()=>{
+      if(!confirm('본인 전용 노트북의 이 브라우저에 30일 동안 로그인을 유지할까요?\n직접 사용하면 기간이 연장되며 자동 조회는 제외됩니다. 로그아웃하면 해제됩니다.'))return;
+      personal.disabled=true;
+      try{await enablePersonalBrowser();toast('이 브라우저에서 30일 로그인을 유지합니다.');}
+      catch(error){toast(error.message,'error');}
+      finally{showPersonalBrowser();}
+    };
+  }
   const remember=$('#remember-browser');
   if(remember){
     remember.disabled=deviceLoginEnabled();
@@ -476,6 +488,21 @@ async function boot() {
   }
 }
 
+function showPersonalBrowser(){
+ const button=document.getElementById('personal-browser');
+ if(!button)return;
+ const on=personalBrowserEnabled(),remember=document.getElementById('remember-browser');
+ button.disabled=on;
+ button.textContent=on?'개인 PC 30일 유지 중':'개인 PC 30일 유지';
+ if(remember){
+   remember.hidden=on;
+   remember.disabled=deviceLoginEnabled();
+   if(!on&&remember.disabled)remember.textContent='이 PC 로그인 유지 중';
+ }
+ if(on)button.title='유지 기한 '+new Date(workspaceSession().deadline).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})+' · 직접 사용하면 연장됩니다. 로그아웃하면 해제됩니다.';
+}
+window.addEventListener('workspace-personal-changed',showPersonalBrowser);
+window.addEventListener('workspace-personal-delayed',()=>toast('로그인 연장 확인이 지연됩니다. 연결 후 다시 사용하면 재시도합니다.','error'));
 window.addEventListener('workspace-device-expiring',()=>{
  toast('직원 로그인 유지 기간이 10분 이내에 끝납니다. 저장을 확인하고 미전송 작업은 백업하세요.');
 });

@@ -34,7 +34,7 @@ export default function renderLogin(view) {
     view.querySelector('h2 + p').textContent='휴대폰 번호와 비밀번호를 입력한 뒤 문자로 본인 확인을 합니다. 현장검차 담당자도 등록된 번호로 로그인하세요.';
     view.querySelector('label[for="login-id"]').textContent='휴대폰 번호';
     const input=view.querySelector('#login-id');input.type='tel';input.maxLength=13;input.placeholder='010-0000-0000';input.autocapitalize='none';input.spellcheck=false;
-    view.querySelector('.login-note').textContent='인증 후 최대 24시간 유지됩니다. 공용 PC에서는 꼭 로그아웃하세요. 비밀번호를 잊으셨다면 관리자에게 재발급을 요청하세요.';
+    view.querySelector('.login-note').textContent='기본 로그인은 최대 24시간입니다. 본인 관리자 계정은 로그인 후 개인 PC 한 곳에서 30일 유지를 선택할 수 있습니다. 공용 PC에서는 꼭 로그아웃하세요. 비밀번호를 잊으셨다면 관리자에게 재발급을 요청하세요.';
     const notice=sessionStorage.getItem('mmtc.login.notice');sessionStorage.removeItem('mmtc.login.notice');
     resumeExpiredSession=notice==='expired';
     if(notice)view.querySelector('#login-error').textContent=notice==='denied'?'직원 접근 권한을 확인해 주세요. 관리자에게 문의하세요.':'로그인 유효기간이 끝났습니다. 다시 로그인하면 선택한 메뉴로 돌아갑니다.';
