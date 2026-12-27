@@ -174,6 +174,7 @@ async function ensureToken(){
  }
  await refreshing;
 }
+export const readFinanceSheet=part=>fetchJson('/functions/v1/finance-sheet-26',{part},{timeoutMs:55000});
 export const workspaceRpc=(name,args={}, {timeoutMs=60000,signal}={})=>fetchJson('/rest/v1/rpc/'+name,args,{timeoutMs,signal});
 async function loadProfile(){
  await ensureToken();

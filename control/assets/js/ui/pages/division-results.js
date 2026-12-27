@@ -1,4 +1,4 @@
-import {workspaceProfile,supabaseMode} from '../../core/supabase-session.js';
+import {workspaceProfile,supabaseMode,readFinanceSheet} from '../../core/supabase-session.js';
 import {canOpenPage} from '../../core/workspace-access.js';
 import {esc} from '../../core/utils.js';
 import {units} from './profit-form.js';
@@ -42,15 +42,22 @@ export default function render(view){
  if(!allowed())throw Error('손익 메뉴 권한을 확인하세요.');
  const key='mm.division.26.v1.'+(uid||'offline');
  let raw=localStorage.getItem(key),data=JSON.parse(raw||'null'),parties=[],pending=null,worker=null;
+ let remote=false,revision=0,sourceRates=null;
+ const planKey=key+'.scenario';
+ let planRaw=localStorage.getItem(planKey);
  let unit=37,quarter=0,tab=0;
  view.innerHTML=`<section id="division-results">
  <div class="dv-bar"><h2>부서별 실적·계획</h2><a href="#/profit">월별 손익표 열기</a>
  <a href="templates/division-input.xlsx" download="실적26_업로드서식.xlsx">업로드 서식</a>
- <button data-file class="dv-primary">파일 불러오기</button><input data-open type="file" accept=".xlsx,.xls" multiple hidden>
+ <button data-google class="dv-primary" ${online?'':'hidden'}>구글시트 새로고침</button>
+ <button data-browser ${online?'':'hidden'}>브라우저 자료</button>
+ <button data-file>파일 불러오기</button><input data-open type="file" accept=".xlsx,.xls" multiple hidden>
  <button data-export>엑셀 저장</button></div>
  <p>2026년 승인월 기준 · 공급가(원) · 합계는 세부 부서에서 계산합니다. 금액이 없는 칸은 — 로 표시합니다.</p>
+ <p data-reading></p>
  <details><summary>전표와 손익표 불러오는 방법</summary>
- <p>구글시트에서 파일 → 다운로드 → Microsoft Excel을 선택한 다음 내려받은 파일을 올리세요. 분할한 전표는 상반기와 하반기를 함께 선택하세요. 원본 전표가 있으면 요약표의 전표 금액을 다시 계산합니다.</p>
+ <p>메뉴를 열면 손익원장26, 1~11월 전표 집계표와 사업계획27을 조회합니다. 전사12월의 A2부터 12월 분개만 붙여 넣고 새로고침하세요. 손익원장26의 12월 세부 금액이 모두 입력되기 전에는 12월 전표만 대조하고 계획은 기존 손익 기준을 유지합니다.</p>
+ <p>수동 파일은 구글시트에서 파일 → 다운로드 → Microsoft Excel을 선택한 다음 내려받은 파일을 올리세요. 분할한 전표는 상반기와 하반기를 함께 선택하세요. 원본 전표가 있으면 요약표의 전표 금액을 다시 계산합니다.</p>
  <p>월별실적26 탭, 38개 시트의 손익표 또는 업로드 서식을 지원합니다. 전표만 올리면 기존 손익과 대조하고 이전 전표 집계는 교체됩니다. 승인년월의 숫자 2026.1은 10월로 읽습니다.</p>
  <p>부서별 집계와 계획만 이 브라우저에 저장합니다. 거래처별 내역은 현재 화면에서만 볼 수 있습니다. 원본과 확정 마감은 변경하지 않습니다.</p></details>
  <p role="status"></p><div data-preview></div>
@@ -59,14 +66,43 @@ export default function render(view){
  <span data-scope></span></div>
  <div class="dv-tabs">${nav.map((s,i)=>'<button data-tab="'+i+'">'+s+'</button>').join('')}</div>
  <div data-body></div></div>
- <div data-empty><h3>2026년 손익과 2027년 사업계획</h3><p>구글시트에서 다운로드한 엑셀 파일이나 정리된 실적 파일을 불러오세요. 전표 원본과 손익표는 함께 선택할 수 있습니다.</p>
+ <div data-empty><h3>2026년 손익과 2027년 사업계획</h3><p>구글시트를 조회하거나 정리된 엑셀 파일을 불러오세요. 전표 원본과 손익표는 함께 선택할 수 있습니다.</p>
  <button data-local>이 브라우저의 월별 손익 불러오기</button></div></section>`;
  const root=view.querySelector('#division-results'),get=s=>root.querySelector(s);
  const ok=()=>root.isConnected&&allowed();
  const msg=t=>get('[role=status]').textContent=t;
  const panel=get('[data-body]');
+ const reading=s=>get('[data-reading]').textContent=s;
+ function stopRead(){
+  revision++;get('[data-google]').disabled=false;
+ }
+ const stamp=()=>remote?'구글시트 · '+data.notice+' · '+new Date(data.readAt).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'}):'브라우저 자료';
+ function showLocal(){
+  stopRead();pending=null;worker?.terminate();worker=null;parties=[];remote=false;
+  raw=localStorage.getItem(key);data=JSON.parse(raw||'null');
+  get('[data-preview]').replaceChildren();reading(stamp());msg('');draw();
+ }
+ async function refresh(){
+  if(!online||!ok())return;
+  const current=++revision;
+  worker?.terminate();worker=null;pending=null;get('[data-preview]').replaceChildren();
+  get('[data-google]').disabled=true;reading('구글시트 조회 중…');msg('');
+  try{
+   const r=await readFinanceSheet('division');
+   if(!ok()||current!==revision)return;
+   if(!r.data?.actual||!r.data?.unique)throw Error('실적 집계표를 확인하세요.');
+   const {parties:detail,...summary}=r.data;
+   planRaw=localStorage.getItem(planKey);
+   sourceRates=summary.rates;
+   data={...summary,rates:planRaw?JSON.parse(planRaw):sourceRates,notice:r.notice,readAt:r.readAt};
+   parties=detail;remote=true;reading(stamp());draw();
+  }catch(e){
+   if(ok()&&current===revision)reading('구글시트 조회 실패 · '+e.message+' · '+(data?stamp()+' 유지':'이전 자료 없음'));
+  }finally{if(current===revision)get('[data-google]').disabled=false;}
+ }
  const getActual=()=>fromBook(JSON.parse(localStorage.getItem('mm.profit.v1.'+(uid||'offline'))||'{}'));
  function save(next){
+  stopRead();
   if(!ok())return false;
   try{
    if(localStorage.getItem(key)!==raw)throw Error('다른 탭에서 변경되었습니다. 새로고침하세요.');
@@ -86,27 +122,28 @@ export default function render(view){
   get('[data-confirm]').onclick=()=>{
    const r=pending;if(!r||!ok())return;
    const hasV=r.unique||Object.values(r.actual).some(row=>row[5]!=null||row[6]!=null);
-   const old=data?.actual||{},actual={};
+   const old=JSON.parse(raw||'null')?.actual||{},actual={};
    for(const k of new Set([...Object.keys(old),...Object.keys(r.actual)])){
     const base=(r.hasActual?r.actual:old)[k]||Array(7).fill(null);
     const comp=(hasV?r.actual:old)[k]||Array(7).fill(null);
     actual[k]=[...base.slice(0,5),...comp.slice(5,7)];
    }
-   const info=hasV?r:data;
-   const next={actual,rates:r.hasPlan?r.rates:(data?.rates||{}),extra:info?.extra||{},audit:info?.audit||{},cached:!!info?.cached,unique:info?.unique||0,dup:info?.dup||0,warnings:[...new Set([...r.warnings,...(!hasV&&data?data.warnings:[])])]};
+   const prev=JSON.parse(raw||'null');
+   const info=hasV?r:prev;
+   const next={actual,rates:r.hasPlan?r.rates:(prev?.rates||{}),extra:info?.extra||{},audit:info?.audit||{},cached:!!info?.cached,unique:info?.unique||0,dup:info?.dup||0,warnings:[...new Set([...r.warnings,...(!hasV&&prev?prev.warnings:[])])]};
    if(!save(next))return;
-   if(hasV)parties=r.parties;
+   parties=hasV?r.parties:[];remote=false;reading(stamp());
    pending=null;box.replaceChildren();msg('저장했습니다. 원본과 확정 마감에는 영향을 주지 않습니다.');quarter=0;get('[data-quarter]').value='0';tab=0;draw();
   };
  }
  get('[data-file]').onclick=()=>{if(discard())get('[data-open]').click();};
  get('[data-local]').onclick=()=>{
-  const actual=getActual();
+  stopRead();reading(stamp());const actual=getActual();
   if(!Object.keys(actual).length){msg('저장된 2026년 실적이 없습니다. 실적 엑셀을 불러오세요.');return;}
   preview({actual,hasActual:true,unique:0,dup:0,warnings:['월별 손익의 세부 부문만 불러옵니다. 운송사업부 총계에 별도 반영한 마감액은 제외됩니다.']});
  };
  get('[data-open]').onchange=e=>{
-  const files=[...e.target.files];e.target.value='';if(!files.length||!ok())return;
+  stopRead();reading(stamp());const files=[...e.target.files];e.target.value='';if(!files.length||!ok())return;
   worker?.terminate();pending=null;get('[data-preview]').replaceChildren();msg('분개번호를 대조하고 있습니다…');
   worker=new Worker(new URL('./division-worker.js',import.meta.url));
   const task=worker;
@@ -151,16 +188,28 @@ export default function render(view){
   panel.innerHTML='<h3>'+esc(units[unit])+' · 2027년 연간 기준안</h3><div class="dv-cards">'+card('계획 매출',fmt(base[0]))+card('매출총이익',fmt(base[1]))+card('판관비',fmt(base[3]))+card('영업이익',fmt(diff(base[1],base[3])))+'</div>'+
    '<p>2026년 '+ms.join(', ')+'월 입력분을 '+ms.length+'개월로 나눈 뒤 12개월로 환산합니다. 초기 증감률은 0%입니다. 일부 부서의 미입력 월은 연간 환산 시 합계에서 빠집니다.</p>'+
    '<p>매출·인건비·기타 판관비는 증감률(%)을 적용합니다. 매출총이익률은 전년 대비 변동 폭(%p)을 입력합니다. 예를 들어 11%에서 12%로 올리려면 1을 입력하세요.</p>'+
+   (remote?'<p>'+(planRaw?'브라우저에 저장한 증감률을 적용 중입니다.':'사업계획27의 증감률을 적용 중입니다.')+' 수정값은 이 브라우저에만 저장됩니다. <button data-original>시트 증감률로 복원</button></p>':'')+
    '<form><button class="dv-primary" type="submit">증감률 적용 및 저장</button> <span data-dirty></span>'+table(['세부 부서',...targets],inputRows)+'</form>'+
    '<h3>부서별 사업계획</h3>'+table(planTitle,order.map(i=>calc(i,annual(data.actual,data.rates,i,ms))));
+  if(remote)get('[data-original]').onclick=()=>{
+   if(!ok()||!confirm('브라우저에 저장한 증감률을 지우고 시트 기준으로 복원할까요?'))return;
+   if(localStorage.getItem(planKey)!==planRaw){msg('다른 탭에서 변경되었습니다. 새로고침하세요.');return;}
+   stopRead();localStorage.removeItem(planKey);planRaw=null;data.rates=sourceRates;draw();msg('구글시트 증감률을 복원했습니다.');
+  };
   const form=get('form');
-  form.oninput=()=>{get('[data-dirty]').textContent='아직 적용하지 않은 값이 있습니다.';};
+  form.oninput=()=>{stopRead();reading(stamp());get('[data-dirty]').textContent='아직 적용하지 않은 값이 있습니다.';};
   form.onsubmit=e=>{
    e.preventDefault();const rates={};
    for(const el of form.querySelectorAll('input')){
     const i=+el.dataset.id,j=+el.dataset.index,v=el.valueAsNumber/100;
     if(!Number.isFinite(v)||j!==1&&v< -1){msg('증감률을 확인하세요. 금액의 감소율은 -100%까지입니다.');el.focus();return;}
     (rates[i]??=zeros())[j]=v;
+   }
+   if(!ok())return;
+   if(remote){
+    if(localStorage.getItem(planKey)!==planRaw){msg('다른 탭에서 변경되었습니다. 새로고침하세요.');return;}
+    const json=JSON.stringify(rates);localStorage.setItem(planKey,json);planRaw=json;data.rates=rates;
+    draw();msg('계획 증감률을 이 브라우저에 저장했습니다. 구글시트는 변경되지 않았습니다.');return;
    }
    if(save({...data,rates})){draw();msg('2027년 계획을 다시 계산해 이 브라우저에 저장했습니다.');}
   };
@@ -186,6 +235,8 @@ export default function render(view){
    '<p>매출은 D 계정의 대변−차변, 매입 대조는 판매직접운송비 F08530의 차변−대변입니다. 부가세는 합산하지 않습니다. 보세운송(상용)은 상용트럭, 렌터카(울산)은 렌터카울산, GM평택쎈터는 GM평택으로 연결합니다.</p>';
  }
  const discard=()=>!get('[data-dirty]')?.textContent||confirm('아직 적용하지 않은 증감률을 취소할까요?');
+ get('[data-google]').onclick=()=>{if(discard())refresh();};
+ get('[data-browser]').onclick=()=>{if(discard())showLocal();};
  get('[data-unit]').onchange=e=>{if(!discard()){e.target.value=unit;return;}unit=+e.target.value;draw();};
  get('[data-quarter]').onchange=e=>{quarter=+e.target.value;draw();};
  for(const el of root.querySelectorAll('[data-tab]'))el.onclick=()=>{if(discard()){tab=+el.dataset.tab;draw();}};
@@ -201,4 +252,5 @@ export default function render(view){
   ]);
  };
  draw();
+ if(online)refresh();
 }
