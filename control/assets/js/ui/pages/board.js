@@ -1,4 +1,5 @@
 import {inferredUnit, countIssue, unitsOf} from "../../core/quantity.js";
+import {boardProgress,progressKeys,progressOptions} from '../board-progress.js';
 import {selectKeys} from '../selection.js';
 import {boardBrand,boardBrands,boardQueryBrand} from '../../core/board-brand.js';
 import {urgentButton,openUrgent} from '../urgent-sms.js';
@@ -56,7 +57,7 @@ import { openSheetHistory } from '../sheet-history.js';
 import { cancelAssignments,restoreBoardEdit } from '../../core/unassign.js';
 
 const PREF_KEY = 'mmtc.board.prefs.v3';
-const BASIC_COLS = ['date','status','customer','route','driver','formation','region'];
+const BASIC_COLS = ['date','status','customer','route','vehicle','driver','count','region'];
 const DEFAULT_COLS = ['date', 'status', 'customer', 'route', 'vehicle', 'yard', 'driver', 'formation', 'count', 'region'];
 const COLS = {
   date: { label: '일자', w: 78, sticky: true },
@@ -116,6 +117,7 @@ import {openProductYard} from '../product-yard.js';
 import {canOpenPage} from '../../core/workspace-access.js';
 // Keep search terms in this tab's memory, not in the URL or persistent storage.
 // History contains only a random pointer. Never restore selections or pending writes.
+let lastGoodReview=null;
 let boardReturn=null,returnExpiry;
 function keepBoardReturn(entry){
  clearTimeout(returnExpiry);
@@ -146,7 +148,7 @@ export default async function renderBoard(view, ctx = {}) {
   const canEdit=!supabaseMode()||['admin','dispatch'].includes(workspaceProfile()?.role);
   const admin=!supabaseMode()||workspaceProfile()?.role==='admin';
   const safeSort=value=>Object.hasOwn(COLS,value)&&(value!=='yard'||canEdit)?value:'date';
-  const watchRange=!!relative||(rangeStart<=addDays(today,1)&&base>=today);
+  const watchRange=!!relative||rangeStart===base||(rangeStart<=addDays(today,31)&&base>=today);
   let lastSheetChange='',tomorrowMissing=false,latestStatus,failedStatus=false,paintWatch=()=>{},lastFlags=null;
   const statusWindow=status=>({from:rangeStart,to:base,changedAt:sheetWindowVersion(status.days||[],rangeStart,base),flags:reviewVersion(status.days||[],rangeStart,base)});
   const showMissing=()=>{
@@ -262,7 +264,7 @@ export default async function renderBoard(view, ctx = {}) {
     q: qParam,
     status: '',
     change:CHANGE_FILTERS.some(([k])=>k===params.get('change'))?params.get('change'):'',
-    assign:['effective','attention','deskReview','pendingAll','unassigned','followup','sourceMissing','carrier','assigned','planned','exception','review','duplicate','closed'].includes(params.get('assign'))?params.get('assign'):'',
+    assign:[...(yardAccess?progressKeys:[]),'effective','attention','deskReview','pendingAll','unassigned','followup','sourceMissing','carrier','assigned','planned','exception','review','duplicate','closed'].includes(params.get('assign'))?params.get('assign'):'',
     mobileTable:prefs.mobileTable, closing:['sale','purchase','both','open','closed'].includes(params.get('closing'))?params.get('closing'):'', evidence:['yes','no'].includes(params.get('evidence'))?params.get('evidence'):'', origin:params.get('origin')||'', region: params.get('region')||'',brand:boardQueryBrand(params.get('brand'))||params.get('brand')||'',client:params.get('client')||'',
     sort: safeSort(params.get('sort')),
     dir: params.get('dir')==='desc'?'desc':'asc',
@@ -283,6 +285,7 @@ export default async function renderBoard(view, ctx = {}) {
 
   const lastImport = state.imports[0];
   view.innerHTML = `
+    <div id="board-quick"><button type="button" id="board-tools-toggle" class="btn btn-sm" aria-expanded="false">업무 도구 · 상세 필터</button><button class="btn btn-sm" id="board-review-list"></button><button type="button" class="btn btn-sm" id="board-list-jump">목록 ↓</button><span id="board-review-info" role="status"></span></div>
     <section class="dispatch-actions no-print" aria-label="배차 업무">
       <div class="dispatch-commands">
         <div role="group" aria-label="조회와 점검">
@@ -310,6 +313,7 @@ export default async function renderBoard(view, ctx = {}) {
     <div class="card card-pad layout-margin-bottom-12px-b56987"><div id="board-change-tabs" class="row layout-gap-8px-19678f" aria-label="배차 변경 구분"></div><p class="tiny muted layout-margin-top-8px-43a97f">선택한 운송일 범위의 원장 건수 · 날짜 변경은 수정에도 포함됩니다. 아래 배정 상태 필터와 함께 사용할 수 있습니다. 운송 취소와 재배차를 위한 배정 해제는 구분합니다.</p></div>
     </details><div class="op-closing-note" id="board-closing-status" role="status"></div><div id="board-scope" class="small strong" role="status"></div><div class="board-metrics dispatch-overview" id="summary"></div>
     <div id="board-sheet-watch" hidden></div>
+    ${yardAccess?'<div id="board-tracking" aria-label="배차 후 확인"></div>':''}
     <div class="board-toolbar card">
       <div class="board-toolbar-line">
         ${searchInput('f-q', '거래처·도착지·VIN·기사·차량 검색 (복수는 쉼표)', ui.q)}
@@ -327,7 +331,7 @@ export default async function renderBoard(view, ctx = {}) {
           <option value="">전체 배차</option>
           <option value="effective">유효 운송</option><option value="deskReview">업체 의뢰 및 별도 확인</option><option value="attention">변경·취소·중복 검토</option>
           <option value="pendingAll">배정 미확정 전체</option><option value="unassigned">기사 섭외 필요 · 사유 없음</option><option value="followup">별도 확인</option><option value="sourceMissing">원본 대조 제외 · 누락·구간 변경</option><option value="carrier">업체 의뢰 · 실기사 입력 대기</option>
-          <option value="assigned">배차 완료</option><option value="closed">매출·매입 마감 포함</option>
+          ${yardAccess?progressOptions:''}<option value="assigned">배차 완료</option><option value="closed">매출·매입 마감 포함</option>
           <option value="planned">가배차 확정</option>
           <option value="exception">취소·미출고·지원</option><option value="review">자료 확인</option><option value="duplicate">동일 중복</option>
         </select>
@@ -341,7 +345,7 @@ export default async function renderBoard(view, ctx = {}) {
           <button class="btn btn-sm btn-ghost" id="btn-full" title="메뉴를 접고 배차판을 넓게 표시">${icon('maximize')} 집중</button>
         </div>
       </div>
-      <div class="board-toolbar-line board-toolbar-sub">
+      <div class="board-toolbar-line board-toolbar-sub board-month">
         <div id="vin-paste-result" hidden><span role="status"></span> <button type="button" class="btn btn-sm btn-ghost" id="vin-paste-clear">목록 검색 해제</button></div>
         <strong class="small">월별 조회</strong>
         <div class="date-strip" role="group" aria-label="배차 월 선택" id="month-strip"></div>
@@ -408,6 +412,15 @@ export default async function renderBoard(view, ctx = {}) {
   `;
 
   const boardRoot=view.querySelector('#board-work');
+  const tools=view.querySelector('#board-tools-toggle');
+  function expandTools(on){
+    tools.setAttribute('aria-expanded',String(on));
+    tools.textContent=on?'업무 도구 접기':'업무 도구 · 상세 필터';
+    boardRoot.closest('#view')?.classList.toggle('board-lean',!on);
+  }
+  expandTools(!!(ui.closing||ui.evidence||ui.change||params.get('mail')));
+  tools.onclick=()=>expandTools(tools.getAttribute('aria-expanded')!=='true');
+  view.querySelector('#board-list-jump').onclick=()=>boardRoot.scrollIntoView({block:'start'});
   const splitButton=view.querySelector('#btn-split');
   const splitWidth=matchMedia('(min-width: 960px)');
   const splitActive=()=>ui.split && splitWidth.matches;
@@ -463,7 +476,7 @@ export default async function renderBoard(view, ctx = {}) {
     const watchHost=view.querySelector('#board-sheet-watch'),tomorrow=addDays(today,1);
     if(canEdit&&watchHost){
       watchHost.hidden=false;
-      paintWatch=setupSheetWatch(watchHost,{tomorrow,admin,inRange:rangeStart<=tomorrow&&base>=tomorrow,
+      paintWatch=setupSheetWatch(watchHost,{tomorrow,selected:base,admin,inRange:rangeStart<=tomorrow&&base>=tomorrow,
         onComplete:async job=>{
           lastCheck=0;
           try{await defaultWindow();}catch{/* Displayed in the status panel. */}
@@ -524,7 +537,7 @@ export default async function renderBoard(view, ctx = {}) {
     for(const input of [start,end])input.setAttribute('aria-invalid',String(invalid));
     $('#board-read').disabled=invalid;
     $('#btn-clean').disabled=!admin||invalid||dirty;
-    $('#btn-unassign-all').disabled=!canEdit||invalid||dirty||!ui.selected.size;
+    $('#btn-unassign-all').disabled=!canEdit||invalid||dirty||!ui.selected.size||!ready()||ui.assign==='sourceMissing';
     return !invalid;
   }
   $('#board-read').onclick=()=>{
@@ -567,8 +580,28 @@ export default async function renderBoard(view, ctx = {}) {
 
   /* ---------------- data ---------------- */
   let reviewUnavailable=false,reviewBasis=null,reviewLoad=Promise.resolve();
-  const queueReason=r=>pendingReview(effectiveRow(r),reviewBasis);
-  const eligible=r=>reviewBasis!==null&&ledger.byId.get(r.id)?.kind==='pending'&&!ledger.byId.get(r.id)?.duplicate&&!queueReason(r);
+  const queueReason=r=>pendingReview(effectiveRow(r),reviewBasis)||(!r.driver&&!r.driverId&&!r.manualAssignmentClearedAt&&sheetMarkers.get(r.date)?.has(r.id)?'waiting':'');
+  const progress=yardAccess?boardProgress($('#board-tracking'),yard,()=>resetView(true),queueReason):null;
+  const ready=()=>!!reviewBasis&&!reviewUnavailable;
+  function showCategory(key){
+    if(!ready()&&key)return;
+    if(progressKeys.includes(key)&&progress?.missing(key))return;
+    if(key==='sourceMissing'&&ui.assign!=='sourceMissing'){
+      for(const k of ['brand','client','origin','region','closing','evidence','status'])ui[k]='';
+      for(const el of [brandFilter,clientFilter,$('#f-region'),$('#f-close'),$('#f-evidence')])el.value='';
+      view.querySelector('[data-origin-chip]')?.remove();mailOnly=false;
+    }
+    ui.assign=ui.assign===key?'':key;
+    ui.change='';ui.selected.clear();
+    $('#f-assign').value=ui.assign;resetView();
+  }
+  $('#summary').onclick=e=>{const b=e.target.closest('[data-category]');if(b)showCategory(b.dataset.category);};
+  $('#board-review-list').onclick=()=>showCategory('sourceMissing');
+  if(progress)$('#board-tracking').onclick=e=>{
+    if(e.target.closest('[data-update]'))return progress.update();
+    const btn=e.target.closest('[data-progress]');if(btn)showCategory(btn.dataset.progress);
+  };
+  const eligible=r=>ready()&&!separatedOrder(r,reviewBasis)&&ledger.byId.get(r.id)?.kind==='pending'&&!ledger.byId.get(r.id)?.duplicate&&!queueReason(r);
   const mailPanel=view.querySelector('#board-mail');
   const tripDelay=document.createElement('small');tripDelay.className='mf-trip-delay';mailPanel.before(tripDelay);
   let mailIndex=new Map(),mailRun=0,mailCount=null,mailError=false;
@@ -766,7 +799,7 @@ export default async function renderBoard(view, ctx = {}) {
     }
     overlay=new Map();for(const a of period.assignments)if(a.status==='confirmed')for(const oid of a.orderIds||[])overlay.set(oid,{date:a.date,driverName:a.driverName,vehicleNo:a.vehicleNo,driverId:a.driverId,planId:a.id,formation:a.formation,turn:a.orderTurns?.[oid],totalCount:a.totalCount});
     tripPerformance=summarizePerformance({...state,dispatch:ledger.summary.counted,assignments:period.assignments,transportHistory:[]});
-    reviewUnavailable=false;reviewBasis=null;closingFlags=new Map();closingReady=false;closingState='확인 중';
+    progress?.reset();reviewUnavailable=false;reviewBasis=null;closingFlags=new Map();closingReady=false;closingState='확인 중';
     mailIndex=new Map();mailChecks=new Map();mailPanel.hidden=true;mailCount=null;mailError=false;mailActive='';mailProgress='';++mailRun;checkMail();
     const request=++closingRequest,days=period.rows.map(r=>r.date).filter(validDate).sort();
     if(!days.length){reviewBasis={};closingState='해당 기간 운송 없음';closingReady=true;return;}
@@ -775,14 +808,20 @@ export default async function renderBoard(view, ctx = {}) {
       if(current()){closingFlags=flags;closingReady=true;closingState=flags.size?'서버 마감 상태 확인 완료':'마감 자료 없음';resetView(true);}
     }).catch(e=>{if(current()){closingState='마감 상태 조회 실패 · '+e.message;resetView(true);}});
     const reviews=loadDispatchReview(days[0],days.at(-1)).then(result=>{if(current()){
+       if(!result||typeof result!=='object'||Array.isArray(result))throw Error('원본 대조 응답 오류');
        reviewBasis=result;
+       lastGoodReview={identity,from:ui.from,to:ui.to,at:new Date().toLocaleTimeString('ko-KR',{timeZone:'Asia/Seoul'}),result};
        shownDays=undefined;dayUnits.clear();
        for(const row of period.rows)if(separatedOrder(row,result))ui.selected.delete(row.id);
-     }}).catch(()=>{if(current())reviewUnavailable=true;});
+     }}).catch(()=>{if(current()){
+       reviewUnavailable=true;
+       if(lastGoodReview?.identity===identity&&lastGoodReview.from===ui.from&&lastGoodReview.to===ui.to)reviewBasis=lastGoodReview.result;
+     }});
     reviewLoad=Promise.all([closing,reviews]).then(()=>{
       if(!current())return;
       if(reviewUnavailable)closingState+=' · 배차 예외 조회 실패';
       resetView(true);
+      if(ready()&&progress)void progress.update();
     });
   };
 
@@ -794,6 +833,7 @@ export default async function renderBoard(view, ctx = {}) {
     if(ui.origin)rows=rows.filter(r=>dispatchOrigin(r)===ui.origin);
     if(ui.brand)rows=rows.filter(r=>boardBrand(r)===ui.brand);
     if(ui.client)rows=rows.filter(r=>String(r.customer||'').trim()===ui.client);
+    if(progressKeys.includes(ui.assign))rows=rows.filter(r=>progress?.match(ui.assign,effectiveRow(r),ledger.byId.get(r.id)));
     if(ui.assign==='attention')rows=rows.filter(r=>needsAttention(r,ledger.byId.get(r.id)));
     if(ui.assign==='effective')rows=rows.filter(r=>{const item=ledger.byId.get(r.id);return !item?.duplicate&&['assigned','pending'].includes(item?.kind);});
     if(ui.assign==='deskReview')rows=rows.filter(r=>{const item=ledger.byId.get(r.id);return !item?.duplicate&&((item?.kind==='assigned'&&carrierAssigned(effectiveRow(r)))||(item?.kind==='pending'&&queueReason(r)));});
@@ -868,12 +908,9 @@ export default async function renderBoard(view, ctx = {}) {
     const demand = metrics.units;
     const full=separateCount?ledger.summaryFor(scope):ledger.summary;
     $('#board-scope').textContent='전체 유효 운송 '+nf(full.units)+'대 · 배정 '+nf(full.assignedUnits)+'대 · 검색 결과 '+nf(demand)+'대 ('+nf(total)+'행)';
-    const assignedRows=metrics.assigned;
-    const assigned = metrics.assignedUnits;
     const unassignedRows=metrics.pending.filter(r=>!queueReason(r));
-    const reviewNote=reviewBasis?'':reviewUnavailable?' · 원본 대조 실패, 배차 기록 기준':' · 원본 대조 전';
+    // The quick totals above the list stay scoped to the selected dates.
     const unassigned = unassignedRows.reduce((s, r) => s + (unitsOf(r)), 0);
-    const coverage = demand ? Math.round((assigned / demand) * 1000) / 10 : 0;
     const box = (label, value, unit, tone, sub) => `<div class="bm ${tone || ''}"><span>${label}</span><b>${value}<small>${unit}</small></b>${sub ? `<em>${sub}</em>` : ''}</div>`;
     $('#dispatch-extra').innerHTML = `
       ${box('VIN 운송 기록', nf(total), '건', '', `${ui.from || '전체'} ~ ${ui.to || '전체'}`)}
@@ -881,13 +918,40 @@ export default async function renderBoard(view, ctx = {}) {
       ${box('예외',nf(metrics.excludedRecords),'건','','취소·미출고·지원')}
       ${box('자료 확인',nf(metrics.heldRecords),'건',metrics.heldRecords?'warn':'','유효 대수 집계 보류')}
       ${box('동일 내용 중복',nf(metrics.duplicateRecords),'건','','중복 대수 제외 · 원본 보존')}`;
-    $('#summary').innerHTML = `
-      ${box('유효 운송', nf(demand), '대', '', '취소·지원 등 제외')}
-      ${box('배정 운송', nf(assigned), '대', 'good', '기사·업체 배정 기준')}
-      ${box('기사 섭외 필요', reviewBasis ? nf(unassigned) : '—', '대', reviewBasis && unassigned ? 'warn' : '', `${reviewBasis ? unassignedRows.length : '—'}건 · 수동 해제 ${nf(metrics.manualPendingUnits)} · 수정 보호 ${nf(metrics.modifiedPendingUnits)}대${reviewNote}`)}
-      ${box('별도 확인',reviewBasis ? nf(metrics.pendingUnits-unassigned) : '—','대','','원본·업체·연기 대조'+reviewNote)}
-      <div class="bm-progress"><div class="row-between tiny"><span>배차 진행</span><b>${coverage}%</b></div><div class="progress ${coverage >= 95 ? '' : coverage >= 70 ? 'warn' : 'bad'}"><span data-meter="${Math.max(0,Math.min(100,Math.round(Math.min(100, coverage)))) || 0}"></span></div><div class="tiny muted">${nf(assigned)} / ${nf(demand)}대</div></div>`;
-     $('#result-meta').innerHTML = (separateView?'원본 대조 목록 · 누락 및 이전 구간은 유효 대수에서 제외 · ':'')+`<b>${nf(total)}</b>원장 행 · 원본 대수 공란·오류 ${nf(rows.filter(r=>inferredUnit(r)||!unitsOf(r)).length)}건 (정산에서 확인) · 유효 ${nf(demand)}대 · 배정 미확정 ${nf(metrics.pendingUnits)}대 (사유 없음·기사 섭외 <b class="${unassigned ? 'text-orange' : ''}">${reviewBasis ? nf(unassigned) : '—'}</b>대 · 별도 확인 ${reviewBasis ? nf(metrics.pendingUnits-unassigned) : '—'}대)`;
+    // Quick filters show the same period totals even after narrowing the list.
+    const waitingUnits=full.pending.filter(r=>!queueReason(r)).reduce((n,r)=>n+unitsOf(r),0);
+    const rate=full.units?Math.round(1000*full.assignedUnits/full.units)/10:0;
+    const dayReview=reviewBasis?.[ui.to];
+    const proof=$('#board-review-info'),excluded=$('#board-review-list');
+    const query=ui.q.trim().replace(/\s+/g,'').toUpperCase();
+    const hiddenHits=query||vinBatch?period.rows.filter(r=>{
+      const vin=String(r.vin||'').toUpperCase();
+      return separatedOrder(r,reviewBasis)&&(vinBatch?vinBatch.keys.has(vin)||vinBatch.keys.has(vin.slice(-9)):vin.includes(query));
+    }):[];
+    excluded.disabled=!ready();
+    excluded.setAttribute('aria-pressed',String(separateView));
+    excluded.textContent=separateView?'배차판으로 돌아가기':hiddenHits.length?'검색 VIN 대조 제외 '+hiddenHits.length+'건 보기':'원본 대조 제외 '+(reviewBasis?nf(separateCount):'—')+'건';
+    proof.classList.toggle('board-alert',!ready()||!!hiddenHits.length);
+    const at=dayReview?.at?new Date(dayReview.at).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}):'기록 없음';
+    proof.textContent=reviewUnavailable?'원본 대조 실패 · '+(reviewBasis?'직전 대조 '+lastGoodReview.at+' 기준 임시 표시':'집계 보류')+' · 전달·내보내기 중지':!reviewBasis?'원본 대조 중':hiddenHits.length?[...new Set(hiddenHits.map(r=>reviewLabels[separatedOrder(r,reviewBasis)]))].join(' / '):ui.from===ui.to?'선택일 대조 '+at:'종료일 대조 '+at;
+    if(reviewUnavailable){
+      const retry=document.createElement('button');retry.type='button';retry.className='btn btn-xs';retry.textContent='다시 대조';
+      retry.onclick=()=>{period=null;resetView(true);};proof.append(' ',retry);
+    }
+    const categories=[['effective','유효 운송',full.units],['assigned','배정 운송',full.assignedUnits],['unassigned','기사 섭외 필요',waitingUnits],['followup','별도 확인',full.pendingUnits-waitingUnits]];
+    if(ready()&&lastGoodReview?.result===reviewBasis)lastGoodReview.totals={categories,rate};
+    const snapshot=ready()?{categories,rate}:reviewUnavailable&&reviewBasis?lastGoodReview?.totals:null;
+    $('#summary').innerHTML=categories.map(([key,label],i)=>'<button type="button" class="bm" data-category="'+key+'" aria-pressed="'+(ui.assign===key)+'" '+(ready()?'':'disabled')+'><span>'+label+'</span><b>'+(snapshot?nf(snapshot.categories[i][2])+'대':'—')+'</b></button>').join('')+'<div class="bm-progress">배차 진행 <b>'+(snapshot?snapshot.rate+'%':'—')+'</b></div>';
+    if(!ready()){
+      $('#board-scope').textContent='원본 대조 전 · 화면에 표시한 원장 '+nf(total)+'행';
+      $('#result-meta').textContent='대조 전 임시 목록 · '+nf(total)+'행';
+    }
+    if(progress){
+      $('#board-tracking').hidden=!ready();
+      if(ready())progress.paint(scope,ledger,ui);
+    }
+    $('#board-tracking')?.querySelectorAll('[data-progress]').forEach(b=>{b.title='조회 기간 전체 기준 · 현재 검색·권역 조건과 함께 적용';});
+    if(ready())$('#result-meta').innerHTML = (separateView?'원본 대조 목록 · 누락 및 이전 구간은 유효 대수에서 제외 · ':'')+`<b>${nf(total)}</b>원장 행 · 원본 대수 공란·오류 ${nf(rows.filter(r=>inferredUnit(r)||!unitsOf(r)).length)}건 (정산에서 확인) · 유효 ${nf(demand)}대 · 배정 미확정 ${nf(metrics.pendingUnits)}대 (사유 없음·기사 섭외 <b class="${unassigned ? 'text-orange' : ''}">${reviewBasis ? nf(unassigned) : '—'}</b>대 · 별도 확인 ${reviewBasis ? nf(metrics.pendingUnits-unassigned) : '—'}대)`;
   };
 
   let calendarRows, calendarPlans, calendarDrivers, calendarDays=[], monthDays=new Map(), dayUnits=new Map();
@@ -1000,7 +1064,7 @@ export default async function renderBoard(view, ctx = {}) {
       case 'route': return `<td title="${esc([r.origin,r.destination].join(' → '))}">${r.sheetLeg===1||r.sheetLeg===2?'<strong class="badge">'+r.sheetLeg+'/2구간 · 경유</strong>':''}<div class="muted">${hl(r.origin||'-',ui.q)}</div><b>→ ${hl(r.destination||'-',ui.q)}</b></td>`;
       case 'yard': return '<td>'+yard.slot(r)+'</td>';
       case 'vehicle': return `<td class="sticky-col" data-fixed-column="vehicle" title="${esc([r.model,r.vin].filter(Boolean).join(' · '))}"><div class="board-vehicle"><span>${esc(r.model || '-')}</span><span class="mono">${hl(r.vin || '', ui.q)}</span></div></td>`;
-      case 'driver': { const links=fleetLinks.dispatch(r);const marker=!r.driver&&!r.driverId&&!r.manualAssignmentClearedAt&&r.status==='normal'&&(sheetMarkers.get(r.date)?.get(r.id)||(r.sourceAssignmentMarker&&'등록 시 '+r.sourceAssignmentMarker));return `<td title="${esc([r.driver,r.vehicleNo].filter(Boolean).join(' · '))}">${record?.kind==='held'?`<span class="badge amber">자료 확인</span><div class="tiny muted">${esc(record.reason)}</div>`:record?.kind==='excluded'?'<span class="badge gray">집계 제외</span>':record?.kind==='assigned'?`<div class="t-title">${hl(driverDisplayName(r.driver),ui.q)}</div>${carrierAssigned(r)?'<span class="badge blue">업체 의뢰 · 실기사 입력 대기</span>':''}<div class="tiny muted mono">${esc(r.vehicleNo||'-')}</div>${plan?`<span class="badge blue">${plan.formation?'편성 확정':'가배차 확정'}</span>`:''}`:`<span class="badge amber">${esc(reviewBasis?(reviewLabels[queueReason(r)]||'기사 섭외 필요'):'대조 중')}</span>${marker?'<div class="tiny text-amber">'+esc(marker)+' · 실기사 대기</div>':''}${r.manualAssignmentClearedAt?'<div class="tiny text-amber">사용자 배차 해제</div>':''}`}${record?.duplicate?'<div class="tiny text-amber">동일 중복 · 대수 제외</div>':''}<div class="tiny muted">${group?`${group.turn}회전 · 묶음 ${nf(group.units)}대`:'회전·차량 정보 확인'}</div><span data-gm-plan="${esc(r.id)}">${esc(gmPhase(gmBoard[r.id])||(r.gmLoad?'실상차 · 점검 완료':''))}</span>${links.issues.length?`<details class="op-link-check"><summary>현재 명부 대조 ${links.issues.length}건</summary>${links.issues.map(message=>`<div>${esc(message)}</div>`).join('')}<small>과거 배차의 기사·차량을 현재 명부로 자동 변경하지 않습니다.</small></details>`:''}</td>`;
+      case 'driver': { const links=fleetLinks.dispatch(r);const marker=!r.driver&&!r.driverId&&!r.manualAssignmentClearedAt&&r.status==='normal'&&(sheetMarkers.get(r.date)?.get(r.id)||(r.sourceAssignmentMarker&&'등록 시 '+r.sourceAssignmentMarker));return `<td title="${esc([r.driver,r.vehicleNo].filter(Boolean).join(' · '))}">${record?.kind==='held'?`<span class="badge amber">자료 확인</span><div class="tiny muted">${esc(record.reason)}</div>`:record?.kind==='excluded'?'<span class="badge gray">집계 제외</span>':record?.kind==='assigned'?`<div class="t-title">${hl(driverDisplayName(r.driver),ui.q)}</div>${progress?.badge(r)||''}${carrierAssigned(r)?'<span class="badge blue">업체 의뢰 · 실기사 입력 대기</span>':''}<div class="tiny muted mono">${esc(r.vehicleNo||'-')}</div>${plan?`<span class="badge blue">${plan.formation?'편성 확정':'가배차 확정'}</span>`:''}`:`<span class="badge amber">${esc(reviewBasis?(reviewLabels[queueReason(r)]||'기사 섭외 필요'):'대조 중')}</span>${marker?'<div class="tiny text-amber">'+esc(marker)+' · 실기사 대기</div>':''}${r.manualAssignmentClearedAt?'<div class="tiny text-amber">사용자 배차 해제</div>':''}`}${record?.duplicate?'<div class="tiny text-amber">동일 중복 · 대수 제외</div>':''}<div class="tiny muted">${group?`${group.turn}회전 · 묶음 ${nf(group.units)}대`:'회전·차량 정보 확인'}</div><span data-gm-plan="${esc(r.id)}">${esc(gmPhase(gmBoard[r.id])||(r.gmLoad?'실상차 · 점검 완료':''))}</span>${links.issues.length?`<details class="op-link-check"><summary>현재 명부 대조 ${links.issues.length}건</summary>${links.issues.map(message=>`<div>${esc(message)}</div>`).join('')}<small>과거 배차의 기사·차량을 현재 명부로 자동 변경하지 않습니다.</small></details>`:''}</td>`;
       }
       case 'formation':return `<td>${group?`<b>${group.turn}회전 · 1배차</b><div class="tiny muted">전체 묶음 ${nf(group.units)}대 · ${esc(stopSummary(group.orders))} · ${group.confirmed?'편성 확정':'기록 기준 검토'}</div>${group.utilization==null?'<span class="tiny muted">과거 한도 기록 없음</span>':`<span class="tiny muted">적재 ${group.units}/${group.capacity}대 (${group.utilization}%)</span>`}`:'<span class="badge amber">편성 정보 미확인</span>'}</td>`;
       case 'count': return `<td class="num"><b>${dispatchUnits(r)?nf(dispatchUnits(r)):'<span class="badge amber">'+esc(countIssue(r))+'</span>'}</b></td>`;
@@ -1097,10 +1161,11 @@ export default async function renderBoard(view, ctx = {}) {
   const resetView = (keepLimit = false) => {
     const priorTop=keepLimit?$('#board-scroll').scrollTop:0;
     refreshOverlay();$('#f-evidence').disabled=$('#f-close').disabled=!closingReady;$('#f-assign option[value=closed]').disabled=!closingReady;$('#board-closing-status').textContent=closingState+' · 금액 없이 마감 여부만 표시합니다.';
+    $('#board-closing-status').classList.toggle('closing-warning',closingState.includes('실패'));
     const customerLink=view.querySelector('#board-customer');
     if(customerLink){
       const q=new URLSearchParams({tab:'showrooms',day:ui.to||base,date:ui.to||base});
-      const brand=ui.brand||'ZEEKR';
+      const brand=ui.brand;
       if(noticeBrands.has(brand)){
         q.set('brand',brand);
         customerLink.onclick=null;
@@ -1109,7 +1174,7 @@ export default async function renderBoard(view, ctx = {}) {
         customerLink.title='안내할 브랜드 선택';
         customerLink.onclick=e=>{
           e.preventDefault();
-          openModal({title:'고객사 안내',sub:brand+' 필터와 일치하는 안내 항목이 없습니다. 안내할 브랜드를 선택하세요.',
+          openModal({title:'고객사 안내',sub:brand?brand+' 필터와 일치하는 안내 항목이 없습니다. 안내할 브랜드를 선택하세요.':'안내할 브랜드를 선택하세요.',
             body:'<div class="ops-tools-list">'+BRANDS.map(label=>{
               const choice=new URLSearchParams(q);choice.set('brand',canonicalProductBrand(label));
               return '<a class="btn" href="#/customer-share?'+esc(choice.toString())+'" data-link>'+esc(label)+'</a>';
@@ -1139,9 +1204,9 @@ export default async function renderBoard(view, ctx = {}) {
     }
     $('#vin-paste-result').hidden=!vinBatch;
     paintMailFilter();
-    if(mailOnly&&ui.selected.size){
-      const allowed=new Set(allRows.map(r=>r.id));
-      for(const id of ui.selected)if(!allowed.has(id))ui.selected.delete(id);
+    if(ui.selected.size){
+      const visible=new Set(allRows.map(r=>r.id));
+      for(const id of ui.selected)if(!visible.has(id))ui.selected.delete(id);
     }
     if (!keepLimit) ui.page = 0;
     const focused=view.querySelector('#tbody tr:focus')?.dataset.id;
@@ -1157,7 +1222,8 @@ export default async function renderBoard(view, ctx = {}) {
       ui.selectedId = null;
       const waiting=(ui.closing||ui.evidence||ui.assign==='closed')&&!closingReady;
       const waitingReview=ui.assign==='sourceMissing'&&!reviewBasis;
-      $('#tbody').innerHTML=`<tr><td colspan="${ui.cols.size+1}"><div class="empty"><h4>${mailOnly&&mailCount===null?(mailError?'일부 자료 미확인 · 위에서 다시 확인하세요.':'메일 특이사항을 대조하는 중입니다…'):mailOnly&&!mailCount?'조회 기간에 메일 특이사항이 연결된 배차가 없습니다.':waitingReview?(reviewUnavailable?'구글시트 원본 대조 실패 · 배차 조회를 다시 눌러 주세요.':'구글시트 원본 대조 중…'):waiting?'마감 상태를 아직 확인하지 못했습니다':'조건에 맞는 배차가 없습니다. 기간과 검색어를 확인하세요.'}</h4><button class="btn btn-primary" id="board-reset">필터 초기화</button> ${ui.q||vinBatch?'<button class="btn" id="board-relax-search">검색어 지우기</button>':''}</div></td></tr>`;
+      const progressMissing=progressKeys.includes(ui.assign)&&progress?.missing(ui.assign);
+      $('#tbody').innerHTML=`<tr><td colspan="${ui.cols.size+1}"><div class="empty"><h4>${progressMissing?(ui.from===ui.to?'배차 후 상태를 확인하는 중이거나 조회가 지연됐습니다. 위에서 다시 확인하세요.':'운송일을 하루만 선택하세요.'):mailOnly&&mailCount===null?(mailError?'일부 자료 미확인 · 위에서 다시 확인하세요.':'메일 특이사항을 대조하는 중입니다…'):mailOnly&&!mailCount?'조회 기간에 메일 특이사항이 연결된 배차가 없습니다.':waitingReview?(reviewUnavailable?'구글시트 원본 대조 실패 · 배차 조회를 다시 눌러 주세요.':'구글시트 원본 대조 중…'):waiting?'마감 상태를 아직 확인하지 못했습니다':'조건에 맞는 배차가 없습니다. 기간과 검색어를 확인하세요.'}</h4><button class="btn btn-primary" id="board-reset">필터 초기화</button> ${ui.q||vinBatch?'<button class="btn" id="board-relax-search">검색어 지우기</button>':''}</div></td></tr>`;
       $('#board-reset').onclick=()=>{
         mailOnly=false;ui.selected.clear();clearBatch();
         for(const key of ['q','change','assign','region','brand','client','origin','status','closing','evidence'])ui[key]='';
@@ -1178,9 +1244,12 @@ export default async function renderBoard(view, ctx = {}) {
     const n = ui.selected.size;
     validateDates();
     $('#bulkbar').classList.toggle('hidden', !n);
+    for(const id of ['btn-export','bulk-export','bulk-partner','bulk-assign','btn-select-unassigned','gm-prepare','gm-withdraw']){
+      const b=view.querySelector('#'+id);if(b)b.disabled=!ready()||(ui.assign==='sourceMissing'&&!id.includes('export'))||(exporting&&id.includes('export'));
+    }
     $('#bulk-n').textContent = nf(n);
     const units=n?createDispatchLedger(state.dispatch.filter(r=>ui.selected.has(r.id)),{assignments:state.assignments,drivers:state.drivers}).summary.units:0;
-    $('#bulk-note').textContent = n ? `운송 ${nf(units)}대 · 선택 항목은 일괄 배정할 수 있습니다` : '';
+    $('#bulk-note').textContent = n ? `운송 ${nf(units)}대 · 섭외 가능 ${nf(allRows.filter(r=>ui.selected.has(r.id)&&eligible(r)).length)}건` : '';
     $$('#tbody [data-check]').forEach((c) => { c.checked = ui.selected.has(c.dataset.check); });
     const selAll = $('#select-all');
     if (selAll) {
@@ -1474,7 +1543,7 @@ export default async function renderBoard(view, ctx = {}) {
   }
 
   /* ---------------- selection / bulk ---------------- */
-  const selectedRows = () => state.dispatch.filter(row => ui.selected.has(row.id));
+  const selectedRows = () => allRows.filter(row => ui.selected.has(row.id));
 
   const bulkAssignModal = async (singleId) => {
     if(readOnly||!await wholeWorkspace())return;
@@ -1526,7 +1595,7 @@ export default async function renderBoard(view, ctx = {}) {
     openModal({
       title: '표시할 열',
       sub: '차종·차대번호, 상품차량 위치, 대수 등 필요한 열을 선택하세요. 추가한 열은 이 기기에 저장됩니다.',
-      body: `<button type="button" class="btn btn-sm" id="col-basic">기본 7열</button><div class="column-grid">${Object.entries(COLS).map(([k, c]) => `<label class="check"><input type="checkbox" data-col="${k}" ${k==='status'?'disabled':''} ${ui.cols.has(k) ? 'checked' : ''}> ${c.label}</label>`).join('')}</div>`,
+      body: `<button type="button" class="btn btn-sm" id="col-basic">기본 8열</button><div class="column-grid">${Object.entries(COLS).map(([k, c]) => `<label class="check"><input type="checkbox" data-col="${k}" ${k==='status'?'disabled':''} ${ui.cols.has(k) ? 'checked' : ''}> ${c.label}</label>`).join('')}</div>`,
       foot: `<button class="btn btn-ghost" data-close>취소</button><button class="btn btn-primary" id="col-apply">적용</button>`,
       onMount(el, close) {
         el.querySelector('#col-basic').onclick=()=>el.querySelectorAll('[data-col]').forEach(i=>{i.checked=BASIC_COLS.includes(i.dataset.col);});
@@ -1544,6 +1613,7 @@ export default async function renderBoard(view, ctx = {}) {
 
   let exporting=false;
   const exportRows = async (rows, name) => {
+    if(!ready())return toast('원본 대조 완료 후 내보낼 수 있습니다.','warn');
     if(exporting)return;
     if(!rows.length)return toast('내보낼 데이터가 없습니다.','warn');
     exporting=true;
@@ -1554,12 +1624,13 @@ export default async function renderBoard(view, ctx = {}) {
       const owner=workspaceProfile()?.id;
       if(yardAccess)toast('상품차량 위치를 확인하고 엑셀을 준비합니다.','info');
       const locations=await yard.exportPositions(snapshot);
-      if(!boardRoot.isConnected||owner!==workspaceProfile()?.id)return;
+      if(!boardRoot.isConnected||owner!==workspaceProfile()?.id||!ready())return;
+      if(rows.some(r=>!allRows.includes(r)))return toast('목록이 바뀌었습니다. 다시 내보내세요.','warn');
       if(yardAccess&&!['admin','dispatch'].includes(workspaceProfile()?.role))return;
       const data=snapshot.map(r=>toExportRow(r,locations.get(r.id)||''));
       await exportXlsx({배차판:[EXPORT_HEADERS,...data]},name);
     }catch(e){toast(e.message||'배차판 내보내기 실패','error');}
-    finally{exporting=false;buttons.forEach(b=>{b.disabled=false;});}
+    finally{exporting=false;if(boardRoot.isConnected)syncSelection();}
   };
 
   /* ---------------- table events ---------------- */
@@ -1642,7 +1713,10 @@ export default async function renderBoard(view, ctx = {}) {
   }
   const partnerButton=$('#bulk-partner');
   if(partnerButton)partnerButton.onclick=async()=>{
-    try{const {choosePartner}=await import('./partner-orders.js');choosePartner([...ui.selected],()=>{ui.selected.clear();showPage(ui.page);});}
+    try{const {choosePartner}=await import('./partner-orders.js');const rows=selectedRows();
+      const current=()=>ready()&&boardRoot.isConnected&&ownerKey()===identity&&rows.length===ui.selected.size&&rows.every(r=>ui.selected.has(r.id)&&!separatedOrder(r,reviewBasis));
+      if(!rows.length||!current())return toast('원본 대조와 선택 대상을 확인하세요.','warn');
+      choosePartner(rows,()=>{ui.selected.clear();showPage(ui.page);},current);}
     catch(e){toast(e.message,'error');}
   };
   $('#btn-export').onclick = () => exportRows(allRows, `M&M_배차내역_${ui.from || 'all'}_${ui.to || 'all'}.xlsx`);
@@ -1670,7 +1744,7 @@ export default async function renderBoard(view, ctx = {}) {
   searchBox.title='엑셀에서 전체 차대번호 또는 끝 9자리 여러 셀을 복사해 붙여넣으면 일치한 행을 선택합니다.';
   const clearBatch=()=>{if(vinBatch)ui.selected.clear();vinBatch=null;selectPasted=false;};
   const typeSearch=debounce(()=>{if(!vinBatch){ui.q=searchBox.value;resetView();}},180);
-  searchBox.addEventListener('input',()=>{clearBatch();typeSearch();});
+  searchBox.addEventListener('input',()=>{ui.selected.clear();clearBatch();syncSelection();typeSearch();});
   searchBox.addEventListener('paste',event=>{
     const batch=pastedVins(event.clipboardData?.getData('text/plain')||'');
     if(!batch)return;
@@ -1698,7 +1772,7 @@ export default async function renderBoard(view, ctx = {}) {
   $('#f-evidence').onchange=e=>{ui.evidence=e.target.value;resetView();};
   $('#f-close').onchange=e=>{ui.closing=e.target.value;resetView();};
   $('#f-close-refresh').onclick=()=>{period=null;resetView(true);};
-  $('#f-assign').addEventListener('change', (e) => { ui.assign = e.target.value; resetView(); });
+  $('#f-assign').addEventListener('change', (e) => { ui.selected.clear();ui.assign = e.target.value; resetView(); });
   const selectRegion=name=>{
     if(ui.region===name)return;
     ui.region=name;$('#f-region').value=name;

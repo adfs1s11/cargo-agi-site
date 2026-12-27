@@ -4,9 +4,11 @@ const labels={sent:'회신 대기',review:'배차팀 확인',applied:'배차판 
 const dateNow=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul'}).format(new Date());
 const displayTime=value=>new Date(value).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',dateStyle:'short',timeStyle:'short'});
 const rpc=(name,args)=>workspaceRpc('mm_partner_'+name,args,{timeoutMs:18000});
-export function choosePartner(ids,whenSent){
+export function choosePartner(rows,whenSent,current){
+  const ids=rows.map(r=>r.id);
+  const preview='<div class="scroll-x partner-order-check"><table class="data"><thead><tr><th>운송일</th><th>차대번호</th><th>도착지</th></tr></thead><tbody>'+rows.map(r=>'<tr><td>'+esc(r.date)+'</td><td class="mono">'+esc(r.vin||'확인 필요')+'</td><td>'+esc(r.destination)+'</td></tr>').join('')+'</tbody></table></div>';
   if(!ids.length)return toast('전달할 오더를 선택하세요.','warn');
-  openModal({title:'협력사에 오더 전달',sub:'선택한 '+ids.length+'건',body:'<label>운송 협력사 <select class="select" disabled></select></label><p role="status">업체 확인 중…</p>',
+  openModal({title:'협력사에 오더 전달',sub:'선택한 '+ids.length+'건',size:'wide',body:preview+'<label>운송 협력사 <select class="select" disabled></select></label><p role="status">업체 확인 중…</p>',
     foot:'<button class="btn" data-close>취소</button><button class="btn btn-primary" data-send disabled>선택 오더 전달</button>',
     async onMount(el,close){
       const select=el.querySelector('select'),send=el.querySelector('[data-send]'),msg=el.querySelector('[role=status]');
@@ -14,7 +16,11 @@ export function choosePartner(ids,whenSent){
         select.disabled=false;msg.textContent='선택한 업체의 등록 담당자가 협력사 화면에서 조회할 수 있습니다.';
       }catch(e){msg.textContent=e.message;return;}
       select.onchange=()=>{send.disabled=!select.value;};
-      send.onclick=async()=>{send.disabled=true;select.disabled=true;try{const n=await rpc('send',{p_partner:select.value,p_ids:ids});
+      send.onclick=async()=>{
+        if(!select.value||!current())return toast('목록이 바뀌었습니다. 전달 대상을 다시 선택하세요.','warn');
+        if(!confirm(select.value+'에 위 '+ids.length+'건을 전달할까요?'))return;
+        if(!current())return;
+        send.disabled=true;select.disabled=true;try{const n=await rpc('send',{p_partner:select.value,p_ids:ids});
         close();whenSent();toast(select.value+'에 '+n+'건을 전달했습니다.','success');
       }catch(e){msg.textContent=e.message;select.disabled=false;send.disabled=false;}};
     }});

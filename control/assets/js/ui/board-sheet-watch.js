@@ -21,7 +21,7 @@ export function reviewVersion(days,from,to){
  }
  return flags.sort().join('|');
 }
-export function setupSheetWatch(host,{tomorrow,admin,inRange,onComplete}){
+export function setupSheetWatch(host,{tomorrow,admin,inRange,onComplete,selected=tomorrow}){
  host.innerHTML='<details class="board-sheet-check"><summary></summary><div class="card-pad"><div data-last></div><div data-summary></div><div data-actions></div></div></details>';
  const notice=document.createElement('details'),headline=document.createElement('summary'),body=document.createElement('div');
  notice.className='insight warn';notice.hidden=true;headline.className='text-amber';
@@ -61,17 +61,17 @@ export function setupSheetWatch(host,{tomorrow,admin,inRange,onComplete}){
    }
    headline.textContent='⚠ 배차 특이사항  '+labels.join('  /  ')+'  ·  원본 행 확인';
    const hint=document.createElement('p');
-   hint.textContent='운송일은 도착일 탭 기준입니다. 출발일 차이만 있는 건은 해당 탭으로 대조합니다. 취소·일정 변경은 원본 행과 현재 배차를 확인하세요. 오늘·내일의 일치한 미출발 건은 시트 기준으로 갱신합니다. 반영 내역은 시트 변경 이력에서, 보호·중복 건은 원본과 대조해 확인하세요.';
+   hint.textContent='운송일은 도착일 탭 기준입니다. 출발일 차이만 있는 건은 해당 탭으로 대조합니다. 취소·일정 변경은 원본 행과 현재 배차를 확인하세요. 테슬라의 동일 운송에 명확한 기사 배정이 있으면 31일 이내 예정분도 대조합니다. 반영 내역은 시트 변경 이력에서, 보호·중복 건은 원본과 대조해 확인하세요.';
    body.prepend(hint);
  }
  const el=s=>host.querySelector(s),main=el('summary'),last=el('[data-last]'),report=el('[data-summary]');
- main.textContent='내일 구글시트 · 대조 기록 확인 중…';
+ main.textContent='선택일 구글시트 · 대조 기록 확인 중…';
  if(admin)mountSheetRefresh(el('[data-actions]'),onComplete);
  let prior='';
  return (status,failed)=>{
    if(!host.isConnected)return;
-   const d=status?.days?.find(d=>d.day===tomorrow);
-   const prefix='내일 '+tomorrow.slice(5).replace('-','/')+' · 구글시트 ';
+   const d=status?.days?.find(d=>d.day===selected);
+   const prefix=(selected===tomorrow?'내일 ':'조회 종료일 ')+selected.slice(5).replace('-','/')+' · 구글시트 ';
    if(failed){main.textContent=prefix+'상태 조회 지연 · 기존 결과 유지';return;}
    if(!status)return;
    showScheduleNotes(status.days);
@@ -93,13 +93,13 @@ export function setupSheetWatch(host,{tomorrow,admin,inRange,onComplete}){
    line('신규·변경은 마지막 대조 한 번의 결과입니다. 현재 배차판 조회와 원본 시트 대조는 별도로 실행됩니다.');
    if(info.missing.size){
      line('이전에 등록된 '+info.missing.size+'건이 현재 원본에 없습니다. 운송 여부 확인을 위해 기존 기록은 유지합니다.');
-     const a=document.createElement('a');a.className='btn btn-sm';a.href='#/board?view=manage&follow=tomorrow&assign=sourceMissing';
-     a.textContent='내일 원본에서 빠진 배차만 보기';report.append(a);
+     const a=document.createElement('a');a.className='btn btn-sm';a.href='#/board?view=manage&date='+selected+'&assign=sourceMissing';
+     a.textContent='선택일 원본에서 빠진 배차만 보기';report.append(a);
    }
    for(const [label,count] of info.counts){
      const numbers=(d.issues||[]).filter(i=>String(i.reason||'').startsWith(label)&&(!i.orderId||i.reviewKind==='assignmentMarker')&&Number.isInteger(i.row)).map(i=>i.row);
      line(label+' · '+count+'건'+(numbers.length?' (원본 '+numbers.join(', ')+'행)':''));
    }
-   if(!inRange)line('위 내역은 내일 운송분입니다. 내일 배차를 보려면 조회 기간에서 내일을 선택하세요.');
+   if(!inRange)line('위 내역은 조회 종료일 기준입니다.');
  };
 }

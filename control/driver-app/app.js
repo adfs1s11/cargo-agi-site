@@ -166,6 +166,11 @@ async function renderOrders(){const seq=++orderRequest,day=date;orders=[];const 
    return result;
  },async msg=>{if(epoch!==generation||seq!==orderRequest)return;await renderOrders();alert(msg);});
  displayOrders(content,orders,esc,yardAvailable||demo,progressAvailable);
+ // Acknowledgement follows a successful, current render. It never marks VIN checks or departure.
+ if(!demo&&active()){
+   const items=orders.filter(r=>r.scope&&!r.practice&&r.departmentLabel!=='KGM').map(({id,scope})=>({id,scope}));
+   if(items.length)void api.rpc('mm_dispatch_received',{p_day:day,p_items:items}).catch(()=>{});
+ }
  if(!demo)void attachReward(content,orders,day,active,()=>document.querySelector('[data-page="credits"]')?.click()).catch(()=>{});
  deliveryAdvice?.paintOrders();
  async function report(items,action,batch=false){

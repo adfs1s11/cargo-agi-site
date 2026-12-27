@@ -5,6 +5,7 @@ import {returnDepot} from '../core/release-return.js';
 import {yardIndex,yardMatch,teslaReleaseVin} from '../core/product-yard.js';
 import {readYard} from './product-yard.js';
 
+export function tracksYard(row){return eligibleYard(row,sonaOrder(row));}
 function eligibleYard(row,mbk){
   const key=String(row.vin||'').trim().toUpperCase();
   return /^\d{4}-\d{2}-\d{2}$/.test(row.date)&&(!!teslaReleaseVin(row)||/^[A-HJ-NPR-Z0-9]{17}$/.test(key)||(/^[A-Z][0-9]{6}$/.test(key)&&/테슬라|tesla/i.test([row.brand,row.customer].join(' ')))||mbk);
