@@ -1,4 +1,5 @@
 import {workspaceRpc,workspaceProfile} from '../../core/supabase-session.js';
+import {partnerLabel} from '../../core/dispatch-metrics.js';
 import {esc,openModal,toast} from '../../core/utils.js';
 const labels={sent:'회신 대기',review:'배차팀 확인',applied:'배차판 반영',withdrawn:'회수'};
 const dateNow=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul'}).format(new Date());
@@ -12,7 +13,7 @@ export function choosePartner(rows,whenSent,current){
     foot:'<button class="btn" data-close>취소</button><button class="btn btn-primary" data-send disabled>선택 오더 전달</button>',
     async onMount(el,close){
       const select=el.querySelector('select'),send=el.querySelector('[data-send]'),msg=el.querySelector('[role=status]');
-      try{const names=await rpc('companies',{});select.replaceChildren(new Option('업체 선택',''),...names.map(n=>new Option(n,n)));
+      try{const names=await rpc('companies',{});select.replaceChildren(new Option('업체 선택',''),...names.map(n=>new Option(partnerLabel(n),n)));
         select.disabled=false;msg.textContent='선택한 업체의 등록 담당자가 협력사 화면에서 조회할 수 있습니다.';
       }catch(e){msg.textContent=e.message;return;}
       select.onchange=()=>{send.disabled=!select.value;};

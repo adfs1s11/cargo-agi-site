@@ -19,10 +19,18 @@ export function dispatchMemo(value){
  return '';
 }
 export const nonPersonDriver=value=>!!dispatchMemo(value)||/^\d+$/.test(norm(value).normalize('NFKC'))||assignmentMarkers.has(driverToken(value));
-export const providerOnly=r=>['h1','gcc','대진','대구캐리어','바르고'].includes(norm(r.driver))&&!r.driverId;
+// The sheet can store the carrier in a separate marker after stripping placeholder vehicle and phone fields.
+export const isHanka=value=>['한카','한국카캐리어'].includes(norm(value));
+export const partnerLabel=name=>isHanka(name)?'한국카캐리어 (한카)':name;
+function hankaCarrier(r){
+ if(r.driverId||r.confirmedPlanId)return false;
+ if(norm(r.driver))return isHanka(r.driver);
+ return isHanka(r.sourceAssignmentMarker)&&!norm(r.vehicleNo)&&!norm(r.driverPhone);
+}
+export const providerOnly=r=>!r.driverId&&(['h1','gcc','대진','대구캐리어','바르고'].includes(norm(r.driver))||hankaCarrier(r));
 // A carrier in the assignment column represents an entrusted job, not a person.
 export function carrierAssigned(row){
- return ['대진','h1','대구캐리어'].includes(norm(row.driver)) && !row.driverId && !row.confirmedPlanId &&
+ return (['대진','h1','대구캐리어'].includes(norm(row.driver)) || (hankaCarrier(row)&&['normal','pending','assigned'].includes(dispatchStatus(row)))) && !row.driverId && !row.confirmedPlanId &&
    !row.manualAssignmentClearedAt && !row.archivedAt && !row.duplicateOf &&
    !['cancelled','notshipped','support'].includes(dispatchStatus(row)) &&
    !String(row.note||'').trimStart().startsWith('[배차 연기]');
@@ -76,7 +84,7 @@ export function teslaDispatchView(rows,assignments=[]){
  }
  for(const group of groups.values()){
   if(group.length<2)continue;
-  const blank=group.filter(r=>!String(r.driver||'').trim()&&!r.driverId&&!planned.has(r.id)&&
+  const blank=group.filter(r=>!String(r.driver||'').trim()&&!carrierAssigned(r)&&!r.driverId&&!planned.has(r.id)&&
    ['normal','pending'].includes(dispatchStatus(r))&&
    !['vehicleNo','driverPhone','confirmedPlanId','publishedAt','driverPublishedAt','departedAt','completedAt','deliveredAt','closedAt','settledAt','manualAssignmentClearedAt','manualPositionAt','positionManualAt'].some(k=>r[k]));
   const keep=group.find(r=>assignedDriver(r)||carrierAssigned(r)||r.driverId||confirmed.has(r.id))||
@@ -91,6 +99,8 @@ export function createDispatchLedger(rows,{assignments=[],drivers=[]}={}){
  for(const [i,raw]of rows.entries()){
   const matching=(plans.get(raw.id)||[]).filter(p=>p.date===raw.date),p=matching.length===1?matching[0]:null,status=dispatchStatus(raw);let row={...raw,status};
   if(p&&!['cancelled','notshipped','support'].includes(status))row={...row,driver:p.driverName||masters.get(p.driverId)?.name||'',driverId:p.driverId,vehicleNo:p.vehicleNo,turn:p.orderTurns?.[raw.id]??raw.turn,confirmedPlanId:p.id};
+  // Project the partner only for display and aggregation. Never write a driver ID or contact.
+  if(hankaCarrier(row)&&carrierAssigned(row))row.driver='한국카캐리어';
   const identity=transportKey(raw),key=identity||'record:'+(raw.id||i),group=groups.get(key)||{key,identity,items:[]};group.items.push({raw,row,planAmbiguous:matching.length>1});groups.set(key,group);
  }
  let groupIndex=0;
@@ -109,7 +119,7 @@ export function createDispatchLedger(rows,{assignments=[],drivers=[]}={}){
   else {
     g.kind=assignedDriver(g.row)||carrierAssigned(g.row)?'assigned':'pending';
     if(g.kind==='pending'&&String(g.row.note||'').startsWith('[배차 연기]'))g.reason='배차 연기';
-    else if(carrierAssigned(g.row))g.reason='업체 의뢰 · 실기사 입력 대기';
+    else if(carrierAssigned(g.row))g.reason=isHanka(g.row.driver)?'업체 배정 완료 · 실기사 입력 대기':'업체 의뢰 · 실기사 입력 대기';
     else if(providerOnly(g.row))g.reason='업체 배차 · 담당 기사 확인 필요';
     else if(nonPersonDriver(g.row.driver))g.reason=dispatchMemo(g.row.driver)||'기사 실명 확인 필요';
   }

@@ -19,7 +19,8 @@ function mobile(input){
 }
 
 const plateKey=value=>String(value||'').toUpperCase().replace(/[\s.·-]/g,'');
-const companyKey=value=>value.toUpperCase().replace(/\s/g,'');
+import {isHanka,partnerLabel} from '../../core/dispatch-metrics.js';
+const companyKey=value=>isHanka(value)?'한국카캐리어':value.toUpperCase().replace(/\s/g,'');
 
 function companyFleet(group){
   const drivers=group.drivers.filter(d=>validDriverName(d.name));
@@ -143,7 +144,7 @@ export default async function render(view){
     expanded={row,trigger};
   }
   function companyRow(name){
-    const tr=body.insertRow();cell(tr,name).className='t-title';
+    const tr=body.insertRow();cell(tr,partnerLabel(name)).className='t-title';
     const actions=cell(tr,''),group=fleet.get(name);
     if(!group){actions.textContent='새로고침 필요';return tr;}
     for(const [mode,label] of [['drivers','기사 '+group.drivers.length+'명'],['vehicles','차량 '+group.vehicles.length+'대']]){
@@ -163,7 +164,7 @@ export default async function render(view){
     fleet=new Map((info?.companies||[]).map(group=>[group.name,companyFleet(group)]));
     find('#affiliations').replaceChildren(...directoryOrder(info?.suggestions||[]).map(n=>new Option(n,n)));
     if(!info)status.textContent+=' 기사·차량 조회가 지연됩니다. 새로고침해 주세요.';
-    create.elements.company.replaceChildren(new Option('업체 선택',''),...companies.map(n=>new Option(n,n)));
+    create.elements.company.replaceChildren(new Option('업체 선택',''),...companies.map(n=>new Option(partnerLabel(n),n)));
     paint();
   }
   async function run(task){
