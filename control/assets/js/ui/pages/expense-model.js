@@ -35,7 +35,7 @@ function total({sale,cost,values}){
  if(![sale,cost,gp,admin,op,...values].every(roundOK))throw Error('금액이 계산 범위를 넘습니다. 입력값을 확인하세요.');
  return {sale,cost,gp,admin,op,margin:sale?op/sale:null,values};
 }
-export function forecast(lines,period,edit,impact=null){
+export function forecast(lines,period,edit,impact=null,replacements={}){
  const source=lines.filter(Boolean);
  if(!source.length)throw Error('2026년 원장에 비교 가능한 실적이 없습니다. 월별 손익표에서 원장과 판관비 입력을 확인하세요.');
  const mean=add(source,1/source.length);
@@ -55,10 +55,11 @@ export function forecast(lines,period,edit,impact=null){
   const head=sum(staff,r=>r.count);
   const people=costs.map(()=>0);
   for(const r of staff)r.pay.forEach((amount,i)=>{people[payGroups[i]]+=r.count*amount;});
-  const values=ref.values.map((v,j)=>v*(1+edit.rates[j]/100)+edit.extra[j]+people[j]);
+  const imported=replacements[m]||[0,0,0];
+  const values=ref.values.map((v,j)=>v*(1+edit.rates[j]/100)+edit.extra[j]+people[j]+(imported[j]??0));
   const bad=values.findIndex((v,j)=>ref.values[j]>=0&&v<-.01);
   if(bad!==-1)throw Error(m+'월 '+costs[bad][0]+' 감액이 기준액을 초과합니다.');
-  return {m,head,people,ref:total(ref),next:total({...ref,values}),projected:!lines[m-1]};
+  return {m,head,people,imported,ref:total(ref),next:total({...ref,values}),projected:!lines[m-1]};
  });
  const base=total(add(calendar.map(r=>r.ref)));
  const changed=add(calendar.map(r=>r.next));

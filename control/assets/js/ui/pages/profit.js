@@ -55,7 +55,7 @@ export default function profit(view,{tab}={}){
  const period=()=>q?months.slice(q*3-3,q*3):months;
  const title=()=>`M&M통운㈜ ${y}년 월별 손익실적표(${units[u]}) · ${modes[mode]}`;
  const sim=brandView(get('#pf-brand'),{rpc:workspaceRpc,allowed,actual:ms=>sheet(book,2026,'actual',37,ms),cloud:()=>!!ledger});
- const budget=expenseView(get('#pf-expense'),{allowed,ledger:id=>!ledger&&sourceInfo.includes('조회 중')?null:months.map(m=>sheet(book,2026,'actual',id,[m])),origin:()=>ledger?'2026 구글시트':'2026 브라우저 원장',brand:sim.bridge});
+ const budget=expenseView(get('#pf-expense'),{allowed,rpc:workspaceRpc,owner:user.financeOwner===true,ledger:id=>!ledger&&sourceInfo.includes('조회 중')?null:months.map(m=>sheet(book,2026,'actual',id,[m])),origin:()=>ledger?'2026 구글시트':'2026 브라우저 원장',brand:sim.bridge});
  function show(page){
   const fromBrand=!get('#pf-brand').hidden,fromExpense=!get('#pf-expense').hidden;
   for(const [button,panel] of [['main','ledger'],['sim','brand'],['cost','expense']]){

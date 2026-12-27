@@ -119,3 +119,14 @@
  #profit #xp-team-totals p{font-size:8pt}
  #profit #xp-calendar table{font-size:7.7pt}
 }
+
+#profit #py-panel{padding:8px 14px 12px;border:1px solid #b7cfdc;background:#f5f9fc;border-radius:6px}
+#profit #py-panel .pf-scroll{max-height:260px;background:white}
+#profit #py-status,#profit #py-notice{font-size:12px;color:#156461}
+#profit #py-pending{border-top:1px solid #bacdd9;margin-top:10px}
+#profit #py-alert:not(:empty){font-weight:650}
+#profit #py-map select{min-width:150px}
+#profit #py-panel tr>*:nth-child(2){text-align:left}
+#profit #xp-payroll .pf-tools{margin-block:6px}
+
+@media print{body:has(#profit) .app,body:has(#profit) .main,body:has(#profit) #view{min-height:0!important}}
