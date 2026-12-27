@@ -7,7 +7,31 @@ const today=()=>new Date(Date.now()+32400000).toISOString().slice(0,10);
 const plus=(day,n)=>new Date(Date.parse(day+'T00:00:00Z')+86400000*n).toISOString().slice(0,10);
 const statuses={queued:'대기',sending:'전송 중',accepted:'업체 접수',failed:'접수 실패',unknown:'결과 미확인',delivered:'전달 완료',delivery_failed:'전달 실패',expired:'기한 초과'};
 const counts=obj=>Object.entries(obj||{}).map(([k,n])=>(statuses[k]||k)+' '+n).join(' · ')||'없음';
-const audience=s=>s.mode==='all'?'활동 기사 전체':[s.brand,s.client].filter(Boolean).join(' · ');
+const safetyTemplates=[
+ ['폭설·눈길',`[M&M통운] 눈이 많이 내리고 있습니다.
+
+1. 상하차 시 발판과 계단에서 미끄러지지 않도록 주의하고, 적재함 문을 열기 전에는 주변을 확인해 주세요.
+2. 눈길에서는 서행하고, 앞차와의 거리를 평소보다 넉넉히 두세요.
+3. 무리한 일정은 본부에서 조정하겠습니다. 지연이 예상되면 안전한 곳에 정차한 뒤 본부로 먼저 연락해 주세요.
+
+안전이 먼저입니다. 오늘도 조심히 다녀오십시오.`],
+ ['결빙 주의',`[M&M통운] 노면 결빙에 주의해 주세요.
+
+출발 전 발판과 계단에 얼음이 있는지 확인해 주세요. 운행 중에는 속도를 줄이고 앞차와의 거리를 충분히 두세요.
+
+운행이 어려우면 안전한 곳에 정차한 뒤 본부로 연락해 주세요. 일정을 조정하겠습니다.`],
+ ['상하차 안전',`[M&M통운] 상하차 작업 전 잠시 확인해 주세요.
+
+발판과 계단이 미끄럽지 않은지 살피고, 적재함 문을 열기 전 주변에 사람이 없는지 확인해 주세요. 출발 전에는 적재 차량의 고정 상태를 다시 확인해 주세요.
+
+서두르지 마시고 안전하게 작업해 주십시오.`],
+ ['일반 안전운전',`[M&M통운] 기사님, 오늘도 안전운전 부탁드립니다.
+
+앞차와의 거리를 충분히 두고, 피곤하실 때는 안전한 곳에서 쉬어 가세요. 지연이 예상되면 정차 후 본부로 연락해 주세요. 무리한 일정은 조정하겠습니다.
+
+안전이 먼저입니다. 오늘도 조심히 다녀오십시오.`]
+];
+const audience=s=>s.mode==='all'?'활동 중인 등록 기사 전체':s.allAssigned===true?'기간 내 배차 기사 전체':[s.brand,s.client].filter(Boolean).join(' · ');
 const dates=s=>s.start===s.end?s.start:s.start+' ~ '+s.end;
 const when=r=>r.span?'당일 및 익일':r.day_shift?'익일':'당일';
 const options=(items,first)=>'<option value="">'+first+'</option>'+[...new Set(items)].sort().map(v=>'<option>'+esc(v)+'</option>').join('');
@@ -18,13 +42,14 @@ export function urgentButton(all=false){
 export function openUrgent({all=false,date=today(),end=date,brand='',client=''}={}){
  if(!allowed())return;
  let running=false,version=0,review=null;
- openModal({title:all?'기사 전체 문자':'배차 긴급 문자',size:'wide',sub:'업무용 긴급 공지 · 유료 장문 문자(LMS) · 한국 시간',
+ openModal({title:all?'기사 전체 문자':'배차 긴급 문자',size:'wide',sub:'안전운전·긴급 공지 · 유료 장문 문자(LMS) · 한국 시간',
  canDismiss:()=>!running,
  body:`<section class="urgent-box">
  <nav><button class="btn btn-primary" data-u="compose">새 공지</button><button class="btn" data-u="logs">예약 관리 · 발송 이력</button></nav>
  <div data-u="form">
  ${all?'<p class="urgent-note">검색 결과와 관계없이 활동 중인 등록 기사 전체가 대상입니다. 비활동·유효하지 않은 번호는 제외합니다.</p>':`
  <div class="urgent-fields">
+ <label>대상 범위<select class="select" data-u="range"><option value="filtered">브랜드·거래처별</option><option value="assigned">기간 내 배차 기사 전체</option></select></label>
  <label>발송 방식<select class="select" data-u="kind"><option value="now">즉시 발송</option><option value="once">한 번 예약</option><option value="daily">매일 예약</option></select></label>
  <label data-sched hidden>발송일 / 시작일<input class="input" type="date" data-u="first" value="${today()}"></label>
  <label data-u="until" hidden>종료일 포함<input class="input" type="date" data-u="last" value="${plus(today(),6)}"></label>
@@ -32,13 +57,16 @@ export function openUrgent({all=false,date=today(),end=date,brand='',client=''}=
  <label data-sched hidden>대상 운송일<select class="select" data-u="shift"><option value="1">발송 다음 날</option><option value="0">발송 당일</option></select></label>
  <label data-direct>운송 시작일<input class="input" type="date" data-u="start" value="${esc(date)}"></label>
  <label data-direct>운송 종료일<input class="input" type="date" data-u="end" value="${esc(end)}"></label>
- <label>브랜드<select class="select" data-u="brand"></select></label>
- <label>거래처<select class="select" data-u="client"></select></label>
+ <label data-filter>브랜드<select class="select" data-u="brand"></select></label>
+ <label data-filter>거래처<select class="select" data-u="client"></select></label>
  </div>
- <p class="small muted">브랜드 또는 거래처를 선택하세요. 둘 다 선택하면 두 조건을 모두 적용합니다. GM 뷰익은 별도 항목입니다. 배차판에서 선택한 행과 무관하게 위 조건으로 조회합니다.</p>
+ <p class="urgent-note" data-u="spanNote" hidden>선택한 운송일의 모든 브랜드와 거래처가 대상입니다. 배차판의 검색 조건과 선택 행은 적용하지 않습니다. 같은 번호는 한 번만 포함합니다.</p>
+ <p data-filter class="small muted">브랜드 또는 거래처를 선택하세요. 둘 다 선택하면 두 조건을 모두 적용합니다. GM 뷰익은 별도 항목입니다. 배차판에서 선택한 행과 무관하게 위 조건으로 조회합니다.</p>
  <div data-u="reuse"></div>`}
  <div class="urgent-line"><button class="btn btn-primary" type="button" data-u="lookup">발송 대상 조회</button><span class="small muted">문구 입력 없이 조회 가능</span></div><div data-u="targets" aria-live="polite"></div>
- <label>공지 내용<textarea class="input" data-u="msg" rows="4" maxlength="1800" placeholder="운송 시 꼭 확인할 내용을 입력하세요."></textarea></label>
+ <div class="urgent-line" role="group" aria-label="안전운전 문자 템플릿">
+ <strong>안전운전 문구</strong><nav>${safetyTemplates.map(([name],i)=>`<button type="button" class="btn" data-safety="${i}">${esc(name)}</button>`).join('')}</nav></div>
+ <label>공지 내용<textarea class="input" data-u="msg" rows="7"  maxlength="1800" placeholder="운송 시 꼭 확인할 내용을 입력하세요."></textarea></label>
  <div class="urgent-line"><span data-u="bytes">0 / 1,800 바이트</span><button class="btn btn-primary" data-u="preview">대상 및 문구 확인</button></div>
  <div data-u="review"></div>
  </div><div data-u="history" hidden></div>
@@ -47,11 +75,20 @@ export function openUrgent({all=false,date=today(),end=date,brand='',client=''}=
  const el=k=>root.querySelector('[data-u="'+k+'"]'),val=k=>el(k)?.value||'';
  const note=t=>{el('status').textContent=t;};
  const reset=()=>{version++;review=null;el('review').replaceChildren();note('');el('bytes').textContent=new TextEncoder().encode(val('msg')).length+' / 1,800 바이트';};
+ root.querySelectorAll('[data-safety]').forEach(button=>button.onclick=()=>{
+  if(running||!allowed())return;
+  const [name,text]=safetyTemplates[Number(button.dataset.safety)];
+  if(val('msg').trim()&&val('msg')!==text&&!confirm('작성 중인 내용을 '+name+' 문구로 바꿀까요?'))return;
+  el('msg').value=text;reset();el('msg').focus();
+  note('문구를 수정한 뒤 대상 및 문구 확인을 눌러 주세요. 아직 발송되지 않았습니다.');
+ });
+ const assigned=()=>!all&&val('range')==='assigned';
  const mode=()=>all?'now':val('kind');
  function request(){
   const x={body:val('msg'),scope:{mode:'all'}};
   if(all)return x;
   x.scope={mode:'board',brand:val('brand'),client:val('client'),start:val('start'),end:val('end')};
+  if(assigned())Object.assign(x.scope,{brand:'',client:'',allAssigned:true});
   if(mode()!=='now'){
    x.timing={first:val('first'),last:mode()==='once'?val('first'):val('last'),time:val('clock'),shift:Number(val('shift'))};
    x.scope.start=x.scope.end=plus(x.timing.first,x.timing.shift);
@@ -78,7 +115,7 @@ export function openUrgent({all=false,date=today(),end=date,brand='',client=''}=
  el('lookup').onclick=()=>{
   try{
    const {scope}=request();
-   if(!all&&!scope.brand&&!scope.client)throw Error('브랜드 또는 거래처를 선택하세요.');
+   if(!all&&!scope.allAssigned&&!scope.brand&&!scope.client)throw Error('기간 내 배차 기사 전체를 지정하거나 브랜드 또는 거래처를 선택하세요.');
    lookup(scope,el('targets'));
   }catch(e){el('targets').textContent=e.message;}
  };
@@ -90,6 +127,13 @@ export function openUrgent({all=false,date=today(),end=date,brand='',client=''}=
   root.querySelectorAll('[data-sched]').forEach(l=>l.hidden=!scheduled);
   root.querySelectorAll('[data-direct]').forEach(l=>l.hidden=scheduled);
   el('until').hidden=mode()!=='daily';
+  root.querySelectorAll('[data-filter]').forEach(l=>l.hidden=assigned());
+  el('spanNote').hidden=!assigned();
+  el('reuse').hidden=assigned();
+  if(assigned()){
+   el('lookup').disabled=false;el('preview').disabled=false;
+   return;
+  }
   el('lookup').disabled=true;el('preview').disabled=true;
   try{
    const r=await call('options',{scope:request().scope});
@@ -102,6 +146,7 @@ export function openUrgent({all=false,date=today(),end=date,brand='',client=''}=
  }
  function reuse(r){
   tab(false);el('msg').value=r.body;
+  el('range').value=r.scope.allAssigned?'assigned':'filtered';
   el('kind').value='once';el('first').value=plus(today(),1);el('shift').value=String(r.day_shift);
   el('clock').value=r.at;reset();filters(r.scope.brand,r.scope.client);
  }
@@ -111,16 +156,24 @@ export function openUrgent({all=false,date=today(),end=date,brand='',client=''}=
  }
  el('compose').onclick=()=>tab(false);
  el('form').oninput=e=>{reset();if(e.target!==el('msg'))clearTargets();};
- el('form').onchange=e=>{if(['start','end','first','kind','shift'].includes(e.target.dataset.u)){reset();filters();}};
+ el('form').onchange=e=>{
+  if(e.target===el('msg'))return;
+  reset();clearTargets();
+  if(['range','start','end','first','kind','shift'].includes(e.target.dataset.u))filters();
+ };
  el('preview').onclick=async()=>{
   reset();clearTargets();const v=version;
   try{
    const x=request();
-   if(!all&&!x.scope.brand&&!x.scope.client)throw Error('브랜드 또는 거래처를 선택하세요.');
+   if(!all&&!x.scope.allAssigned&&!x.scope.brand&&!x.scope.client)throw Error('기간 내 배차 기사 전체를 지정하거나 브랜드 또는 거래처를 선택하세요.');
    if(!x.body.trim()||new TextEncoder().encode(x.body).length>1800)throw Error('문구를 입력하고 길이를 확인하세요.');
    note('서버에서 기사와 배차를 대조 중입니다.');
    const r=await call('preview',x);
-   if(v!==version)return;
+   if(v!==version||!root.isConnected||!allowed())return;
+   if(!r.key||r.scope?.mode!==x.scope.mode||!!r.scope.allAssigned!==!!x.scope.allAssigned||
+      (!all&&(r.scope.start!==x.scope.start||r.scope.end!==x.scope.end||r.scope.brand!==x.scope.brand||r.scope.client!==x.scope.client))){
+    throw Error('조회된 대상 범위가 다릅니다. 발송 조건을 다시 확인하세요.');
+   }
    review={...x,key:r.key,confirmed:true};note('');
    const t=x.timing,what=t?'예약 등록':'유료 문자 발송';
    const period=t?dates({start:t.first,end:t.last})+' '+t.time+(t.first===t.last?' 1회':' 매일')+' · '+(t.shift?'익일':'당일')+' 운송':all?'즉시 발송':dates(r.scope)+' 운송 · 즉시 발송';
@@ -130,8 +183,9 @@ export function openUrgent({all=false,date=today(),end=date,brand='',client=''}=
     ${people(r.people)}
     <p>동일 번호에는 같은 공지를 하루 한 번만 보냅니다. ${t?'예약 시각에 다시 조회하며 이후 변경된 기사도 포함됩니다. 대상이 없는 날은 건너뜁니다.':''}</p>
     <button class="btn btn-danger" data-u="submit" ${!r.count&&!t?'disabled':''}>${t?'예약 등록':r.count+'명에게 유료 문자 발송'}</button></article>`;
+   el('review').scrollIntoView({block:'nearest'});
    el('submit').onclick=async()=>{
-    if(!review||running||!confirm(audience(r.scope)+' · '+period+'\n'+(t?'발송 시점 기준으로 대상 재선정':r.count+'명')+'\n'+x.body+'\n\n'+what+'하시겠습니까?'))return;
+    if(!review||running||!allowed()||v!==version||!root.isConnected||!confirm(audience(r.scope)+' · '+period+'\n'+(t?'발송 시점 기준으로 대상 재선정':r.count+'명')+'\n'+x.body+'\n\n'+what+'하시겠습니까?'))return;
     const payload=review;running=true;reset();note('요청 중입니다.');
     root.querySelectorAll('button,textarea,select,input').forEach(f=>f.disabled=true);
     let done=false;
