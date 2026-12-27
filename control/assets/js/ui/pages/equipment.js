@@ -1,3 +1,4 @@
+import {mountFleetReview} from '../fleet-review.js';
 import {dispatchEditor,editOperational} from './dispatch-edit.js';
 import {directoryOrder} from '../../core/directory-sort.js';
 import {matchMany} from '../../core/multi-search.js';
@@ -240,7 +241,7 @@ export default function renderEquipment(view,ctx={}) {
         ${field('제작연월', `<input class="input" id="e-made" value="${esc(made)}" placeholder="YYYY-MM" maxlength="10">`)}
         ${field('연식 (모델연도)', `<input class="input" id="e-year" value="${esc(modelYear)}" placeholder="YYYY" maxlength="10">`)}
         ${field('제작사명', `<input class="input" id="e-manufacturer" aria-label="제작사명" maxlength="120" value="${esc(d.manufacturer??d.registration?.fields?.manufacturer??d.sourceRoster?.manufacturer??'')}" placeholder="예: 현대자동차, 타타대우, 볼보">`)}
-        ${field('모델 / 원본 참고 제원', `<input class="input" id="e-model" value="${esc(d.model)}" placeholder="현대 파비스 등 원본 모델·제원">`)}
+        ${field('모델 / 원본 참고 제원', `<input class="input" id="e-model" value="${esc(registration.model)}" placeholder="현대 파비스 등 원본 모델·제원">`)}
         ${field('가능 상품분류 (쉼표 구분)', `<input class="input" id="e-classes" value="${esc((d.supportedClasses || []).join(', '))}" placeholder="세단, SUV">`)}
         ${field('최대 적재중량 (kg)', `<input class="input" type="number" id="e-loadkg" min="0" step="any" value="${esc(loadKg)}">`)}
         ${field('보험 만료일', `<input class="input" type="date" id="e-ins" value="${esc(d.insuranceExpiry)}">`)}
@@ -371,6 +372,7 @@ export default function renderEquipment(view,ctx={}) {
   view.querySelector('#btn-master-workbook')?.addEventListener('click',()=>import('../master-workbook.js').then(m=>m.openMasterWorkbook('equipment',()=>renderEquipment(view,ctx))).catch(e=>toast(e.message,'error')));
   view.querySelector('#equipment-changes')?.addEventListener('click',()=>openChangeHistory(state.equipment,'equipment'));
   $('#btn-add').onclick = () => openEditor();
+  if(editable)mountFleetReview(view,state.equipment,false,row=>openEditor(row),()=>view.querySelector('#btn-ocr-vehicles').click());
   $('#btn-export').onclick = () => {
     const rows = [['차량번호', '장비 구조·용도', '모델 / 원본 참고', '적재량 구분', '실제 적재 가능 대수', '기사', '보험만료', '검사만료', '상태', '메모', ...SAFETY_COUNTS.map(([,label])=>label)]];
     for (const e of filteredRows) {

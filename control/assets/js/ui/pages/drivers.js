@@ -1,3 +1,4 @@
+import {mountFleetReview} from '../fleet-review.js';
 import {selectKeys} from '../selection.js';
 import {unitsOf} from "../../core/quantity.js";
 import {dispatchEditor,editOperational} from './dispatch-edit.js';
@@ -220,7 +221,7 @@ export default function renderDrivers(view,ctx={}) {
     });
   }
 
-  function openEditor(d = null) {
+  function openEditor(d = null,focusQualifications=false) {
     if(dispatchEditor())return editOperational('drivers',d);
     const data = d || { name: '', phone: '', vehicleNo: '', type: '개별', status: 'active', preferred: [], avoid: [], aliases: [], joinedAt: todayStr(), memo: '' };
     const currentFleet=fleetClass(data,state.equipment,state.settings.fleet);
@@ -278,6 +279,7 @@ export default function renderDrivers(view,ctx={}) {
       foot: `${d ? '<button class="btn btn-danger" id="d-del" data-ui-layout="layout-margin-right-auto-b01451">삭제</button>' : ''}
         <p id="d-save-status" role="status" data-ui-layout="layout-flex-basis-100--a08f0d"></p><button class="btn btn-ghost" data-close>닫기</button><button class="btn btn-primary" id="d-save">저장</button>`,
       onMount(_el, _close) {
+        if(focusQualifications)requestAnimationFrame(()=>{const field=_el.querySelector('#dq-licenseType');field?.focus();field?.scrollIntoView({block:'center'});});
         const historyButton = _el.querySelector('#d-crew-history');
         if (historyButton) historyButton.onclick = () => {
           openModal({
@@ -391,6 +393,7 @@ export default function renderDrivers(view,ctx={}) {
   view.querySelector('#urgent-open')?.addEventListener('click',()=>openUrgent({all:true}));
   if(dispatchEditor())$('#btn-add').hidden=true;
   $('#btn-add').onclick = () => openEditor();
+  if(canManageEquipment()&&!dispatchEditor())mountFleetReview(view,state.drivers,true,row=>openEditor(row,true));
   if(ctx.params?.get('create')==='port'&&!view.querySelector('#btn-add').hidden)openEditor();
   $('#btn-auto').onclick = ()=>withDispatch(openAutoRegister);
   $('#btn-export').onclick = () => {
