@@ -57,7 +57,7 @@ export function mountPls(root,day,orders,shared){
     <details><summary>수집 기준 · 제외 브랜드 · 엑셀 안내</summary>
     <p class="small">매일 06:00~17:00에 30분 간격으로 당일 자료를 자동 수집합니다. 최신 출고자료 조회는 저장된 보고서를 불러옵니다. 출력 후 45분이 지나면 당일 기록은 현재 미확인으로 표시합니다. 렉서스·아우디·토요타·폭스바겐은 제외합니다.</p>
     <p class="small">딜러도착일 ${esc(day)} · 엑셀의 출고일과 시간 기준입니다. 직접 연 엑셀은 이 창에서만 보이며, 최신 출고자료 조회를 누르면 자동 수집 자료로 돌아갑니다.</p></details>
-    <p role="status" data-pls-msg></p>
+    <div data-pls-scope></div><p role="status" data-pls-msg></p>
     <div data-pls-view hidden>
       <div data-pls-regions></div><div class="toolbar" data-pls-states role="group" aria-label="PLS 출고 상태"></div>
       <div class="toolbar">
@@ -109,6 +109,7 @@ export function mountPls(root,day,orders,shared){
   const matchFilter=q('match');
   const matches={all:()=>true,verified:r=>r.verified,assigned:r=>r.assigned,tp:r=>r.matched,review:r=>r.review,diff:r=>r.mismatch,candidate:r=>r.candidate,none:r=>!r.assigned};
   function draw(){
+    shared.info(q('scope'),2);
     const terms=find.value.trim().toUpperCase().split(/\s+/);
     const found=rows.filter(r=>matches[matchFilter.value](r)&&(!brand.value||r.brand===brand.value)&&(!dest.value||r.dest===dest.value)&&
       terms.every(t=>[r.vin,r.model,r.brand,r.dest,r.dealer,r.tp,r.assigned,r.verified,r.plate,r.candidate,r.boardDest,r.match].join(' ').toUpperCase().includes(t)));
@@ -125,16 +126,17 @@ export function mountPls(root,day,orders,shared){
     q('summary').textContent=(lookupFailed?'실운송 검증 조회 실패 · 배차판 기준으로 표시합니다. ':'')+
       '표시 차량 중 배차 기사 연결 '+shown.filter(matches.assigned).length+'대 · 배차·T/P 일치 '+shown.filter(matches.tp).length+'대 · 실운송 확인 '+shown.filter(matches.verified).length+'대 · 재확인 필요 '+shown.filter(matches.review).length+'대';
     q('count').textContent=(stale?'이전 기록 · ':'')+filters[selected][0]+' '+shown.length+'대 · 검색 조건 내 '+base.length+'대 / 당사 전체 '+rows.length+'대';
-    q('export').disabled=!shown.length;
+    q('export').disabled=!shown.length||stale||!publishOK;
     root.querySelector('tbody').innerHTML=shown.map(screenRow).join('')||'<tr><td colspan="'+columns.length+'">조건에 맞는 차량이 없습니다.</td></tr>';
   }
-  function reset(){shared.reset();selected=0;matchFilter.value='all';brand.value=dest.value=find.value='';draw();}
+  function clearLocal(){selected=0;matchFilter.value='all';brand.value=dest.value=find.value='';}
+  function reset(){shared.reset();clearLocal();draw();}
   q('reset').onclick=reset;
   matchFilter.onchange=brand.onchange=dest.onchange=find.oninput=draw;
   q('open').onclick=()=>file.click();
   file.onchange=async()=>{
     const f=file.files[0];if(!f)return;
-    shared.publish(2,[],'파일 확인 중');
+    shared.publish(2,[],'파일 확인 중');shared.info(q('scope'),2);
     seq++;busy=false;local=true;stale=false;msg.classList.remove('text-red');reload.disabled=q('open').disabled=file.disabled=true;view.hidden=true;rows=[];shown=[];msg.textContent='출고관리 파일 확인 중…';
     try{
       if(f.size>30*1024*1024)throw Error('30MB 이하의 출고관리 파일을 선택하세요.');
@@ -143,24 +145,24 @@ export function mountPls(root,day,orders,shared){
       const sheet=book.Sheets[book.SheetNames[0]];
       const data=lib.utils.sheet_to_json(sheet,{header:1,raw:false,defval:'',blankrows:true});
       const report=parsePls(data,day);
-      const linked=await link(report.list);rows=linked.records;lookupFailed=linked.failed;
+      const linked=await link(report.list);rows=shared.partition(2,linked.records);lookupFailed=linked.failed;
       options(brand,'브랜드 전체','brand');options(dest,'도착지 전체','dest');
-      shared.publish(2,rows.filter(isPending),'','','직접 연 엑셀 · '+report.printed);
-      reset();view.hidden=false;
+      publishOK=shared.publish(2,rows.filter(isPending),'','','직접 연 엑셀 · '+report.printed);
+      clearLocal();draw();view.hidden=false;
       msg.textContent='PLS 출력 '+report.printed+' 기준 · 딜러도착일 '+day+' · 당사 운송 '+rows.length+'대';
-    }catch(e){shared.publish(2,[],'파일 확인 필요');msg.textContent='조회하지 못했습니다. '+e.message;}
+    }catch(e){shared.publish(2,[],'파일 확인 필요');shared.info(q('scope'),2);msg.textContent='조회하지 못했습니다. '+e.message;}
     finally{file.value='';reload.disabled=q('open').disabled=file.disabled=false;}
   };
   q('export').onclick=async()=>{
     try{lib??=await loadWorkbookLibrary();}catch{msg.textContent='엑셀 기능을 열지 못했습니다.';return;}
-    if(!shown.length)return;
+    if(!shown.length||stale||!publishOK)return;
     const book=lib.utils.book_new(),sheet=lib.utils.aoa_to_sheet([headings,...shown.map(cells)]);
     sheet['!cols']=[19,23,18,20,18,9,36,11,19,20,26,16,32,25,15,14,10,15,30,25,15,11].map(wch=>({wch}));
     sheet['!autofilter']={ref:sheet['!ref']};
     lib.utils.book_append_sheet(book,sheet,'PLS 출고관리');
     lib.writeFile(book,'PLS_'+day+'_'+(stale?'이전기록_':'')+filters[selected][0]+'_'+shown.length+'대.xlsx');
   };
-  let seq=0,local=false,busy=false,previous='',stale=false;
+  let seq=0,local=false,busy=false,previous='',stale=false,publishOK=false;
   const reload=q('reload');
   const stamp=t=>new Date(new Date(t).getTime()+32400000).toISOString().slice(0,16).replace('T',' ');
   const errors={VPN:'VPN 연결 확인',LOGIN:'전용 창 로그인 필요',DENIED:'재로그인 중단 · 직접 확인 필요',BROWSER:'전용 창 복구 중',NETWORK:'통신 지연',SETTINGS:'검색 조건 확인 필요',REVIEW:'원본 검증 보류',PORTAL:'PLS 화면 확인 필요',STORE:'관제 저장 확인 필요'};
@@ -181,34 +183,40 @@ export function mountPls(root,day,orders,shared){
       msg.classList.toggle('text-red',stale);
       const warning=health?' · '+health:'';
       if(!snap.observed||!snap.records.length){
-        view.hidden=true;rows=[];shown=[];shared.publish(2,[],'자료 없음');
+        view.hidden=true;rows=[];shown=[];shared.publish(2,[],'자료 없음');shared.info(q('scope'),2);
         msg.textContent='선택한 딜러도착일의 자동 수집 자료가 없습니다. 미출고 0대를 의미하지 않습니다.'+warning;
         return;
       }
       const linked=await link(snap.records);
       if(n!==seq||!root.isConnected)return;
-      rows=linked.records;lookupFailed=linked.failed;
+      rows=shared.partition(2,linked.records);lookupFailed=linked.failed;
       if(changed){
         const oldBrand=brand.value,oldDest=dest.value;
         options(brand,'브랜드 전체','brand');options(dest,'도착지 전체','dest');
         if([...brand.options].some(o=>o.value===oldBrand))brand.value=oldBrand;
         if([...dest.options].some(o=>o.value===oldDest))dest.value=oldDest;
       }
-      const detail=snap.screen!==snap.total?' · PLS 화면 '+snap.screen+'대 / 엑셀 '+snap.total+'대 (집계 기준 차이 확인 필요)':'';
+      const differs=Number(snap.screen)!==Number(snap.total);
+      const detail=' · 원본 화면 '+snap.screen+'건 / 엑셀 '+snap.total+'건 · 제외 브랜드 등 처리 후 '+snap.records.length+'대'+
+        (differs?' (원본 건수 차이 확인 · 미출고 합계와 별도)':'');
       msg.textContent=(stale?'현재 출고 미확인 · 이전 기록':today?'자동 수집':'보관 기록')+' · PLS 출력 '+stamp(snap.observed)+' · 관제 수신 '+stamp(snap.received).slice(11)+warning+detail;
-      shared.publish(2,rows.filter(isPending),stale?'지연 · 이전 자료':'',snap.observed,lookupFailed?'기사 대조 지연':detail?'집계 차이 확인':'');
+      publishOK=shared.publish(2,rows.filter(isPending),stale?'지연 · 이전 자료':'',snap.observed,[lookupFailed&&'기사 대조 지연',differs&&'PLS 원본 화면·엑셀 건수 차이'].filter(Boolean).join(' · '));
       view.hidden=false;if(!root.hidden)draw();
     }catch{
       if(n!==seq)return;
       stale=true;shared.publish(2,[],'조회 실패');
       msg.classList.add('text-red');
       msg.textContent='자동 수집 자료를 읽지 못했습니다. '+(rows.length?(local?'직접 연 파일':'이전 기록')+'을 표시합니다. ':'')+'다시 조회하거나 엑셀을 열어 주세요.';
-      if(rows.length)draw();
+      if(!view.hidden)draw();else shared.info(q('scope'),2);
     }finally{if(n===seq){busy=false;reload.disabled=false;}}
   }
-  reload.onclick=()=>{if(local){selected=0;matchFilter.value='all';brand.value=dest.value=find.value='';}refresh(true);};
+  reload.onclick=()=>{if(local)clearLocal();refresh(true);};
   const timer=setInterval(()=>refresh(),60000);
   const visible=()=>refresh();
   document.addEventListener('visibilitychange',visible);
-  return {load:()=>refresh(),show(){if(!view.hidden)draw();refresh();},stop(){stopScroll();seq++;clearInterval(timer);document.removeEventListener('visibilitychange',visible);}};
+  return {load:()=>refresh(),show(fromOverview){
+    if(fromOverview)clearLocal();
+    if(!view.hidden)draw();else shared.info(q('scope'),2);
+    if(!fromOverview||view.hidden||stale)refresh();
+  },stop(){stopScroll();seq++;clearInterval(timer);document.removeEventListener('visibilitychange',visible);}};
 }

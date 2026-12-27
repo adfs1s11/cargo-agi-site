@@ -50,7 +50,7 @@ export function mountPh(root,day,orders,view,positions){
     '<a class="btn" data-ph-link href="https://phspdi.com/" target="_blank" rel="noopener noreferrer">PH선광 출고 리포트 열기</a></div>'+
     '<div class="row"><label class="check"><input type="checkbox" data-ph-local> 이 PC에서 PH선광 자동 로그인 사용</label> <a data-ph-web hidden target="_blank" rel="noreferrer noopener" href="https://phspdi.com/">일반 창으로 열기</a></div>'+
     '<p data-ph-help class="small muted" hidden>PH선광 전용 연결 프로그램을 설치한 PC에서 사용하세요. 열기 요청을 허용하면 선택일로 조회합니다. 창이 열리지 않으면 일반 창을 이용하세요.</p>'+
-    '<p data-message role="status"></p><p data-summary aria-live="polite"></p><p class="text-red" data-health role="alert"></p>'+
+    '<p data-message role="status"></p><div data-scope></div><p data-summary aria-live="polite"></p><p class="text-red" data-health role="alert"></p>'+
     '<p class="small">매일 05~17시 매시 5분 자동 조회 · 한국시간 기준 13회 · 딜러도착일로 조회하고 출고일 공란만 미출고로 표시합니다.</p>'+
     '<div data-regions></div><div data-options class="toolbar" role="group" aria-label="PH선광 출고 목록"></div>'+
     '<details data-ph-audit><summary>전체 배차 대조 및 변경 내역</summary>'+
@@ -94,7 +94,8 @@ export function mountPh(root,day,orders,view,positions){
     const status=failed?'조회 실패':!snap.at?'자료 없음':sync.error?'수집 오류':snap.archived?'이전 자료':sync.running?'수집 중':'';
     view.publish(1,groups.pending,status,snap.at,yardFailed?'위치 확인 필요':'',locations);
     if(root.hidden)return;
-    const counts=(snap.at?(snap.archived||sync.error?'이전 자료 · ':'')+'선택일 '+groups.report.length+'대 · 출고 '+groups.released.length+'대 · 미출고 '+groups.pending.length+'대':'선택일 자료 없음')+
+    view.info(q('[data-scope]'),1);
+    const counts=(snap.at?(status?'이전 자료 · ':'')+'당사 전국 '+groups.report.length+'대 · 출고 '+groups.released.length+'대':'선택일 자료 없음')+
       (groups.returns.length?' · PH선광 회송 '+groups.returns.length+'건 제외':'');
     q('[data-summary]').innerHTML='<strong>'+esc(day)+' · '+counts+'</strong><br>마지막 동기화 '+esc(stamp(sync.at))+
       ' · 전체 시트 '+(sync.at?Number(sync.total)+'대':'—')+(snap.previousAt?' · 변경 비교 '+esc(stamp(snap.previousAt)):' · 이전 조회 없음');
@@ -131,6 +132,8 @@ export function mountPh(root,day,orders,view,positions){
         if(closed)return;
         if(!data.sync.running||!snap){
           const next=comparePh(day,orders,data);
+          const ours=new Set(view.partition(1,next.report));
+          for(const key of Object.keys(next))next[key]=next[key].filter(item=>!item.row||ours.has(item));
           failed=false;groups=next;snap=data;render();
         }
         if(!data.sync.running){
@@ -142,7 +145,8 @@ export function mountPh(root,day,orders,view,positions){
         await new Promise(r=>setTimeout(r,2500));
       }
     }catch(e){
-      failed=true;view.publish(1,[],'조회 실패');
+      failed=true;
+      if(snap)render();else view.publish(1,[],'조회 실패');
       if(!closed)say((/timeout|시간 초과/i.test(e.message)?'조회 시간 초과':/권한|로그인/.test(e.message)?'직원 로그인과 조회 권한을 확인하세요.':'서버 연결을 확인하세요.')+
         (snap?.at?' · 마지막 정상 자료를 표시합니다.':'')+' 저장 자료 다시 조회를 눌러 주세요.');
     }finally{busy=false;q('[data-read]').disabled=q('[data-latest]').disabled=false;}
@@ -150,5 +154,9 @@ export function mountPh(root,day,orders,view,positions){
   q('[data-read]').onclick=()=>load();
   q('[data-latest]').onclick=()=>load(true);
   const timer=setInterval(()=>{if(!document.hidden&&(!root.hidden||view.visible())&&root.isConnected)load();},5*60000);
-  return {load,show(){if(snap)render();load();},stop(){closed=true;clearInterval(timer);}};
+  return {load,show(fromOverview){
+    if(fromOverview){audit.open=false;q('[data-results]').hidden=false;filter='pending';}
+    if(snap)render();
+    if(!fromOverview||!snap||failed)load();
+  },stop(){closed=true;clearInterval(timer);}};
 }

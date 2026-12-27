@@ -25,10 +25,48 @@ function summaryRow({site,item:x,region,position,kind}){
 }
 
 // One date and shared dispatch filters per dialog. Each source owns its release criteria.
-export function createReleaseView(root,openSite,refresh){
+export function createReleaseView(root,openSite,refresh,scope){
   let selected='',state='';
   const reports=sites.map(()=>({status:'조회 중',rows:[]}));
   const cache=new WeakMap();
+  const other=sites.map(()=>[]),expected=sites.map(()=>new Set());
+  const selection=()=>join(selected||'전국',state&&labels[state]);
+  const label=rows=>selection()+' 미출고 '+subset(rows).length+'대'+(selected||state?' / 전국 전체 '+rows.length+'대':'');
+  const pendingRow=(site,r)=>site===2?['pending','noApproval'].includes(r.state):r.release==='';
+  function partition(site,items){
+    const ours=[],extra=[];
+    for(const item of items){
+      const kind=scope.classify(site,item);
+      if(kind==='ours')ours.push(item);
+      if(kind==='other'||kind==='unknown'){
+        const r=item.row||item;
+        if(pendingRow(site,r))extra.push({site,r,reason:kind==='unknown'?'식별번호 확인':'당일 시트 미일치'});
+      }
+    }
+    other[site]=extra;
+    expected[site]=new Set(ours.filter(x=>pendingRow(site,x.row||x)));
+    return ours;
+  }
+  function info(target,site){
+    const report=reports[site];
+    const active=reports.flatMap((r,i)=>!r.status&&(!report||i===site)?[i]:[]);
+    const pending=active.flatMap(i=>other[i]);
+    const open=target.querySelector('details')?.open;
+    const line=report?(report.status?report.status+' · 종합 합계 제외':label(report.rows)):'';
+    target.innerHTML=(line?'<strong class="'+(report.status?'text-red':'')+'">'+esc(line)+'</strong> · ':'')+
+      '<span class="small">구글시트 대조 '+esc(stamp(scope.at))+' · 배차 도착지 기준 · 시트 변경 시 배차판 재조회</span>'+
+      (active.length?'<details><summary>기타건 · 전국 미출고 '+pending.length+'대 (합계 제외)</summary>'+
+        '<p class="small">조회된 출고장 중 당일 운송목록과 일치하지 않는 차량입니다. 권역·배차 필터와 무관하며 미배차 및 당사 합계에서 제외합니다.</p>'+
+        '<div class="scroll-x"></div></details>':'');
+    const detail=target.querySelector('details');
+    if(!detail)return;
+    detail.ontoggle=()=>{
+      if(!detail.open)return;
+      detail.querySelector('div').innerHTML=pending.length?'<table class="data"><thead><tr><th>출고장</th><th>VIN / Commission</th><th>차종</th><th>원본 도착지</th><th>구분</th></tr></thead><tbody>'+
+        pending.map(({site,r,reason})=>'<tr>'+cell(sites[site])+cell(r.vin||r.commission)+cell(r.model)+cell(r.destination||r.dest)+cell(reason)+'</tr>').join('')+'</tbody></table>':'해당 차량이 없습니다.';
+    };
+    detail.open=!!open;
+  }
   function region(x){
     if(x.item&&x.region)return x.region;
     if(!cache.has(x))cache.set(x,destinationRegion({destination:destination(x),customer:x.order?.customer||x.boardCustomer||''}));
@@ -65,11 +103,12 @@ export function createReleaseView(root,openSite,refresh){
       target.closest('section')?.querySelectorAll('.scroll-x,[data-pls-grid]').forEach(box=>{box.scrollTop=0;});
     });
   }
-  root.innerHTML='<div class="release-totals" aria-live="polite"></div><div data-regions></div>'+
-    '<div class="release-tools"><strong data-count></strong><button type="button" class="btn" data-refresh>저장 자료 다시 조회</button></div>'+
+  root.innerHTML='<div class="release-tools"><strong data-count aria-live="polite"></strong><button type="button" class="btn" data-clear>전국 · 배차 전체</button><button type="button" class="btn" data-refresh>저장 자료 다시 조회</button></div>'+
+    '<div class="release-totals"></div><div data-scope></div><div data-regions></div>'+
     '<div class="scroll-x" data-combined tabindex="0" role="region" aria-label="종합 미출고 차량 목록"></div>';
   const q=s=>root.querySelector(s);
   const reload=q('[data-refresh]');
+  q('[data-clear]').onclick=()=>{selected='';state='';draw();};
   reload.onclick=async()=>{
     reload.disabled=true;reload.textContent='조회 중…';
     try{await refresh();}finally{reload.textContent='저장 자료 다시 조회';reload.disabled=false;}
@@ -80,11 +119,13 @@ export function createReleaseView(root,openSite,refresh){
     const all=active.flatMap(r=>r.rows),rows=subset(all);
     q('.release-totals').innerHTML=reports.map(({status,rows,at,note},i)=>
       '<button type="button" class="btn" data-site="'+i+'"><strong>'+sites[i]+'</strong>'+
-      (status?'<b class="text-red">'+esc(status)+'</b>':'<b>미출고 '+subset(rows).length+'대</b>')+
+      (status?'<b class="text-red">'+esc(status)+'</b>':'<b>'+esc(label(rows))+'</b>')+
       '<small>'+esc(join(note,stamp(at))||'상세 보기')+' ›</small></button>').join('');
     q('.release-totals').querySelectorAll('button').forEach((b,i)=>b.onclick=()=>openSite(i));
     controls(q('[data-regions]'),all,draw,active.length>0);
-    q('[data-count]').textContent=join(selected||'전체 권역',state&&labels[state])+' · '+(active.length?'미출고 '+rows.length+'대':'집계 대기')+
+    info(q('[data-scope]'));
+    q('[data-clear]').hidden=!selected&&!state;
+    q('[data-count]').textContent=(active.length?'당사 · '+label(all):'집계 대기')+
       (active.length<3?' · '+active.length+'/3곳 집계 · 미확인 자료 제외':'');
     const box=q('[data-combined]');
     const top=box.scrollTop,left=box.scrollLeft;
@@ -95,9 +136,16 @@ export function createReleaseView(root,openSite,refresh){
     box.scrollTop=top;box.scrollLeft=left;
   }
   function publish(site,items,status='',at='',note='',locations){
+    // Compare row identities before applying UI filters. Distinct transport
+    // legs may legitimately share a VIN, so a VIN-only Set is insufficient.
+    const keys=expected[site];
+    if(!status&&(keys.size!==items.length||new Set(items).size!==items.length||items.some(item=>!keys.has(item)))){
+      status='상세 대조 불일치 · 재조회 필요';
+    }
     const rows=status?[]:items.map(item=>({site,item,kind:assignment(item),region:region(item),position:locations?.get(item.row?.vin)?.position}));
     reports[site]={rows,status,at,note};
     draw();
+    return !status;
   }
-  return {controls,subset,publish,draw,reset(){selected='';state='';},visible:()=>!root.hidden&&root.isConnected};
+  return {controls,subset,partition,info,publish,draw,reset(){selected='';state='';},visible:()=>!root.hidden&&root.isConnected};
 }

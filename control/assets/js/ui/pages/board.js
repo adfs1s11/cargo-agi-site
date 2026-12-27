@@ -22,6 +22,7 @@ import {readOrderNames} from '../../core/billing-names.js';
 import {driverDisplayName} from '../../core/driver-master.js';
 import {loadDispatchReview,pendingReview,reviewLabels} from '../../core/dispatch-review.js';
 import {stopSummary} from '../../core/transport-performance.js';
+import {releaseScope} from '../../core/release-scope.js';
 import {separatedOrder} from '../../core/dispatch-review.js';
 import {periodView,operatingStage,createFleetLinks} from '../../core/operating-status.js';
 import {loadClosingStatus} from '../../core/closing-status.js';
@@ -438,14 +439,20 @@ export default async function renderBoard(view, ctx = {}) {
   const noticeBrands=new Set(BRANDS.map(canonicalProductBrand));
   const boardDay=()=>state.dispatch.find(r=>r.id===ui.selectedId)?.date||ui.to||base;
   view.querySelector('#urgent-open')?.addEventListener('click',()=>openUrgent({date:ui.from||boardDay(),end:ui.to||boardDay(),brand:ui.brand||boardQueryBrand(ui.q),client:ui.client}));
-  const showMvms=(day,review=false)=>{
+  const showMvms=async(day,review=false)=>{
     if(!ledger || day<ui.from || day>ui.to)return toast('배차 조회를 먼저 완료하세요.','warn');
+    await reviewLoad;
+    if(!boardRoot.isConnected||!ledger||day<ui.from||day>ui.to)return;
+    const status=latestStatus?.days?.find(d=>d.day===day);
+    const basis=ready()&&!failedStatus&&!['failed','no_tab'].includes(status?.status)&&reviewBasis[day];
+    const scope=releaseScope(day,state.dispatch,basis);
+    if(!scope)return toast('선택일 구글시트 대조 미확인 · 미출고 집계를 보류합니다. 배차 조회 후 다시 열어 주세요.','warn');
     const slots=new Map();
     for(const group of formationGroups(day,state).groups){
       for(const row of group.orders)slots.set(row.id,{rank:slots.size,driver:group.driverName,turn:group.turn});
     }
-    const orders=ledger.summary.counted.filter(r=>r.date===day).map(r=>({...effectiveRow(r),formationSlot:slots.get(r.id)}));
-    openMvms(day,orders,yard.sync,review);
+    const orders=ledger.summary.counted.filter(r=>r.date===day&&scope.eligible(r)).map(r=>({...effectiveRow(r),formationSlot:slots.get(r.id)}));
+    openMvms(day,orders,yard.sync,review,scope);
   };
   if(yardAccess){
     $('#board-mvms').onclick=()=>showMvms(boardDay());

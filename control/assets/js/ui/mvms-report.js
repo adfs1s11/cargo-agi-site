@@ -92,13 +92,13 @@ function tableRow(item,stale,yardFailed){
     '<td>'+lines([source&&'SONA '+(locationOf(source)||'미등록'),o&&(yardFailed?'배차판 위치 확인 필요':'배차판 '+(item.yard?.position||'미등록')+(item.yard?.origin?' ('+item.yard.origin+')':''))])+'</td>'+
     '<td>'+badge+lines([...notes.filter(note=>note!=='미출고'),...changes,source?.dealerGroup,source?.note])+'</td></tr>';
 }
-export function openMvms(day,orders,onUpdate=()=>{},review=false){
+export function openMvms(day,orders,onUpdate=()=>{},review=false,scope){
 
   let stopRefresh=()=>{};
   const body='<div class="toolbar"><button type="button" class="btn btn-primary" data-reload>최신 출고자료 조회</button><a class="btn" data-sona-link target="_blank" rel="noreferrer noopener" href="'+reportUrl+'">SONA 출고 리포트 열기</a><button type="button" class="btn btn-ghost" data-sync>구글시트 다시 확인</button></div>'+
     '<div class="row"><label class="check"><input type="checkbox" data-sona-local> 이 PC에서 SONA 자동 로그인 사용</label> <a data-sona-web hidden target="_blank" rel="noreferrer noopener" href="'+reportUrl+'">일반 창으로 열기</a></div>'+
     '<p data-sona-help class="small muted" hidden>전용 연결 프로그램을 설치한 PC에서만 사용하세요. 열기 요청을 허용하면 선택일로 조회합니다. 창이 열리지 않으면 일반 창을 이용하세요.</p>'+
-    '<p data-summary aria-live="polite"></p><p role="status" data-msg></p><p data-clocks class="small"></p><p data-health role="status"></p><div data-recovery hidden><button type="button" data-rescue class="btn btn-primary">최신 엑셀로 복구</button></div><details><summary>조회 기준 · 자동 수집 안내</summary><p class="small">당일 SONA 수집 예정 · 매일 06:00~17:00 (한국시간). 미출고가 있으면 5분마다, 전부 출고되면 30분마다 수집합니다. 오늘 자료는 이 탭을 보는 동안 1분마다 다시 읽습니다. 최신 출고자료 조회는 관제에 저장된 보고서를 불러옵니다. 원본 조회 후 45분이 지나면 현재 미확인으로 표시합니다.<br>딜러도착일 기준으로 반출일이 비어 있으면 미출고입니다. 배차판은 직접 입력한 위치를 우선하고, SONA 위치는 지역 / 위치 / 번호 순서로 표시합니다.</p></details><div data-regions></div><div class="toolbar" data-filters></div><div data-table class="scroll-x"></div>'+
+    '<div data-scope></div><p data-summary aria-live="polite"></p><p role="status" data-msg></p><p data-clocks class="small"></p><p data-health role="status"></p><div data-recovery hidden><button type="button" data-rescue class="btn btn-primary">최신 엑셀로 복구</button></div><details><summary>조회 기준 · 자동 수집 안내</summary><p class="small">당일 SONA 수집 예정 · 매일 06:00~17:00 (한국시간). 미출고가 있으면 5분마다, 전부 출고되면 30분마다 수집합니다. 오늘 자료는 이 탭을 보는 동안 1분마다 다시 읽습니다. 최신 출고자료 조회는 관제에 저장된 보고서를 불러옵니다. 원본 조회 후 45분이 지나면 현재 미확인으로 표시합니다.<br>딜러도착일 기준으로 반출일이 비어 있으면 미출고입니다. 배차판은 직접 입력한 위치를 우선하고, SONA 위치는 지역 / 위치 / 번호 순서로 표시합니다.</p></details><div data-regions></div><div class="toolbar" data-filters></div><div data-table class="scroll-x"></div>'+
     '<details data-audit><summary>전체 배차 대조 및 변경 내역</summary><div data-audit-body></div></details>'+
     '<details data-restore><summary>최신 출고 리포트 등록</summary><p>SONA에서 딜러도착일 시작·종료를 '+esc(day)+'로 맞추고 출고유무와 그 외 조건을 전체로 조회한 뒤 엑셀을 내려받으세요. 반출일이 비어 있으면 미출고로 표시합니다.</p>'+
     '<label>SONA 엑셀 <input data-file type="file" accept=".xls,.xlsx"></label> <label>원본 조회 시각 (한국시간) <input data-time type="datetime-local"></label>'+
@@ -122,27 +122,32 @@ export function openMvms(day,orders,onUpdate=()=>{},review=false){
     const back=el.querySelector('[data-return-list]'),pls=el.querySelector('[data-pls-panel]');
     const buttons=[el.querySelector('[data-sona]'),el.querySelector('[data-ph]'),el.querySelector('[data-pls]'),el.querySelector('[data-returns]'),el.querySelector('[data-combined-tab]')];
     const overview=el.querySelector('[data-overview]');
-    const view=createReleaseView(overview,i=>buttons[i].click(),readAll);
+    const view=createReleaseView(overview,i=>buttons[i].click(),readAll,scope);
+    let lastOverview=0;
     let yardRequest;
     const positions=()=>yardRequest??=workspaceRpc('mm_staff_yard',{p_day:day},{timeoutMs:8000}).finally(()=>{yardRequest=null;});
     const getPh=()=>ph??=mountPh(tesla,day,orders,view,positions);
     const getPls=()=>plsView??=mountPls(pls,day,orders,view);
     function readAll(){
+      lastOverview=Date.now();
       const reads=[getPh().load(),getPls().load()];
       if(!plan&&!q('[data-file]').files.length){lastRead=Date.now();reads.push(reload(true));}
       return Promise.allSettled(reads);
     }
     buttons.forEach((btn,i)=>btn.onclick=()=>{
       if(btn.getAttribute('aria-pressed')==='true')return;
+      const fromOverview=!overview.hidden;
       benz.hidden=i!==0;tesla.hidden=i!==1;pls.hidden=i!==2;back.hidden=i!==3;overview.hidden=i!==4;
       el.querySelector('.modal-body').scrollTop=0;
       buttons.forEach(b=>{b.classList.toggle('btn-primary',b===btn);b.setAttribute('aria-pressed',String(b===btn));});
-      if(i===4){view.draw();readAll();}
-      else if(i===2){getPls().show();}
+      if(i===4){view.draw();if(!lastOverview||Date.now()-lastOverview>=60000)readAll();}
+      else if(i===2){getPls().show(fromOverview);}
       else if(i===3){showReturns(back,returns);}
-      else if(i===1){getPh().show();}
-      else if(!snap)reload();
-      else {paint();scheduledRead();}
+      else if(i===1){getPh().show(fromOverview);}
+      else {
+        if(fromOverview){filter='all';q('[data-audit]').open=false;}
+        if(!snap)reload();else {paint();scheduledRead();}
+      }
     });
     let snap=null,locations=[],plan=null,filter=review?'unknown':'all',auditFilter='attention',busy=false,seq=0,yardFailed=false,closed=false;
     function controls(){
@@ -163,8 +168,8 @@ export function openMvms(day,orders,onUpdate=()=>{},review=false){
       shownStale=stale;
       q('[data-recovery]').hidden=!!snap.at&&!stale;
       q('[data-summary]').classList.toggle('text-red',stale);
-      const list=vehiclesByRelease(report,comparison,'미출고');
-      const released=vehiclesByRelease(report,comparison,'출고');
+      const list=view.partition(0,vehiclesByRelease(report,comparison,'미출고'));
+      const released=vehiclesByRelease(report,comparison,'출고').filter(x=>scope.classify(0,x)==='ours');
       const renderRow=item=>tableRow(item,stale,yardFailed);
       const sync=snap.sync||{};
       const returned=comparison.filter(x=>x.category==='return').length;
@@ -179,14 +184,14 @@ export function openMvms(day,orders,onUpdate=()=>{},review=false){
         unknown:['배차 대조 필요',unresolved],
         route:['이동·경유 확인',routes]
       };
-      q('[data-summary]').textContent=(snap.at?'미출고 '+list.length+'대 · 출고 '+released.length+'대 · 선택일 '+report.rows.length+'건 · '+(snap.source==='sheet'?'구글시트':'저장 보고서'):'이 날짜에 등록한 SONA 보고서가 없습니다.')+
-        (sync.at?' · 시트 전체 '+(sync.total??0).toLocaleString('ko-KR')+'건':' · 구글시트 동기화 전')+(yardFailed?' · 현장 위치 조회 지연':'');
-      if(stale)q('[data-summary]').textContent='현재 출고 미확인 · 이전 자료 '+report.rows.length+'건 (반출일 공란 '+list.length+'대 · 반출일 기재 '+released.length+'대)';
-      else if(snap.at&&snap.source!=='sheet')q('[data-summary]').textContent='미출고 '+list.length+'대 · 출고 '+released.length+'대 · 선택일 '+report.rows.length+'건 · SONA 보고서'+(yardFailed?' · 현장 위치 조회 지연':'');
+      q('[data-summary]').textContent=snap.at?((stale||sonaError?'현재 출고 미확인 · 이전 자료 · ':'')+
+        '당사 전국 출고 '+released.length+'대 · SONA 원본 '+report.rows.length+'건 · '+(snap.source==='sheet'?'구글시트':'저장 보고서')+
+        (yardFailed?' · 현장 위치 조회 지연':'')):'이 날짜에 등록한 SONA 보고서가 없습니다.';
       if(returned)q('[data-summary]').textContent+=' · SONA 회송 '+returned+'건 제외';
       paintClocks();
       view.publish(0,list,sonaError?'조회 실패':!snap.at?'자료 없음':stale?'지연 · 이전 자료':'',sonaFreshness(day,snap).at,yardFailed?'위치 확인 필요':'');
       if(benz.hidden)return;
+      view.info(q('[data-scope]'),0);
       const filters=q('[data-filters]');
       if(!snap.at&&!['unknown','route'].includes(filter))filter='unknown';
       view.controls(q('[data-regions]'),categories[filter][1],paint);
@@ -204,7 +209,7 @@ export function openMvms(day,orders,onUpdate=()=>{},review=false){
         if(!audit.open)return;
         const items=comparison;
         const groups={attention:['확인 필요',items.filter(x=>x.category==='attention')],matched:['일치',items.filter(x=>x.category==='matched')],unknown:['배차 대조 필요',unresolved],route:['이동·경유 확인',routes],source:['배차 미연결',items.filter(x=>x.category==='source')],changes:['변경',items.filter(x=>x.changes.length)]};
-        for(const group of Object.values(groups))group[1]=view.subset(group[1]);
+        for(const group of Object.values(groups))group[1]=view.subset(group[1].filter(x=>!x.row||scope.classify(0,x)==='ours'));
         const area=q('[data-audit-body]'),results=groups[auditFilter][1];
         area.innerHTML='<div class="toolbar">'+Object.entries(groups).map(([key,[label,entries]])=>'<button class="btn" type="button" data-group="'+key+'" aria-pressed="'+(auditFilter===key)+'">'+label+' '+entries.length+'</button>').join('')+'</div>'+
           (results.length?'<div class="scroll-x"><table class="data"><thead><tr>'+['편성','VIN / Commission','일자 · 도착지','승인 · 반출','위치','확인 사항'].map(label=>'<th scope="col">'+label+'</th>').join('')+'</tr></thead><tbody>'+results.map(renderRow).join('')+'</tbody></table></div>':'<p>해당 내역이 없습니다.</p>');
