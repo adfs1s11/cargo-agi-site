@@ -126,6 +126,7 @@ const PAGES = {
   'driver-safety': {render:renderDriverSafety,title:'기사 모바일 장비점검',sub:'고객사 양식·기사 접속·접수·리포트'},
   'vehicle-safety': { render:renderVehicleSafety,title:'차량 안전관리',sub:'차량별 점검표·작업계획서·조치 이력' },
   schedule: { render: renderSchedule, title: '기사 스케줄', sub: '운행 요일·출근·휴무와 가용 기사 확인' },
+  'division-results': {render:loadPage(()=>import('./ui/pages/division-results.js')),title:'부서별 실적·계획',sub:'2026년 전표 대조와 2027년 사업계획'},
   profit: {render:loadPage(()=>import('./ui/pages/profit.js')),title:'월별 손익·사업계획',sub:'실적 · 분기 및 연간 계획 · 회의자료'},
   settlement: { render: renderSettlement, title: '정산·마감', sub: '매출·매입 단가 적용과 월별 마감' },
   engine: { render: renderEngine, title: '배차엔진', sub: '장기 운송 이력과 신규 기사·장비 유사도' },
@@ -370,7 +371,7 @@ function route({ path, segments, params }) {
         if(!view.isConnected)return;
         installDirectoryLinks(links);
       }
-      const excelPages=['profit','drivers','equipment','products','safety','safety-plans','safety-plan-center','sale-closing','purchase-closing','sale-rates','purchase-rates','settlement','commercial-trucks','commercial-volvo','destination-regions','engine','assign','fleet','vehicle-safety','driver-safety','formation','equipment-safety'];
+      const excelPages=['division-results','profit','drivers','equipment','products','safety','safety-plans','safety-plan-center','sale-closing','purchase-closing','sale-rates','purchase-rates','settlement','commercial-trucks','commercial-volvo','destination-regions','engine','assign','fleet','vehicle-safety','driver-safety','formation','equipment-safety'];
       if(excelPages.includes(id))await loadWorkbookLibrary();
       if(view.isConnected){
         const placeholder=view.querySelector('[data-menu-preparing]');

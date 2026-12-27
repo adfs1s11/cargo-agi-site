@@ -10,7 +10,7 @@ function register(ids,stores){
   routeRequirements.set(id,list);
  }
 }
-register('work-menu actual-review agent-app-admin lotte-board sale-parties purchase-parties ops-dashboard notice-monitor mail-flags partner-orders partner-accounts staff-accounts truck-accounts port-import port-export port-closing executive dispatch-advice',[]);
+register('division-results work-menu actual-review agent-app-admin lotte-board sale-parties purchase-parties ops-dashboard notice-monitor mail-flags partner-orders partner-accounts staff-accounts truck-accounts port-import port-export port-closing executive dispatch-advice',[]);
 register('sale-closing settings commercial-trucks commercial-volvo admin crew-check customer-share monthly-history mobile fleet dashboard dispatch-reference destination-regions forwarding forwarding-orders forwarding-containers forwarding-settlement forwarding-advances kgm kgm-notify kgm-import kgm-resources',STARTUP_STORES);
 register('schedule purchase-closing driver-safety load-efficiency',[...STARTUP_STORES,'equipment']);
 register('driver-notices',[...STARTUP_STORES,'products']);

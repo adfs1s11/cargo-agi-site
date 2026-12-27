@@ -1,0 +1,23 @@
+#division-results{color:#183952;background:#fff;border:1px solid #d8e5ec;border-radius:12px;padding:18px;min-width:0}
+#division-results [hidden]{display:none!important}
+#division-results h2{font-size:21px;margin:0 auto 0 0}
+#division-results h3{font-size:16px;margin:18px 0 10px}
+#division-results p,#division-results summary{font-size:13px;line-height:1.7;margin:8px 0}
+#division-results summary{font-weight:700;cursor:pointer}
+#division-results .dv-bar,#division-results .dv-tabs{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:12px}
+#division-results :is(button,select,a,input){border:1px solid #c5d7e1;border-radius:6px;background:white;color:#164764;font:inherit;font-size:13px;padding:8px 12px;text-decoration:none}
+#division-results :is(button,a){cursor:pointer;font-weight:bold}
+#division-results :disabled{opacity:.5;cursor:default}
+#division-results :is(.dv-primary,[aria-pressed=true]){background:#14556a;color:white;border-color:#14556a}
+#division-results .dv-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(185px,1fr));gap:10px;margin-top:12px}
+#division-results .dv-cards>div,#division-results [data-preview]:not(:empty),#division-results [data-empty]{background:#edf6f7;border-radius:8px;padding:16px;margin:8px 0}
+#division-results .dv-cards strong{display:block;font-size:19px;letter-spacing:-.02em;margin-top:8px}
+#division-results .dv-scroll{overflow:auto;max-height:55vh;margin:12px 0}
+#division-results table{border-spacing:0;border-collapse:separate;font-size:13px;width:100%;white-space:nowrap;font-variant-numeric:tabular-nums}
+#division-results :is(th,td){padding:9px 12px;text-align:right;border-bottom:1px solid #dbe7ea}
+#division-results th{position:sticky;left:0;text-align:left;background:#f4f8fb;z-index:1}
+#division-results thead :is(td,th){position:sticky;top:0;background:#1b435b;color:white;font-weight:bold;z-index:2}
+#division-results thead th{z-index:3}
+#division-results .dv-sum>*{background:#dff2ef;font-weight:bold}
+#division-results input[type=number]{width:115px;text-align:right;background:#fff6dc}
+#division-results .dv-warn,#division-results [role=status]:not(:empty){color:#854d13;background:#fff7e6;padding:6px 10px;border-radius:6px}

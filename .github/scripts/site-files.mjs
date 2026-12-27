@@ -9,6 +9,7 @@ const files = new Set([
   'control/templates/district-contract-v1.xlsx',
   'control/templates/zeekr-showroom-contacts.xlsx',
   'control/templates/product-yard.xlsx',
+  'control/templates/division-input.xlsx',
   'control/templates/profit.xlsx', 'control/templates/profit.pptx',
   'control/templates/incident-v1.pptx',
   'control/templates/incident-tesla-v1.docx',

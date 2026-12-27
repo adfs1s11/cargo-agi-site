@@ -26,6 +26,7 @@ function restricted(role,page){
  return blockedMenus.has(main)||(main==='mail-flags'&&blockedMenus.has(role==='settlement'?'sale-closing':'dispatch-reference'));
 }
 export function canOpenPage(role,page){
+ if(page==='division-results')return canOpenPage(role,'profit')&&!restricted(role,page);
  if(page==='profit')return ['admin','settlement'].includes(role)&&!restricted(role,page)&&['settlement','sale-closing','purchase-closing','sale-rates','purchase-rates'].every(id=>canOpenPage(role,id));
  if(page==='actual-review')return !restricted(role,page)&&(
    ['admin','dispatch'].includes(role)&&canOpenPage(role,'board')||
