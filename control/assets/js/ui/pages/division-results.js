@@ -38,7 +38,7 @@ function download(tabs){
 }
 export default function render(view){
  const online=supabaseMode(),uid=workspaceProfile()?.id;
- const allowed=()=>!online||uid&&workspaceProfile()?.id===uid&&canOpenPage(workspaceProfile()?.role,'division-results');
+ const allowed=()=>online&&uid&&workspaceProfile()?.id===uid&&canOpenPage(workspaceProfile()?.role,'division-results');
  if(!allowed())throw Error('손익 메뉴 권한을 확인하세요.');
  const key='mm.division.26.v1.'+(uid||'offline');
  let raw=localStorage.getItem(key),data=JSON.parse(raw||'null'),parties=[],pending=null,worker=null;
@@ -47,7 +47,7 @@ export default function render(view){
  let planRaw=localStorage.getItem(planKey);
  let unit=37,quarter=0,tab=0;
  view.innerHTML=`<section id="division-results">
- <div class="dv-bar"><h2>부서별 실적·계획</h2><a href="#/profit">월별 손익표 열기</a>
+ <div class="dv-bar"><h2>부서별 실적·계획</h2><a href="#/profit">월별 손익표 열기</a> <a href="#/profit?tab=brand">브랜드 시뮬레이션</a>
  <a href="templates/division-input.xlsx" download="실적26_업로드서식.xlsx">업로드 서식</a>
  <button data-google class="dv-primary" ${online?'':'hidden'}>구글시트 새로고침</button>
  <button data-browser ${online?'':'hidden'}>브라우저 자료</button>

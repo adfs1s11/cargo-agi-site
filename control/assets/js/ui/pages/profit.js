@@ -1,3 +1,4 @@
+import {brandView} from './profit-brand.js';
 import {state} from '../../core/data.js';
 import {workspaceProfile,workspaceRpc,supabaseMode,readFinanceSheet} from '../../core/supabase-session.js';
 import {canOpenPage} from '../../core/workspace-access.js';
@@ -8,37 +9,70 @@ import {sheet,months,groups,detail,totals,rates,importSheet,sum} from './profit-
 import {report} from './profit-export.js';
 
 const modes={actual:'실적',plan:'사업계획',forecast:'예상 실적'};
-const fmt=(v,r)=>v==null?'—':rates.includes(r)?(100*v).toFixed(1)+'%':Math.round(v).toLocaleString('ko-KR');
+const fmt=(v,r)=>v==null?'—':rates.includes(r)?(100*v).toFixed(1)+'%':(Math.round(v)||0).toLocaleString('ko-KR');
 const options=list=>list.map((s,i)=>`<option value="${i}">${esc(s)}</option>`).join('');
-export default function profit(view){
+export default function profit(view,{tab}={}){
  const online=supabaseMode(),user=workspaceProfile();
- const allowed=()=>!online||user?.id&&workspaceProfile()?.id===user.id&&canOpenPage(workspaceProfile()?.role,'profit');
+ const allowed=()=>online&&user?.id&&workspaceProfile()?.id===user.id&&canOpenPage(workspaceProfile()?.role,'profit');
  if(!allowed())throw Error('손익 조회 권한이 없습니다.');
  const key='mm.profit.v1.'+(user?.id||'offline');
  let raw=localStorage.getItem(key),book=JSON.parse(raw||'{}');
  let y=online?2026:Number((state.workdate||todayStr()).slice(0,4)),u=37,q=0,mode='actual';
- view.innerHTML=`<section id="profit"><h2>월별 손익 · 사업계획</h2><header>
+ view.innerHTML=`<section id="profit">
+ <div class="pf-tools pf-nav"><button id="pf-main" aria-pressed="true">월별 손익표</button><button id="pf-sim" aria-pressed="false">사업계획 · 브랜드 시뮬레이션</button>
+ <span></span><button id="pf-mask" aria-pressed="false">화면 가리기</button><button id="pf-focus" aria-pressed="false">설정 숨기기</button><button id="pf-print" class="primary">보고서 인쇄</button></div>
+ <div id="pf-private" hidden>손익 및 사업계획 화면을 가렸습니다.</div>
+ <div id="pf-ledger">
+ <header class="pf-tools pf-settings">
  <select aria-label="연도" id="year">${Array.from({length:31},(_,i)=>'<option>'+(2020+i)+'</option>').join('')}</select>
  <select aria-label="부문" id="unit">${options(units)}</select>
  <select aria-label="자료" id="mode">${Object.entries(modes).map(([k,v])=>'<option value="'+k+'">'+v+'</option>').join('')}</select>
  <select aria-label="기간" id="quarter">${options(['연간','1분기','2분기','3분기','4분기'])}</select>
- <button id="excel">엑셀 · 전 부문 연간표</button><label>보세운송-일진 <select id="iljin"><option value="-1">연결 안 함</option>${options(units)}</select></label><button class="primary"  id="slides">회의자료 PPTX</button></header>
- <p>공급가 기준 · 원 단위 · 파란 칸에 입력하면 이 브라우저에 자동 저장됩니다. 공란은 미입력이며 합계는 입력분만 반영합니다.</p>
- <details><summary>배차·마감 대조 및 반영</summary><p>운송사업부 전체 기준입니다. 배차 추정은 현재 불러온 배차 중 양쪽 정산이 가능한 건만 포함합니다. 마감과 배차는 합산하지 않습니다.</p>
+ <label><input type="checkbox" id="pf-short"> 주요 항목만</label><label><input type="checkbox" id="pf-zero"> 0원·공란 숨기기</label>
+ <button id="google-read">구글시트 새로고침</button><button id="excel">연간 엑셀</button><button id="slides">회의자료 PPTX</button></header>
+ <div class="pf-settings pf-admin">
+ <details><summary>원장 관리 · 회의자료 설정</summary>
+ <p>구글시트 실적은 읽기 전용입니다. 브라우저 원장의 파란 칸은 이 기기에 자동 저장됩니다. 집계 부문은 세부 부문에서 입력하세요.</p>
+ <div class="pf-tools"><button id="local-view">브라우저 원장 보기·수정</button><label>PPT 보세운송-일진 <select id="iljin"><option value="-1">연결 안 함</option>${options(units)}</select></label></div>
+ <p>손익 원장 가져오기 · 38개 시트에서 선택 기간의 세부 부문을 현재 연도와 자료 구분에 덮어씁니다.</p><input id="file" type="file" accept=".xlsx"></details>
+ <details ${user.financeOwner?'':'hidden'}><summary>배차·마감 대조 및 반영</summary><p>운송사업부 전체 기준입니다. 배차 추정은 양쪽 정산이 가능한 건만 포함합니다. 마감과 배차는 합산하지 않습니다.</p>
  <button id="load">선택 기간 조회</button><div id="source"></div></details>
- <div id="ledger-cloud" ${online?'':'hidden'}>
- <button id="google-read" class="primary">구글시트 불러오기 · 2026 실적</button>
- <button id="local-view">브라우저 원장 보기·수정</button> <span id="ledger-info" aria-live="polite"></span>
- <p>구글시트의 2026년 실적은 읽기 전용입니다. 실적을 직접 편집하려면 브라우저 원장으로 전환하세요. 계획과 예상 실적은 기존 브라우저 자료를 사용합니다.</p></div>
- <details><summary>손익 원장 가져오기</summary><p>원본 38개 시트 중 세부 부문의 선택 기간을 현재 연도·자료 구분에 덮어씁니다. 합계는 다시 계산합니다.</p><input id="file" type="file" accept=".xlsx"></details>
- <button hidden id="reset">선택 기간 전체 반영액 해제 · 세부 합계 복원</button><p role="status"></p><h3></h3><div class="grid"></div></section>`;
+ <button hidden id="reset">선택 기간 전체 반영액 해제 · 세부 합계 복원</button></div>
+ <p role="status"></p>
+ <div class="pf-head"><div><b>M&amp;M통운㈜　/　운송사업부</b><h3></h3></div><div class="pf-meta"><strong id="pf-unit"></strong><div id="pf-origin"></div></div></div>
+ <div id="pf-kpi" class="pf-kpis"></div>
+ <div class="pf-line"><span id="ledger-info" aria-live="polite"></span><span id="pf-legend"></span></div>
+ <div class="grid"></div>
+ <details id="pf-deltas" hidden><summary></summary><div></div></details>
+ </div><div id="pf-brand" hidden></div></section>`;
  const root=view.querySelector('#profit'),get=s=>root.querySelector(s),msg=t=>get('[role=status]').textContent=t;
  get('#year').value=y;get('#unit').value=u;
  let ledger=null,ticket=0;
  const cloudActual=()=>!!ledger&&y===2026&&mode==='actual';
- const info=txt=>get('#ledger-info').textContent=txt;
+ let sourceInfo='';
+ const info=txt=>{sourceInfo=txt;get('#ledger-info').textContent=txt;};
  const period=()=>q?months.slice(q*3-3,q*3):months;
  const title=()=>`M&M통운㈜ ${y}년 월별 손익실적표(${units[u]}) · ${modes[mode]}`;
+ const sim=brandView(get('#pf-brand'),{rpc:workspaceRpc,allowed,actual:ms=>sheet(book,2026,'actual',37,ms),cloud:()=>!!ledger});
+ function showBrand(open){
+  get('#pf-ledger').hidden=open;get('#pf-brand').hidden=!open;
+  get('#pf-main').setAttribute('aria-pressed',String(!open));get('#pf-sim').setAttribute('aria-pressed',String(open));
+  if(open)sim.open();
+ }
+ get('#pf-main').onclick=()=>showBrand(false);get('#pf-sim').onclick=()=>showBrand(true);
+ get('#pf-focus').onclick=e=>{
+  const on=root.classList.toggle('pf-focus');
+  e.currentTarget.setAttribute('aria-pressed',String(on));e.currentTarget.textContent=on?'설정 보이기':'설정 숨기기';
+ };
+ get('#pf-mask').onclick=e=>{
+  if(!allowed())return;
+  const masked=root.classList.toggle('pf-masked');
+  get('#pf-private').hidden=!masked;
+  e.currentTarget.setAttribute('aria-pressed',String(masked));
+  e.currentTarget.textContent=masked?'화면 다시 보기':'화면 가리기';
+  for(const btn of root.querySelectorAll('.pf-nav button:not(#pf-mask)'))btn.disabled=masked;
+ };
+ get('#pf-print').onclick=()=>{if(allowed()&&!root.classList.contains('pf-masked'))window.print();};
  function save(edit){
   if(cloudActual()){msg('구글시트 원장은 읽기 전용입니다.');return;}
   ticket++;get('#google-read').disabled=false;
@@ -47,7 +81,7 @@ export default function profit(view){
    if(!allowed()||localStorage.getItem(key)!==raw)throw Error('권한 또는 저장 내용이 변경됐습니다. 새로고침하세요.');
    const next=JSON.parse(raw||'{}');
    edit((next[y]??={})[mode]??={});
-   const json=JSON.stringify(next);localStorage.setItem(key,json);raw=json;book=next;if(ledger)(book[2026]??={}).actual=ledger;msg('이 브라우저에 저장됨');
+   const json=JSON.stringify(next);localStorage.setItem(key,json);raw=json;book=next;if(ledger)(book[2026]??={}).actual=ledger;sim.update();msg('이 브라우저에 저장됨');
   }catch(e){msg('저장 실패 · '+e.message);}
   draw();
  }
@@ -57,18 +91,29 @@ export default function profit(view){
   const p=period(),cols=[sheet(book,y,mode,u,p),...p.map(m=>sheet(book,y,mode,u,[m]))];
   get('#reset').hidden=cloudActual()||u!==37||!p.some(m=>[10,22].some(r=>book[y]?.[mode]?.[[37,m,r]]!=null));
   get('#reset').onclick=()=>save(a=>{for(const m of p)for(const r of [10,22])delete a[[37,m,r]];});
-  const adjustments=Object.entries(book[y]?.[mode]||{}).filter(([k])=>{
-   const [type,m,id]=k.split(',');
-   return type==='delta'&&+id===u&&p.includes(+m);
-  }).map(([k,v])=>{const [,m,,r]=k.split(',');return m+'월 '+labels[r]+' '+fmt(v)+'원';});
-  get('h3').textContent=title()+(cloudActual()?' · 구글시트':groups[u]?' · 합계는 세부 부문에서 입력':'')+(adjustments.length?' · 원본 분류 차이 반영 '+adjustments.join(', '):'');
+  get('#ledger-info').textContent=mode==='actual'&&y===2026?sourceInfo:'브라우저 저장 · 입력분 합산';
+  const a=cols[0],source=cloudActual()?'구글시트':'브라우저 원장';
+  const summary=get('#pf-short').checked,hideZero=get('#pf-zero').checked;
+  get('h3').textContent=y+'년 '+(q?q+'분기 ':'')+({actual:'월별 손익실적표',plan:'사업계획 손익표',forecast:'예상 손익표'})[mode];
+  get('#pf-unit').textContent=units[u];
+  get('#pf-origin').textContent=source+' · 공급가 기준 · 단위 원';
+  get('#pf-legend').textContent=[summary?'주요 항목':'전체 항목',hideZero?'0원·공란 제외':'— 미입력'].join('  /  ');
+  get('#pf-kpi').innerHTML=[[5,'매출액'],[34,'매출총이익'],[64,'영업이익'],[65,'영업이익률']].map(([r,name])=>`<div>${name}<strong class="${a[r]<0?'pf-minus':''}">${fmt(a[r],r)}</strong></div>`).join('');
+  const adjustments=Object.entries(book[y]?.[mode]||{}).flatMap(([k,v])=>{
+   const [type,m,id,r]=k.split(',');
+   return type==='delta'&&+id===u&&p.includes(+m)&&Number.isFinite(v)&&Math.round(v)!==0?[[+m,r,v]]:[];
+  }).sort((a,b)=>a[0]-b[0]);
+  get('#pf-deltas').hidden=!adjustments.length;
+  get('#pf-deltas summary').textContent='원본 분류 조정 '+adjustments.length+'건 반영　·　순증감 '+fmt(sum(adjustments.map(x=>x[2])))+'원';
+  get('#pf-deltas div').innerHTML='<table><thead><tr><th>월</th><th>항목</th><th>반영액 (원)</th></tr></thead><tbody>'+adjustments.map(([m,r,v])=>`<tr><th>${m}월</th><td>${esc(labels[r].trim())}</td><td>${v>0?'+':''}${fmt(v)}</td></tr>`).join('')+'</tbody></table>';
   get('#slides').disabled=mode==='plan';
   get('.grid').innerHTML='<table><thead><tr><th>항목</th><th>누계</th>'+p.map(m=>'<th>'+m+'월</th>').join('')+'</tr></thead><tbody>'+
    labels.slice(5).map((label,i)=>{
     const r=i+5;
+    if(summary&&!totals.includes(r)&&![10,22,37].includes(r)||hideZero&&!cols.slice(1).some(a=>a[r]!=null&&a[r]!==0))return '';
     return '<tr class="'+(totals.includes(r)?'total':'')+'"><th>'+esc(label)+'</th>'+cols.map((a,j)=>{
      const k=[u,p[j-1],r];
-     return '<td>'+(j&&!cloudActual()&&!groups[u]&&detail.includes(r)?`<input aria-label="${p[j-1]}월 ${esc(label)}" data-key="${k}" value="${a[r]??''}">`:(j&&u===37&&book[y]?.[mode]?.[[37,p[j-1],r]]!=null?'● ':'')+fmt(a[r],r))+'</td>';
+     return '<td>'+(j&&!cloudActual()&&!groups[u]&&detail.includes(r)?`<input aria-label="${p[j-1]}월 ${esc(label)}" data-key="${k}" value="${a[r]??''}"><span class="pf-print-num">${fmt(a[r],r)}</span>`:(j&&u===37&&book[y]?.[mode]?.[[37,p[j-1],r]]!=null?'● ':'')+fmt(a[r],r))+'</td>';
     }).join('')+'</tr>';
    }).join('')+'</tbody></table>';
  }
@@ -88,7 +133,7 @@ export default function profit(view){
   book=JSON.parse(raw||'{}');
   if(ledger)(book[2026]??={}).actual=ledger;
   get('#source').replaceChildren();
-  msg('');info(notice);draw();
+  msg('');info(notice);draw();sim.update();
  }
  async function readLedger(selectYear){
   if(!online||!allowed())return;
@@ -99,9 +144,10 @@ export default function profit(view){
    if(version!==ticket||!root.isConnected||!allowed())return;
    if(!r?.data||!Object.keys(r.data).length)throw Error('손익원장26을 확인하세요.');
    if(selectYear){y=2026;mode='actual';get('#year').value=y;get('#mode').value=mode;}
+   sim.source(r.brandPlan);
    switchBook(r.data,'구글시트 · '+r.notice+' · '+new Date(r.readAt).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'}));
   }catch(e){
-   if(version===ticket&&root.isConnected)info('조회 실패 · '+e.message+(ledger?' · 이전 구글시트 조회본 유지':' · 브라우저 원장 표시'));
+   if(version===ticket&&root.isConnected){sim.fail();info('조회 실패 · '+e.message+(ledger?' · 이전 구글시트 조회본 유지':' · 브라우저 원장 표시'));}
   }finally{if(version===ticket)get('#google-read').disabled=false;}
  }
  get('#google-read').onclick=()=>readLedger(true);
@@ -130,8 +176,10 @@ export default function profit(view){
   }catch(e){msg(e.message);}
  };
  draw();
+ if(tab==='brand')showBrand(true);
  if(online)readLedger(false);
  get('#load').onclick=async()=>{
+  if(!allowed()||!user.financeOwner)return;
   const ticket=++generation,box=get('#source');box.textContent='조회 중…';
   try{
    const data=await loadSettlementData(),rows=[];

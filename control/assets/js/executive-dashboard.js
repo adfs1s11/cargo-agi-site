@@ -1,3 +1,4 @@
+import {canOpenPage} from './core/workspace-access.js';
 import {workspaceRpc, workspaceProfile, workspaceSession} from './core/supabase-session.js';
 import {esc} from './core/utils.js';
 
@@ -91,13 +92,15 @@ function fleet(d){
 }
 export default function executive(view){
  const profile=workspaceProfile(),identity=workspaceSession()?.nonce,admin=profile?.role==='admin';
- if(!identity||(!admin&&profile?.role!=='executive_dashboard')){view.textContent='경영진 조회 권한이 필요합니다.';return;}
+ if(!identity||(!admin&&!['executive_dashboard','executive'].includes(profile?.role))){view.textContent='경영진 조회 권한이 필요합니다.';return;}
+ const planAllowed=canOpenPage(profile.role,'profit');
  let current=0,request=0;
- view.innerHTML='<div class="ex-dashboard"><nav aria-label="경영진 대시보드">'+tabs.map(([,label],i)=>'<button type="button" data-tab="'+i+'">'+label+'</button>').join('')+'</nav><form class="ex-filter"><label>기간<select name="preset">'+options(['이번 달','오늘','이번 주','분기 누적','직접 지정'])+'</select></label><label>시작일<input name="from" type="date" required></label><label>종료일<input name="to" type="date" required></label><label>운영 부서<select name="dept">'+options(departments)+'</select></label><button class="btn btn-primary">조회</button><small role="status"></small></form><div data-results></div></div>';
+ view.innerHTML='<div class="ex-dashboard"><nav aria-label="경영진 대시보드">'+tabs.map(([,label],i)=>'<button '+(i===1&&!planAllowed?'hidden disabled ':'')+'type="button" data-tab="'+i+'">'+label+'</button>').join('')+'</nav><form class="ex-filter"><label>기간<select name="preset">'+options(['이번 달','오늘','이번 주','분기 누적','직접 지정'])+'</select></label><label>시작일<input name="from" type="date" required></label><label>종료일<input name="to" type="date" required></label><label>운영 부서<select name="dept">'+options(departments)+'</select></label><button class="btn btn-primary">조회</button><small role="status"></small></form><div data-results></div></div>';
  const filter=view.querySelector('.ex-filter'),el=filter.elements,result=view.querySelector('[data-results]'),status=filter.querySelector('small');
  [el.from.value,el.to.value]=range('이번 달');
  const load=async()=>{
   const id=++request, tab=current,from=el.from.value,to=el.to.value,dept=el.dept.value;
+  if(tab===1&&!planAllowed)return;
   const alive=()=>view.isConnected&&id===request&&workspaceSession()?.nonce===identity;
   view.querySelectorAll('[data-tab]').forEach((b,i)=>b.setAttribute('aria-pressed',String(i===tab)));
   result.replaceChildren();

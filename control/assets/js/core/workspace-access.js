@@ -15,9 +15,10 @@ let forwardingMode=null;
 export function setForwardingMode(mode){forwardingMode=['admin','operations','settlement','read'].includes(mode)?mode:null;}
 function roleAllowsPage(role,page){if(!knownRole(role))return false;if(role==='kgm_closing')return page==='kgm';if(role==='field_inspector')return page==='m/agent';if(role==='executive_dashboard')return page==='executive';if(page==='work-menu')return role!=='forwarding'||!!forwardingMode;if(page==='fleet')return ['admin','dispatch','safety','settlement'].includes(role)||role==='forwarding'&&!!forwardingMode;if(page==='kgm-notify')return ['admin','dispatch'].includes(role);if(['kgm','kgm-import','kgm-resources'].includes(page))return role==='admin'||role==='dispatch'||(role==='settlement'&&page!=='kgm-import');if(pages.forwarding.includes(page))return role==='admin'||(!!forwardingMode&&(forwardingMode!=='read'||!['forwarding-orders','forwarding-containers'].includes(page)));  return role==='admin'||!!pages[role]?.includes(page);}
 // Restrictions can only subtract from the current staff role.
-let menuOwner=null, blockedMenus=new Set();
+let financeOwner=false,menuOwner=null, blockedMenus=new Set();
 export function setStaffMenuProfile(profile){
  menuOwner=profile?.role||null;
+ financeOwner=profile?.role==='admin'&&profile.financeOwner===true;
  blockedMenus=new Set(Array.isArray(profile?.blockedMenus)?profile.blockedMenus:[]);
 }
 function restricted(role,page){
@@ -27,7 +28,7 @@ function restricted(role,page){
 }
 export function canOpenPage(role,page){
  if(page==='division-results')return canOpenPage(role,'profit')&&!restricted(role,page);
- if(page==='profit')return ['admin','settlement'].includes(role)&&!restricted(role,page)&&['settlement','sale-closing','purchase-closing','sale-rates','purchase-rates'].every(id=>canOpenPage(role,id));
+ if(page==='profit')return (role==='executive'||role==='admin'&&financeOwner)&&!restricted(role,page);
  if(page==='actual-review')return !restricted(role,page)&&(
    ['admin','dispatch'].includes(role)&&canOpenPage(role,'board')||
    role==='settlement'&&(canOpenPage(role,'sale-closing')||canOpenPage(role,'purchase-closing')));
