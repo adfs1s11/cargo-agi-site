@@ -38,6 +38,7 @@ function restricted(role,page){
  return blockedMenus.has(main)||(!individual&&main==='mail-flags'&&blockedMenus.has(role==='settlement'?'sale-closing':'dispatch-reference'));
 }
 export function canOpenPage(role,page){
+ if(page==='delivery-schedule')return ['admin','dispatch'].includes(role)&&!restricted(role,page)&&canOpenPage(role,'board');
  if(role===menuOwner&&individual){
   if(restricted(role,page))return false;
   if(grants.has(page))return true;

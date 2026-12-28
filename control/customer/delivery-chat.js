@@ -44,7 +44,7 @@ export function mountDeliveryChat(root,{scope,read,release,submit,logo,close,den
   <div class="dc-log" tabindex="0" role="log" aria-live="polite" aria-label="배송 안내 대화"></div>
   <div class="dc-wait" role="status"></div>
   <div class="dc-tools">
-  <button class="dc-release" data-say="출고 예정" hidden>${icon('date')}BYD 출고 예정<small>날짜별 대수 · 차대번호</small>${icon('next')}</button>
+  <button class="dc-release" data-plan-table hidden>${icon('date')}BYD 출고 예정<small>예정표만 보기 · 날짜별 대수</small>${icon('next')}</button>
   <div class="dc-quick">
     <button data-say="오늘 배송 현황">오늘 배송</button><button data-say="내일 배송 현황">내일 배송</button>
     <button data-say="차대번호로 찾기">${icon('search')}차대번호</button><button data-say="담당자 문의">${icon('help')}담당자 문의</button>
@@ -73,7 +73,7 @@ export function mountDeliveryChat(root,{scope,read,release,submit,logo,close,den
     return item;
   }
   const say=(msg,extra='',at)=>append('<p>'+esc(msg)+'</p>'+extra,false,at);
-  const planner=planChat({scope,release,append,say,esc,count,icon,lock,active:()=>alive&&canPlan(),recover,planVin});
+  const planner=planChat({scope,release,read,append,say,esc,count,icon,lock,active:()=>alive&&canPlan(),recover,planVin,card,openOrder});
   const plans=filters=>planner.run({filters,view:'list'});
   function recover(e){
     if(['scope','expired'].includes(e.message))return deny();
@@ -100,7 +100,7 @@ export function mountDeliveryChat(root,{scope,read,release,submit,logo,close,den
         '<div class="dc-starters"><button data-say="'+(canPlan()?'오늘 배송은 몇 대인가요?':'오늘 배송 현황')+'">오늘 배송은 몇 대인가요? '+icon('next')+'</button><button data-say="내일 미배차">내일 미배차 차량 보기 '+icon('next')+'</button></div>');
       if(canPlan()){
         const hint=document.createElement('div');hint.className='dc-note';
-        hint.textContent='“내일 부산 아토3 몇 대?”라고 묻고 “그중 배차된 차량은?”처럼 이어서 질문해 보세요.';
+        hint.textContent='배차판의 운송오더를 먼저 찾고, 일치하는 오더가 없으면 배송 예정 정보를 안내합니다. “내일 부산 아토3 몇 대?”처럼 물어보세요.';
         hello.querySelector('.dc-starters').before(hint);
         const b=document.createElement('button');
         b.dataset.say='이번 주 차종별 출고 예정';b.innerHTML='이번 주 차종별 출고 예정 '+icon('next');
@@ -117,10 +117,15 @@ export function mountDeliveryChat(root,{scope,read,release,submit,logo,close,den
   }
   const stateMark=r=>`<span class="dc-state" data-state="${esc(r.status)}">${esc(r.status)}</span>`;
   const route=r=>esc(r.origin)+' <span aria-label="도착">→</span> '+esc(r.destination);
-  const card=(r,showFullVin)=>`<button class="dc-vehicle"><span class="dc-row"><strong>${esc(r.model)}</strong>${stateMark(r)}</span>
-    <span class="dc-route">${route(r)}</span><span class="dc-id">${esc(r.date)} · ${esc((showFullVin?r.vin:r.vin.slice(-6))||'차대번호 확인 중')}</span>${icon('next')}</button>`;
+  function card(r,showFullVin){return `<button class="dc-vehicle"><span class="dc-row"><strong>${esc(r.model)}</strong>${stateMark(r)}</span>
+    <span class="dc-route">${route(r)}</span><span class="dc-id">${esc(r.date)} · ${esc((showFullVin?r.vin:r.vin.slice(-6))||'차대번호 확인 중')}</span>${icon('next')}</button>`;}
+  function openOrder(r){
+    if(busy)return;
+    append(esc(r.model)+' · '+esc(r.vin.slice(-6)||r.date),true);
+    return find(/^[A-Z0-9]{6,17}$/.test(r.vin)?{kind:'vin',q:r.vin,date:r.date}:{kind:'date',date:r.date},null,r);
+  }
   function detail(r,at){
-    const item=say(notes[r.status]||'이 운송은 유효 대수에서 제외됩니다.',
+    const item=say('배차판 · 운송오더\n'+(notes[r.status]||'이 운송은 유효 대수에서 제외됩니다.'),
       `<div class="dc-detail"><div class="dc-row"><strong>${esc(r.model)}</strong>${stateMark(r)}</div>
       <div class="dc-route">${route(r)}</div><div class="dc-id">운송일　${esc(r.date)}<br>차대번호　${esc(r.vin||'확인 중')}</div>
       </div><button class="dc-action">이 차량 문의하기</button>`,at);
@@ -130,7 +135,7 @@ export function mountDeliveryChat(root,{scope,read,release,submit,logo,close,den
   function planButton(item,vin){
     const b=document.createElement('button');
     b.className='dc-action';b.textContent='이 차량 출고 예정일 조회';
-    b.onclick=()=>{if(!busy&&canPlan()){append(esc(vin)+' 출고 예정',true);plans({vin});}};
+    b.onclick=()=>{if(!busy&&canPlan()){append(esc(vin)+' 출고 예정',true);planner.run({filters:{vin},view:'list',sheetOnly:true});}};
     item.querySelector('.dc-time').before(b);
   }
   function planVin(){
@@ -158,10 +163,11 @@ export function mountDeliveryChat(root,{scope,read,release,submit,logo,close,den
         return say('해당 운송 정보가 변경되었습니다. 다시 조회해 주세요.','',page.at);
       }
       const vin=intent.kind==='vin',s=page.summary;
+      if(page.total&&canPlan()&&!cursor&&!intent.status)planner.remember(vin?{vin:intent.q}:{day:intent.date});
       if(vin&&page.total===1)return detail(page.rows[0],page.at);
-      if(vin&&!page.total&&canPlan()){
-        const item=say('운송 내역에 일치하는 차량이 없습니다. 출고 예정 목록에서도 확인해 보세요.','',page.at);
-        return planButton(item,intent.q);
+      if(!page.total&&!cursor&&canPlan()&&!intent.status){
+        const filters={...(vin?{vin:intent.q}:{}),...(intent.date?{day:intent.date}:{})};
+        return await planner.run({filters,view:'list',checked:true});
       }
       const prefix=(intent.relative?intent.relative+' · ':'')+(intent.date||'')+(intent.status?' '+(intent.status==='미배차'?'미배차':statusText(intent.status)):'');
       if(!page.total)return say(vin?'일치하는 차량이 없습니다. 차대번호와 선택한 브랜드를 확인해 주세요.':prefix+'에 해당하는 운송 내역이 없습니다.',askContact,page.at);
@@ -171,7 +177,7 @@ export function mountDeliveryChat(root,{scope,read,release,submit,logo,close,den
         const batch=page.rows.slice(start,start+5);
         index+=batch.length;
         const remaining=index<page.rows.length||page.cursor;
-        const heading=vin?`일치하는 운송이 ${count(page.total)}건 있습니다. 운송일과 구간을 확인해 선택해 주세요.`:prefix;
+        const heading='배차판 · 운송오더\n'+(vin?`일치하는 운송이 ${count(page.total)}건 있습니다. 운송일과 구간을 확인해 선택해 주세요.`:prefix);
         const summary=first&&!vin?`<div class="dc-summary">
           <div><span>총 운송량</span><b>${count(s.units)}<small>대</small></b></div>
           <div><span>배차 완료</span><b>${count(s.assigned)}<small>대</small></b></div>
@@ -181,6 +187,11 @@ export function mountDeliveryChat(root,{scope,read,release,submit,logo,close,den
         const item=append((first?'<strong class="dc-heading">'+esc(heading)+'</strong>'+summary:'')+
           '<div class="dc-stack">'+batch.map(r=>card(r,vin)).join('')+'</div>'+
           (remaining?`<button class="dc-action dc-more">더 보기 (${count((cursor?.offset||0)+index)}/${count(page.total)})</button>`:''),false,page.at);
+        if(first&&canPlan()&&!vin&&!intent.status){
+          const b=document.createElement('button');b.className='dc-action';b.textContent='이 날짜 예정표만 보기';
+          b.onclick=()=>planner.run({filters:{day:intent.date},view:'list',sheetOnly:true});
+          item.querySelector('.dc-time').before(b);
+        }
         item.querySelectorAll('.dc-vehicle').forEach((b,i)=>b.onclick=()=>{
           if(busy)return;
           const r=batch[i];
@@ -246,7 +257,7 @@ export function mountDeliveryChat(root,{scope,read,release,submit,logo,close,den
     const query=canPlan()?text.normalize('NFKC').replace(/(?:배송|출고)\s*예\s*정/g,'출고 예정'):text;
     const quantity=canPlan()&&/대수|물량|수량|건수|얼마나/.test(query);
     const intent=question(quantity?query.replace(/얼마나/g,'몇 대').replace(/얼마인가요/g,'몇 대인가요'):query);
-    if((brand==='BYD'&&/(?:\bzeekr\b|지커)/i.test(text))||
+    if(/테슬라|tesla/i.test(text)||(brand==='BYD'&&/(?:\bzeekr\b|지커)/i.test(text))||
        (brand==='ZEEKR'&&/(?:\bbyd\b|비야디|비와이디)/i.test(text))){
       return say('현재 '+brandNames[brand]+' 차량만 조회합니다. '+(brands.length>1?'상단에서 브랜드를 변경해 주세요.':'담당자에게 조회 권한을 확인해 주세요.'));
     }
@@ -272,6 +283,9 @@ export function mountDeliveryChat(root,{scope,read,release,submit,logo,close,den
     if(b.hasAttribute('data-reset'))clear(brand);
     if(b.dataset.brandPick)clear(b.dataset.brandPick);
     if(b.dataset.say)ask(b.dataset.say);
+    if(b.hasAttribute('data-plan-table')&&canPlan()){
+      append('BYD 출고 예정표',true);planner.run({filters:{},view:'summary',sheetOnly:true});
+    }
     if(b.hasAttribute('data-date'))showDate();
     if(b.hasAttribute('data-plan-vin')&&canPlan())planVin();
     if(b.hasAttribute('data-contact'))inquiry();

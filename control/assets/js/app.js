@@ -134,6 +134,7 @@ const PAGES = {
   'destination-regions': {render:renderDestinationRegions,title:'도착지·권역 전환표',sub:'배차 도착지 자동 분류 · 공용 전환표'},
   dashboard: { render: renderDashboard, title: '대시보드', sub: '오늘의 운송 현황을 한눈에 확인합니다.' },
   board: { render: renderBoard, title: '배차판', sub: '일 800~1,600대 규모의 배차를 빠르게 확인·배정합니다.' },
+  'delivery-schedule':{render:loadPage(()=>import('./ui/pages/delivery-schedule.js')),title:'배송 예정 정보',sub:'수입차 예정 물량과 배차판 등록 여부를 확인합니다.'},
   assign: { render: renderAssign, title: '가배차', sub: '이력·등급·권역을 반영한 추천 배차.' },
   drivers: { render: renderDrivers, title: '기사 관리', sub: '기사 정보·선호 권역·평가등급.' },
   equipment: { render: renderEquipment, title: '운송차량', sub: '카캐리어·탁송 장비와 보험·검사.' },

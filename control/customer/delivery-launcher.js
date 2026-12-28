@@ -62,8 +62,8 @@ export function deliveryLauncher(button,session,expire){
       }
     }
     const submit=current.preview?null:p=>send(current.endpoint.replace(/customer-read$/,'customer-inquiry'),{...p,token:current.token});
-    const release=current.preview||!scope.brands.includes('BYD')?null:
-      p=>send(current.endpoint.replace(/customer-read$/,'customer-byd-release'),{...p,brand:'BYD',token:current.token});
+    const release=!scope.brands.includes('BYD')?null:
+      p=>send(current.preview?'preview/customer-byd-release':current.endpoint.replace(/customer-read$/,'customer-byd-release'),{...p,brand:'BYD',token:current.token});
     dialog.showModal();
     view=mountDeliveryChat(panel,{scope,read,release,submit,close,deny,logo:'../assets/logo.png'});
     if(!dialog.contains(document.activeElement)||document.activeElement===dialog)panel.querySelector('.dc-log').focus();

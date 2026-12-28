@@ -385,6 +385,7 @@ export function staffAccountAction(action,body){
 }
 export const issuePartnerAccount=input=>fetchJson('/functions/v1/partner-account-issue',input);
 export const readLotteBoard=month=>fetchJson('/functions/v1/lotte-board-read',{month},{timeoutMs:28000});
+export const readDeliverySchedule=(day,brand,signal)=>fetchJson('/functions/v1/delivery-schedule',{day,brand},{timeoutMs:45000,signal});
 export const readDispatchSheet=async(config,action,payload)=>!supabaseMode()?(await import('./sheet-import.js')).sourceCall(config,action,payload):fetchJson('/functions/v1/dispatch-sheet-read',config.server?{connection:'server',action,payload}:{url:config.url,token:config.token,action,payload},{timeoutMs:50000});
 export async function transportEfficiencyMonth(month,revision,base,window){return fetchJson('/functions/v1/transport-efficiency-month',{month,revision,base,window},{timeoutMs:65000});}
 export async function registrationOcr(input){const result=await fetchJson('/functions/v1/vehicle-registration-ocr',input,{timeoutMs:45000});if(!result.ok)throw Error(result.error||'등록증 인식 실패');return result;}

@@ -1,4 +1,5 @@
 import {intentFeatures,parsePlan} from './byd-language.js';
+import {orderMatches,orderGroups} from './byd-orders.js';
 
 const validDate=s=>typeof s==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(s)&&Number.isFinite(Date.parse(s))&&new Date(s).toISOString().slice(0,10)===s;
 const groups={model:'차종별',region:'권역별',destination:'도착지별',assignment:'배차 상태별'};
@@ -28,7 +29,7 @@ function validate(data,q,scope,list,offset,revision){
   }
 }
 
-export function planChat({scope,release,append,say,esc,count,icon,lock,active,recover,planVin}){
+export function planChat({scope,release,read,append,say,esc,count,icon,lock,active,recover,planVin,card,openOrder}){
   let previous=null;
   const reset=()=>{previous=null;};
   const last=()=>previous;
@@ -38,17 +39,90 @@ export function planChat({scope,release,append,say,esc,count,icon,lock,active,re
     b.className='dc-action';b.textContent=label;b.onclick=callback;
     item.querySelector('.dc-time').before(b);
   }
+  function showOrders({filters:q,view,clipped},{rows,at,units}){
+    previous={...q};
+    const period=caption(q,scope),conditions=labels(q);
+    const text=[period,conditions].filter(Boolean).join(' · ');
+    const title='배차판 · 운송오더\n'+text+'\nBYD 운송 대수는 '+count(units)+'대입니다.';
+    const context=note('배차판의 유효 운송 대수입니다. 예정표의 물량은 합산하지 않습니다.')+
+      (clipped?note('조회 권한에 포함된 날짜만 집계했습니다.'):'')+
+      (rows.some(r=>!r.units)?note('취소·미출고·확인 중인 내역 등은 운송 대수에서 제외됩니다.'):'');
+    const list=filters=>run({filters,view:'list',clipped});
+    const only=item=>button(item,'예정표만 보기',()=>run({filters:q,view,clipped,sheetOnly:true}));
+    if(view==='list'){
+      let start=0;
+      function next(){
+        const batch=rows.slice(start,start+5);
+        const item=append((!start?'<strong class="dc-heading">'+esc(title)+'</strong>'+context:'')+
+          '<div class="dc-stack">'+batch.map(r=>card(r,!!q.vin)).join('')+'</div>',false,at);
+        item.querySelectorAll('.dc-vehicle').forEach((b,i)=>b.onclick=()=>openOrder(batch[i]));
+        start+=batch.length;
+        if(start<rows.length)button(item,'더 보기 ('+count(start)+'/'+count(rows.length)+')',e=>{e.currentTarget.remove();next();});
+        if(start===batch.length)only(item);
+      }
+      next();return;
+    }
+    const item=say(title,context,at);
+    if(view==='group'||view==='summary'||view==='compare'){
+      const key=q.group||'date',entries=orderGroups(rows,key);
+      if(view==='compare'){
+        for(const d of [q.from,q.to])if(!entries.some(([date])=>date===d))entries.push([d,0]);
+        entries.sort((a,b)=>a[0].localeCompare(b[0]));
+      }
+      let shown=0;
+      function next(){
+        for(const [label,n] of entries.slice(shown,shown+12)){
+          button(item,label+' · '+count(n)+'대',()=>{
+            const copy={...q};delete copy.group;
+            if(key==='date'){delete copy.from;delete copy.to;delete copy.pair;copy.day=label;}
+            else copy.exact={key,label};
+            list(copy);
+          });
+        }
+        shown+=12;
+        if(shown<entries.length)button(item,'더 보기',e=>{e.currentTarget.remove();next();});
+      }
+      next();
+    }else button(item,'차량 목록 보기',()=>list(q));
+    only(item);
+  }
   async function run(input,more=null,offset=0,revision=''){
     if(!active())return;
-    lock(true,'BYD 출고 예정 정보를 확인하고 있습니다…');
+    lock(true,'BYD 운송오더와 예정 정보를 확인하고 있습니다…');
     try{
       let request=input;
-      if(typeof input==='string'){
+      const interpret=async()=>{
         const info=await release({mode:'interpret',features:intentFeatures(input)});
-        if(!active())return;
         if(info.brand!=='BYD'||info.allowedFrom!==scope.allowedFrom||info.allowedTo!==scope.allowedTo)throw Error('scope');
         if(!Array.isArray(info.models)||!Array.isArray(info.destinations))throw Error('invalidPage');
-        request=parsePlan(input,info,previous);
+        return parsePlan(input,info,previous);
+      };
+      let parsedLocally=false;
+      if(typeof input==='string'){
+        try{
+          request=parsePlan(input,{...scope,models:[],destinations:[]},previous);
+          parsedLocally=true;
+        }catch(e){
+          if(e.message!=='filters')throw e;
+          request=await interpret();
+        }
+      }
+      if(!active())return;
+      if(!request.checked&&!request.sheetOnly&&!more){
+        const result=await orderMatches(read,scope,request.filters);
+        if(!active())return;
+        if(result.rows.length)return showOrders(request,result);
+        request.checked=true;
+      }
+      if(parsedLocally){
+        const parsed=await interpret();
+        if(!active())return;
+        if(!request.sheetOnly&&JSON.stringify(parsed.filters)!==JSON.stringify(request.filters)){
+          const result=await orderMatches(read,scope,parsed.filters);
+          if(!active())return;
+          if(result.rows.length)return showOrders(parsed,result);
+        }
+        request={...request,...parsed};
       }
       const {filters:q,view,clipped}=request,list=view==='list';
       const data=await release({...q,day:q.day||'',vin:q.vin||'',mode:'plan',list,offset,revision});
@@ -62,13 +136,14 @@ export function planChat({scope,release,append,say,esc,count,icon,lock,active,re
         (q.place?note('도착지 명칭에 포함된 단어로 검색했습니다.'):'')+
         (q.assignment||q.group==='assignment'||q.exact?.key==='assignment'?note('출고 예정일과 운송일, 전체 차대번호가 일치하는 기록만 연결합니다.'+
           (data.unknown?' 연결이 불확실한 차량 '+count(data.unknown)+'대는 확인이 필요합니다.':'')):'')+
-        note('딜러 도착일 기준 · 예정은 변경될 수 있습니다.');
+        note((request.checked?'일치하는 운송오더가 없어 배송 예정 정보를 안내합니다. ':'배송 예정 정보 · ')+
+          '딜러도착일 기준이며 실제 출고·배송은 미확정입니다.');
       const heading=`<strong class="dc-heading">${esc(q.day?q.day+' ':'')}BYD 출고 예정 · ${count(total)}대</strong>`;
       const dateInfo=!q.day?note('조회 기간 '+scopeText):'';
       const seeList=(item,filters=q,label='차량 목록 보기')=>button(item,label,()=>{
         append(esc(label),true);
         const copy={...filters};delete copy.group;
-        run({filters:copy,view:'list',clipped});
+        run({filters:copy,view:'list',clipped,sheetOnly:request.sheetOnly});
       });
       if(view==='compare'){
         const a=days.find(x=>x.date===q.from)?.units||0,b=days.find(x=>x.date===q.to)?.units||0;
@@ -107,7 +182,7 @@ export function planChat({scope,release,append,say,esc,count,icon,lock,active,re
               const copy={...q};delete copy.group;
               if(!grouped){delete copy.from;delete copy.to;delete copy.pair;copy.day=label;}
               else copy.exact={key:q.group,label};
-              run({filters:copy,view:'list',clipped});
+              run({filters:copy,view:'list',clipped,sheetOnly:request.sheetOnly});
             };
             box.append(b);
           }
@@ -137,5 +212,5 @@ export function planChat({scope,release,append,say,esc,count,icon,lock,active,re
       recover(e);
     }finally{if(active())lock();}
   }
-  return {run,last,reset};
+  return {run,last,reset,remember:filters=>{previous={...filters};}};
 }

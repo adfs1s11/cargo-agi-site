@@ -169,7 +169,8 @@ if(/^[-0-9a-f]{36}$/.test(viewerId||'')&&params.size===1&&window.BroadcastChanne
   const fail=()=>{done();reject(Error('관제에서 고객 화면을 다시 열어 주세요.'))};
   waiting.set(req,{ok:response=>{done();resolve(response)},fail});
   init.signal.addEventListener('abort',fail,{once:true});
-  bus.postMessage({req,payload:JSON.parse(init.body).payload});
+  const data=JSON.parse(init.body),plan=_url==='preview/customer-byd-release';
+  bus.postMessage({req,action:plan?'byd.plan':'customer.read',payload:plan?data:data.payload});
  });
  window.addEventListener('pagehide',stopPreview,{once:true});
  $('contact-login').hidden=true;

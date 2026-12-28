@@ -25,10 +25,12 @@ const modelPattern=/SEALION[67]?|(?:씨|시|씰|실)라이(?:언|온)[67]?|ATTO3
 export function isPlanQuestion(value,previous){
   const t=compact(value);
   if(actual.test(t)||/기사|운전자|비밀번호|전화|계좌|휴대폰|연락|운임|정산|가격|수수료|비용|매출|단가|요금|주소지/.test(t))return false;
+  if(/(?:차대번호|VIN|[A-Z0-9]{6,17})/.test(t)&&/(?:오늘|내일|익일|어제|모레|\d[./월-]\d)/.test(t))return true;
   if(status.test(t)&&!explicit.test(t)&&!continuation.test(t)&&!(previous&&/^(미배차|배차된|배차완료|배정된|배정완료|배차대기)/.test(t))){
     return /전시장|권역|지역|차종|도착지|이번주|다음주|부터|까지/.test(t)||modelPattern.test(t)||cities.some(k=>t.includes(k));
   }
   if(explicit.test(t)||/(?:[A-Z0-9]{6,17}).*(?:언제|도착할|오는날)|언제.*[A-Z0-9]{6,17}/.test(t))return true;
+  if(/배송|운송/.test(t)&&(cities.some(k=>t.includes(k))||modelPattern.test(t)||/\d월|\d[./-]\d/.test(t)))return true;
   if(/배송현황|운송현황|배송상태|운송일/.test(t)&&!qty.test(t))return false;
   if(/^(?:차대번호로찾기|[A-Z0-9]{6,17})[?!.]*$/.test(t)&&!/^SEALION[67]?$/.test(t))return false;
   if(qty.test(t)||modelPattern.test(t)||detail.test(t)||/전시장|도착지별|권역별|차종별|모델별|들어올차|오는차|오는물|스케줄|일정표|입차|배달|비교|보다|대비|이번주|다음주|지난주|\d+월전체|이번달|다음달|가는차량|도착할차|도착하는차/.test(t))return true;

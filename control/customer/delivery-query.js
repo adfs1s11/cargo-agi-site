@@ -44,7 +44,8 @@ function invalid(){throw Error('invalidPage');}
 function allowedRow(r){
   // A positive allow-list keeps staff and pricing fields out of the conversation.
   const {id,date,model,vin,origin,destination,status}=r;
-  return {id,date,model:String(model||'차종 확인 중'),vin:vinText(vin),
+  const units=['배정 완료','배정 대기','배차 연기'].includes(status)&&Number.isSafeInteger(r.count)&&r.count>0?r.count:0;
+  return {id,date,units,model:String(model||'차종 확인 중'),vin:vinText(vin),
     origin:String(origin||'확인 중'),destination:String(destination||'확인 중'),status:statusText(status)};
 }
 // VIN search must exhaust every page, including false positives from route/model search.
@@ -52,9 +53,9 @@ function allowedRow(r){
 export async function readDeliveries(read, scope, brand, intent, cursor=null){
   if(!Object.hasOwn(brandNames,brand)||!scope.brands.includes(brand))throw Error('scope');
   const byVin=intent.kind==='vin';
-  const from=intent.date||(byVin&&scope.allowedFrom),to=intent.date||(byVin&&scope.allowedTo);
+  const from=intent.date||intent.from||(byVin&&scope.allowedFrom),to=intent.date||intent.to||(byVin&&scope.allowedTo);
   if(!from||!to||from<scope.allowedFrom||to>scope.allowedTo||from>to)throw Error('range');
-  const limit=200, rows=[], ids=new Set(cursor?.ids);
+  const limit=intent.compound?500:200, rows=[], ids=new Set(cursor?.ids);
   let offset=cursor?.offset||0, revision=cursor?.revision, total=cursor?.total, page;
   do {
     const query={from,to,brand,limit,offset,status:intent.status||'',q:byVin?intent.q:''};

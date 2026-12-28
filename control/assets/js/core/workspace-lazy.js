@@ -3,6 +3,7 @@ export const STARTUP_STORES=['settings','drivers','assignments'];
 export const NORMAL_STORES=['settings','drivers','equipment','products','incidents','assignments','imports','dispatch','safety','historyImports','rates','settlements','closings','settlementImports','photos','meta'];
 // Full writable snapshots are explicit. Date-bounded dispatch reads stay outside this map.
 const routeRequirements = new Map();
+register('delivery-schedule',[]);
 function register(ids,stores){
  const list=Object.freeze([...stores]);
  for(const id of ids.split(' ')){

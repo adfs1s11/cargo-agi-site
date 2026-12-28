@@ -1,0 +1,39 @@
+.ds-page{display:grid;gap:16px;color:#193653;min-width:0}
+.ds-page>.card{min-width:0;padding:20px}
+.ds-page h3,.ds-page p{margin:0}
+.ds-page p,.ds-page small,.ds-page .ds-status{color:#526880;font-size:13px;line-height:1.6}
+.ds-head,.ds-controls,.ds-days,.ds-counts,.ds-pager,.ds-jump{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.ds-head{justify-content:space-between}
+.ds-head p{margin-top:5px}
+.ds-controls{align-items:end;margin:14px 0}
+.ds-days{gap:5px}
+.ds-page .ds-controls label{display:grid;gap:6px;color:#47617a;font-size:12px;font-weight:600}
+.ds-page .ds-controls :is(.btn,.input,.select){height:38px;min-width:0;border-radius:8px;font-size:14px}
+.ds-page .ds-controls :is(.input,.select){width:100%;background:#fff;border:1px solid #cbd7e5;padding:0 10px}
+.ds-page .ds-search{flex:1;min-width:min(100%,245px)}
+.ds-days [aria-pressed=true]{color:#164dba;background:#e6f0ff;border-color:#9cbbf1}
+.ds-jump{font-size:12px;color:#55677e}
+.ds-sources{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:10px;margin:16px 0 9px}
+.ds-source{padding:14px;border-radius:10px;background:#f4f7fb;display:flex;align-items:center;justify-content:space-between;gap:6px 10px;flex-wrap:wrap;font-size:14px}
+.ds-source small{flex-basis:100%;font-size:12px}
+.ds-source span,.ds-counts b{color:#185bbd;font-weight:700}
+.ds-source[data-state=error],.ds-source[data-state=restricted]{background:#fff6db}
+.ds-source:not([data-state=ready]) span{color:#885111;font-size:13px}
+.ds-page .ds-help{font-size:12px;margin-top:12px}
+.ds-counts{font-size:13px;gap:16px}
+.ds-table{overflow:auto;max-height:56vh;margin:8px 0}
+.ds-table table{border-collapse:separate;border-spacing:0;width:100%;text-align:left;font-size:13px;white-space:nowrap}
+.ds-table th,.ds-table td{padding:11px;border-bottom:1px solid #e1e7ef;text-align:left}
+.ds-table th{position:sticky;top:0;background:#eff4fa;z-index:1;color:#36506a}
+.ds-table td strong{font-family:ui-monospace,monospace}
+.ds-tag{display:inline-block;background:#fff2d5;color:#814800;font-weight:600;border-radius:6px;padding:3px 8px}
+.ds-tag.ds-on{background:#e0f5ed;color:#17634c}
+.ds-pager{justify-content:center;font-size:13px}
+@media(max-width:600px){
+ .ds-page>.card{padding:14px}.ds-page .ds-counts{gap:10px}
+ .ds-page .ds-controls{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:10px}
+ .ds-page .ds-controls label{min-width:0}.ds-page .ds-search{grid-column:1/-1}
+ .ds-page .ds-controls :is(.input,.select){padding:0 6px}
+ .ds-days{flex-wrap:nowrap}.ds-days .btn{flex:1;padding:0 5px}
+}
+@media(max-width:355px){.ds-page .ds-controls{grid-template-columns:minmax(0,1fr)}}

@@ -243,7 +243,10 @@ export function previewCustomer(grant,view){
    if(!valid()||stopped)return stop();
    const {ticket}=await workspaceRpc('mm_customer_owner_view',{p_grant:grant.id},{timeoutMs:10000});
    if(!ticket||!valid()||stopped)return stop();
-   const res=await fetch(endpoint,{method:'POST',credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'customer.read',payload:{...data.payload,token:ticket}}),signal:AbortSignal.timeout(45000)});
+   const plan=data.action==='byd.plan';
+   const target=plan?endpoint.replace(/customer-read$/,'customer-byd-release'):endpoint;
+   const request=plan?{...data.payload,token:ticket,brand:'BYD'}:{action:'customer.read',payload:{...data.payload,token:ticket}};
+   const res=await fetch(target,{method:'POST',credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(request),signal:AbortSignal.timeout(45000)});
    const body=await res.json();
    if(stopped||!valid())return stop();
    bus.postMessage({req,status:res.status,body});

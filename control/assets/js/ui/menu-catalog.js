@@ -7,6 +7,7 @@ export const catalog = [
       {"id":"dispatch-reference","hash":"#/dispatch-reference","icon":"board","label":"순번표·배차 기준","description":"고정차량 순번표와 권역별 배정 조건을 확인합니다.","keywords":"수입차 운영 배차 참고자료 배차 참고자료 고정차량 참고자료"},
     ]},
     {label:'오더와 배차',items:[
+      {"id":"delivery-schedule","hash":"#/delivery-schedule","icon":"calendar","label":"배송 예정 정보","description":"BYD 예정표와 테슬라 익일 출고 목록을 배차판과 대조합니다.","keywords":"수입차 출고 예정 정보 배송 예정 미확정 익일 물량 검수 PH선광 BYD 테슬라"},
       {"id":"board","hash":"#/board","icon":"board","label":"배차판","description":"배차 등록과 수정, 미출고·중복 점검, 고객사와 기사 안내를 진행합니다.","keywords":"수입차 운영 배차판·편성 배차판 미출고 출고 조회 PLS PH선광 SONA 긴급 문자 뷰익 GM 중복 점검 고객사 안내 가용 기사 배차 편집 업로드 운송 이력 조회"},
       {"id":"formation","hash":"#/formation?tab=packing","icon":"route","label":"배차 편성","description":"가용 장비와 기사를 확인하고 동선별로 편성한 뒤 초안을 검토합니다.","keywords":"수입차 운영 배차판·편성 배차 편성 동선별 가배차 초안 검토 확정"},
       {"id":"partner-orders","hash":"#/partner-orders","icon":"truck","label":"협력사 오더","description":"업체별 전달·회신·배차팀 확인 건을 조회합니다.","keywords":"수입차 운영 협력사 오더 관리 협력사 오더 관리"},
