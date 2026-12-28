@@ -130,3 +130,23 @@
 #profit #xp-payroll .pf-tools{margin-block:6px}
 
 @media print{body:has(#profit) .app,body:has(#profit) .main,body:has(#profit) #view{min-height:0!important}}
+#profit #pf-annual{padding:0 12px;border:1px solid #c5d9e5;background:#f3f8fc;border-radius:6px}
+#profit #pf-annual [data-current]{margin-right:auto;color:#154769}
+#profit #pf-annual [data-upload]{background:white;border:1px solid #d3e0ea;padding:12px;margin:10px 0}
+#profit #pf-annual [data-notice]:not(:empty){padding:8px 0;font-weight:600;color:#096858}
+#profit #pf-annual .pf-scroll{max-height:310px;margin:10px 0}
+#profit #pf-comparison h4,#profit #pf-annual h4{margin:16px 0 8px;font-size:16px}
+#profit #pf-comparison .pf-scroll{max-height:none}
+#profit #pf-comparison table{table-layout:fixed;min-width:825px}
+#profit #pf-comparison th:first-child{min-width:120px}
+#profit #pf-comparison tbody td:nth-child(4){font-weight:700;color:#104f65}
+#profit #pf-comparison .ap-basis{padding:10px 0;font-size:13px}
+#profit .ap-est>*,#profit .grid td.ap-est{background:#fff3db!important;color:#8b4a07!important}
+#profit #pf-comparison .pf-meta{max-width:56%;overflow-wrap:anywhere}
+#profit .pf-tools label:has(#pf-estimate:checked){color:#914509;font-weight:700}
+@media print{
+ #profit #pf-comparison table{min-width:0;font-size:9pt}
+ #profit #pf-comparison table tr>*{padding:2.5pt 4pt}
+ #profit #pf-comparison h4{margin:8pt 0 4pt}
+ #profit #pf-comparison .pf-meta{max-width:50%}
+}

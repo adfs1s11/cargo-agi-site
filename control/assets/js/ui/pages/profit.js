@@ -1,3 +1,5 @@
+import {annualPanel,renderComparison} from './annual-panel.js';
+import {monthlyView,quarters} from './annual-plan.js';
 import {expenseView} from './profit-expense.js';
 import {brandView} from './profit-brand.js';
 import {state} from '../../core/data.js';
@@ -20,7 +22,7 @@ export default function profit(view,{tab}={}){
  let raw=localStorage.getItem(key),book=JSON.parse(raw||'{}');
  let y=online?2026:Number((state.workdate||todayStr()).slice(0,4)),u=37,q=0,mode='actual';
  view.innerHTML=`<section id="profit">
- <div class="pf-tools pf-nav"><button id="pf-main" aria-pressed="true">월별 손익표</button><button id="pf-sim" aria-pressed="false">사업계획 · 브랜드 시뮬레이션</button><button id="pf-cost" aria-pressed="false">판관비·영업이익</button>
+ <div class="pf-tools pf-nav"><button id="pf-main" aria-pressed="true">월별 손익표</button><button id="pf-compare" aria-pressed="false">계획 대비 실적${user.financeOwner?' · 업로드':''}</button><button id="pf-sim" aria-pressed="false">사업계획 · 브랜드 시뮬레이션</button><button id="pf-cost" aria-pressed="false">판관비·영업이익</button>
  <span></span><button id="pf-mask" aria-pressed="false">화면 가리기</button><button id="pf-focus" aria-pressed="false">설정 숨기기</button><button id="pf-print" class="primary">보고서 인쇄</button></div>
  <div id="pf-private" hidden>손익 및 사업계획 화면을 가렸습니다.</div>
  <div id="pf-ledger">
@@ -30,23 +32,27 @@ export default function profit(view,{tab}={}){
  <select aria-label="자료" id="mode">${Object.entries(modes).map(([k,v])=>'<option value="'+k+'">'+v+'</option>').join('')}</select>
  <select aria-label="기간" id="quarter">${options(['연간','1분기','2분기','3분기','4분기'])}</select>
  <label><input type="checkbox" id="pf-short"> 주요 항목만</label><label><input type="checkbox" id="pf-zero"> 0원·공란 숨기기</label>
+ <label id="pf-q-toggle"><input id="pf-quarters" type="checkbox"> 분기 합계 보기</label>
+ <label id="pf-est-toggle"><input id="pf-estimate" type="checkbox"> 미집계월 추정 · 직전 2개월 평균</label>
+ <label id="pf-trend" hidden>추이 항목 <select id="pf-metric"><option value="5">매출액</option><option value="16">매출원가</option><option value="34">매출총이익</option><option value="36">일반관리비</option><option value="37">인건비</option><option value="64">영업이익</option><option value="65">영업이익률</option><option value="68">세전순이익</option></select></label>
  <button id="google-read">구글시트 새로고침</button><button id="excel">연간 엑셀</button><button id="slides">회의자료 PPTX</button></header>
+ <div class="pf-settings" id="pf-annual" hidden></div>
  <div class="pf-settings pf-admin">
  <details><summary>원장 관리 · 회의자료 설정</summary>
  <p>구글시트 실적은 읽기 전용입니다. 브라우저 원장의 파란 칸은 이 기기에 자동 저장됩니다. 집계 부문은 세부 부문에서 입력하세요.</p>
- <div class="pf-tools"><button id="local-view">브라우저 원장 보기·수정</button><label>PPT 보세운송-일진 <select id="iljin"><option value="-1">연결 안 함</option>${options(units)}</select></label></div>
+ <div class="pf-tools"><button id="local-view">브라우저 원장 보기·수정</button><label>일진 실적 연결(PPT·비교표) <select id="iljin"><option value="-1">연결 안 함</option>${options(units)}</select></label></div>
  <p>손익 원장 가져오기 · 38개 시트에서 선택 기간의 세부 부문을 현재 연도와 자료 구분에 덮어씁니다.</p><input id="file" type="file" accept=".xlsx"></details>
  <details ${user.financeOwner?'':'hidden'}><summary>배차·마감 대조 및 반영</summary><p>운송사업부 전체 기준입니다. 배차 추정은 양쪽 정산이 가능한 건만 포함합니다. 마감과 배차는 합산하지 않습니다.</p>
  <button id="load">선택 기간 조회</button><div id="source"></div></details>
  <button hidden id="reset">선택 기간 전체 반영액 해제 · 세부 합계 복원</button></div>
- <p role="status"></p>
- <div class="pf-head"><div><b>M&amp;M통운㈜　/　운송사업부</b><h3></h3></div><div class="pf-meta"><strong id="pf-unit"></strong><div id="pf-origin"></div></div></div>
+ <p id="pf-status" role="status"></p>
+ <div id="pf-comparison" hidden></div><div id="pf-statement"><div class="pf-head"><div><b>M&amp;M통운㈜　/　운송사업부</b><h3></h3></div><div class="pf-meta"><strong id="pf-unit"></strong><div id="pf-origin"></div></div></div>
  <div id="pf-kpi" class="pf-kpis"></div>
  <div class="pf-line"><span id="ledger-info" aria-live="polite"></span><span id="pf-legend"></span></div>
  <div class="grid"></div>
  <details id="pf-deltas" hidden><summary></summary><div></div></details>
- </div><div id="pf-brand" hidden></div><div id="pf-expense" hidden></div></section>`;
- const root=view.querySelector('#profit'),get=s=>root.querySelector(s),msg=t=>get('[role=status]').textContent=t;
+ </div></div><div id="pf-brand" hidden></div><div id="pf-expense" hidden></div></section>`;
+ const root=view.querySelector('#profit'),get=s=>root.querySelector(s),msg=t=>get('#pf-status').textContent=t;
  get('#year').value=y;get('#unit').value=u;
  let ledger=null,ticket=0;
  const cloudActual=()=>!!ledger&&y===2026&&mode==='actual';
@@ -56,15 +62,41 @@ export default function profit(view,{tab}={}){
  const title=()=>`M&M통운㈜ ${y}년 월별 손익실적표(${units[u]}) · ${modes[mode]}`;
  const sim=brandView(get('#pf-brand'),{rpc:workspaceRpc,allowed,actual:ms=>sheet(book,2026,'actual',37,ms),cloud:()=>!!ledger});
  const budget=expenseView(get('#pf-expense'),{allowed,rpc:workspaceRpc,owner:user.financeOwner===true,ledger:id=>!ledger&&sourceInfo.includes('조회 중')?null:months.map(m=>sheet(book,2026,'actual',id,[m])),origin:()=>ledger?'2026 구글시트':'2026 브라우저 원장',brand:sim.bridge});
+ let comparison=tab==='compare',generation=0;
+ const masked=()=>root.classList.contains('pf-masked');
+ const annual=annualPanel(get('#pf-annual'),{
+  rpc:workspaceRpc,allowed,owner:user.financeOwner===true,alive:()=>!masked(),
+  changed(year){
+   generation++;
+   if(year){y=year;get('#year').value=y;q=0;get('#quarter').value='0';}
+   draw();
+  }
+ });
+ const usePlan=()=>mode==='plan'&&(annual.active()||annual.blocked());
+ function reportView(){
+  const v=monthlyView(book,y,get('#pf-estimate').checked&&mode==='actual');
+  const plan=annual.data(+get('#iljin').value);
+  if(plan)v.book[y].plan=plan;
+  else if(annual.blocked())delete v.book[y].plan;
+  return v;
+ }
  function show(page){
+  if(page==='compare'||page==='ledger'){
+   comparison=page==='compare';
+   if(comparison){mode='actual';get('#mode').value=mode;}
+   page='ledger';generation++;draw();
+  }
   const fromBrand=!get('#pf-brand').hidden,fromExpense=!get('#pf-expense').hidden;
   for(const [button,panel] of [['main','ledger'],['sim','brand'],['cost','expense']]){
    get('#pf-'+panel).hidden=page!==panel;
    get('#pf-'+button).setAttribute('aria-pressed',String(page===panel));
   }
+  get('#pf-compare').setAttribute('aria-pressed',String(page==='ledger'&&comparison));
+  get('#pf-main').setAttribute('aria-pressed',String(page==='ledger'&&!comparison));
   if(page==='brand')sim.open(fromExpense?budget.selection():null);
   if(page==='expense')budget.open(fromBrand);
  }
+ get('#pf-compare').onclick=()=>show('compare');
  get('#pf-main').onclick=()=>show('ledger');get('#pf-sim').onclick=()=>show('brand');
  get('#br-op').onclick=get('#pf-cost').onclick=()=>show('expense');
  get('#pf-focus').onclick=e=>{
@@ -81,6 +113,7 @@ export default function profit(view,{tab}={}){
  };
  get('#pf-print').onclick=()=>{if(allowed()&&!root.classList.contains('pf-masked'))window.print();};
  function save(edit){
+  if(usePlan()){msg("등록 계획은 업로드 메뉴에서 변경하세요.");draw();return;}
   if(cloudActual()){msg('구글시트 원장은 읽기 전용입니다.');return;}
   ticket++;get('#google-read').disabled=false;
   if(!ledger)info('브라우저 원장');
@@ -93,34 +126,60 @@ export default function profit(view,{tab}={}){
   draw();
  }
  function draw(){
-  get('#file').disabled=cloudActual();
+  get('#year').disabled=annual.busy();get('#iljin').disabled=annual.busy();
+  get('#pf-annual').hidden=!comparison&&mode!=='plan'&&!annual.blocked();
+  get('#pf-comparison').hidden=!comparison;get('#pf-statement').hidden=comparison;
+  get('#pf-trend').hidden=!comparison;
+  for(const k of ['#pf-short','#pf-zero'])get(k).parentElement.hidden=comparison;
+  get('#mode').hidden=comparison;
+  get('#pf-q-toggle').hidden=comparison||!!q;
+  get('#pf-est-toggle').hidden=mode!=='actual';
+  get('#file').disabled=cloudActual()||usePlan()||comparison;
+  get('#excel').hidden=comparison;
+  get('#excel').disabled=mode==='plan'&&annual.blocked();
+  get('#slides').disabled=annual.blocked()||get('#google-read').disabled&&y===2026;
+  get('#slides').title=annual.blocked()?'등록 계획을 먼저 확인하세요.':'선택 연도의 계획 대비 실적 또는 예상 실적';
+  const v=reportView(),p=period(),est=v.projected.filter(m=>p.includes(m));
+  const rollup=!q&&get('#pf-quarters').checked;
+  const spans=rollup?quarters:p.map(m=>[m]);
+  const cols=[sheet(v.book,y,mode,u,p),...spans.map(ms=>sheet(v.book,y,mode,u,ms))];
+  const planLabel=annual.label();
+  get('#slides').textContent='회의자료 PPTX'+(annual.active()?' · 등록 계획':'');
+
+  if(comparison){
+   get('#reset').hidden=true;
+   const source=(y===2026?sourceInfo:'브라우저 실적')+' · '+planLabel;
+   renderComparison(get('#pf-comparison'),v.book,y,u,p,v.projected,source,get('#pf-metric').value);
+   return;
+  }
+  get('#pf-comparison').replaceChildren();
   const apply=get('#source button');if(apply)apply.disabled=cloudActual();
-  const p=period(),cols=[sheet(book,y,mode,u,p),...p.map(m=>sheet(book,y,mode,u,[m]))];
-  get('#reset').hidden=cloudActual()||u!==37||!p.some(m=>[10,22].some(r=>book[y]?.[mode]?.[[37,m,r]]!=null));
+
+  get('#reset').hidden=usePlan()||cloudActual()||u!==37||!p.some(m=>[10,22].some(r=>book[y]?.[mode]?.[[37,m,r]]!=null));
   get('#reset').onclick=()=>save(a=>{for(const m of p)for(const r of [10,22])delete a[[37,m,r]];});
-  get('#ledger-info').textContent=mode==='actual'&&y===2026?sourceInfo:'브라우저 저장 · 입력분 합산';
-  const a=cols[0],source=cloudActual()?'구글시트':'브라우저 원장';
+  get('#ledger-info').textContent=(mode==='plan'?planLabel:mode==='actual'&&y===2026?sourceInfo:'브라우저 저장 · 입력분 합산')+(est.length?'　/　'+est.join('·')+'월 추정 포함 · 직전 2개월 평균':'');
+  const a=cols[0],source=mode==='plan'?planLabel:cloudActual()?'구글시트':'브라우저 원장';
   const summary=get('#pf-short').checked,hideZero=get('#pf-zero').checked;
-  get('h3').textContent=y+'년 '+(q?q+'분기 ':'')+({actual:'월별 손익실적표',plan:'사업계획 손익표',forecast:'예상 손익표'})[mode];
+  get('#pf-statement h3').textContent=y+'년 '+(q?q+'분기 ':'')+({actual:rollup?'분기별 손익실적표':'월별 손익실적표',plan:'사업계획 손익표',forecast:'예상 손익표'})[mode]+(est.length?' · 추정 포함':'');
   get('#pf-unit').textContent=units[u];
   get('#pf-origin').textContent=source+' · 공급가 기준 · 단위 원';
   get('#pf-legend').textContent=[summary?'주요 항목':'전체 항목',hideZero?'0원·공란 제외':'— 미입력'].join('  /  ');
   get('#pf-kpi').innerHTML=[[5,'매출액'],[34,'매출총이익'],[64,'영업이익'],[65,'영업이익률']].map(([r,name])=>`<div>${name}<strong class="${a[r]<0?'pf-minus':''}">${fmt(a[r],r)}</strong></div>`).join('');
-  const adjustments=Object.entries(book[y]?.[mode]||{}).flatMap(([k,v])=>{
+  const adjustments=Object.entries(v.book[y]?.[mode]||{}).flatMap(([k,v])=>{
    const [type,m,id,r]=k.split(',');
    return type==='delta'&&+id===u&&p.includes(+m)&&Number.isFinite(v)&&Math.round(v)!==0?[[+m,r,v]]:[];
   }).sort((a,b)=>a[0]-b[0]);
   get('#pf-deltas').hidden=!adjustments.length;
   get('#pf-deltas summary').textContent='원본 분류 조정 '+adjustments.length+'건 반영　·　순증감 '+fmt(sum(adjustments.map(x=>x[2])))+'원';
   get('#pf-deltas div').innerHTML='<table><thead><tr><th>월</th><th>항목</th><th>반영액 (원)</th></tr></thead><tbody>'+adjustments.map(([m,r,v])=>`<tr><th>${m}월</th><td>${esc(labels[r].trim())}</td><td>${v>0?'+':''}${fmt(v)}</td></tr>`).join('')+'</tbody></table>';
-  get('#slides').disabled=mode==='plan';
-  get('.grid').innerHTML='<table><thead><tr><th>항목</th><th>누계</th>'+p.map(m=>'<th>'+m+'월</th>').join('')+'</tr></thead><tbody>'+
+
+  get('.grid').innerHTML='<table><thead><tr><th>항목</th><th>누계</th>'+spans.map((ms,i)=>'<th>'+ (rollup?(i+1)+'분기':ms[0]+'월')+(ms.some(m=>est.includes(m))?' 추정 포함':rollup&&mode==='actual'&&ms.some(m=>sheet(v.book,y,mode,u,[m])[5]==null)?' 일부':'')+'</th>').join('')+'</tr></thead><tbody>'+
    labels.slice(5).map((label,i)=>{
     const r=i+5;
     if(summary&&!totals.includes(r)&&![10,22,37].includes(r)||hideZero&&!cols.slice(1).some(a=>a[r]!=null&&a[r]!==0))return '';
     return '<tr class="'+(totals.includes(r)?'total':'')+'"><th>'+esc(label)+'</th>'+cols.map((a,j)=>{
-     const k=[u,p[j-1],r];
-     return '<td>'+(j&&!cloudActual()&&!groups[u]&&detail.includes(r)?`<input aria-label="${p[j-1]}월 ${esc(label)}" data-key="${k}" value="${a[r]??''}"><span class="pf-print-num">${fmt(a[r],r)}</span>`:(j&&u===37&&book[y]?.[mode]?.[[37,p[j-1],r]]!=null?'● ':'')+fmt(a[r],r))+'</td>';
+     const m=spans[j-1]?.[0],k=[u,m,r],estCol=j&&spans[j-1].some(n=>est.includes(n));
+     return (estCol?'<td class="ap-est">':'<td>')+(j&&!rollup&&!estCol&&!cloudActual()&&!usePlan()&&!groups[u]&&detail.includes(r)?`<input aria-label="${p[j-1]}월 ${esc(label)}" data-key="${k}" value="${a[r]??''}"><span class="pf-print-num">${fmt(a[r],r)}</span>`:(j&&!rollup&&!usePlan()&&u===37&&book[y]?.[mode]?.[[37,p[j-1],r]]!=null?'● ':'')+fmt(a[r],r))+'</td>';
     }).join('')+'</tr>';
    }).join('')+'</tbody></table>';
  }
@@ -130,10 +189,11 @@ export default function profit(view,{tab}={}){
   if(v&&!/^-?\d+$/.test(v)||v&&!Number.isSafeInteger(Number(v))){msg('원 단위 정수를 입력하세요.');draw();return;}
   save(a=>{if(v)a[k]=Number(v);else delete a[k];});
  };
- let generation=0;
+ get('#iljin').onchange=()=>{generation++;draw();};
  get('header').onchange=()=>{
+  const oldYear=y;
   y=+get('#year').value;u=+get('#unit').value;q=+get('#quarter').value;mode=get('#mode').value;
-  generation++;get('#source').replaceChildren();msg('');draw();
+  generation++;get('#source').replaceChildren();msg('');if(oldYear!==y)annual.load(y);else draw();
  };
  function switchBook(source,notice){
   generation++;ledger=source;
@@ -143,19 +203,19 @@ export default function profit(view,{tab}={}){
   msg('');info(notice);draw();sim.update();budget.refresh();
  }
  async function readLedger(selectYear){
-  if(!online||!allowed())return;
+  if(!online||!allowed()||annual.busy())return;
   const version=++ticket;
-  get('#google-read').disabled=true;info('구글시트 조회 중…');
+  get('#google-read').disabled=true;info('구글시트 조회 중…');draw();
   try{
    const r=await readFinanceSheet('ledger');
    if(version!==ticket||!root.isConnected||!allowed())return;
    if(!r?.data||!Object.keys(r.data).length)throw Error('손익원장26을 확인하세요.');
-   if(selectYear){y=2026;mode='actual';get('#year').value=y;get('#mode').value=mode;}
+   if(selectYear&&y!==2026&&!annual.busy()){y=2026;mode='actual';get('#year').value=y;get('#mode').value=mode;annual.load(y);}
    sim.source(r.brandPlan);
    switchBook(r.data,'구글시트 · '+r.notice+' · '+new Date(r.readAt).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'}));
   }catch(e){
    if(version===ticket&&root.isConnected){sim.fail();info('조회 실패 · '+e.message+(ledger?' · 이전 구글시트 조회본 유지':' · 브라우저 원장 표시'));budget.refresh();}
-  }finally{if(version===ticket)get('#google-read').disabled=false;}
+  }finally{if(version===ticket){get('#google-read').disabled=false;draw();}}
  }
  get('#google-read').onclick=()=>readLedger(true);
  get('#local-view').onclick=()=>{ticket++;get('#google-read').disabled=false;switchBook(null,'브라우저 원장 · 기존 입력 자료');};
@@ -174,17 +234,21 @@ export default function profit(view,{tab}={}){
  for(const [id,ext] of [['excel','xlsx'],['slides','pptx']])get('#'+id).onclick=async()=>{
   try{
    const ticket=generation;
-   if(ext==='pptx'&&!confirm('전 부문 '+(q?q+'분기':'연간')+' 계획·'+modes[mode]+'·전년 비교표를 생성합니다. 미입력 자료는 — 로 표시하며 보세운송-일진은 '+get('#iljin').selectedOptions[0].textContent+' 기준입니다. 계속할까요?'))return;
-   const bytes=await report(ext,book,y,mode,u,q,title(),+get('#iljin').value);
-   if(!allowed()||ticket!==generation||!root.isConnected)return;
+   if(!allowed()||masked()||annual.blocked()&&(ext==='pptx'||mode==='plan'))return;
+   const out=ext==='pptx'&&mode==='plan'?'actual':mode;
+   const v=reportView(),est=v.projected.filter(m=>ext==='xlsx'||!q||m<=q*3);
+   const basis=est.length?' · '+est.join('·')+'월 추정(직전 2개월 평균)':'';
+   if(ext==='pptx'&&!confirm('전 부문 '+(q?q+'분기':'연간')+' '+annual.label()+' 대비 '+modes[out]+basis+' 비교표를 생성합니다. 미입력은 — 로 표시합니다. 보세운송-일진 실적은 '+get('#iljin').selectedOptions[0].textContent+' 기준입니다. 계속할까요?'))return;
+   const bytes=await report(ext,v.book,y,out,u,q,title()+basis,+get('#iljin').value,est);
+   if(!allowed()||masked()||ticket!==generation||!root.isConnected)return;
    const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([bytes]));
-   a.download=(ext==='xlsx'?title():y+'년 '+(q?q+'분기':'연간')+' '+modes[mode]+'회의')+'.'+ext;
+   a.download=(ext==='xlsx'?title():y+'년 '+(q?q+'분기':'연간')+' 계획 대비 '+modes[out]+'회의')+basis+'.'+ext;
    a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
   }catch(e){msg(e.message);}
  };
- draw();
+ annual.load(y);
  if(online)readLedger(false);
- if(tab==='brand'||tab==='expense')show(tab);
+ if(tab==='brand'||tab==='expense'||comparison)show(tab);
  get('#load').onclick=async()=>{
   if(!allowed()||!user.financeOwner)return;
   const ticket=++generation,box=get('#source');box.textContent='조회 중…';
