@@ -1,9 +1,8 @@
-import {comparePeriod,populated} from './annual-plan.js';
+import {meetingDeck} from './meeting-report.js';
 import {unzipSync,zipSync,strFromU8,strToU8} from '../../../../vendor/fflate.js';
 import {units} from './profit-form.js';
 import {sheet,months} from './profit-model.js';
-const map=[[37,8],[3,4,2],[14,31,36],[32,35],[18,22,23],[24]];
-export async function report(ext,book,y,mode,u,q,title,iljin=-1,estimated=[]){
+export async function report(ext,book,y,mode,u,q,title,iljin=-1,estimated=[],preview=null){
  const res=await fetch(ext==='xlsx'?new URL('../../../../templates/profit.xlsx',import.meta.url):new URL('../../../../templates/profit.pptx',import.meta.url));
  if(!res.ok)throw Error('출력 양식을 불러올 수 없습니다.');
  const files=unzipSync(new Uint8Array(await res.arrayBuffer()));
@@ -18,37 +17,68 @@ export async function report(ext,book,y,mode,u,q,title,iljin=-1,estimated=[]){
   }));
   });
  }else{
-  const end=q?3*q:12,start=q?end-2:1,period=months.slice(start-1,end),cum=months.slice(0,end);
-  const what=mode==='forecast'?'예상':'실적';
-  const journal=[...(mode==='actual'&&book[y]?.journal?[y]:[]),...(book[y-1]?.journal?[y-1]:[])];
-  const statements=[...(mode==='actual'&&book[y]?.statement?[y]:[]),...(book[y-1]?.statement?[y-1]:[])];
-  const note=(statements.length?' · '+statements.sort().join('·')+' 손익표':'')+(journal.length?' · '+journal.sort().join('·')+' 전표 기준(배부 전)':'')+(estimated.length?' · '+estimated.join('·')+'월 추정(직전 2개월 평균)':'');
-  const span=ms=>ms.length===1?ms[0]+'월':ms.at(-1)-ms[0]+1===ms.length?ms[0]+'~'+ms.at(-1)+'월':ms.length+'개월';
-  map.forEach((ids,i)=>{
-   const tables=ids.map(id=>{
-    const special=i===4&&id===23,planId=special&&book[y]?.plan?.[[40,1,6]]!=null?40:special?iljin:id;
-    if(special)id=iljin;
-    const quarter=comparePeriod(book,y,id,period,mode,planId),year=comparePeriod(book,y,id,cum,mode,planId);
-    const ms=quarter.included.length?quarter.included:period,ys=year.included.length?year.included:cum;
-    const a=quarter.fullPlan?quarter.plan:{},b=quarter.actual,c=year.fullPlan?year.plan:{},d=year.actual;
-    const e=ys.every(m=>populated(sheet(book,y-1,'actual',id,[m])))?sheet(book,y-1,'actual',id,ys):{};
-    const label=ms=>ms.some(m=>estimated.includes(m))?'전망':what;
-    const headers=['',y+' 계획(A)\n'+span(ms),y+' '+label(quarter.included)+'(B)\n'+span(ms),'증감\nB-A',y+' 계획(C)\n'+span(ys),y+' '+label(year.included)+'(D)\n'+span(ys),'누계 증감\nD-C',(y-1)+' 실적(E)\n'+span(ys),'전년 대비\nD-E'];
-    return [headers,...[5,16,34,36,64].map(r=>{
-     const diff=(x,z)=>x[r]==null||z[r]==null?null:x[r]-z[r];
-     return [null,a[r],b[r],diff(b,a),c[r],d[r],diff(d,c),e[r],diff(d,e)].map((v,j)=>{
-      const rate=[null,a,b,null,c,d,null,e][j]?.[65];
-      return v==null?'—':(Math.round(v/1e6)||0).toLocaleString('ko-KR')+(r===64&&rate!=null?'\n('+(100*rate).toFixed(1)+'%)':'');
-     });
-    })];
-   });
-   update('ppt/slides/slide'+(i+1)+'.xml',xml=>xml.replace(/<p:sp>[\s\S]*?<\/p:sp>/g,shape=>shape.includes('단위')&&shape.includes('백만')?
-    shape.replace(/<a:off x="(\d+)" y="(\d+)"\/><a:ext cx="(\d+)" cy="(\d+)"\/>/,(_,x,y,w,h)=>'<a:off x="'+(+x-330000)+'" y="'+y+'"/><a:ext cx="'+(+w+330000)+'" cy="'+h+'"/>')
-    .replace(/<a:bodyPr wrap="square"/,'<a:bodyPr wrap="none"'):shape.includes('TITLE_HERE')?
-    shape.replace(/<a:off x="-?\d+" y="-?\d+"\/><a:ext cx="\d+" cy="\d+"\/>/,'<a:off x="25400" y="0"/><a:ext cx="6900000" cy="416000"/>')
-     .replace(/sz="1800"/g,note.length>25?'sz="1100"':note.length?'sz="1350"':'sz="1600"')
-     .replace('TITLE_HERE','■ M&amp;M통운㈜ 운송사업부　'+y+'년 '+(q?q+'분기':'연간')+' '+what+'회의'+note):shape).replace(/KEY_(\d)_(\d)_(\d)/g,(_,j,r,c)=>tables[j][r][c].replace('\n','</a:t></a:r><a:br/><a:r><a:rPr lang="ko-KR" sz="1050"/><a:t>')));
-  });
+  const deck=preview||meetingDeck(book,y,mode,q,iljin,estimated);
+  if(deck.pages.length===1){
+   // Use the template's one-table page. Remove other slide and notes parts from the package.
+   files['ppt/slides/slide1.xml']=files['ppt/slides/slide6.xml'];
+   for(let n=2;n<=6;n++){
+    for(const [dir,key] of [['slides','slide'],['notesSlides','notesSlide']]){
+     delete files['ppt/'+dir+'/'+key+n+'.xml'];
+     delete files['ppt/'+dir+'/_rels/'+key+n+'.xml.rels'];
+    }
+   }
+   update('[Content_Types].xml',xml=>xml.replace(/<Override\b[^>]*PartName="\/ppt\/(?:slides\/slide|notesSlides\/notesSlide)[2-6]\.xml"[^>]*\/>/g,''));
+   update('ppt/_rels/presentation.xml.rels',xml=>xml.replace(/<Relationship\b[^>]*Target="slides\/slide[2-6]\.xml"[^>]*\/>/g,''));
+   update('ppt/presentation.xml',xml=>xml.replace(/<p:sldIdLst>(<p:sldId [^>]*\/>)[\s\S]*?<\/p:sldIdLst>/,'<p:sldIdLst>$1</p:sldIdLst>'));
+  }
+  deck.pages.forEach((tables,i)=>update('ppt/slides/slide'+(i+1)+'.xml',xml=>populatePage(xml,deck,tables,i)));
  }
  return zipSync(files);
+}
+
+const encode=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+function paragraph(text,size,bold=false,align='ctr'){
+ const font='<a:rPr lang="ko-KR" sz="'+size+'" b="'+Number(bold)+'"><a:solidFill><a:srgbClr val="151515"/></a:solidFill><a:latin typeface="Arial"/><a:ea typeface="맑은 고딕"/></a:rPr>';
+ return '<a:p><a:pPr marL="0" indent="0" algn="'+align+'"><a:lnSpc><a:spcPct val="100000"/></a:lnSpc><a:spcBef><a:spcPts val="0"/></a:spcBef><a:spcAft><a:spcPts val="0"/></a:spcAft><a:buNone/></a:pPr>'+
+  text.split('\n').map(s=>'<a:r>'+font+'<a:t>'+encode(s)+'</a:t></a:r>').join('<a:br/>')+'</a:p>';
+}
+function box(shape,body){
+ return shape.replace(/<p:txBody>[\s\S]*?<\/p:txBody>/,'<p:txBody><a:bodyPr wrap="none" anchor="ctr" lIns="0" rIns="0" tIns="0" bIns="0"><a:noAutofit/></a:bodyPr><a:lstStyle/>'+body+'</p:txBody>');
+}
+function populatePage(xml,deck,tables,index){
+ const ordered=index===2?[tables[0],tables[2],tables[1]]:tables;
+ let band=0,count=0;
+ const page=xml.replace(/<p:sp>[\s\S]*?<\/p:sp>/g,shape=>{
+  if(shape.includes('TITLE_HERE')){
+   const title=shape.replace(/<a:off x="-?\d+" y="-?\d+"\/><a:ext cx="\d+" cy="\d+"\/>/,'<a:off x="47500" y="0"/><a:ext cx="6900000" cy="414000"/>');
+   return box(title,paragraph(deck.title,deck.note?1450:1600,true,'l')+(deck.note?paragraph(deck.note,890,false,'l'):''));
+  }
+  if(shape.includes('DDDDDD')){
+   const item=ordered[band++];
+   const bandShape=item.quarter?shape.replace(/<a:ext cx="(\d+)" cy="(\d+)"\/>/,(_,w,h)=>'<a:ext cx="'+w+'" cy="'+(+h+171450)+'"/>'):shape;
+   return box(bandShape,paragraph(item.name,1200,true)+(item.quarter?paragraph(item.quarter,900):'')+paragraph(item.line,900));
+  }
+  if(shape.includes('단위')&&shape.includes('백만')){
+   const unit=shape.replace(/<a:off x="(\d+)" y="(\d+)"\/><a:ext cx="(\d+)" cy="(\d+)"\/>/,(_,x,y)=>'<a:off x="5640000" y="'+(+y-158000)+'"/><a:ext cx="1240000" cy="198000"/>');
+   return box(unit,paragraph('단위  백만원',900,false,'r'));
+  }
+  return shape;
+ }).replace(/<p:graphicFrame>[\s\S]*?<\/p:graphicFrame>/g,table=>{
+  const {cells,quarter}=ordered[count++];
+  if(quarter){
+   const height=[...table.matchAll(/<a:tr h="(\d+)"/g)].reduce((sum,row)=>sum+Number(row[1]),0);
+   table=table.replace(/<a:off x="(\d+)" y="(\d+)"\/><a:ext cx="(\d+)" cy="\d+"\/>/,(_,x,y,w)=>'<a:off x="'+x+'" y="'+(+y+171450)+'"/><a:ext cx="'+w+'" cy="'+height+'"/>');
+  }
+  let n=0;
+  const result=table.replace(/<a:tc>[\s\S]*?<\/a:tc>/g,cell=>{
+   const r=Math.floor(n/9),c=n++%9,value=cells[r][c];
+   const size=!r?940:!c?1000:value.length>13?960:1050;
+   return cell.replace(/<a:txBody>[\s\S]*?<\/a:txBody>/,'<a:txBody><a:bodyPr wrap="none"/><a:lstStyle/>'+paragraph(value,size,r===5,r&&c?'r':'ctr')+'</a:txBody>')
+    .replace(/<a:tcPr([^>]*)>/,(_,args)=>'<a:tcPr'+args.replace(/ mar[LRBT]="\d+"/g,'')+' marL="24000" marR="32000" marT="0" marB="0">');
+  });
+  if(n!==54)throw Error('회의자료 표의 행과 열을 확인하세요.');
+  return result;
+ });
+ if(count!==ordered.length||band!==count||page.includes('KEY_')||page.includes('TITLE_HERE'))throw Error('회의자료 부서와 양식이 일치하지 않습니다.');
+ return page;
 }

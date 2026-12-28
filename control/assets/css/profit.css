@@ -150,3 +150,58 @@
  #profit #pf-comparison h4{margin:8pt 0 4pt}
  #profit #pf-comparison .pf-meta{max-width:50%}
 }
+
+/* Portrait meeting pages use the same 9-column template as the PowerPoint export. */
+#profit .mt-toolbar,#profit .mt-buttons{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+#profit .mt-toolbar{justify-content:space-between;padding:12px 0}
+#profit .mt-toolbar span{display:block;font-size:12px;color:#50657b;margin-top:3px}
+#profit .mt-buttons button{padding:6px 11px}
+#profit .mt-buttons button[aria-pressed=true]{background:#154769;color:white}
+#profit .mt-buttons b{min-width:46px;text-align:center}
+#profit .mt-layout{display:grid;grid-template-columns:190px minmax(0,1fr);border:1px solid #d4e0e7;border-radius:10px;background:#ecf1f5}
+#profit.pf-focus .mt-layout{grid-template-columns:minmax(0,1fr)}
+#profit .mt-index{background:#f9fbfd;padding:12px 10px;border-right:1px solid #d4e0e7;border-radius:10px 0 0 10px}
+#profit .mt-index button{display:flex;align-items:baseline;width:100%;gap:10px;text-align:left;margin:0 0 5px;line-height:1.55;font-size:12px;background:transparent;border:1px solid transparent;color:#344e62;white-space:normal;padding:10px 8px}
+#profit .mt-index b{font-size:11px;color:#26716f}
+#profit .mt-index button:hover{background:#edf4f6}
+#profit .mt-index button[aria-current=true]{background:#e0eef4;border-color:#9cbfd1;color:#113c56;font-weight:700}
+#profit .mt-index p{padding:12px 7px;border-top:1px solid #d4e0e7;line-height:1.7}
+#profit .mt-scroll{min-width:0;overflow:auto;padding:18px}
+#profit .mt-paper{width:738px;zoom:var(--mt-zoom,1);margin:auto}
+#profit .mt-sheet{box-sizing:border-box;width:738px;height:1040px;background:#fff;color:#151515;margin:auto;box-shadow:0 2px 9px #21395126;padding:0 5px;font-family:Arial,"Malgun Gothic",sans-serif;letter-spacing:0;scroll-margin-top:80px}
+#profit .mt-paper:not(.mt-continuous) .mt-sheet:not(.mt-current){display:none}
+#profit .mt-continuous .mt-sheet+.mt-sheet{margin-top:20px}
+#profit .mt-title{display:flex;flex-direction:column;justify-content:center;height:46px;border-bottom:3px solid #161616;line-height:1.2;font-size:19px;white-space:nowrap}
+#profit .mt-title div{font-size:12px;margin-top:1px}
+#profit .mt-frame{margin-top:17px;border:2px solid #151515;padding:4px 3px;height:957px;box-sizing:border-box}
+#profit .mt-block{box-sizing:border-box;height:317px;margin:0;padding:0;border:0}
+#profit .mt-band{position:relative;box-sizing:border-box;border:1px solid #151515;background:#ddd;text-align:center;color:#151515;white-space:pre;font-size:12px;line-height:1.27;height:45px;padding:3px 0;margin:0 0 4px}
+#profit .mt-band.mt-partial{height:63px}
+#profit .mt-band strong{display:block;font-size:16px;font-weight:700}
+#profit .mt-band span{position:absolute;right:10px;top:5px}
+#profit .mt-block table{table-layout:fixed;width:100%;height:238px;margin:0;border:1px solid #181818;border-collapse:collapse;color:#151515;line-height:1.14;white-space:nowrap;font-size:14px}
+#profit .mt-block table tr>*{box-sizing:border-box;position:static!important;min-width:0!important;max-width:none!important;color:#151515!important;border:1px solid #181818!important;background:#fff!important;vertical-align:middle;padding:0 4px!important;line-height:1.14;letter-spacing:0;font-weight:400}
+#profit .mt-block table td{text-align:right;font-size:14px}
+#profit .mt-block table th{font-size:13px;text-align:center}
+#profit .mt-block table th:first-child{width:12.3%}
+#profit .mt-block table thead th{background:#f2f2f2!important;height:64px;font-size:12.3px;padding:0 1px!important}
+#profit .mt-block table tbody tr:nth-child(1){height:35px}
+#profit .mt-block table tbody tr:nth-child(2){height:33px}
+#profit .mt-block table tbody tr:nth-child(3){height:30px}
+#profit .mt-block table tbody tr:last-child>*{font-weight:700;height:44px}
+@media(max-width:1080px){
+ #profit .mt-layout{display:block}
+ #profit .mt-index{display:flex;overflow-x:auto;gap:5px;padding:7px}
+ #profit .mt-index button{min-width:154px;margin:0}
+ #profit .mt-index p{display:none}
+ #profit .mt-scroll{padding:10px}
+}
+@page meeting-report{size:A4 portrait;margin:7mm}
+@media print{
+ html:has(#profit.mt-active),body:has(#profit.mt-active),body :has(#profit.mt-active),#profit.mt-active{page:meeting-report!important}
+ #profit.mt-active .mt-toolbar{display:none!important}
+ #profit.mt-active .mt-layout,#profit.mt-active .mt-scroll,#profit.mt-active .mt-paper{display:block;overflow:visible;width:auto;height:auto;padding:0;margin:0;border:none;box-shadow:none;background:white;zoom:1!important}
+ #profit.mt-active .mt-paper .mt-sheet{display:block!important;break-inside:avoid;box-shadow:none;margin:0 auto;page:meeting-report}
+ #profit.mt-active .mt-paper .mt-sheet+.mt-sheet{break-before:page;margin-top:0}
+ #profit.mt-active .mt-block table tr>*{white-space:nowrap!important}
+}
