@@ -1,3 +1,4 @@
+import {deliveryLauncher} from './delivery-launcher.js';
 import {setupContactLogin} from './contact-login.js?v=20261210-share-login';
 import {showQueryProgress} from '../assets/js/core/query-progress.js';
 import {customerEndpoint} from '../assets/js/core/customer-endpoint.js?v=20261203-portal';
@@ -10,11 +11,12 @@ window.addEventListener('hashchange',()=>{if(location.hash!==originalHash){token
 let lastQuery=null,lastRead=0,totalRows=0,exporting=false;
 const shownIds=new Set();
 let expiryTimer,validUntil=Infinity;
+const deliveryChat=deliveryLauncher($('delivery-chat-open'),()=>({token,endpoint,preview:previewRead,until:validUntil}),()=>endLogin());
 function checkExpiry(){
  clearTimeout(expiryTimer);
  if(!Number.isFinite(validUntil))return;
  const remaining=validUntil-Date.now();
- if(remaining<=0){clear(true);$('status').className='error';$('status').textContent='링크가 만료되었습니다. 담당자에게 새 링크를 요청하세요.';return;}
+ if(remaining<=0){endLogin();$('contact-login').querySelector('[role=status]').textContent='링크가 만료되었습니다. 담당자에게 새 링크를 요청하세요.';return;}
  expiryTimer=setTimeout(checkExpiry,Math.min(remaining,2147483647));
 }
 function checkPage(data,request,more){
@@ -61,7 +63,7 @@ for(const [key,id] of Object.entries(filterIds)){
  $(id).onchange=()=>setFacet(key,$(id).value);
  if(key!=='status')$(key+'-summary').onclick=e=>{const b=e.target.closest('[data-value]');if(b)setFacet(key,b.dataset.value);};
 }
-function clear(discardFilters=false){clearTimeout(expiryTimer);validUntil=Infinity;shownIds.clear();$('scope').textContent='담당자가 허용한 거래처와 운송일만 조회할 수 있습니다.';lastQuery=null;totalRows=0;$('export-excel').disabled=true;$('export-note').textContent='';$('results').hidden=true;for(const id of ['rows','stats','overview-period','progress-chart','daily-chart','region-chart','model-summary','destination-summary','day-tabs','list-status','updated'])$(id).replaceChildren();
+function clear(discardFilters=false){if(discardFilters){deliveryChat.reset();clearTimeout(expiryTimer);validUntil=Infinity;}shownIds.clear();$('scope').textContent='담당자가 허용한 거래처와 운송일만 조회할 수 있습니다.';lastQuery=null;totalRows=0;$('export-excel').disabled=true;$('export-note').textContent='';$('results').hidden=true;for(const id of ['rows','stats','overview-period','progress-chart','daily-chart','region-chart','model-summary','destination-summary','day-tabs','list-status','updated'])$(id).replaceChildren();
  if(discardFilters){
    resetFacets();
    for(const id of ['brand','model','destination','delivery-status'])$(id).replaceChildren(new Option('전체',''));
@@ -87,11 +89,12 @@ async function query(more=false){if(busy||!endpoint||!token)return;busy=true;$('
   $('overview-period').textContent=(selected.day||data.from+' ~ '+data.to)+(data.brand?' · '+data.brand:'');
   }
   validUntil=expiry;checkExpiry();if(validUntil!==expiry)return;
+  deliveryChat.update(data);
   $('rows').insertAdjacentHTML('beforeend',data.rows.map(r=>`<tr><td>${esc(r.date)}${r.arrivalDate?`<div class="muted">도착 ${esc(r.arrivalDate)}</div>`:''}</td><td>${esc(r.brand)}<div class="muted">${esc(r.model)}</div></td><td>${esc(r.vin)}</td><td>${esc(r.origin)} → ${esc(r.destination)}</td><td>${r.count==null?'확인 중':nf(r.count)}</td><td><span class="tag ${r.status==='배정 완료'?'status-assigned':r.status==='배정 대기'?'status-pending':'status-other'}">${esc(r.status)}</span></td><td>${esc(r.driverName||'미배정·확인 중')}<div>${r.driverPhone?`<a href="tel:${esc(r.driverPhone.replace(/[^+0-9]/g,''))}">${esc(r.driverPhone)}</a>`:r.driverName?'연락처 미등록':''}</div></td></tr>`).join(''));
   if(!more&&!data.rows.length)$('rows').innerHTML='<tr><td colspan="7">'+(selected.status==='배송 완료'?'선택한 조건에 배송완료로 확인된 운송이 없습니다. 기사 앱의 배송완료 확인 기능은 추후 연동 예정입니다.':'조건에 맞는 배차 정보가 없습니다.')+'</td></tr>';
   totalRows=data.total;if(!more)lastQuery={...p,from:data.from,to:data.to};lastRead=Date.now();
   revision=data.revision;next=data.nextOffset;$('load-more').hidden=next===null;$('results').hidden=false;$('contact-login').hidden=true;$('updated').textContent=`공용 원장 조회: ${new Date(data.queriedAt).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})} · 조회 결과 ${nf(data.total)}행 · 현재 표시 ${nf(shownIds.size)}행`; $('status').textContent='허용된 거래처의 공용 원장 정보를 표시합니다.';
- }catch(e){if(token!==requestToken)return;if(e.accessDenied){endLogin();return;}clear(e.accessDenied===true);$('status').className='error';$('status').textContent=e.name==='AbortError'?'응답이 지연됩니다. 잠시 후 다시 조회하세요.':e.message;}finally{progress.stop();busy=false;updateExport();$('query').disabled=false;$('load-more').disabled=false;}}
+ }catch(e){if(token!==requestToken)return;if(e.accessDenied){endLogin();return;}deliveryChat.reset();clear(e.accessDenied===true);$('status').className='error';$('status').textContent=e.name==='AbortError'?'응답이 지연됩니다. 잠시 후 다시 조회하세요.':e.message;}finally{progress.stop();busy=false;updateExport();$('query').disabled=false;$('load-more').disabled=false;}}
 
 function renderDashboard(data){
  const s=data.summary,d=data.dashboard,percent=s.units?Math.round(s.assigned/s.units*1000)/10:0;

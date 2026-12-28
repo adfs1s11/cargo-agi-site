@@ -12,6 +12,7 @@ import {pageHead,field} from '../components.js';
 import {renderShowrooms} from '../showroom-notices.js';
 import {renderDeliverySms} from '../delivery-sms.js';
 import renderTruckShare from './truck-share.js';
+import renderInquiries from './customer-inquiries.js';
 const key=v=>String(v||'').trim(),brandText=g=>g.brands?.length?g.brands.join(' / '):'허용 거래처 전체 브랜드';
 // Customer grants retain exact source strings. A display group is never itself a permission.
 function customerChooser(catalog,initial){
@@ -72,9 +73,13 @@ function bindCustomers(el){
 
 export default function renderCustomerShare(view){
  const tabs={passenger:'승용차 조회 링크',truck:'상용트럭 조회 링크',showrooms:'배송 문자 발송',zmail:'운송 요청 메일 자동 대조',sms:'안내 방식 설정·문안 검토'};
+ const profile=workspaceProfile();
+ if(supabaseMode()&&['admin','dispatch'].includes(profile?.role)&&!profile.blockedMenus?.includes('customer-share'))tabs.inquiries='고객 문의함';
  view.innerHTML='<div class="card card-pad layout-margin-bottom-16px-bf4a21"><div class="row" role="group" aria-label="고객 안내 종류" data-ui-layout="layout-gap-12px-b02502">'+Object.entries(tabs).map(([key,label])=>'<button class="btn" data-kind="'+key+'">'+label+'</button>').join('')+'</div></div>'+Object.keys(tabs).map(key=>'<section data-content="'+key+'" hidden></section>').join('');
- const loaded=new Set(),renderers={showrooms:renderShowrooms,zmail:renderMail,truck:renderTruckShare,sms:renderDeliverySms,passenger:renderPassengerShare};
+ const loaded=new Set(),renderers={showrooms:renderShowrooms,zmail:renderMail,truck:renderTruckShare,sms:renderDeliverySms,passenger:renderPassengerShare,inquiries:renderInquiries};
  function select(key){
+   const inbox=view.querySelector('[data-content="inquiries"]');
+   if(inbox&&key!=='inquiries'){inbox.replaceChildren();loaded.delete('inquiries');}
    for(const button of view.querySelectorAll('[data-kind]')){const active=button.dataset.kind===key;button.setAttribute('aria-pressed',String(active));button.classList.toggle('btn-primary',active);}
    for(const panel of view.querySelectorAll('[data-content]')){panel.hidden=panel.dataset.content!==key;if(!panel.hidden&&!loaded.has(key)){renderers[key](panel);loaded.add(key);}}
  }
