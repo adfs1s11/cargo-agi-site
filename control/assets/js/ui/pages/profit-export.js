@@ -20,7 +20,8 @@ export async function report(ext,book,y,mode,u,q,title,iljin=-1,estimated=[]){
  }else{
   const end=q?3*q:12,start=q?end-2:1,period=months.slice(start-1,end),cum=months.slice(0,end);
   const what=mode==='forecast'?'예상':'실적';
-  const note=estimated.length?' · '+estimated.join('·')+'월 추정(직전 2개월 평균)':'';
+  const journal=[...(mode==='actual'&&book[y]?.journal?[y]:[]),...(book[y-1]?.journal?[y-1]:[])];
+  const note=(journal.length?' · '+journal.sort().join('·')+' 전표 기준(배부 전)':'')+(estimated.length?' · '+estimated.join('·')+'월 추정(직전 2개월 평균)':'');
   const span=ms=>ms.length===1?ms[0]+'월':ms.at(-1)-ms[0]+1===ms.length?ms[0]+'~'+ms.at(-1)+'월':ms.length+'개월';
   map.forEach((ids,i)=>{
    const tables=ids.map(id=>{
@@ -44,7 +45,7 @@ export async function report(ext,book,y,mode,u,q,title,iljin=-1,estimated=[]){
     shape.replace(/<a:off x="(\d+)" y="(\d+)"\/><a:ext cx="(\d+)" cy="(\d+)"\/>/,(_,x,y,w,h)=>'<a:off x="'+(+x-330000)+'" y="'+y+'"/><a:ext cx="'+(+w+330000)+'" cy="'+h+'"/>')
     .replace(/<a:bodyPr wrap="square"/,'<a:bodyPr wrap="none"'):shape.includes('TITLE_HERE')?
     shape.replace(/<a:off x="-?\d+" y="-?\d+"\/><a:ext cx="\d+" cy="\d+"\/>/,'<a:off x="25400" y="0"/><a:ext cx="6900000" cy="416000"/>')
-     .replace(/sz="1800"/g,estimated.length?'sz="1350"':'sz="1600"')
+     .replace(/sz="1800"/g,journal.length&&estimated.length?'sz="1100"':journal.length||estimated.length?'sz="1350"':'sz="1600"')
      .replace('TITLE_HERE','■ M&amp;M통운㈜ 운송사업부　'+y+'년 '+(q?q+'분기':'연간')+' '+what+'회의'+note):shape).replace(/KEY_(\d)_(\d)_(\d)/g,(_,j,r,c)=>tables[j][r][c].replace('\n','</a:t></a:r><a:br/><a:r><a:rPr lang="ko-KR" sz="1050"/><a:t>')));
   });
  }

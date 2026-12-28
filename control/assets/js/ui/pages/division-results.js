@@ -1,9 +1,12 @@
-import {workspaceProfile,supabaseMode,readFinanceSheet} from '../../core/supabase-session.js';
+import {workspaceProfile,workspaceRpc,supabaseMode,readFinanceSheet} from '../../core/supabase-session.js';
 import {canOpenPage} from '../../core/workspace-access.js';
 import {esc} from '../../core/utils.js';
 import {units} from './profit-form.js';
 import {groups,months,sum} from './profit-model.js';
 import {ids,leaves,heads,annual,period,fromBook} from './division-model.js';
+
+import {journalLabel,selectedYear,unpack,journalLine} from './actual-journal.js';
+import {attachJournal} from './actual-upload.js';
 
 const order=[37,8,...ids.filter(i=>i!==37&&i!==8)];
 const fmt=v=>v==null?'—':Math.round(v).toLocaleString('ko-KR');
@@ -22,7 +25,7 @@ const card=(name,value)=>'<div><span>'+name+'</span><strong>'+value+'</strong></
 const moneyRow=([label,...values],accent)=>bodyRow([esc(label),...values.map(fmt)],accent);
 const planRow=(name,[sales,gp,pay,cost])=>[name,sales,gp,progress(gp,sales),pay,cost,diff(gp,cost),progress(diff(gp,cost),sales)];
 const pnlRow=(name,[rev,freight,cost,labor,admin,sales,buy])=>[name,rev,freight,cost,diff(rev,cost),labor,admin,diff(diff(rev,cost),admin),sales,buy];
-function download(tabs){
+function download(tabs,year){
  const X=globalThis.XLSX,wb=X.utils.book_new();
  for(const [name,rows] of tabs){
   const s=X.utils.aoa_to_sheet(rows);
@@ -34,9 +37,11 @@ function download(tabs){
   }
   X.utils.book_append_sheet(wb,s,name);
  }
- X.writeFile(wb,'부서실적2026_사업계획2027.xlsx',{compression:true});
+ X.writeFile(wb,year?year+'년_부서실적_전표기준_배부전.xlsx':'부서실적2026_사업계획2027.xlsx',{compression:true});
 }
-export default function render(view){
+export default function render(view,{params}={}){
+ let year=selectedYear(params);
+ const owner=workspaceProfile()?.financeOwner===true;
  const online=supabaseMode(),uid=workspaceProfile()?.id;
  const allowed=()=>online&&uid&&workspaceProfile()?.id===uid&&canOpenPage(workspaceProfile()?.role,'division-results');
  if(!allowed())throw Error('손익 메뉴 권한을 확인하세요.');
@@ -47,15 +52,20 @@ export default function render(view){
  let planRaw=localStorage.getItem(planKey);
  let unit=37,quarter=0,tab=0;
  view.innerHTML=`<section id="division-results">
- <div class="dv-bar"><h2>부서별 실적·계획</h2><a href="#/profit">월별 손익표 열기</a> <a href="#/profit?tab=brand">브랜드 시뮬레이션</a>
- <a href="templates/division-input.xlsx" download="실적26_업로드서식.xlsx">업로드 서식</a>
+ <div class="dv-bar"><h2>부서별 실적·계획</h2><select data-year aria-label="실적 연도">${Array.from({length:31},(_,i)=>'<option>'+(2020+i)+'</option>').join('')}</select>
+ <button data-upload class="dv-primary" ${owner?'':'hidden'}>실적 전표 업로드</button><input data-journal-file type="file" accept=".xls,.xlsx" multiple hidden>
+ <button data-reload hidden>실적 새로고침</button><a data-monthly href="#/profit">월별 손익표 열기</a> <a href="#/profit?tab=brand">브랜드 시뮬레이션</a>
+ <a data-template href="templates/division-input.xlsx" download="실적26_업로드서식.xlsx">2026 서식</a>
  <button data-google class="dv-primary" ${online?'':'hidden'}>구글시트 새로고침</button>
  <button data-browser ${online?'':'hidden'}>브라우저 자료</button>
- <button data-file>파일 불러오기</button><input data-open type="file" accept=".xlsx,.xls" multiple hidden>
+ <button data-file>2026 파일 불러오기(브라우저)</button><input data-open type="file" accept=".xlsx,.xls" multiple hidden>
  <button data-export>엑셀 저장</button></div>
- <p>2026년 승인월 기준 · 공급가(원) · 합계는 세부 부서에서 계산합니다. 금액이 없는 칸은 — 로 표시합니다.</p>
+ <p data-basis></p>
+ <div data-journal-box aria-live="polite"></div>
+ <details><summary>실적 전표 업로드 안내</summary><p>관리자가 회계 시스템의 전사 전표 원본(.xls·.xlsx)을 선택합니다. 승인년월을 기준으로 읽습니다. 상·하반기 파일은 함께 선택할 수 있습니다. 한 달을 추가하거나 수정할 때는 그달 전체 전표를 선택하세요. 분개번호 중복과 차대를 확인한 후 월별 검증표에서 서버 반영을 선택합니다.</p>
+ <p>운송사업부 소속 전표만 손익에 포함합니다. 지사 공통 전표는 지사 합계로만 반영하며 본사 인건비와 공통비는 배부 전입니다. 2026년은 기존 구글시트에서 관리합니다.</p></details>
  <p data-reading></p>
- <details><summary>전표와 손익표 불러오는 방법</summary>
+ <details data-help><summary>2026년 전표와 손익표 불러오는 방법</summary>
  <p>메뉴를 열면 손익원장26, 1~11월 전표 집계표와 사업계획27을 조회합니다. 전사12월의 A2부터 12월 분개만 붙여 넣고 새로고침하세요. 손익원장26의 12월 세부 금액이 모두 입력되기 전에는 12월 전표만 대조하고 계획은 기존 손익 기준을 유지합니다.</p>
  <p>수동 파일은 구글시트에서 파일 → 다운로드 → Microsoft Excel을 선택한 다음 내려받은 파일을 올리세요. 분할한 전표는 상반기와 하반기를 함께 선택하세요. 원본 전표가 있으면 요약표의 전표 금액을 다시 계산합니다.</p>
  <p>월별실적26 탭, 38개 시트의 손익표 또는 업로드 서식을 지원합니다. 전표만 올리면 기존 손익과 대조하고 이전 전표 집계는 교체됩니다. 승인년월의 숫자 2026.1은 10월로 읽습니다.</p>
@@ -157,7 +167,7 @@ export default function render(view){
  };
  const scope=()=>months.filter(m=>!quarter||Math.ceil(m/3)===quarter);
  const actualMonths=()=>months.filter(m=>leaves.some(i=>data.actual[[i,m]]?.slice(0,5).some(v=>v!=null)));
- const line=(id,ms)=>period(data.actual,id,ms);
+ const line=(id,ms)=>data.journal?journalLine(data,id,ms):period(data.actual,id,ms);
  function imports(ms,name){
   const [rev,freight,,,,sales,buy]=line(8,ms);
   const extra=sum(ms.map(m=>data.extra[m]?.[1])),compare=sum([buy,extra]);
@@ -216,18 +226,18 @@ export default function render(view){
  }
  function draw(){
   if(!ok())return;
-  get('[data-panel]').hidden=!data;get('[data-export]').disabled=!data;get('[data-empty]').hidden=!!data;if(!data)return;
+  get('[data-panel]').hidden=!data;get('[data-export]').disabled=!data;get('[data-empty]').hidden=!!data||year!==2026;if(!data)return;
   const ms=scope(),basis=actualMonths();
   get('[data-unit]').disabled=![0,3].includes(tab);get('[data-quarter]').disabled=tab===3;
   get('[data-scope]').textContent='손익 '+basis.length+'개월 · '+(data.unique?'고유 분개 '+fmt(data.unique)+'건':'요약 자료')+(data.warnings.length?' · 검토 '+data.warnings.length+'건':'');
   for(const el of root.querySelectorAll('[data-tab]'))el.setAttribute('aria-pressed',String(+el.dataset.tab===tab));
   if(tab===0)renderPnl(ms);
-  if(tab===1)panel.innerHTML='<h3>수입차 · 손익표와 전표 비교</h3>'+
+  if(tab===1)panel.innerHTML=(data.journal?'<h3>수입차 · 동일 전표 기준 · 지사 미배부액 별도 표시</h3>':'<h3>수입차 · 손익표와 전표 비교</h3>')+
    table(importTitle,[moneyRow(imports(ms,'누계'),true),...ms.map(m=>moneyRow(imports([m],m+'월')))])+
    '<p>참고 매입은 화성·평택·테슬라·김포의 직접운송비와 경기지사에 기록된 수입차 미배부액의 합입니다. 지사 금액은 적요에 수입차가 명시된 F08530만 포함하며 원장이나 부서 손익을 변경하지 않습니다. 차이는 전표에서 손익을 뺀 값입니다.</p>';
   if(tab===2)renderParties(ms);
   if(tab===3)renderPlan(basis);
-  if(tab===4)panel.innerHTML='<h3>'+(data.cached?'검증표 기준 분개 ':'고유 분개 ')+fmt(data.unique)+'건 · 중복 제외 '+fmt(data.dup)+'건</h3>'+
+  if(tab===4)panel.innerHTML='<h3>'+(data.journal?'전사 검증 · ':'')+(data.cached?'검증표 기준 분개 ':'고유 분개 ')+fmt(data.unique)+'건 · 중복 제외 '+fmt(data.dup)+'건</h3>'+
    data.warnings.map(w=>'<p class="dv-warn">'+esc(w)+'</p>').join('')+
    (data.unique?table(['승인월','분개 수','차변','대변','차대 차이','매출 건수','운송비 건수'],ms.map(m=>{
     const [n,d,c,s,b]=data.audit[m]||[];return moneyRow([m+'월',n,d,c,diff(d,c),s,b]);
@@ -244,6 +254,13 @@ export default function render(view){
   if(!ok()||!data)return;
   if(get('[data-dirty]')?.textContent){msg('증감률을 먼저 적용하세요.');return;}
   const ms=actualMonths();
+  if(data.journal){
+   download([
+    ['월별실적'+year,[[journalLabel,...pnlTitle],...order.flatMap(i=>ms.map(m=>[units[i],...pnlRow(m+'월',line(i,[m]))]))]],
+    ['부서별누계',[[journalLabel,...pnlTitle.slice(1)],...order.map(i=>pnlRow(units[i],line(i,ms)))]],
+    ['전사검증',[['승인월','분개 수','차변','대변','매출 건수','운송비 건수','열 보정','운송 손익 분개'],...ms.map(m=>[m+'월',...data.audit[m]])]]
+   ],year);return;
+  }
   download([
    ['월별실적26',[heads,...leaves.flatMap(i=>months.filter(m=>data.actual[[i,m]]?.some(v=>v!=null)).map(m=>[units[i],m,...line(i,[m])]))]],
    ['부서별누계',[pnlTitle,...order.map(i=>pnlRow(units[i],line(i,months)))]],
@@ -251,6 +268,31 @@ export default function render(view){
    ['수입차대조26',[[...importTitle.slice(0,6),'지사 건수',...importTitle.slice(6)],...months.map(m=>{const row=imports([m],m+'월');row.splice(6,0,data.extra[m]?.[0]??null);return row;})]]
   ]);
  };
- draw();
- if(online)refresh();
+ const cancelUpload=attachJournal(root,{rpc:workspaceRpc,ok:()=>ok()&&owner,discard,
+  ready(){stopRead();worker?.terminate();worker=null;pending=null;get('[data-preview]').replaceChildren();},
+  complete(y,count){select(y);msg(count+'개월 서버 등록 및 재조회 일치');}
+ });
+ async function select(next){
+  stopRead();worker?.terminate();worker=null;pending=null;
+  const current=revision;
+  year=next;tab=0;quarter=0;get('[data-quarter]').value='0';
+  remote=false;parties=[];data=null;panel.replaceChildren();msg('');get('[data-preview]').replaceChildren();
+  get('[data-year]').value=year;get('[data-monthly]').href='#/profit?year='+year;
+  const google=year===2026;
+  for(const sel of ['google','browser','template','file','help','tab="3"'])get('[data-'+sel+']').hidden=!google;
+  get('[data-reload]').hidden=google;
+  get('[data-basis]').textContent=year+'년 승인월 기준 · 공급가(원) · '+(google?'미입력은 — 로 표시합니다.':journalLabel+' · 지사 공통분은 해당 지사 합계에 포함');
+  if(google){data=JSON.parse(localStorage.getItem(key)||'null');draw();refresh();return;}
+  draw();reading(year+'년 실적 조회 중…');
+  try{
+   const result=await workspaceRpc('mm_journal_actuals',{p_years:[year]});
+   if(!ok()||revision!==current)return;
+   data=unpack(result.data,year);parties=data?.parties||[];
+   reading(data?'서버 실적 · 전사 '+fmt(data.unique)+'건 · 운송 손익 '+fmt(sum(Object.values(data.audit).map(a=>a[6])))+'건 · 전사 월별 차대 일치':year+'년 등록된 전표가 없습니다.');
+   draw();
+  }catch(e){if(ok()&&revision===current)reading('실적 조회 실패 · '+e.message);}
+ }
+ get('[data-year]').onchange=e=>{if(discard()&&cancelUpload())select(+e.target.value);else e.target.value=year;};
+ get('[data-reload]').onclick=()=>{if(cancelUpload())select(year);};
+ select(year);
 }
