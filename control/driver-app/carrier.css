@@ -16,3 +16,14 @@
 .mm-driver .carrier-choice input[type=checkbox]{width:24px;height:24px;flex:none;accent-color:#006c60}
 .mm-driver .carrier-choice fieldset button:last-child{width:100%;background:#006c60;margin-top:10px}
 .mm-driver .run-sheet:has(.carrier-dock) .run-card{scroll-margin-bottom:90px}
+.mm-driver .carrier-divisions:not(:empty){display:flex;gap:5px;width:100%;flex-wrap:wrap}
+.mm-driver .carrier-divisions button{flex:1;white-space:nowrap;padding:6px;font-size:14px}
+.mm-driver .carrier-panel button[hidden],.mm-driver .carrier-divisions:empty{display:none!important}
+.mm-driver .carrier-dock button{font-size:13px;line-height:1.25;min-height:48px}
+.mm-driver .carrier-dock [data-overview]{background:#e3effa;color:#103759}
+
+.mm-driver .carrier-panel .carrier-progress{flex:1;min-width:140px;font-size:13px;line-height:1.45}
+.mm-driver .carrier-panel button[data-only]{font-size:14px}
+.mm-driver .carrier-panel [role=status]:empty{display:none}
+.mm-driver .carrier-panel .carrier-turns{flex-wrap:nowrap;overflow-x:auto;padding:1px}
+.mm-driver .carrier-panel .carrier-turns button{flex:none;font-size:14px}

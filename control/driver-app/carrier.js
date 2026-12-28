@@ -1,16 +1,19 @@
 import {validVin} from './domain.js';
 
-export const turn=r=>r.turn&&String(r.turn)!=='0'?String(r.turn)+'회전':'회전 미지정';
+import {turn,sortTurns,isMissing,division} from './turn-list.js';
+export function inView(sheet,r){
+  return (!sheet.dataset.turn||sheet.dataset.turn===turn(r))&&(!sheet.dataset.division||sheet.dataset.division===division(r));
+ }
 const stage=r=>r.arrivedAt?'':r.departedAt?'arrive':r.gate?'':'depart';
 const yard=r=>String(r.origin||'').trim();
 const dest=r=>String(r.destination||'').trim();
-const key=(r,a)=>JSON.stringify([turn(r),a==='depart'?yard(r):dest(r)]);
-const name=r=>[turn(r),yard(r)||'출발지 미등록', '→',dest(r)||'도착지 미등록',r.vin||r.model||'번호 없음'].join(' ');
+const key=(r,a)=>JSON.stringify([division(r),turn(r),a==='depart'?yard(r):dest(r)]);
+const name=r=>[division(r),turn(r),yard(r)||'출발지 미등록', '→',dest(r)||'도착지 미등록',r.vin||r.model||'번호 없음'].join(' ');
 const node=(tag,text)=>{const el=document.createElement(tag);el.textContent=text;return el};
 const pending=r=>validVin(r.vin)&&!r.vinCheckedAt;
 export function remember(host){
  const sheet=host.querySelector('.run-sheet');
- return {turn:sheet?.dataset.turn,only:sheet?.dataset.only==='1',q:host.querySelector('.yard-list input')?.value,
+ return {division:sheet?.dataset.division,turn:sheet?.dataset.turn,only:sheet?.dataset.only==='1',q:host.querySelector('.yard-list input')?.value,
   open:host.querySelector('.yard-find')?.open,unknown:host.querySelector('.yard-tabs button:last-child')?.ariaPressed==='true'};
 }
 export function mountCarrier(host,rows,state,report,enabled){
@@ -18,26 +21,34 @@ export function mountCarrier(host,rows,state,report,enabled){
  const sheet=host.querySelector('.run-sheet'),finder=sheet.querySelector('#find-vehicles');
  const panel=node('div',''),dock=node('div','');
  panel.className='carrier-panel';dock.className='carrier-dock';
- panel.innerHTML='<div class="carrier-turns"></div><div class="carrier-progress"></div><button type="button" data-only>미확인만 보기</button><span role="status"></span>';
- dock.innerHTML='<button type="button" data-next>다음 차량 촬영</button><button type="button" data-group="depart">일괄 출발</button><button type="button" data-group="arrive">일괄 도착</button>';
+ panel.innerHTML='<div class="carrier-divisions"></div><div class="carrier-turns"></div><div class="carrier-progress"></div><button type="button" data-only>미확인만 보기</button><span role="status"></span>';
+ dock.innerHTML='<button type="button" data-overview>모아보기</button><button type="button" data-next>다음 차량 촬영</button><button type="button" data-group="depart">일괄 출발</button><button type="button" data-group="arrive">일괄 도착</button>';
  finder.before(panel);sheet.append(dock);
  const search=finder.querySelector('input'),only=panel.querySelector('[data-only]');
  if(search){
   search.value=state.q||'';
   if(state.unknown)finder.querySelector('.yard-tabs button:last-child').click();
-  finder.querySelector('details').open=!!state.open;
+  finder.querySelector('details').open=state.open!==false;
  }
- const turns=['',...new Set(rows.map(turn))];
+ const turns=['',...[...new Set(rows.map(turn))].sort(sortTurns)];
  sheet.dataset.turn=turns.includes(state.turn)?state.turn:'';
  sheet.dataset.only=state.only?'1':'0';
- const inTurn=r=>!sheet.dataset.turn||turn(r)===sheet.dataset.turn;
+ const kinds=['',...new Set(rows.map(division))];
+ sheet.dataset.division=kinds.includes(state.division)?state.division:'';
+ const byKind=r=>!sheet.dataset.division||division(r)===sheet.dataset.division;
+ const inTurn=r=>inView(sheet,r);
  const visible=r=>inTurn(r)&&(sheet.dataset.only==='0'||!r.vinCheckedAt);
  function paint(){
+  panel.querySelectorAll('[data-kind]').forEach(b=>b.setAttribute('aria-pressed',String(sheet.dataset.division===b.dataset.kind)));
+  for(const b of panel.querySelectorAll('[data-filter]')){
+   const t=b.dataset.filter,n=rows.filter(r=>byKind(r)&&(!t||turn(r)===t)).length;
+   b.hidden=!n;b.textContent=(t||'전체')+' '+n;
+  }
   const list=rows.filter(inTurn),done=list.filter(r=>r.vinCheckedAt).length;
   const tabs=finder.querySelectorAll('.yard-tabs button');
   if(tabs.length===2){
    tabs[0].textContent='전체 '+list.filter(visible).length;
-   tabs[1].textContent='위치 미등록 '+list.filter(r=>visible(r)&&!String(r.position||'').trim()).length;
+   tabs[1].textContent='위치 미등록 '+list.filter(r=>visible(r)&&isMissing(r)).length;
   }
   panel.querySelector('.carrier-progress').textContent='실차 확인 '+done+' / '+list.length+'대 · 미확인 '+(list.length-done)+'대 · 도착 '+list.filter(r=>r.arrivedAt).length+'대';
   only.setAttribute('aria-pressed',String(sheet.dataset.only==='1'));
@@ -49,12 +60,22 @@ export function mountCarrier(host,rows,state,report,enabled){
    b.disabled=!enabled||!list.some(r=>stage(r)===b.dataset.group);
   });
  }
+ if(kinds.length>2)for(const kind of kinds){
+  const b=node('button',(kind||'전체 배차')+' '+rows.filter(r=>!kind||division(r)===kind).length);
+  b.type='button';b.dataset.kind=kind;
+  b.onclick=()=>{sheet.dataset.division=kind;panel.querySelector('[data-filter=""]').click()};
+  panel.querySelector('.carrier-divisions').append(b);
+ }
  for(const t of turns){
   const b=node('button',(t||'전체')+' '+rows.filter(r=>!t||turn(r)===t).length);
-  b.type='button';b.dataset.filter=t;b.onclick=()=>{sheet.dataset.turn=t;sheet.querySelector('#vin').value='';sheet.querySelector('#vin').dispatchEvent(new Event('input'));paint()};
-  panel.firstElementChild.append(b);
+  b.type='button';b.dataset.filter=t;b.onclick=()=>{sheet.dataset.turn=t;finder.querySelector('details').open=true;sheet.querySelector('#vin').value='';sheet.querySelector('#vin').dispatchEvent(new Event('input'));paint()};
+  panel.querySelector('.carrier-turns').append(b);
  }
  only.onclick=()=>{sheet.dataset.only=sheet.dataset.only==='1'?'0':'1';paint()};
+ dock.querySelector('[data-overview]').onclick=()=>{
+  finder.querySelector('details').open=true;
+  panel.scrollIntoView({block:'start'});
+ };
  dock.querySelector('[data-next]').onclick=()=>{
   const shoot=sheet.querySelector('#shoot');
   shoot.scrollIntoView({block:'center'});shoot.click();
@@ -81,7 +102,7 @@ function choose(list,action,report){
  const close=node('button','닫기');close.onclick=()=>box.close();box.append(close);
  for(const group of groups.values()){
   const first=group[0],field=node('fieldset','');
-  field.append(node('legend',turn(first)+' · '+(depart?yard(first):dest(first))+' · '+group.length+'대'));
+  field.append(node('legend',division(first)+' · '+turn(first)+' · '+(depart?yard(first):dest(first))+' · '+group.length+'대'));
   if(depart&&new Set(group.map(r=>r.destination)).size>1)field.append(node('p','도착지가 다르면 예정 시각을 함께 입력할 수 없습니다.'));
   const all=node('button','이 그룹 전체 선택'),go=node('button','선택 확인');
   field.append(all);

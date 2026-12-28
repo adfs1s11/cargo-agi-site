@@ -176,3 +176,29 @@ body:has(.driver-menu) .brand-inner>span:last-child{max-width:none;white-space:n
 .rw-wallet .rw-tabs button[aria-pressed=true],.rw-quick button.rw-ack{background:#085b93;color:white}
 .rw-wallet .rw-line{display:grid;gap:6px;grid-template-columns:1fr auto;padding:14px 2px;border-bottom:1px solid #d4dfed;font-size:15px}
 .rw-wallet .rw-line small{grid-column:1/-1}.rw-wallet .rw-line span{font-weight:750;color:#036559}
+
+/* Driver list and read-only driver preview share the same grouping. */
+.yard-rows .run-group{padding:0;margin:8px 0 12px;border:0;background:white;box-shadow:none}
+.yard-rows .run-group h3{display:flex;justify-content:space-between;align-items:center;gap:6px;margin:0;padding:8px 10px;background:#123e65;color:white;font-size:15px;line-height:1.35;border-radius:7px 7px 0 0;overflow-wrap:anywhere}
+.yard-rows .run-group h3 small{white-space:nowrap;color:white;font-size:14px}
+.yard-rows .run-group .yard-jump{width:100%;display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 10px;align-items:center;margin:0;padding:8px 9px;border:0;border-bottom:1px solid #ccdae6;border-radius:0;background:#f2f7fc;text-align:left;color:#103759;font-size:15px;line-height:1.35;overflow-wrap:anywhere}
+.yard-rows .run-group .yard-jump:nth-of-type(even){background:#fff}
+.yard-rows .run-group .yard-jump:focus-visible{outline:3px solid #00857b;outline-offset:-3px}
+.yard-rows .yard-end{font-size:16px;font-weight:800}
+.yard-rows .yard-jump>small{grid-column:1/-1;font-size:14px;line-height:1.4}
+.yard-rows .yard-jump .yard-slot{color:#006751;font-weight:750}
+.yard-rows .yard-jump .released{color:#844800}
+.yard-rows .yard-jump .missing{color:#575e69}
+
+.yard-find .yard-list{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px;padding:0 9px 6px}
+.yard-find .yard-list>input[type=search]{margin:0;min-width:0;width:100%;height:44px;min-height:44px;padding:6px 9px;font-size:16px}
+.yard-find .yard-tabs button:first-child{display:none}
+.yard-find .yard-tabs button:last-child{white-space:nowrap;font-size:14px}
+.yard-find .yard-rows,.yard-find .yard-list [role=status]{grid-column:1/-1;min-width:0}
+.yard-find .yard-list [role=status]:empty{display:none}
+.yard-find .run-group{margin:0 0 8px}
+.yard-find .run-group .yard-jump>small:not(.yard-slot){grid-column:1;overflow-wrap:anywhere}
+.yard-find .run-group .yard-jump .yard-slot{grid-column:2}
+.yard-find .run-group .yard-jump{grid-template-columns:minmax(90px,36%) minmax(0,1fr);gap:1px 6px;padding:6px 8px}
+.yard-find .run-group .yard-end{letter-spacing:0;font-size:15px}
+@media(max-width:350px){.yard-find .run-group .yard-end{font-size:14px}}

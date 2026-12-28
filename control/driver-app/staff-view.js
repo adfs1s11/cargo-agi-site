@@ -1,4 +1,5 @@
 import {ordersView,displayOrders,paintMatches} from './route-card.js';
+import {locationLabel} from './turn-list.js';
 import {renderNoticeCenter} from './notices.js';
 import {renderDriverShell,paintNoticeIndicator} from './driver-shell.js';
 import {bindDeliveryAdvice} from './delivery-advice.js';
@@ -167,7 +168,7 @@ export async function showDriverScreen(host,rpc,esc,review){
    if(q('#day').value!==data.day)return;
    const result=compareVin(input.value,data.orders);
    paintMatches(content,data.orders,result.matches);
-   answer.innerHTML=`<div class="${result.status}">${esc(result.message)}${(result.matches||[]).map(r=>`<p>${esc(r.origin)} → ${esc(r.destination)} · ${esc(r.position||'위치 미입력')}</p>`).join('')}</div>`;
+   answer.innerHTML=`<div class="${result.status}">${esc(result.message)}${(result.matches||[]).map(r=>`<p>${esc(r.origin)} → ${esc(r.destination)} · ${esc(locationLabel(r))}</p>`).join('')}</div>`;
    if(result.matches?.length)answer.append('조회 전용 · 실차 확인은 저장되지 않습니다.');
   };
  }

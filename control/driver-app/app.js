@@ -1,4 +1,5 @@
-import {turn,remember,mountCarrier,tripTitle,unchanged} from './carrier.js';
+import {locationLabel,turn} from './turn-list.js';
+import {inView,remember,mountCarrier,tripTitle,unchanged} from './carrier.js';
 import {installFirstUse} from './first-use.js';
 import {installSearchInputs} from '../assets/js/core/multi-search.js';
 import {bindLoginInput} from './login-input.js';
@@ -147,8 +148,8 @@ async function renderOrders(){const seq=++orderRequest,day=date;orders=[];const 
  content.querySelector('#day').addEventListener('input',()=>{resetScan();content.querySelectorAll('.carrier-dock,.carrier-panel').forEach(el=>el.hidden=!active());content.querySelector('#find-vehicles').hidden=!active();content.querySelector('#order-list').hidden=!active();shoot.disabled=!active()||!orders.length;content.querySelector('#run-count').hidden=!active();content.querySelector('#gate-panel').inert=!active()});
  input.oninput=resetScan;
  const candidate=vin=>{input.value=vin;content.querySelector('#manual').open=true;content.querySelector('#compare').click();answer.scrollIntoView({block:'center'})};
- document.querySelector('#compare').onclick=()=>{if(!active()){alert('운송일을 조회한 뒤 비교하세요.');return;}const result=compareVin(input.value,orders.filter(r=>{const t=content.querySelector('.run-sheet').dataset.turn;return !t||t===turn(r)}));if(result.status==='mismatch'&&content.querySelector('.run-sheet').dataset.turn)result.message='선택한 회전과 일치하지 않습니다. 운송일과 회전을 다시 확인하세요.';
- paintMatches(content,orders,result.matches);document.querySelector('#vin-result').innerHTML=`<div class="${result.status}">${esc(result.message)}${(result.matches||[]).map(r=>`<p>${esc(r.origin)} → ${esc(r.destination)} · ${esc(r.position||'위치 미입력')}</p>`).join('')}</div>`;bindVinConfirmation(answer,result,async row=>{if(!active()||tripBusy||normalizeVin(input.value)!==normalizeVin(row.vin))throw Error('운송일과 VIN을 다시 확인하세요.');if(demo)demoTrips.set(demoKey(day,row),{...demoTrips.get(demoKey(day,row)),vinCheckedAt:new Date().toISOString()});else await api.rpc('mm_driver_yard',{p_day:day,p_order:row.id,p_scope:row.scope,p_vin:normalizeVin(row.vin)});if(active()){await renderOrders();
+ document.querySelector('#compare').onclick=()=>{if(!active()){alert('운송일을 조회한 뒤 비교하세요.');return;}const result=compareVin(input.value,orders.filter(r=>inView(content.querySelector('.run-sheet'),r)));if(result.status==='mismatch'&&(content.querySelector('.run-sheet').dataset.turn||content.querySelector('.run-sheet').dataset.division))result.message='선택한 배차와 일치하지 않습니다. 운송일·구분·회전을 확인하세요.';
+ paintMatches(content,orders,result.matches);document.querySelector('#vin-result').innerHTML=`<div class="${result.status}">${esc(result.message)}${(result.matches||[]).map(r=>`<p>${esc(r.origin)} → ${esc(r.destination)} · ${esc(locationLabel(r))}</p>`).join('')}</div>`;bindVinConfirmation(answer,result,async row=>{if(!active()||tripBusy||normalizeVin(input.value)!==normalizeVin(row.vin))throw Error('운송일과 VIN을 다시 확인하세요.');if(demo)demoTrips.set(demoKey(day,row),{...demoTrips.get(demoKey(day,row)),vinCheckedAt:new Date().toISOString()});else await api.rpc('mm_driver_yard',{p_day:day,p_order:row.id,p_scope:row.scope,p_vin:normalizeVin(row.vin)});if(active()){await renderOrders();
  if(generation===epoch&&seq+1===orderRequest&&orders.some(x=>x.id===row.id&&x.vinCheckedAt)){
   const result=content.querySelector('#vin-result');
   result.textContent='✓ '+normalizeVin(row.vin).slice(-6)+' 실차 확인 완료 · 다음 차량을 촬영하세요.';
