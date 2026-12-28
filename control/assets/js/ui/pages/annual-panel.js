@@ -32,7 +32,7 @@ export function renderComparison(host,book,year,id,period,projected,source,metri
  <div class="pf-scroll">${table(['기간',...heads.slice(1)],trend)}</div>
  <p>달성률은 계획이 양수인 금액만 표시합니다. 비용의 양수 차이는 계획 초과입니다. 이익률 차이의 단위는 %p입니다.</p>`;
 }
-export function annualPanel(host,{rpc,allowed,owner,changed,alive}){
+export function annualPanel(host,{rpc,allowed,owner,changed,alive,choice}){
  const el=k=>host.querySelector('[data-'+k+']');
  host.innerHTML=`<div class="pf-tools"><b data-current></b><button data-reload>계획 새로고침</button>
  <label data-select hidden><input type="checkbox" checked data-use> 등록 계획 사용</label>
@@ -46,6 +46,16 @@ export function annualPanel(host,{rpc,allowed,owner,changed,alive}){
  const previewClear=()=>{preview=null;el('preview').replaceChildren();el('file').value='';};
  const selected=()=>el('use').checked;
  const active=()=>selected()&&stored?.items;
+ const kind=entry=>entry?.original?'original':'revised';
+ const label=entry=>entry?.original?'최초 계획':'수정 계획';
+ const variants=record=>[record,record?.alternative].filter(r=>r?.items);
+ let preferred='original';
+ const effective=()=>variants(stored).find(p=>kind(p)===preferred)||stored;
+ function checkRecord(res,y){
+  if(res?.year!==y||!Number.isInteger(res.revision)||!!res.revision!==!!res.items)throw Error('사업계획 응답을 확인하세요.');
+  if(res.alternative&&(!res.items||!res.alternative.items||res.original===res.alternative.original))throw Error('최초·수정 계획의 구분을 확인하세요.');
+  for(const record of variants(res))planData(record.items);
+ }
  function describe(data){
   const gaps=aggregateGaps(data);
   return `<p>계획표의 부서별 원본 합계를 우선합니다. 수입차는 평택·테슬라·화성·김포, 경기지사 계는 경기지사·KG지사·경기지사(지원)·사업지원팀을 합산합니다. 렌터카와 KG는 팀 합계로 비교합니다. 일진은 회의자료 설정에서 실적 부문을 선택해야 합니다. 보세운송(부산)을 선택하면 해당 부문의 비교표에도 일진 계획을 표시합니다.</p>
@@ -53,13 +63,22 @@ export function annualPanel(host,{rpc,allowed,owner,changed,alive}){
   ${gaps.length?'<p class="pf-warn">연간 원본 합계와 세부 부문 합계의 차이　·　임의 배분하지 않습니다.</p>'+table(['부문','항목','원본 − 세부 합산(원)'],gaps.map(g=>'<tr><th>'+esc(dept(g.id))+'</th><td>'+name(g.r)+'</td><td>'+num(g.diff)+'</td></tr>').join('')):'<p>주요 부문 연간 합계 일치</p>'}`;
  }
  function paint(){
-  const rev=stored?.revision;
-  el('current').textContent=year+'년 사업계획　'+(pending?'조회 중…':error?'조회 실패':rev?'등록본 '+rev+'차 · '+new Date(stored.stamp).toLocaleDateString('ko-KR',{timeZone:'Asia/Seoul'}):'등록본 없음');
+  const record=effective(),rev=record?.revision;
+  choice.parentElement.hidden=!rev;
+  choice.disabled=pending||busy||!rev;
+  choice.replaceChildren();
+  if(!selected())choice.add(new Option('브라우저 계획','local'));
+  for(const key of ['original','revised']){
+   const entry=variants(stored).find(p=>kind(p)===key);
+   if(entry)choice.add(new Option(label(entry),key));
+  }
+  if(rev)choice.value=selected()?kind(record):'local';
+  el('current').textContent=year+'년 사업계획　'+(pending?'조회 중…':error?'조회 실패':rev?label(record)+' · '+new Date(record.stamp).toLocaleDateString('ko-KR',{timeZone:'Asia/Seoul'}):'등록본 없음');
   el('select').hidden=!rev&&!error;el('mapping').hidden=!rev;
   if(!rev){el('map').replaceChildren();}
   else {
-   const data=planData(stored.items);
-   el('map').innerHTML=describe(data)+'<h4>등록 계획 원본　·　연간 합계(원)</h4><div class="pf-scroll">'+table(['계획표 시트','실적표 연결','매출액','매출총이익','일반관리비','영업이익'],planIds.map((id,i)=>{
+   const data=planData(record.items);
+   el('map').innerHTML=describe(data)+'<h4>'+label(record)+'　·　연간 합계(원)</h4><div class="pf-scroll">'+table(['계획표 시트','실적표 연결','매출액','매출총이익','일반관리비','영업이익'],planIds.map((id,i)=>{
     const a=sheet({0:{plan:data}},0,'plan',id);
     const label=units[id]||(id===40?'일진 연결 설정 참고':'경기지사 계에 합산');
     return '<tr><th>'+esc(planTabs[i])+'</th><td>'+esc(label)+'</td>'+[5,34,36,64].map(r=>'<td>'+num(a[r])+'</td>').join('')+'</tr>';
@@ -71,18 +90,24 @@ export function annualPanel(host,{rpc,allowed,owner,changed,alive}){
  async function load(y){
   if(!allowed()||busy)return;
   const v=++generation;
+  if(year!==y)preferred='original';
   year=y;stored=null;pending=true;error='';previewClear();note('');el('use').checked=true;paint();changed();
   try{
    const res=await rpc('mm_annual_plan',{p_year:y});
    if(!valid(v))return;
-   if(res?.year!==y||!Number.isInteger(res.revision)||!!res.revision!==!!res.items)throw Error('사업계획 응답을 확인하세요.');
-   if(res.items)planData(res.items);
+   checkRecord(res,y);
    stored=res;
   }catch(e){if(valid(v)){error=e.message;note('계획 조회 실패 · '+error+'　다시 조회하거나 등록 계획 사용을 해제하세요.');}}
   finally{if(valid(v)){pending=false;paint();changed();}}
  }
  el('reload').onclick=()=>load(year);
- el('use').onchange=changed;
+ el('use').onchange=()=>{paint();changed();};
+ choice.onchange=e=>{
+  e.stopPropagation();
+  if(!allowed()||!alive()||busy||pending||!variants(stored).some(r=>kind(r)===choice.value)){paint();return;}
+  preferred=choice.value;el('use').checked=true;
+  paint();changed();
+ };
  if(owner)el('open').onclick=()=>{el('upload').hidden=!el('upload').hidden;previewClear();note(error);};
  el('file').onchange=async()=>{
   const f=el('file').files[0];previewClear();
@@ -96,15 +121,19 @@ export function annualPanel(host,{rpc,allowed,owner,changed,alive}){
    const current=item.year===year?stored:await rpc('mm_annual_plan',{p_year:item.year});
    if(!valid(v)||!alive())return;
    if(!current||current.year!==item.year||!Number.isInteger(current.revision))throw Error('해당 연도의 등록본을 확인하세요.');
-   const data=planData(item.items),old=current.items?planData(current.items):null;
+   checkRecord(current,item.year);
+   const same=variants(current).find(p=>JSON.stringify(p.items)===JSON.stringify(item.items));
+   if(same){note(item.year+'년 '+label(same)+'과 동일합니다. 다시 등록할 필요가 없습니다.');return;}
+   const previous=variants(current).find(r=>!r.original)||current;
+   const data=planData(item.items),old=previous.items?planData(previous.items):null;
    preview={...item,rev:current.revision};
    const read=(id,obj)=>sheet({0:{plan:obj}},0,'plan',id);
    el('preview').innerHTML=`<h4>${item.year}년 사업계획 미리보기　·　25개 시트　/　12개월</h4>
-    <p>${current.revision?'등록된 '+current.revision+'차 계획을 새 버전으로 교체합니다.':'첫 등록입니다.'} 실적과 마감 자료는 변경하지 않습니다.</p>
-    <div class="pf-scroll">${table(['원본 부서','매출액','매출총이익','일반관리비','영업이익','기존 대비 영업이익'],planIds.map((id,i)=>{
+    <p>${current.revision?'수정 계획으로 등록합니다. 최초 계획은 보존합니다.':'최초 계획으로 등록합니다.'} 실적과 마감 자료는 변경하지 않습니다.</p>
+    <div class="pf-scroll">${table(['원본 부서','매출액','매출총이익','일반관리비','영업이익',previous.items?label(previous)+' 대비 영업이익':'기존 대비 영업이익'],planIds.map((id,i)=>{
      const a=read(id,data);
      return '<tr><th>'+esc(planTabs[i])+'</th>'+[5,34,36,64].map(r=>'<td>'+num(a[r])+'</td>').join('')+'<td>'+num(old?a[64]-read(id,old)[64]:null)+'</td></tr>';
-    }).join(''))}</div>${describe(data)}<div class="pf-tools"><button data-save class="primary">${item.year}년 사업계획으로 반영</button><button data-cancel>취소</button></div>`;
+    }).join(''))}</div>${describe(data)}<div class="pf-tools"><button data-save class="primary">${item.year}년 ${item.rev?'수정':'최초'} 계획으로 반영</button><button data-cancel>취소</button></div>`;
    note('검증 완료 · 아직 저장하지 않았습니다.');
    el('cancel').onclick=()=>{previewClear();note('');};
    el('save').onclick=save;
@@ -113,18 +142,19 @@ export function annualPanel(host,{rpc,allowed,owner,changed,alive}){
  async function save(){
   if(!preview||busy||!owner||!alive()||!allowed())return;
   const item=preview;
-  if(!confirm(item.year+'년 전체 사업계획을 '+(item.rev?'새 버전으로 교체':'등록')+'할까요? 기존 실적·마감은 유지됩니다.'))return;
+  if(!confirm(item.year+'년 '+(item.rev?'수정':'최초')+' 계획으로 등록할까요? 기존 계획 이력과 실적·마감은 유지됩니다.'))return;
   busy=true;const v=++generation;paint();changed();el('save').disabled=el('cancel').disabled=true;note('계획 저장 중…');
   try{
    const res=await rpc('mm_annual_plan',{p_year:item.year,p_revision:item.rev,p_items:item.items});
    if(!valid(v))return;
    if(res.year!==item.year||!res.revision||JSON.stringify(res.items)!==JSON.stringify(item.items))throw Error('저장된 금액과 입력액을 다시 확인하세요.');
-   year=item.year;stored=res;error='';el('use').checked=true;el('upload').hidden=true;previewClear();
-   note(year+'년 사업계획 '+res.revision+'차 반영 완료 · 25개 부서 시트');
+   checkRecord(res,item.year);
+   preferred=kind(res);year=item.year;stored=res;error='';el('use').checked=true;el('upload').hidden=true;previewClear();
+   note(year+'년 '+label(res)+' 반영 완료 · 25개 부서 시트');
   }catch(e){if(valid(v)){note('저장 확인 필요 · '+e.message+'　새로고침 후 등록본을 확인하세요.');previewClear();}}
   finally{busy=false;if(valid(v)){paint();changed(year);}}
  }
  return {load,busy:()=>busy,blocked:()=>pending||busy||!!error&&selected(),active:()=>!!active(),
-  data:iljin=>active()?planData(stored.items,iljin):null,
-  label:()=>pending?'계획 조회 중':error&&selected()?'등록 계획 조회 실패':active()?'등록 계획 '+stored.revision+'차':'브라우저 계획'};
+  data:iljin=>active()?planData(effective().items,iljin):null,
+  label:()=>pending?'계획 조회 중':error&&selected()?'등록 계획 조회 실패':active()?label(effective()):'브라우저 계획'};
 }

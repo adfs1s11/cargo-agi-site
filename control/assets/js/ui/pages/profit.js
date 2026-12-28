@@ -32,6 +32,7 @@ export default function profit(view,{tab,params}={}){
  <select aria-label="연도" id="year">${Array.from({length:31},(_,i)=>'<option>'+(2020+i)+'</option>').join('')}</select>
  <select aria-label="부문" id="unit">${options(units)}</select>
  <select id="mt-unit" aria-label="회의자료 부서" hidden>${meetingOptions}</select>
+ <label hidden>사업계획 <select aria-label="사업계획 선택" id="pf-plan-choice"></select></label>
  <select aria-label="자료" id="mode">${Object.entries(modes).map(([k,v])=>'<option value="'+k+'">'+v+'</option>').join('')}</select>
  <select aria-label="기간" id="quarter">${options(['연간','1분기','2분기','3분기','4분기'])}</select>
  <label><input type="checkbox" id="pf-short"> 주요 항목만</label><label><input type="checkbox" id="pf-zero"> 0원·공란 숨기기</label>
@@ -84,14 +85,14 @@ export default function profit(view,{tab,params}={}){
  let sourceInfo='';
  const info=txt=>{sourceInfo=txt;get('#ledger-info').textContent=txt;};
  const period=()=>q?months.slice(q*3-3,q*3):months;
- const title=()=>`M&M통운㈜ ${y}년 월별 손익실적표(${units[u]}) · ${modes[mode]}`+(uploaded()&&mode==='actual'?(uploaded().statement?' · 집계표 기준':' · 전표 기준 · 배부 전'):'');
+ const title=()=>`M&M통운㈜ ${y}년 월별 손익실적표(${units[u]}) · ${mode==='plan'?annual.label():modes[mode]}`+(uploaded()&&mode==='actual'?(uploaded().statement?' · 집계표 기준':' · 전표 기준 · 배부 전'):'');
  const sim=brandView(get('#pf-brand'),{rpc:workspaceRpc,allowed,actual:ms=>sheet(book,2026,'actual',37,ms),cloud:()=>!!ledger});
  const budget=expenseView(get('#pf-expense'),{allowed,rpc:workspaceRpc,owner:user.financeOwner===true,ledger:id=>!ledger&&sourceInfo.includes('조회 중')?null:months.map(m=>sheet(book,2026,'actual',id,[m])),origin:()=>ledger?'2026 구글시트':'2026 브라우저 원장',brand:sim.bridge});
  let comparison=tab==='compare',meeting=false,generation=0,deck=null;
  const renderMeeting=meetingPreview(get('#pf-meeting'));
  const masked=()=>root.classList.contains('pf-masked');
  const annual=annualPanel(get('#pf-annual'),{
-  rpc:workspaceRpc,allowed,owner:user.financeOwner===true,alive:()=>!masked(),
+  rpc:workspaceRpc,allowed,owner:user.financeOwner===true,alive:()=>!masked(),choice:get('#pf-plan-choice'),
   changed(year){
    generation++;
    if(year){y=year;get('#year').value=y;q=0;get('#quarter').value='0';}
@@ -107,6 +108,7 @@ export default function profit(view,{tab,params}={}){
   }
   const v=monthlyView(source,y,get('#pf-estimate').checked&&mode==='actual');
   const plan=annual.data(+get('#iljin').value);
+  v.book[y].planLabel=annual.label();
   if(plan)v.book[y].plan=plan;
   else if(annual.blocked())delete v.book[y].plan;
   return v;
@@ -201,7 +203,7 @@ export default function profit(view,{tab,params}={}){
   const spans=rollup?quarters:p.map(m=>[m]);
   const cols=[sheet(v.book,y,mode,u,p),...spans.map(ms=>sheet(v.book,y,mode,u,ms))];
   const planLabel=annual.label();
-  get('#slides').textContent='회의자료 PPTX'+(annual.active()?' · 등록 계획':'');
+  get('#slides').textContent='회의자료 PPTX'+(annual.active()?' · '+annual.label():'');
 
   if(comparison){
    get('#reset').hidden=true;
@@ -299,7 +301,7 @@ export default function profit(view,{tab,params}={}){
    const bytes=await report(ext,v.book,y,out,u,q,title()+basis,+get('#iljin').value,est,meeting?deck:null);
    if(!allowed()||masked()||ticket!==generation||!root.isConnected)return;
    const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([bytes]));
-   a.download=(meeting?deck.scope+' ':'')+(ext==='xlsx'?title():y+'년 '+(q?q+'분기':'연간')+' 계획 대비 '+modes[out]+'회의')+basis+'.'+ext;
+   a.download=(meeting?deck.scope+' ':'')+(ext==='xlsx'?title():y+'년 '+(q?q+'분기':'연간')+' '+annual.label()+' 대비 '+modes[out]+'회의')+basis+'.'+ext;
    a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
   }catch(e){msg(e.message);}
  };

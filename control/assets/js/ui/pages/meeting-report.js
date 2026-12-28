@@ -53,7 +53,8 @@ export function meetingDeck(book,y,mode,q,iljin=-1,est=[],unit=-1){
  const sources=[y-1,y].filter(n=>n!==y||mode==='actual').map(n=>book[n]?.statement?n+' 손익표':book[n]?.journal?n+' 전표 기준(배부 전)':'').filter(Boolean);
  if(estimated.length)sources.push(estimated.join('·')+'월 추정(직전 2개월 평균)');
  const pages=(selected?[[selected]]:layout).map(group=>group.map(subject=>rowsFor(book,y,mode,q,iljin,estimated,subject)));
- const title='■ M&M통운㈜  '+y+'년 '+(q?q+'분기':'연간')+' '+(mode==='forecast'?'예상':'실적')+'회의 - 운송사업부';
+ const basis=book[y]?.planLabel;
+ const title='■ M&M통운㈜  '+y+'년 '+(q?q+'분기':'연간')+' '+(mode==='forecast'?'예상':'실적')+'회의 - 운송사업부'+(basis?'  ·  '+basis:'');
  return {title,note:sources.join(' · '),pages,scope:selected?.[1]||'전 부서'};
 }
 function tableHtml(t){
