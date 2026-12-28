@@ -92,7 +92,7 @@ export function mountDeliveryChat(root,{scope,read,release,submit,logo,close,den
       pick.querySelector('button').focus({preventScroll:true});
     }else{
       const hello=say('안녕하세요. '+brandNames[brand]+' 배송 안내입니다.\n운송일이나 차대번호로 조회해 보세요.',
-        '<div class="dc-starters"><button data-say="오늘 배송 현황">오늘 배송은 몇 대인가요? '+icon('next')+'</button><button data-say="내일 미배차">내일 미배차 차량 보기 '+icon('next')+'</button></div>');
+        '<div class="dc-starters"><button data-say="'+(canPlan()?'오늘 배송은 몇 대인가요?':'오늘 배송 현황')+'">오늘 배송은 몇 대인가요? '+icon('next')+'</button><button data-say="내일 미배차">내일 미배차 차량 보기 '+icon('next')+'</button></div>');
       hello.classList.add('dc-intro');
     }
   }
@@ -132,7 +132,7 @@ export function mountDeliveryChat(root,{scope,read,release,submit,logo,close,den
       item.remove();append(esc(vin)+' 출고 예정',true);plans({vin});
     };
   }
-  async function plans(query={},more=null){
+  async function plans(query={},more=null,countOnly=false){
     if(!canPlan())return;
     const seq=version;
     const inScope=d=>/^\d{4}-\d{2}-\d{2}$/.test(d)&&d>=scope.allowedFrom&&d<=scope.allowedTo;
@@ -155,6 +155,12 @@ export function mountDeliveryChat(root,{scope,read,release,submit,logo,close,den
       const range=scope.allowedFrom+' ~ '+scope.allowedTo;
       const title=(query.day?query.day+' ':'')+'BYD 출고 예정';
       if(!total)return say(title+' 차량이 없습니다.'+(query.day?'':'\n조회 기간 '+range),search+askContact,queriedAt);
+      if(countOnly&&query.day&&!query.vin){
+        const [year,month,day]=query.day.split('-').map(Number);
+        return say(`${year}년 ${month}월 ${day}일 BYD 출고 예정 차량은 ${count(total)}대입니다.`,
+          '<div class="dc-note">딜러 도착일 기준이며 일정은 변경될 수 있습니다.</div>'+
+          `<button class="dc-action" data-say="${esc(query.day)} 출고 예정">차량 목록 보기</button>`,queriedAt);
+      }
       const heading=`<strong class="dc-heading">${esc(title)} · ${count(total)}대</strong>`;
       if(!list){
         append(heading+'<div class="dc-note">딜러 도착일 기준 · 날짜를 선택하면 차량 목록을 볼 수 있습니다.</div>'+
@@ -282,7 +288,11 @@ export function mountDeliveryChat(root,{scope,read,release,submit,logo,close,den
       return say('현재 '+brandNames[brand]+' 차량만 조회합니다. '+(brands.length>1?'상단에서 브랜드를 변경해 주세요.':'담당자에게 조회 권한을 확인해 주세요.'));
     }
     const compact=query.normalize('NFKC').replace(/\s/g,'');
-    if(canPlan()&&/출고|딜러도착/.test(compact)&&!['private','contact'].includes(intent.kind)&&
+    const countOnly=/몇(?:대|건)|대수|물량|수량/.test(compact);
+    // A BYD delivery quantity question asks for the plan, unless it names a dispatch or live status.
+    const deliveryCount=countOnly&&/배송/.test(compact)&&['date','badDate'].includes(intent.kind)&&
+      !/배차|배정|완료|대기|연기|취소|진행|실적|실제|배송중|미배송|배송된|배송한|배송했/.test(compact);
+    if(canPlan()&&(deliveryCount||/출고|딜러도착/.test(compact))&&!['private','contact'].includes(intent.kind)&&
        !/미출고|출고완료|출고됐|출고되었|실제출고|출고여부|실시간|위치/.test(compact)){
       const clean=query.replace(/언제|몇\s*시|딜러\s*도착|도착|어디|출발|소요\s*시간/g,' ');
       const vehicle=question(clean);
@@ -300,7 +310,8 @@ export function mountDeliveryChat(root,{scope,read,release,submit,logo,close,den
       }
       const day=question(dateText);
       if(day.kind==='badDate')return say('출고 예정일을 “12월 30일 출고 예정”처럼 입력해 주세요.');
-      return plans({day:day.kind==='date'?day.date:'',vin});
+      const plannedDay=day.kind==='date'?day.date:(deliveryCount?intent.date:'');
+      return plans({day:plannedDay,vin},null,countOnly);
     }
     switch(intent.kind){
       case 'private': return say('운임·정산과 기사 개인정보는 챗봇에서 안내하지 않습니다.',askContact);
