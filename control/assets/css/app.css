@@ -1743,3 +1743,15 @@ button.btn[data-approve][hidden]{display:none!important}
 #view:is(.forwarding-workspace,.lt-board) :is(button,.btn,input:not([type="checkbox"],[type="radio"]),select),
 #view .lt-board :is(button,select,input:not([type="checkbox"],[type="radio"])){min-height:32px}
 #view :is(.fw-tabs,.lt-tabs){display:flex;gap:8px;flex-wrap:wrap}
+
+.staff-rights .rights-intro .row{margin-top:10px;gap:6px;flex-wrap:wrap}
+.staff-rights [data-group]{margin:2px 0 8px}
+.staff-rights [data-search].input{max-width:225px}
+.staff-rights .rights-options small{font-weight:400;margin-top:2px;color:#526e82}
+.staff-rights .rights-options label:has(:disabled) small{color:#637080}
+.staff-rights [data-status]{padding-inline:6px}
+#view [data-range] input[type="date"].input{width:154px}
+#view [data-range] input[type="search"].input{max-width:240px}
+#view [data-range]{flex-wrap:wrap}
+#view [data-table] td{white-space:normal;max-width:350px;overflow-wrap:anywhere}
+#view [data-new][hidden]{display:none!important}

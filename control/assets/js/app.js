@@ -50,7 +50,7 @@ import renderBoard,{mountBoardTabs} from './ui/board-views.js';
 
 import renderLogin from './ui/login.js';
 import {workspaceRpc,supabaseMode,workspaceProfile,workspaceSession,canRemember,rememberThisBrowser,deviceLoginEnabled,enablePersonalBrowser,personalBrowserEnabled} from './core/supabase-session.js';
-import {canOpenPage,firstPage,cacheScope} from './core/workspace-access.js';
+import {canOpenPage,firstPage,cacheScope,delegatedView} from './core/workspace-access.js';
 import { initAccount, isAuthenticated, logout } from './core/auth.js';
 import { renderMobileHub, renderDriverMobile, renderAgentMobile, renderCustomerMobile } from './ui/mobile.js';
 
@@ -288,7 +288,8 @@ function route({ path, segments, params }) {
     history.replaceState(null,'','#/dashboard'+(params.size?'?'+params:''));
   }
   if(supabaseMode()&&!canOpenPage(workspaceProfile()?.role,path.startsWith('m/')?path:(segments[0]||'dashboard'))){location.hash='#/'+firstPage(workspaceProfile()?.role);return;}
-  const flow = dispatchWorkflow(segments[0],params,state.workdate || todayStr());
+  const via=supabaseMode()&&delegatedView(workspaceProfile()?.role,segments[0]||'dashboard',params);
+  const flow = via?null:dispatchWorkflow(segments[0],params,state.workdate || todayStr());
   if (flow && supabaseMode() && !canOpenPage(workspaceProfile()?.role,flow.page)) { location.hash='#/'+firstPage(workspaceProfile()?.role); return; }
   if (flow && location.hash !== flow.hash) history.replaceState(null,'',flow.hash);
   const storePage = flow?.page || (path.startsWith('m/') ? path : segments[0] || 'dashboard');
@@ -315,9 +316,9 @@ function route({ path, segments, params }) {
   document.querySelector('.nav-backdrop')?.remove();
   $('#sidebar')?.classList.remove('open');
   view.innerHTML = '';
-  if(storePage==='board')mountBoardTabs(view,params);
+  if(!via&&storePage==='board')mountBoardTabs(view,params);
 
-  if(!editor&&supabaseMode()&&workspaceProfile()?.role!=='forwarding'&&storePage!=='executive'&&!workspaceStoresReady(neededStores)){
+  if(!via&&!editor&&supabaseMode()&&workspaceProfile()?.role!=='forwarding'&&storePage!=='executive'&&!workspaceStoresReady(neededStores)){
     renderSidebar(flow?'formation':storePage);
     setPageMeta(PAGES[segments[0]]?.title||'업무 자료', '선택한 메뉴에 필요한 자료를 준비합니다.');
     view.innerHTML=loadingCard();
@@ -359,6 +360,13 @@ function route({ path, segments, params }) {
   updateWorkdateLabel();
   topbarFor(id);
   mountMailAttention();
+  if(via){
+    const hash=location.hash;
+    import('./ui/staff-menu-view.js').then(module=>{if(view.isConnected&&location.hash===hash)return module.default(view,id,params);})
+     .then(()=>{if(view.isConnected&&location.hash===hash)done();})
+     .catch(e=>{if(view.isConnected)view.textContent='추가 업무 조회 실패 · '+e.message;});
+    return;
+  }
   if (flow) mountDispatchNav(view,flow,applyWorkdate);
   try {
     view.dataset.regionDirty='false';

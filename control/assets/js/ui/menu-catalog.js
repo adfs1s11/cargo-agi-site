@@ -159,12 +159,12 @@ export const tabLinks = [
     "hash": "#/vehicle-safety?plans=1"
   }
 ];
-// Keep formation in the permission catalog while its navigation is paused.
+// Keep the original formation shortcut paused unless explicitly selected.
 const labels=new Map(catalog.flatMap(group=>group.tasks.flatMap(task=>task.items.map(item=>[item.id,item.label]))));
 export const menuLabel=id=>labels.get(id);
-export function allowedGroups(allowed) {
+export function allowedGroups(allowed,legacy=false,formation=false) {
  return catalog.map(group=>{
-   const tasks=group.tasks.map(task=>({...task,items:task.items.filter(item=>item.id!=='formation'&&allowed(item.id))})).filter(t=>t.items.length);
+   const tasks=group.tasks.map(task=>({...task,items:task.items.filter(item=>(item.id!=='formation'||formation)&&allowed(item.id))})).filter(t=>t.items.length);
    return {...group,tasks,items:tasks.flatMap(t=>t.items)};
  }).filter(g=>g.items.length);
 }

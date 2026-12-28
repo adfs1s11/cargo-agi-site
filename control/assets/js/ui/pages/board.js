@@ -115,7 +115,7 @@ import {openMvms} from '../mvms-report.js';
 import {duplicateSonaOrders} from '../../core/mvms-report.js';
 import {mountBoardYard} from '../board-yard.js';
 import {openProductYard} from '../product-yard.js';
-import {canOpenPage} from '../../core/workspace-access.js';
+import {canOpenPage,canEditBoard} from '../../core/workspace-access.js';
 // Keep search terms in this tab's memory, not in the URL or persistent storage.
 // History contains only a random pointer. Never restore selections or pending writes.
 let lastGoodReview=null;
@@ -128,7 +128,8 @@ function keepBoardReturn(entry){
 export default async function renderBoard(view, ctx = {}) {
   const namesReady=readOrderNames(workspaceProfile(),workspaceRpc);
   let state=workspace;
-  const readOnly=supabaseMode()&&workspaceProfile()?.role==='settlement';
+  const nativeWriter=!supabaseMode()||canEditBoard(workspaceProfile()?.role)&&['admin','dispatch'].includes(workspaceProfile()?.role);
+  const readOnly=!nativeWriter;
   const prefs = loadPrefs();
   const params = ctx.params || new URLSearchParams();
   const selectedDate=params.get('date');
@@ -146,7 +147,7 @@ export default async function renderBoard(view, ctx = {}) {
   boardReturn=null;
   let verifiedDay;
   const badPeriod=!relative&&((requestedFrom&&(!validDate(requestedFrom)||requestedFrom>base))||(selectedDate&&!validDate(selectedDate)));
-  const canEdit=!supabaseMode()||['admin','dispatch'].includes(workspaceProfile()?.role);
+  const canEdit=nativeWriter;
   const admin=!supabaseMode()||workspaceProfile()?.role==='admin';
   const safeSort=value=>Object.hasOwn(COLS,value)&&(value!=='yard'||canEdit)?value:'date';
   const watchRange=!!relative||rangeStart===base||(rangeStart<=addDays(today,31)&&base>=today);
@@ -164,17 +165,17 @@ export default async function renderBoard(view, ctx = {}) {
     }
   }
   async function defaultWindow(){
-    if(['admin','dispatch'].includes(workspaceProfile()?.role)){
+    if(nativeWriter){
       let status;
       try{status=await readSheetStatus();latestStatus=status;indexMarkers(status);failedStatus=false;paintWatch(status,false);}
       catch(e){failedStatus=true;paintWatch(latestStatus,true);throw e;}
       tomorrowMissing=['tomorrow','next-day'].includes(relative?.mode)&&status.days?.some(d=>d.day===base&&d.status==='no_tab');
       return statusWindow(status);
     }
-    return workspaceRpc('mm_board_default_window',{});
+    return ['dispatch','settlement'].includes(workspaceProfile()?.role)?workspaceRpc('mm_board_default_window',{}):null;
   }
   let scoped=supabaseMode();
-  const yardAccess=supabaseMode()&&['admin','dispatch'].includes(workspaceProfile()?.role);
+  const yardAccess=supabaseMode()&&nativeWriter;
   const canCheckMail=yardAccess&&canOpenPage(workspaceProfile()?.role,'mail-flags');
   let mailOnly=canCheckMail&&params.get('mail')==='1';
   async function rangeData(from,to,progress){
@@ -286,6 +287,7 @@ export default async function renderBoard(view, ctx = {}) {
 
   const lastImport = state.imports[0];
   view.innerHTML = `
+    ${supabaseMode()&&canEditBoard(workspaceProfile()?.role)&&workspaceProfile()?.role!=='admin'?'<div class="row"><a href="#/board?view=edit-orders&date='+base+'" class="btn btn-primary">배차 등록·수정</a><small>직접 등록 및 개별 수정</small></div>':''}
     <div id="board-quick"><button type="button" id="board-tools-toggle" class="btn btn-sm" aria-expanded="false">업무 도구 · 상세 필터</button><button class="btn btn-sm" id="board-review-list"></button><button type="button" class="btn btn-sm" id="board-list-jump">목록 ↓</button><span id="board-review-info" role="status"></span></div>
     <section class="dispatch-actions no-print" aria-label="배차 업무">
       <div class="dispatch-commands">
@@ -383,7 +385,7 @@ export default async function renderBoard(view, ctx = {}) {
           <button class="btn btn-xs btn-primary" id="bulk-assign">${icon('users')} 기사 일괄 배정</button>
           <button class="btn btn-xs btn-ghost" id="bulk-export">${icon('download')} 선택 엑셀</button>
           ${supabaseMode()&&workspaceProfile()?.role==='admin'?'<button class="btn btn-xs btn-primary" id="gm-prepare">광명 상차 묶음 지정</button><button class="btn btn-xs" id="gm-withdraw">미사용 묶음 회수</button>':''}
-          ${supabaseMode()&&['admin','dispatch'].includes(workspaceProfile()?.role)?'<button class="btn btn-xs btn-primary" id="bulk-partner">협력사에 전달</button>':''}
+          ${supabaseMode()&&nativeWriter?'<button class="btn btn-xs btn-primary" id="bulk-partner">협력사에 전달</button>':''}
           <button class="btn btn-xs btn-ghost" id="bulk-clear">선택 해제</button>
           <span class="tiny muted" id="bulk-note"></span>
         </div>
@@ -2260,6 +2262,6 @@ export default async function renderBoard(view, ctx = {}) {
   }
   if(readOnly){
     view.querySelectorAll('#btn-duplicates,#btn-unassign-all,#btn-google-import,#btn-upload,#btn-clean,#bulk-assign,[data-del-import]').forEach(el=>{el.disabled=true;el.hidden=true;});
-    const notice=document.createElement('p');notice.className='insight';notice.textContent='정산 담당 · 배차판은 조회·검색·엑셀 내려받기로 이용합니다. 금액과 마감 처리는 정산·마감 메뉴에서 진행하세요.';view.prepend(notice);
+    const notice=document.createElement('p');notice.className='insight';notice.textContent=canEditBoard(workspaceProfile()?.role)?'신규 등록 및 수정은 배차 등록·수정에서 이용하세요.':'배차판 조회 전용 · 조회, 검색 및 엑셀 내려받기가 가능합니다.';view.prepend(notice);
   }
 }
