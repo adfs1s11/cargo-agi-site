@@ -17,12 +17,21 @@ const option=([id,name])=>'<option value="'+id+'">'+esc(name)+'</option>';
 export const meetingOptions='<option value="-1">전 부서 · 6장</option><optgroup label="회의자료 부서">'+subjects.map(option).join('')+'</optgroup><optgroup label="기타 부서">'+extra.map(option).join('')+'</optgroup>';
 const metrics=[5,16,34,36,64],labels=['매출액','매출원가','매출총이익','판매관리비','영업이익'];
 const span=ms=>ms.length===1?ms[0]+'월':ms.at(-1)-ms[0]+1===ms.length?ms[0]+'~'+ms.at(-1)+'월':ms.length+'개월';
-function amount(v,delta=false){
- if(v==null)return '—';
- const n=Math.round(v/1000000)||0;
- return (delta&&n>0?'+':'')+n.toLocaleString('ko-KR');
+// Round a period only once. Halfway values, including losses, round away from zero.
+function nearest(x){
+ const n=Math.abs(x),floor=Math.floor(n);
+ return Math.sign(x)*(floor+Number(n-floor>=.5-Number.EPSILON*n*4))||0;
 }
-function rowsFor(book,y,mode,q,iljin,estimated,[key,name]){
+export function displayAmounts(data,method){
+ const values=Object.fromEntries(metrics.map(r=>[r,data[r]==null?null:nearest(data[r]/1e6)]));
+ if(method==='table'){
+  if(values[5]!=null&&values[16]!=null)values[34]=values[5]-values[16];
+  if(values[34]!=null&&values[36]!=null)values[64]=values[34]-values[36];
+ }
+ return values;
+}
+const amount=(n,delta=false)=>n==null?'—':(delta&&n>0?'+':'')+n.toLocaleString('ko-KR');
+function rowsFor(book,y,mode,q,iljin,estimated,[key,name],method){
  const id=key===40?iljin:key;
  const planId=key===40&&book[y]?.plan?.[[40,1,6]]!=null?40:id;
  const end=q?3*q:12,period=months.slice(q?end-3:0,end),cum=months.slice(0,end);
@@ -33,29 +42,35 @@ function rowsFor(book,y,mode,q,iljin,estimated,[key,name]){
  const annual=months.every(m=>populated(sheet(book,y,'plan',planId,[m])))?sheet(book,y,'plan',planId):{};
  const what=which=>mode==='forecast'?'예상':which.some(m=>estimated.includes(m))?'전망':'실적';
  const header=['구분',y+' 계획(A)\n'+span(ms),y+' '+what(part.included)+'(B)\n'+span(ms),(q?'분기':'연간')+' 증감\nB-A','계획누계(C)\n'+span(ys),what(year.included)+'누계(D)\n'+span(ys),'누계 증감\nD-C',(y-1)+' 실적(E)\n'+span(ys),'전년 대비\nD-E'];
+ const [A,B,C,D,E]=[a,b,c,d,e].map(data=>displayAmounts(data,method));
  const rows=metrics.map((r,i)=>{
   const diff=(x,z)=>x[r]==null||z[r]==null?null:x[r]-z[r];
-  const values=[a[r],b[r],diff(b,a),c[r],d[r],diff(d,c),e[r],diff(d,e)];
+  const values=[A[r],B[r],diff(B,A),C[r],D[r],diff(D,C),E[r],diff(D,E)];
   return [labels[i]+(r===64?'\n(이익률)':''),...values.map((v,j)=>{
    const rate=[a,b,null,c,d,null,e][j]?.[65];
-   return amount(v,[2,5,7].includes(j))+(r===64&&v!=null&&rate!=null?'\n('+(100*rate).toFixed(1)+'%)':'');
+   return amount(v,[2,5,7].includes(j))+(r===64&&v!=null&&rate!=null?'\n('+(nearest(1000*rate)/10).toFixed(1)+'%)':'');
   })];
  });
- const summary=(title,data)=>title+'   '+metrics.map((r,i)=>labels[i]+' '+amount(data[r])).join('    ');
+ const summary=(title,data)=>{
+  const shown=displayAmounts(data,method);
+  return title+'   '+metrics.map((r,i)=>labels[i]+' '+amount(shown[r])).join('    ');
+ };
  const line=summary('연간 계획',annual);
  const partial=q&&part.included.length>0&&part.included.length<period.length;
  const quarter=partial?summary(q+'분기 계획',period.every(m=>populated(sheet(book,y,'plan',planId,[m])))?part.full:{}):'';
  return {key,name,line,quarter,cells:[header,...rows]};
 }
-export function meetingDeck(book,y,mode,q,iljin=-1,est=[],unit=-1){
+export function meetingDeck(book,y,mode,q,iljin=-1,est=[],unit=-1,method='table'){
  const selected=[...subjects,...extra].find(([id])=>id===unit);
  const estimated=mode==='actual'?est.filter(m=>!q||m<=q*3):[];
- const sources=[y-1,y].filter(n=>n!==y||mode==='actual').map(n=>book[n]?.statement?n+' 손익표':book[n]?.journal?n+' 전표 기준(배부 전)':'').filter(Boolean);
+ const sources=[y-1,y].filter(n=>n!==y||mode==='actual').map(n=>book[n]?.statement?n+' '+(book[n].statementSource||'손익표'):book[n]?.journal?n+' 전표 기준(배부 전)':'').filter(Boolean);
  if(estimated.length)sources.push(estimated.join('·')+'월 추정(직전 2개월 평균)');
- const pages=(selected?[[selected]]:layout).map(group=>group.map(subject=>rowsFor(book,y,mode,q,iljin,estimated,subject)));
+ const table=method==='table';
+ sources.push(table?'이익·증감은 표시액 기준':'이익은 원금액 반올림 · 증감은 표시액 기준');
+ const pages=(selected?[[selected]]:layout).map(group=>group.map(subject=>rowsFor(book,y,mode,q,iljin,estimated,subject,method)));
  const basis=book[y]?.planLabel;
  const title='■ M&M통운㈜  '+y+'년 '+(q?q+'분기':'연간')+' '+(mode==='forecast'?'예상':'실적')+'회의 - 운송사업부'+(basis?'  ·  '+basis:'');
- return {title,note:sources.join(' · '),pages,scope:selected?.[1]||'전 부서'};
+ return {title,method,note:sources.join(' · '),pages,scope:selected?.[1]||'전 부서'};
 }
 function tableHtml(t){
  const tr=(row,i)=>'<tr>'+row.map((s,j)=>{
@@ -92,7 +107,7 @@ export function meetingPreview(host){
     '<button data-flow aria-pressed="'+continuous+'">연속 보기</button></div></div>'+
     '<div class="mt-layout"><nav class="mt-index pf-settings" aria-label="회의자료 페이지">'+deck.pages.map((tables,i)=>
      '<button data-page="'+i+'"><b>'+String(i+1).padStart(2,'0')+'</b><span>'+tables.map(t=>esc(t.name)).join('<br>')+'</span></button>').join('')+
-    '<p>표의 계획과 전년 실적은 집계된 월에 맞춥니다. 상단 연간 계획은 12개월 전체입니다. 미입력은 — 로 표시합니다.</p></nav>'+
+    '<p>표의 계획과 전년 실적은 집계된 월에 맞춥니다. 상단 연간 계획은 12개월 전체입니다. 미입력은 — 로 표시합니다.</p><p>'+ (deck.method==='table'?'표시한 매출액에서 원가와 판관비를 차례로 뺍니다.':'이익은 원 단위 손익을 백만원으로 반올림합니다. 표시액의 차감 결과와 다를 수 있습니다.')+' 증감은 표에 보이는 금액의 차이입니다. 이익률은 원금액으로 계산합니다.</p></nav>'+
     '<div class="mt-scroll"><div class="mt-paper">'+deck.pages.map((tables,i)=>
      '<article class="mt-sheet" aria-label="'+(i+1)+'장"><div class="mt-title"><b>'+esc(deck.title)+'</b><div>'+esc(deck.note)+'</div></div><div class="mt-frame">'+tables.map(tableHtml).join('')+'</div></article>').join('')+'</div></div></div>';
   const flow=get('[data-flow]');

@@ -5,7 +5,7 @@ import {units,labels} from './profit-form.js';
 import {groups,months,sum,sheet} from './profit-model.js';
 import {ids,leaves,heads,annual,period,fromBook} from './division-model.js';
 
-import {journalLabel,statementLabel,selectedYear,unpack,journalLine} from './actual-journal.js';
+import {journalLabel,actualOptions,selectedYear,journalLine} from './actual-journal.js';
 import {attachJournal} from './actual-upload.js';
 
 const order=[37,8,...ids.filter(i=>i!==37&&i!==8)];
@@ -25,7 +25,7 @@ const card=(name,value)=>'<div><span>'+name+'</span><strong>'+value+'</strong></
 const moneyRow=([label,...values],accent)=>bodyRow([esc(label),...values.map(fmt)],accent);
 const planRow=(name,[sales,gp,pay,cost])=>[name,sales,gp,progress(gp,sales),pay,cost,diff(gp,cost),progress(diff(gp,cost),sales)];
 const pnlRow=(name,[rev,freight,cost,labor,admin,sales,buy])=>[name,rev,freight,cost,diff(rev,cost),labor,admin,diff(diff(rev,cost),admin),sales,buy];
-const metrics=[5,10,16,22,34,36,37,59,64,68];
+const metrics=[5,10,16,22,34,36,37,59,64,66,67,68];
 const metricName=r=>labels[r].replace(/^[ⅠⅡⅢⅣⅤⅥ.\s]+/,'').replaceAll(' ','');
 const compareHeader=['구분','집계표','전표(배부 전)','차이(집계표−전표)'];
 function comparison(data,id,ms){
@@ -44,7 +44,7 @@ function download(tabs,year,reported){
   }
   X.utils.book_append_sheet(wb,s,name);
  }
- X.writeFile(wb,year?year+(reported?'년_부서실적_손익표_전표대조.xlsx':'년_부서실적_전표기준_배부전.xlsx'):'부서실적2026_사업계획2027.xlsx',{compression:true});
+ X.writeFile(wb,year?year+(reported?'년_부서실적_'+reported+'_전표대조.xlsx':'년_부서실적_전표기준_배부전.xlsx'):'부서실적2026_사업계획2027.xlsx',{compression:true});
 }
 export default function render(view,{params}={}){
  let year=selectedYear(params);
@@ -60,6 +60,7 @@ export default function render(view,{params}={}){
  let unit=37,quarter=0,tab=0,metric=64;
  view.innerHTML=`<section id="division-results">
  <div class="dv-bar"><h2>부서별 실적·계획</h2><select data-year aria-label="실적 연도">${Array.from({length:31},(_,i)=>'<option>'+(2020+i)+'</option>').join('')}</select>
+ <select data-actual-source aria-label="실적 기준" hidden></select>
  <button data-upload class="dv-primary" ${owner?'':'hidden'}>실적 전표 업로드</button><input data-journal-file type="file" accept=".xls,.xlsx" multiple hidden>
  <button data-reload hidden>실적 새로고침</button><a data-monthly href="#/profit">월별 손익표 열기</a> <a href="#/profit?tab=brand">브랜드 시뮬레이션</a>
  <a data-template href="templates/division-input.xlsx" download="실적26_업로드서식.xlsx">2026 서식</a>
@@ -277,7 +278,7 @@ export default function render(view,{params}={}){
   if(get('[data-dirty]')?.textContent){msg('증감률을 먼저 적용하세요.');return;}
   const ms=actualMonths();
   if(data.journal){
-   const label=data.statement?statementLabel:journalLabel;
+   const label=data.sourceLabel;
    const compareRows=(i,p,period)=>{
     const result=comparison(data,i,p);
     return metrics.map(r=>[units[i],period,...result(metricName(r),r)]);
@@ -285,9 +286,9 @@ export default function render(view,{params}={}){
    download([
     ['월별실적'+year,[[label,...pnlTitle],...order.flatMap(i=>ms.map(m=>[units[i],...pnlRow(m+'월',line(i,[m]))]))]],
     ['부서별누계',[[label,...pnlTitle.slice(1)],...order.map(i=>pnlRow(units[i],line(i,ms)))]],
-    ...(data.statement?[['손익표_전표대조',[['부서','기간',...compareHeader],...order.flatMap(i=>[...compareRows(i,ms,'연간'),...ms.flatMap(m=>compareRows(i,[m],m+'월'))])]]]:[]),
+    ...(data.statement?[['손익표_전표대조',[['부서','기간',compareHeader[0],label,...compareHeader.slice(2)],...order.flatMap(i=>[...compareRows(i,ms,'연간'),...ms.flatMap(m=>compareRows(i,[m],m+'월'))])]]]:[]),
     ['전사검증',[['승인월','분개 수','차변','대변','매출 건수','운송비 건수','열 보정','운송 손익 분개'],...ms.map(m=>[m+'월',...data.audit[m]])]]
-   ],year,data.statement);return;
+   ],year,data.statement?label:null);return;
   }
   download([
    ['월별실적26',[heads,...leaves.flatMap(i=>months.filter(m=>data.actual[[i,m]]?.some(v=>v!=null)).map(m=>[units[i],m,...line(i,[m])]))]],
@@ -300,7 +301,10 @@ export default function render(view,{params}={}){
   ready(){stopRead();worker?.terminate();worker=null;pending=null;get('[data-preview]').replaceChildren();},
   complete(y,count){select(y);msg(count+'개월 서버 등록 및 재조회 일치');}
  });
+ const actualSelect=get('[data-actual-source]');
+ const preferences={[year]:params?.get('basis')};
  async function select(next){
+  actualSelect.hidden=true;actualSelect.onchange=null;
   stopRead();worker?.terminate();worker=null;pending=null;
   const current=revision;
   year=next;tab=0;quarter=0;get('[data-quarter]').value='0';
@@ -315,8 +319,19 @@ export default function render(view,{params}={}){
   try{
    const result=await workspaceRpc('mm_journal_actuals',{p_years:[year]});
    if(!ok()||revision!==current)return;
-   data=unpack(result.data,year,result.statements?.[year]);parties=data?.parties||[];
-   if(data?.statement)get('[data-basis]').textContent=year+'년 '+statementLabel+' · 공급가(원) · 기존 전표는 배부 전 대조 자료로 보존';
+   const options=actualOptions(result,year);
+   options.select(actualSelect,preferences[year]);
+   function applySource(){
+    if(!ok()||year!==next)return;
+    data=options.read(actualSelect.value);parties=data?.parties||[];
+    if(!data?.statement&&tab===5)tab=0;
+    if(!data)return;
+    preferences[year]=data.basis;
+    get('[data-monthly]').href='#/profit?year='+year+'&basis='+data.basis;
+    get('[data-basis]').textContent=year+'년 '+data.sourceLabel+' · 승인년월 기준 · 단위 원'+(data.statement?' · 손익표·전표 차이 탭에서 영업외수익과 비용까지 비교할 수 있습니다.':' · 지사 공통분은 해당 지사 합계에 포함');
+   }
+   applySource();
+   actualSelect.onchange=()=>{applySource();draw();};
    reading(data?'대조 전표 · 전사 '+fmt(data.unique)+'건 · 운송 손익 '+fmt(sum(Object.values(data.audit).map(a=>a[6])))+'건 · 전사 월별 차대 일치':year+'년 등록된 전표가 없습니다.');
    draw();
   }catch(e){if(ok()&&revision===current)reading('실적 조회 실패 · '+e.message);}

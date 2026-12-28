@@ -200,3 +200,31 @@ export function unpack(data,y,statement){
  return unique?{ledger:reported||ledger,journalLedger:ledger,statement:!!reported,audit,extra,parties,actual,warnings,unique,dup:0,journal:true}:null;
 }
 export const journalLine=(data,id,ms)=>Array.from({length:7},(_,j)=>sum(ms.map(m=>data.actual[[id,m]]?.[j])));
+
+// The server returns the newest statement as the default. A choice only affects the current report.
+export function actualOptions(result,year){
+ const current=result.statements?.[year],prior=result.previousStatements?.[year];
+ const options={};
+ if(current){
+  if(prior){
+   options.finance=['재무팀 손익표',current];
+   options.previous=['기존 손익표',prior];
+  }else options.statement=[statementLabel,current];
+ }
+ options.journal=['전표 (배부 전)',null];
+ const keys=Object.keys(options);
+ const get=preferred=>keys.includes(preferred)?preferred:keys[0];
+ return {
+  select(el,preferred){
+   el.replaceChildren(...keys.map(k=>new Option(options[k][0]+(k===keys[0]?' · 기본':''),k)));
+   el.value=get(preferred);
+   el.hidden=keys.length<2;
+  },
+  read(preferred){
+   const basis=get(preferred),[label,items]=options[basis];
+   const parsed=unpack(result.data,year,items);
+   return parsed&&{...parsed,basis,sourceLabel:items?label:journalLabel};
+  },
+  multiple:keys.length>1
+ };
+}

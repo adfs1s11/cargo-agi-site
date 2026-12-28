@@ -1,4 +1,4 @@
-import {journalLabel,statementLabel,selectedYear,unpack} from './actual-journal.js';
+import {actualOptions,selectedYear} from './actual-journal.js';
 import {annualPanel,renderComparison} from './annual-panel.js';
 import {monthlyView,quarters} from './annual-plan.js';
 import {expenseView} from './profit-expense.js';
@@ -31,8 +31,10 @@ export default function profit(view,{tab,params}={}){
  <header class="pf-tools pf-settings">
  <select aria-label="연도" id="year">${Array.from({length:31},(_,i)=>'<option>'+(2020+i)+'</option>').join('')}</select>
  <select aria-label="부문" id="unit">${options(units)}</select>
+ <label hidden>백만원 기준 <select id="mt-method" aria-label="회의자료 계산 기준"><option value="table">표시액으로 이익 계산</option><option value="source">원 단위 이익 반올림</option></select></label>
  <select id="mt-unit" aria-label="회의자료 부서" hidden>${meetingOptions}</select>
  <label hidden>사업계획 <select aria-label="사업계획 선택" id="pf-plan-choice"></select></label>
+ <label hidden><span id="pf-actual-year"></span> <select aria-label="손익 실적 기준" id="pf-actual-choice"></select></label>
  <select aria-label="자료" id="mode">${Object.entries(modes).map(([k,v])=>'<option value="'+k+'">'+v+'</option>').join('')}</select>
  <select aria-label="기간" id="quarter">${options(['연간','1분기','2분기','3분기','4분기'])}</select>
  <label><input type="checkbox" id="pf-short"> 주요 항목만</label><label><input type="checkbox" id="pf-zero"> 0원·공란 숨기기</label>
@@ -63,17 +65,34 @@ export default function profit(view,{tab,params}={}){
  }
  let ledger=null,ticket=0;
  let journals={},requested=0,serial=0,loading=false,failed=false,local=false;
+ const actualChoice=get('#pf-actual-choice'),preferences={[y]:params?.get('basis')};
+ let sources={},basisYear;
+ function chooseBasis(){
+  const next=[y,y-1].find(n=>sources[n]?.multiple&&!(n===y&&local));
+  actualChoice.parentElement.hidden=!next;
+  if(next===basisYear)return;
+  basisYear=next;
+  if(!next)return;
+  get('#pf-actual-year').textContent=next+'년 '+(next===y?'실적':'전년 실적');
+  sources[next].select(actualChoice,preferences[next]);
+ }
+ actualChoice.onchange=()=>{
+  if(!allowed()||!sources[basisYear])return;
+  const parsed=sources[basisYear].read(actualChoice.value);
+  preferences[basisYear]=parsed.basis;journals[basisYear]=parsed;
+ };
  const uploaded=()=>!local&&journals[y];
  const cloudActual=()=>mode==='actual'&&(y===2026?!!ledger:!local&&(loading||failed||!!uploaded()));
- const actualSource=()=>y===2026?sourceInfo:uploaded()?(uploaded().statement?statementLabel:journalLabel):local?'브라우저 원장':loading?'서버 실적 조회 중…':failed?'서버 실적 조회 실패':'미등록 · 브라우저 원장';
+ const actualSource=()=>y===2026?sourceInfo:uploaded()?uploaded().sourceLabel:local?'브라우저 원장':loading?'서버 실적 조회 중…':failed?'서버 실적 조회 실패':'미등록 · 브라우저 원장';
  async function readJournals(){
   const current=++serial,years=[y,y-1].filter(v=>v>=2020&&v!==2026);
-  requested=y;loading=true;failed=false;local=false;journals={};
+  requested=y;loading=true;failed=false;local=false;journals={};sources={};basisYear=null;actualChoice.parentElement.hidden=true;
   try{
    const result=await workspaceRpc('mm_journal_actuals',{p_years:years,p_detail:false});
    if(current!==serial||!allowed()||!root.isConnected)return;
    for(const year of years){
-    const parsed=unpack(result.data,year,result.statements?.[year]);
+    sources[year]=actualOptions(result,year);
+    const parsed=sources[year].read(preferences[year]);
     if(parsed)journals[year]=parsed;
    }
   }catch(e){if(current===serial){failed=true;msg('전표 실적 조회 실패 · '+e.message);}}
@@ -81,11 +100,11 @@ export default function profit(view,{tab,params}={}){
  }
  get('#journal-open').hidden=!canOpenPage(user.role,'division-results');
  get('#journal-open').textContent=user.financeOwner?'부서 실적·전표 업로드':'부서별 실적';
- get('#journal-open').onclick=()=>{location.hash='#/division-results?year='+y;};
+ get('#journal-open').onclick=()=>{location.hash='#/division-results?year='+y+(uploaded()?'&basis='+uploaded().basis:'');};
  let sourceInfo='';
  const info=txt=>{sourceInfo=txt;get('#ledger-info').textContent=txt;};
  const period=()=>q?months.slice(q*3-3,q*3):months;
- const title=()=>`M&M통운㈜ ${y}년 월별 손익실적표(${units[u]}) · ${mode==='plan'?annual.label():modes[mode]}`+(uploaded()&&mode==='actual'?(uploaded().statement?' · 집계표 기준':' · 전표 기준 · 배부 전'):'');
+ const title=()=>`M&M통운㈜ ${y}년 월별 손익실적표(${units[u]}) · ${mode==='plan'?annual.label():modes[mode]}`+(uploaded()&&mode==='actual'?' · '+uploaded().sourceLabel:'');
  const sim=brandView(get('#pf-brand'),{rpc:workspaceRpc,allowed,actual:ms=>sheet(book,2026,'actual',37,ms),cloud:()=>!!ledger});
  const budget=expenseView(get('#pf-expense'),{allowed,rpc:workspaceRpc,owner:user.financeOwner===true,ledger:id=>!ledger&&sourceInfo.includes('조회 중')?null:months.map(m=>sheet(book,2026,'actual',id,[m])),origin:()=>ledger?'2026 구글시트':'2026 브라우저 원장',brand:sim.bridge});
  let comparison=tab==='compare',meeting=false,generation=0,deck=null;
@@ -104,7 +123,7 @@ export default function profit(view,{tab,params}={}){
   const source={...book};
   for(const year of [y,y-1]){
    if(year<2020||year===2026||year===y&&local)continue;
-   if(journals[year]||failed||loading)source[year]={...book[year],actual:journals[year]?.ledger||{},journal:!!journals[year]&&!journals[year].statement,statement:!!journals[year]?.statement};
+   if(journals[year]||failed||loading)source[year]={...book[year],actual:journals[year]?.ledger||{},journal:!!journals[year]&&!journals[year].statement,statement:!!journals[year]?.statement,statementSource:journals[year]?.sourceLabel};
   }
   const v=monthlyView(source,y,get('#pf-estimate').checked&&mode==='actual');
   const plan=annual.data(+get('#iljin').value);
@@ -166,10 +185,12 @@ export default function profit(view,{tab,params}={}){
  }
  function draw(){
   if(requested!==y)readJournals();
+  chooseBasis();
   get('#google-read').textContent=y===2026?'구글시트 새로고침':'실적 새로고침';
   get('#year').disabled=annual.busy();get('#iljin').disabled=annual.busy();
   get('#pf-annual').hidden=!comparison&&mode!=='plan'&&!annual.blocked();
   get('#pf-meeting').hidden=!meeting;
+  get('#mt-method').parentElement.hidden=!meeting;
   get('#mt-unit').hidden=!meeting;get('#unit').hidden=meeting;
   get('#mode').querySelector('[value=plan]').hidden=meeting;
   get('#journal-open').hidden=meeting||!canOpenPage(user.role,'division-results');
@@ -189,7 +210,7 @@ export default function profit(view,{tab,params}={}){
    const status=failed?'전표 실적 조회 실패 · 실적 새로고침 후 다시 확인하세요.':annual.blocked()?annual.label():'손익 자료를 불러오고 있습니다…';
    if(!get('#slides').disabled){
     const v=reportView();
-    deck=meetingDeck(v.book,y,mode,q,+get('#iljin').value,v.projected,+get('#mt-unit').value);
+    deck=meetingDeck(v.book,y,mode,q,+get('#iljin').value,v.projected,+get('#mt-unit').value,get('#mt-method').value);
    }
    get('#slides').textContent='PPTX 다운로드'+(deck?' · '+deck.pages.length+'장':'');
    get('#slides').title='미리보기와 같은 부서 및 기간을 저장합니다.';
@@ -298,10 +319,11 @@ export default function profit(view,{tab,params}={}){
    const v=reportView(),est=v.projected.filter(m=>ext==='xlsx'||!q||m<=q*3);
    const basis=est.length?' · '+est.join('·')+'월 추정(직전 2개월 평균)':'';
    if(ext==='pptx'&&!meeting&&!confirm('전 부문 '+(q?q+'분기':'연간')+' '+annual.label()+' 대비 '+modes[out]+basis+' 비교표를 생성합니다. 미입력은 — 로 표시합니다. 보세운송-일진 실적은 '+get('#iljin').selectedOptions[0].textContent+' 기준입니다. 계속할까요?'))return;
-   const bytes=await report(ext,v.book,y,out,u,q,title()+basis,+get('#iljin').value,est,meeting?deck:null);
+   const output=ext==='pptx'?(meeting?deck:meetingDeck(v.book,y,out,q,+get('#iljin').value,est,-1,get('#mt-method').value)):null;
+   const bytes=await report(ext,v.book,y,out,u,q,title()+basis,+get('#iljin').value,est,output);
    if(!allowed()||masked()||ticket!==generation||!root.isConnected)return;
    const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([bytes]));
-   a.download=(meeting?deck.scope+' ':'')+(ext==='xlsx'?title():y+'년 '+(q?q+'분기':'연간')+' '+annual.label()+' 대비 '+modes[out]+'회의')+basis+'.'+ext;
+   a.download=(meeting?deck.scope+' ':'')+(ext==='xlsx'?title():y+'년 '+(q?q+'분기':'연간')+' '+annual.label()+' 대비 '+modes[out]+'회의'+(output.method==='table'?' · 표시액 계산':' · 원금액 반올림')+(basisYear?' · '+basisYear+' '+journals[basisYear].sourceLabel:''))+basis+'.'+ext;
    a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
   }catch(e){msg(e.message);}
  };
