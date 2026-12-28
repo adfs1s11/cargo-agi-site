@@ -274,19 +274,31 @@ export function mountDeliveryChat(root,{scope,read,release,submit,logo,close,den
     const text=value.trim();
     if(!alive||!brand||busy||!text)return;
     append(esc(text),true);
-    const intent=question(text);
+    // Both names refer to the same planned date for this BYD link.
+    const query=canPlan()?text.normalize('NFKC').replace(/(?:배송|출고)\s*예\s*정/g,'출고 예정'):text;
+    const intent=question(query);
     if((brand==='BYD'&&/(?:\bzeekr\b|지커)/i.test(text))||
        (brand==='ZEEKR'&&/(?:\bbyd\b|비야디|비와이디)/i.test(text))){
       return say('현재 '+brandNames[brand]+' 차량만 조회합니다. '+(brands.length>1?'상단에서 브랜드를 변경해 주세요.':'담당자에게 조회 권한을 확인해 주세요.'));
     }
-    const compact=text.normalize('NFKC').replace(/\s/g,'');
+    const compact=query.normalize('NFKC').replace(/\s/g,'');
     if(canPlan()&&/출고|딜러도착/.test(compact)&&!['private','contact'].includes(intent.kind)&&
        !/미출고|출고완료|출고됐|출고되었|실제출고|출고여부|실시간|위치/.test(compact)){
-      const clean=text.normalize('NFKC').replace(/언제|몇\s*시|딜러\s*도착|도착|어디|출발|소요\s*시간/g,' ');
+      const clean=query.replace(/언제|몇\s*시|딜러\s*도착|도착|어디|출발|소요\s*시간/g,' ');
       const vehicle=question(clean);
       if(vehicle.kind==='vinHelp'||vehicle.kind!=='vin'&&/(?:^|\D)\d{5}(?!\d)/.test(clean))return planVin();
       const vin=vehicle.kind==='vin'?vehicle.q:'';
-      const day=question(clean.replace(/[A-Za-z0-9]{6,}/g,' ').replace(/차대(?:번호)?|VIN|현황|배송|배정|운송|대기|배차/gi,' '));
+      let dateText=clean.replace(/[A-Za-z0-9]{6,}/g,' ').replace(/차대(?:번호)?|VIN|현황|배송|배정|운송|대기|배차/gi,' ');
+      // In a Dec–Jan scope, resolve an omitted year only when exactly one date is allowed.
+      const first=Number(scope.allowedFrom.slice(0,4)),last=Number(scope.allowedTo.slice(0,4));
+      if(last===first+1&&!/20\d{2}\s*[-./년]/.test(dateText)){
+        dateText=dateText.replace(/(?<!\d)(\d{1,2})\s*[-./월]\s*(\d{1,2})일?(?!\d)/,(raw,m,d)=>{
+          const candidates=[first,last].map(y=>y+'-'+m.padStart(2,'0')+'-'+d.padStart(2,'0'))
+            .filter(s=>s>=scope.allowedFrom&&s<=scope.allowedTo);
+          return candidates.length===1?candidates[0]:raw;
+        });
+      }
+      const day=question(dateText);
       if(day.kind==='badDate')return say('출고 예정일을 “12월 30일 출고 예정”처럼 입력해 주세요.');
       return plans({day:day.kind==='date'?day.date:'',vin});
     }
