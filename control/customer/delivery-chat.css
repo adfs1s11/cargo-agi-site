@@ -68,7 +68,9 @@ html:has(#delivery-dialog[open]){overflow:hidden}
 .mm-chat .dc-release:not([hidden]){display:flex;width:100%;align-items:center;gap:7px;margin-bottom:8px;min-height:44px;color:var(--accent);background:var(--soft);border-color:transparent;font-size:14px;font-weight:650}
 .mm-chat .dc-release small{margin-left:auto;font-weight:500;font-size:13px}
 .mm-chat .dc-days button{display:flex;align-items:center;gap:7px;width:100%;font-size:14px;font-variant-numeric:tabular-nums}
-.mm-chat .dc-days b{margin-left:auto;color:var(--accent)}
+.mm-chat .dc-days b{margin-left:auto;color:var(--accent);white-space:nowrap}
+.mm-chat .dc-days span{text-align:left;overflow-wrap:anywhere}
+.mm-chat .dc-intro>.dc-note{margin-top:8px}
 .mm-chat .dc-plan .dc-id{padding-right:0}
 .mm-chat .dc-plan .dc-row{font-size:14px}
 .mm-chat .dc-plan time{white-space:nowrap;color:var(--accent);font-weight:600}

@@ -1,3 +1,5 @@
+import {isPlanQuestion} from './byd-language.js';
+import {planChat} from './byd-answers.js';
 import {brandNames,question,readDeliveries,statusText,vinText} from './delivery-query.js';
 
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -20,16 +22,6 @@ const notes={
 };
 const askContact='<button class="dc-action" data-contact>담당자 문의</button>';
 const examples='“오늘 배송 현황”, “내일 미배차”처럼 묻거나 차대번호 뒤 6자리를 입력해 주세요.';
-// The count endpoint aggregates all models and destinations for one day.
-// Never silently discard another condition and present the full total as a filtered count.
-function simplePlanCount(text){
-  const dates=/(?:(?:20\d{2})[-./년])?\d{1,2}[-./월]\d{1,2}일?자?|어제|전일|오늘|금일|내일|익일|모레/g;
-  if((text.match(dates)||[]).length>1)return false;
-  const rest=text.replace(dates,'').replace(/[?!.~,]/g,'')
-    .replace(/BYD|비야디|비와이디|출고|배송|예정일|예정|딜러도착|차량수|차량|자동차|몇대|몇건|건수|대수|물량|수량|합계|총계|전체|모두|총|현황|기준|확인|조회/gi,'')
-    .replace(/알려주세요|알려줘요?|부탁드립니다|부탁해요?|어떻게되나요|어떻게돼요|가능할까요|가능한가요|궁금합니다|궁금해요|인가요|입니까|일까요|인지|이죠|이야|예요|이에요|있나요|있어|되나요|돼요|될까요|나가나요|나가요|들어오나요|오나요|와요|도착할|도착예정|배달올|오게될/g,'');
-  return /^[은는이가를을의에로인할될야요좀차량수일자]*$/.test(rest);
-}
 const errorText={
   range:'조회 가능한 운송일을 벗어났습니다.',
   invalidPage:'목록이 바뀌었거나 조회 결과를 확인할 수 없습니다. 처음부터 다시 조회해 주세요.',
@@ -81,6 +73,8 @@ export function mountDeliveryChat(root,{scope,read,release,submit,logo,close,den
     return item;
   }
   const say=(msg,extra='',at)=>append('<p>'+esc(msg)+'</p>'+extra,false,at);
+  const planner=planChat({scope,release,append,say,esc,count,icon,lock,active:()=>alive&&canPlan(),recover,planVin});
+  const plans=filters=>planner.run({filters,view:'list'});
   function recover(e){
     if(['scope','expired'].includes(e.message))return deny();
     say((errorText[e.message]||'조회 서버의 응답을 확인하지 못했습니다. 잠시 후 다시 시도해 주세요.')+
@@ -88,13 +82,14 @@ export function mountDeliveryChat(root,{scope,read,release,submit,logo,close,den
   }
   function clear(next){
     if(!alive||busy)return;
-    version++;
+    version++;planner.reset();
     brand=brands.includes(next)?next:'';
     input.value=''; log.replaceChildren();
     root.dataset.brand=brand;
     $('.dc-release').hidden=!canPlan();
     if(selector)selector.value=brand;
     $('.dc-title strong').textContent=(brand?brandNames[brand]+' ':'')+'배송 안내';
+    $('.dc-title small').textContent=canPlan()?'AI 질문 분석 · 차량 조회':'차량 배송 조회';
     lock();
     onBrand?.(brand);
     if(!brand){
@@ -103,6 +98,14 @@ export function mountDeliveryChat(root,{scope,read,release,submit,logo,close,den
     }else{
       const hello=say('안녕하세요. '+brandNames[brand]+' 배송 안내입니다.\n운송일이나 차대번호로 조회해 보세요.',
         '<div class="dc-starters"><button data-say="'+(canPlan()?'오늘 배송은 몇 대인가요?':'오늘 배송 현황')+'">오늘 배송은 몇 대인가요? '+icon('next')+'</button><button data-say="내일 미배차">내일 미배차 차량 보기 '+icon('next')+'</button></div>');
+      if(canPlan()){
+        const hint=document.createElement('div');hint.className='dc-note';
+        hint.textContent='“내일 부산 아토3 몇 대?”라고 묻고 “그중 배차된 차량은?”처럼 이어서 질문해 보세요.';
+        hello.querySelector('.dc-starters').before(hint);
+        const b=document.createElement('button');
+        b.dataset.say='이번 주 차종별 출고 예정';b.innerHTML='이번 주 차종별 출고 예정 '+icon('next');
+        hello.querySelector('.dc-starters').append(b);
+      }
       hello.classList.add('dc-intro');
     }
   }
@@ -141,57 +144,6 @@ export function mountDeliveryChat(root,{scope,read,release,submit,logo,close,den
       const vin=vinText(field.value);
       item.remove();append(esc(vin)+' 출고 예정',true);plans({vin});
     };
-  }
-  async function plans(query={},more=null,countOnly=false){
-    if(!canPlan())return;
-    const seq=version;
-    const inScope=d=>/^\d{4}-\d{2}-\d{2}$/.test(d)&&d>=scope.allowedFrom&&d<=scope.allowedTo;
-    const search='<button class="dc-action" data-plan-vin>차대번호로 출고 예정일 찾기</button>';
-    lock(true,'BYD 출고 예정 정보를 조회하고 있습니다…');
-    try{
-      if(query.day&&!inScope(query.day))throw Error('releaseRange');
-      const data=await release(query);
-      if(!alive||version!==seq)return;
-      const {days,rows,total,queriedAt,revision,nextOffset}=data;
-      if(data.brand!=='BYD'||days.some(d=>!inScope(d.date))||
-         rows.some(r=>!inScope(r.date)||!(/^[A-Z0-9]{17}$/.test(r.vin))||
-            query.day&&query.day!==r.date||query.vin&&!r.vin.endsWith(query.vin)))throw Error('scope');
-      const end=(query.offset||0)+rows.length,list=query.day||query.vin;
-      if(!revision||query.revision&&query.revision!==revision||!Number.isFinite(Date.parse(queriedAt))||
-         days.some(d=>!Number.isSafeInteger(d.units)||d.units<1)||
-         !Number.isSafeInteger(total)||total<0||days.reduce((n,d)=>n+d.units,0)!==total||
-         (list&&(end>total||total&&!rows.length||nextOffset!==(end<total?end:null))))throw Error('invalidPage');
-      more?.remove();
-      const range=scope.allowedFrom+' ~ '+scope.allowedTo;
-      const title=(query.day?query.day+' ':'')+'BYD 출고 예정';
-      if(!total)return say(title+' 차량이 없습니다.'+(query.day?'':'\n조회 기간 '+range),search+askContact,queriedAt);
-      if(countOnly&&query.day&&!query.vin){
-        const [year,month,day]=query.day.split('-').map(Number);
-        return say(`${year}년 ${month}월 ${day}일 BYD 출고 예정 차량은 ${count(total)}대입니다.`,
-          '<div class="dc-note">딜러 도착일 기준이며 일정은 변경될 수 있습니다.</div>'+
-          `<button class="dc-action" data-say="${esc(query.day)} 출고 예정">차량 목록 보기</button>`,queriedAt);
-      }
-      const heading=`<strong class="dc-heading">${esc(title)} · ${count(total)}대</strong>`;
-      if(!list){
-        append(heading+'<div class="dc-note">딜러 도착일 기준 · 날짜를 선택하면 차량 목록을 볼 수 있습니다.</div>'+
-          '<div class="dc-stack dc-days">'+days.map(d=>`<button data-say="${esc(d.date)} 출고 예정">${esc(d.date)}<b>${count(d.units)}대</b>${icon('next')}</button>`).join('')+
-          '</div>'+search+'<div class="dc-id">조회 기간 '+esc(range)+'</div>',false,queriedAt);
-        return;
-      }
-      const item=append(heading+'<div class="dc-note">출고 예정일은 딜러 도착일 기준이며 변경될 수 있습니다.</div>'+
-        '<div class="dc-stack">'+rows.map(r=>`<div class="dc-detail dc-plan">
-          <div class="dc-row"><strong>${esc(r.model)}</strong><time>${esc(r.date)}</time></div>
-          <div class="dc-route">도착지　${esc(r.destination)}</div><div class="dc-id">차대번호　${esc(r.vin)}</div></div>`).join('')+'</div>'+
-        (nextOffset!==null?`<button class="dc-action dc-more">더 보기 (${count(end)}/${count(total)})</button>`:'')+
-        search+askContact,false,queriedAt);
-      const next=item.querySelector('.dc-more');
-      if(next)next.onclick=()=>{if(!busy)plans({...query,offset:nextOffset,revision},next);};
-    }catch(e){
-      if(!alive||version!==seq)return;
-      if(e.message==='releaseRange')return say('출고 예정일은 '+scope.allowedFrom+' ~ '+scope.allowedTo+' 범위에서 조회해 주세요.');
-      if(e.message==='invalidPage')more?.remove();
-      recover(e);
-    }finally{if(alive&&seq===version)lock();}
   }
   async function find(intent,cursor=null,picked=null,moreButton=null){
     const seq=version;
@@ -292,42 +244,14 @@ export function mountDeliveryChat(root,{scope,read,release,submit,logo,close,den
     append(esc(text),true);
     // Both names refer to the same planned date for this BYD link.
     const query=canPlan()?text.normalize('NFKC').replace(/(?:배송|출고)\s*예\s*정/g,'출고 예정'):text;
-    const intent=question(query);
+    const quantity=canPlan()&&/대수|물량|수량|건수|얼마나/.test(query);
+    const intent=question(quantity?query.replace(/얼마나/g,'몇 대').replace(/얼마인가요/g,'몇 대인가요'):query);
     if((brand==='BYD'&&/(?:\bzeekr\b|지커)/i.test(text))||
        (brand==='ZEEKR'&&/(?:\bbyd\b|비야디|비와이디)/i.test(text))){
       return say('현재 '+brandNames[brand]+' 차량만 조회합니다. '+(brands.length>1?'상단에서 브랜드를 변경해 주세요.':'담당자에게 조회 권한을 확인해 주세요.'));
     }
-    const compact=query.normalize('NFKC').replace(/\s/g,'');
-    const countOnly=/몇(?:대|건)|대수|물량|수량|차량수|건수/.test(compact);
-    // A BYD delivery quantity question asks for the plan, unless it names a dispatch or live status.
-    const arrivalCount=/(?:몇대|차량수)(?:들어)?(?:와요|오나요)|도착할차|배달올차/.test(compact);
-    const deliveryCount=countOnly&&(/배송/.test(compact)&&['date','badDate'].includes(intent.kind)||arrivalCount)&&
-      !/배차|배정|완료|대기|연기|취소|진행|실적|실제|배송중|미배송|배송된|배송한|배송했/.test(compact);
-    if(canPlan()&&(deliveryCount||/출고|딜러도착/.test(compact))&&!['private','contact'].includes(intent.kind)&&
-       !/미출고|출고완료|출고됐|출고되었|실제출고|출고여부|실시간|위치/.test(compact)){
-      if(countOnly&&!simplePlanCount(compact)){
-        return say('입력하신 조건으로는 정확한 대수를 계산할 수 없습니다. 날짜별 BYD 전체 출고 예정을 보시겠어요?',
-          '<button class="dc-action" data-say="출고 예정">날짜별 전체 대수 보기</button>'+askContact);
-      }
-      const clean=query.replace(/언제|몇\s*시|딜러\s*도착|도착|어디|출발|소요\s*시간/g,' ');
-      const vehicle=question(clean);
-      if(vehicle.kind==='vinHelp'||vehicle.kind!=='vin'&&/(?:^|\D)\d{5}(?!\d)/.test(clean))return planVin();
-      const vin=vehicle.kind==='vin'?vehicle.q:'';
-      let dateText=clean.replace(/[A-Za-z0-9]{6,}/g,' ').replace(/차대(?:번호)?|VIN|현황|배송|배정|운송|대기|배차/gi,' ');
-      // In a Dec–Jan scope, resolve an omitted year only when exactly one date is allowed.
-      const first=Number(scope.allowedFrom.slice(0,4)),last=Number(scope.allowedTo.slice(0,4));
-      if(last===first+1&&!/20\d{2}\s*[-./년]/.test(dateText)){
-        dateText=dateText.replace(/(?<!\d)(\d{1,2})\s*[-./월]\s*(\d{1,2})일?(?!\d)/,(raw,m,d)=>{
-          const candidates=[first,last].map(y=>y+'-'+m.padStart(2,'0')+'-'+d.padStart(2,'0'))
-            .filter(s=>s>=scope.allowedFrom&&s<=scope.allowedTo);
-          return candidates.length===1?candidates[0]:raw;
-        });
-      }
-      const day=question(dateText);
-      if(day.kind==='badDate')return say('출고 예정일을 “12월 30일 출고 예정”처럼 입력해 주세요.');
-      const plannedDay=day.kind==='date'?day.date:(deliveryCount?intent.date||'':'');
-      return plans({day:plannedDay,vin},null,countOnly);
-    }
+    if(canPlan()&&!['private','contact'].includes(intent.kind)&&isPlanQuestion(query,planner.last()))return planner.run(query);
+    planner.reset();
     switch(intent.kind){
       case 'private': return say('운임·정산과 기사 개인정보는 챗봇에서 안내하지 않습니다.',askContact);
       case 'tracking': return say('현재는 배차 여부까지만 확인할 수 있습니다. 실제 출발·도착 및 위치는 담당자에게 문의해 주세요.',askContact);
