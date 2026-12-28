@@ -160,7 +160,23 @@ export function journalJob(){
  }
  return {add,finish};
 }
-export function unpack(data,y){
+export const statementLabel='운송사업부 손익실적 집계표 기준';
+function statementLedger(statement){
+ const ledger={},ids=new Set();
+ for(const [id,rows] of statement){
+  if(!Number.isInteger(id)||!units[id]||groups[id]||ids.has(id)||rows.length!==12)throw Error('손익표 부서·기간 오류');
+  ids.add(id);
+  for(const m of months){
+   const line=rows[m-1];
+   if(line.length!==detail.length||!line.every(Number.isSafeInteger))throw Error('손익표 세부 금액 오류');
+   detail.forEach((r,j)=>{ledger[[id,m,r]]=line[j];});
+  }
+ }
+ if(!ids.size)throw Error('빈 손익 집계표입니다.');
+ return ledger;
+}
+export function unpack(data,y,statement){
+ const reported=statement?statementLedger(statement):null;
  const ledger={},audit={},extra={},parties=[],actual={},warnings=[];
  let unique=0;
  for(const m of months){
@@ -176,9 +192,11 @@ export function unpack(data,y){
   for(const [i,r,n] of t)ledger[key(i,r)]=n;
   if(c)units.forEach((_,i)=>{
    const v=sheet({[y]:{actual:ledger}},y,'actual',i,[m]);
-   actual[[i,m]]=[v[5],v[22],v[16],v[37],v[36],v[5],v[22]];
+   const a=reported?sheet({[y]:{actual:reported}},y,'actual',i,[m]):v;
+   actual[[i,m]]=[a[5],a[22],a[16],a[37],a[36],v[5],v[22]];
   });
  }
- return unique?{ledger,audit,extra,parties,actual,warnings,unique,dup:0,journal:true}:null;
+ if(reported&&Object.keys(audit).length!==12)throw Error('손익표와 대조할 월별 전표가 부족합니다.');
+ return unique?{ledger:reported||ledger,journalLedger:ledger,statement:!!reported,audit,extra,parties,actual,warnings,unique,dup:0,journal:true}:null;
 }
 export const journalLine=(data,id,ms)=>Array.from({length:7},(_,j)=>sum(ms.map(m=>data.actual[[id,m]]?.[j])));

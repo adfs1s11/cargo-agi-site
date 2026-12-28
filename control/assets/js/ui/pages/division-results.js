@@ -1,11 +1,11 @@
 import {workspaceProfile,workspaceRpc,supabaseMode,readFinanceSheet} from '../../core/supabase-session.js';
 import {canOpenPage} from '../../core/workspace-access.js';
 import {esc} from '../../core/utils.js';
-import {units} from './profit-form.js';
-import {groups,months,sum} from './profit-model.js';
+import {units,labels} from './profit-form.js';
+import {groups,months,sum,sheet} from './profit-model.js';
 import {ids,leaves,heads,annual,period,fromBook} from './division-model.js';
 
-import {journalLabel,selectedYear,unpack,journalLine} from './actual-journal.js';
+import {journalLabel,statementLabel,selectedYear,unpack,journalLine} from './actual-journal.js';
 import {attachJournal} from './actual-upload.js';
 
 const order=[37,8,...ids.filter(i=>i!==37&&i!==8)];
@@ -15,7 +15,7 @@ const diff=(a,b)=>a==null||b==null?null:a-b;
 const progress=(a,b)=>a==null||!b?null:a/b;
 const zeros=()=>[0,0,0,0];
 const targets=['매출 증감률','매출총이익률 증감(%p)','인건비 증감률','기타 판관비 증감률'];
-const nav=['손익 현황','수입차 대조','거래처별 전표','2027 사업계획','업로드 검증'];
+const nav=['손익 현황','수입차 대조','거래처별 전표','2027 사업계획','업로드 검증','손익표·전표 차이'];
 const planTitle=['부서','연 매출','매출총이익','매총이익률','판관비 인건비','판관비','영업이익','영업이익률'];
 const pnlTitle=['구분','손익 매출','직접운송비','매출원가','매출총이익','판관비 인건비','판관비','영업이익','전표 매출','전표 직접운송비'];
 const importTitle=['승인월','손익 매출','전표 매출','매출 차이','손익 직접운송비','부서 운송비','지사 미배부액','참고 매입','매입 차이'];
@@ -25,7 +25,14 @@ const card=(name,value)=>'<div><span>'+name+'</span><strong>'+value+'</strong></
 const moneyRow=([label,...values],accent)=>bodyRow([esc(label),...values.map(fmt)],accent);
 const planRow=(name,[sales,gp,pay,cost])=>[name,sales,gp,progress(gp,sales),pay,cost,diff(gp,cost),progress(diff(gp,cost),sales)];
 const pnlRow=(name,[rev,freight,cost,labor,admin,sales,buy])=>[name,rev,freight,cost,diff(rev,cost),labor,admin,diff(diff(rev,cost),admin),sales,buy];
-function download(tabs,year){
+const metrics=[5,10,16,22,34,36,37,59,64,68];
+const metricName=r=>labels[r].replace(/^[ⅠⅡⅢⅣⅤⅥ.\s]+/,'').replaceAll(' ','');
+const compareHeader=['구분','집계표','전표(배부 전)','차이(집계표−전표)'];
+function comparison(data,id,ms){
+ const a=sheet({0:{v:data.ledger}},0,'v',id,ms),b=sheet({0:{v:data.journalLedger}},0,'v',id,ms);
+ return (name,r)=>[name,a[r],b[r],a[r]==null&&b[r]==null?null:(a[r]??0)-(b[r]??0)];
+}
+function download(tabs,year,reported){
  const X=globalThis.XLSX,wb=X.utils.book_new();
  for(const [name,rows] of tabs){
   const s=X.utils.aoa_to_sheet(rows);
@@ -37,7 +44,7 @@ function download(tabs,year){
   }
   X.utils.book_append_sheet(wb,s,name);
  }
- X.writeFile(wb,year?year+'년_부서실적_전표기준_배부전.xlsx':'부서실적2026_사업계획2027.xlsx',{compression:true});
+ X.writeFile(wb,year?year+(reported?'년_부서실적_손익표_전표대조.xlsx':'년_부서실적_전표기준_배부전.xlsx'):'부서실적2026_사업계획2027.xlsx',{compression:true});
 }
 export default function render(view,{params}={}){
  let year=selectedYear(params);
@@ -50,7 +57,7 @@ export default function render(view,{params}={}){
  let remote=false,revision=0,sourceRates=null;
  const planKey=key+'.scenario';
  let planRaw=localStorage.getItem(planKey);
- let unit=37,quarter=0,tab=0;
+ let unit=37,quarter=0,tab=0,metric=64;
  view.innerHTML=`<section id="division-results">
  <div class="dv-bar"><h2>부서별 실적·계획</h2><select data-year aria-label="실적 연도">${Array.from({length:31},(_,i)=>'<option>'+(2020+i)+'</option>').join('')}</select>
  <button data-upload class="dv-primary" ${owner?'':'hidden'}>실적 전표 업로드</button><input data-journal-file type="file" accept=".xls,.xlsx" multiple hidden>
@@ -181,6 +188,19 @@ export default function render(view,{params}={}){
    '<h3>부서별 비교 · 선택 기간</h3>'+table(pnlTitle,order.map(i=>moneyRow(pnlRow(units[i],line(i,ms)),!!groups[i])))+
    '<p>전표 매출·직접운송비는 해당 부서로 연결된 전표만 합산합니다. 경기지사 미배부액은 수입차 대조에서 확인하세요. 직접운송비는 매출원가에, 인건비는 판관비에 포함됩니다. 전표 대조액은 손익에 더하지 않습니다. 합계 행과 세부 행은 중복 합산하지 마세요.</p>';
  }
+ function renderDifference(ms){
+  const values=comparison(data,unit,ms);
+  const row=(label,id,p)=>comparison(data,id,p)(label,metric);
+  const summary=values('선택 기간',metric);
+  panel.innerHTML='<h3>'+esc(units[unit])+' · 손익실적 집계표와 전표 대조</h3>'+
+   '<p>차이는 집계표에서 배부 전 전표를 뺀 금액입니다. 한쪽만 금액이 있으면 미입력 쪽은 차이 계산에서 0원으로 봅니다. 부서 이동, 계정 분류와 배부 차이가 포함될 수 있습니다.</p>'+
+   table(compareHeader,metrics.map(r=>moneyRow(values(metricName(r),r),r===metric)))+
+   '<div class="dv-bar"><h3>월별·부서별 차이</h3><select data-metric aria-label="대조 항목">'+metrics.map(r=>'<option value="'+r+'"'+(r===metric?' selected':'')+'>'+esc(metricName(r))+'</option>').join('')+'</select></div>'+
+   table(compareHeader,[moneyRow(summary,true),...ms.map(m=>moneyRow(row(m+'월',unit,[m])))])+
+   '<h3>부서별 '+esc(metricName(metric))+' · 선택 기간</h3>'+
+   table(compareHeader,order.map(i=>moneyRow(row(units[i],i,ms),!!groups[i])));
+  get('[data-metric]').onchange=e=>{metric=+e.target.value;renderDifference(ms);};
+ }
  function renderParties(ms){
   panel.innerHTML='<h3>수입차 거래처 · 승인월별 분개</h3><input type="search" aria-label="거래처 또는 부서" placeholder="거래처 또는 부서 검색"><div data-list></div>';
   const input=get('[type=search]');
@@ -228,11 +248,13 @@ export default function render(view,{params}={}){
   if(!ok())return;
   get('[data-panel]').hidden=!data;get('[data-export]').disabled=!data;get('[data-empty]').hidden=!!data||year!==2026;if(!data)return;
   const ms=scope(),basis=actualMonths();
-  get('[data-unit]').disabled=![0,3].includes(tab);get('[data-quarter]').disabled=tab===3;
+  get('[data-tab="5"]').hidden=!data.statement;
+  get('[data-unit]').disabled=![0,3,5].includes(tab);get('[data-quarter]').disabled=tab===3;
   get('[data-scope]').textContent='손익 '+basis.length+'개월 · '+(data.unique?'고유 분개 '+fmt(data.unique)+'건':'요약 자료')+(data.warnings.length?' · 검토 '+data.warnings.length+'건':'');
   for(const el of root.querySelectorAll('[data-tab]'))el.setAttribute('aria-pressed',String(+el.dataset.tab===tab));
   if(tab===0)renderPnl(ms);
-  if(tab===1)panel.innerHTML=(data.journal?'<h3>수입차 · 동일 전표 기준 · 지사 미배부액 별도 표시</h3>':'<h3>수입차 · 손익표와 전표 비교</h3>')+
+  if(tab===5&&data.statement)renderDifference(ms);
+  if(tab===1)panel.innerHTML=(data.journal&&!data.statement?'<h3>수입차 · 동일 전표 기준 · 지사 미배부액 별도 표시</h3>':'<h3>수입차 · 손익표와 전표 비교</h3>')+
    table(importTitle,[moneyRow(imports(ms,'누계'),true),...ms.map(m=>moneyRow(imports([m],m+'월')))])+
    '<p>참고 매입은 화성·평택·테슬라·김포의 직접운송비와 경기지사에 기록된 수입차 미배부액의 합입니다. 지사 금액은 적요에 수입차가 명시된 F08530만 포함하며 원장이나 부서 손익을 변경하지 않습니다. 차이는 전표에서 손익을 뺀 값입니다.</p>';
   if(tab===2)renderParties(ms);
@@ -255,11 +277,17 @@ export default function render(view,{params}={}){
   if(get('[data-dirty]')?.textContent){msg('증감률을 먼저 적용하세요.');return;}
   const ms=actualMonths();
   if(data.journal){
+   const label=data.statement?statementLabel:journalLabel;
+   const compareRows=(i,p,period)=>{
+    const result=comparison(data,i,p);
+    return metrics.map(r=>[units[i],period,...result(metricName(r),r)]);
+   };
    download([
-    ['월별실적'+year,[[journalLabel,...pnlTitle],...order.flatMap(i=>ms.map(m=>[units[i],...pnlRow(m+'월',line(i,[m]))]))]],
-    ['부서별누계',[[journalLabel,...pnlTitle.slice(1)],...order.map(i=>pnlRow(units[i],line(i,ms)))]],
+    ['월별실적'+year,[[label,...pnlTitle],...order.flatMap(i=>ms.map(m=>[units[i],...pnlRow(m+'월',line(i,[m]))]))]],
+    ['부서별누계',[[label,...pnlTitle.slice(1)],...order.map(i=>pnlRow(units[i],line(i,ms)))]],
+    ...(data.statement?[['손익표_전표대조',[['부서','기간',...compareHeader],...order.flatMap(i=>[...compareRows(i,ms,'연간'),...ms.flatMap(m=>compareRows(i,[m],m+'월'))])]]]:[]),
     ['전사검증',[['승인월','분개 수','차변','대변','매출 건수','운송비 건수','열 보정','운송 손익 분개'],...ms.map(m=>[m+'월',...data.audit[m]])]]
-   ],year);return;
+   ],year,data.statement);return;
   }
   download([
    ['월별실적26',[heads,...leaves.flatMap(i=>months.filter(m=>data.actual[[i,m]]?.some(v=>v!=null)).map(m=>[units[i],m,...line(i,[m])]))]],
@@ -287,8 +315,9 @@ export default function render(view,{params}={}){
   try{
    const result=await workspaceRpc('mm_journal_actuals',{p_years:[year]});
    if(!ok()||revision!==current)return;
-   data=unpack(result.data,year);parties=data?.parties||[];
-   reading(data?'서버 실적 · 전사 '+fmt(data.unique)+'건 · 운송 손익 '+fmt(sum(Object.values(data.audit).map(a=>a[6])))+'건 · 전사 월별 차대 일치':year+'년 등록된 전표가 없습니다.');
+   data=unpack(result.data,year,result.statements?.[year]);parties=data?.parties||[];
+   if(data?.statement)get('[data-basis]').textContent=year+'년 '+statementLabel+' · 공급가(원) · 기존 전표는 배부 전 대조 자료로 보존';
+   reading(data?'대조 전표 · 전사 '+fmt(data.unique)+'건 · 운송 손익 '+fmt(sum(Object.values(data.audit).map(a=>a[6])))+'건 · 전사 월별 차대 일치':year+'년 등록된 전표가 없습니다.');
    draw();
   }catch(e){if(ok()&&revision===current)reading('실적 조회 실패 · '+e.message);}
  }

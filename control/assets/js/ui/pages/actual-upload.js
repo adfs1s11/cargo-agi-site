@@ -36,13 +36,15 @@ export function attachJournal(root,{rpc,ok,discard,ready,complete}){
     const changes=keys.filter(k=>!same(base.data[k],patch[k]));
     const n=keys.reduce((s,k)=>s+patch[k].a[0],0);
     const replace=changes.filter(k=>base.data[k]).length;
+    const reported=years.filter(y=>base.statements?.[y]);
     const rows=keys.map(k=>{
      const v=patch[k],old=base.data[k];
      return '<tr><th>'+k+'</th><td>'+(!old?'신규':changes.includes(k)?'교체':'동일')+'</td><td>'+fmt(v.a[0])+'</td><td>'+fmt(v.a[6])+'</td><td>'+(old?fmt(revenue(old)):'—')+'</td><td>'+fmt(revenue(v))+'</td><td>'+fmt(v.a[1]-v.a[2])+'</td><td>'+fmt(v.a[5])+'</td></tr>';
     });
     box.innerHTML='<h3>월별 실적 등록 전 확인 · '+journalLabel+'</h3><p>전사 '+fmt(n)+'건 · 중복 제외 '+fmt(dup)+'건 · 신규 '+(changes.length-replace)+'개월 · 교체 '+replace+'개월</p>'+
-     '<div class="dv-scroll"><table><thead><tr><th>승인월</th><th>처리</th><th>전사 분개</th><th>운송 손익 분개</th><th>기존 매출</th><th>반영 매출</th><th>차대 차이</th><th>열 보정</th></tr></thead><tbody>'+rows.join('')+'</tbody></table></div>'+
-     '<p>한 달 전체 전표인지 확인하세요. 해당 월의 운송사업부 손익과 수입차 거래처별 합계를 교체하며 다른 달은 유지합니다. 원본 파일은 저장하지 않습니다.</p>'+
+     '<div class="dv-scroll"><table><thead><tr><th>승인월</th><th>처리</th><th>전사 분개</th><th>운송 손익 분개</th><th>기존 전표 매출</th><th>반영 전표 매출</th><th>차대 차이</th><th>열 보정</th></tr></thead><tbody>'+rows.join('')+'</tbody></table></div>'+
+     (reported.length?'<p class="dv-warn">'+reported.join('·')+'년은 손익실적 집계표가 등록되어 있습니다. 전표 대조액만 갱신하고 집계표는 유지합니다.</p>':'')+
+     '<p>한 달 전체 전표인지 확인하세요. 해당 월의 운송사업부 전표 집계와 수입차 거래처별 합계를 교체하며 다른 달은 유지합니다. 원본 파일은 저장하지 않습니다.</p>'+
      (changes.length?'<button class="dv-primary" data-register>서버에 '+changes.length+'개월 반영</button>':'<strong>모든 월이 기존 자료와 일치합니다.</strong>')+' <button data-dismiss>닫기</button>';
     box.querySelector('[data-dismiss]').onclick=clear;
     if(!changes.length)return;

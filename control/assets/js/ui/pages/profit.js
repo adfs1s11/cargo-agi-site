@@ -1,4 +1,4 @@
-import {journalLabel,selectedYear,unpack} from './actual-journal.js';
+import {journalLabel,statementLabel,selectedYear,unpack} from './actual-journal.js';
 import {annualPanel,renderComparison} from './annual-panel.js';
 import {monthlyView,quarters} from './annual-plan.js';
 import {expenseView} from './profit-expense.js';
@@ -59,7 +59,7 @@ export default function profit(view,{tab,params}={}){
  let journals={},requested=0,serial=0,loading=false,failed=false,local=false;
  const uploaded=()=>!local&&journals[y];
  const cloudActual=()=>mode==='actual'&&(y===2026?!!ledger:!local&&(loading||failed||!!uploaded()));
- const actualSource=()=>y===2026?sourceInfo:uploaded()?journalLabel:local?'브라우저 원장':loading?'서버 실적 조회 중…':failed?'서버 실적 조회 실패':'미등록 · 브라우저 원장';
+ const actualSource=()=>y===2026?sourceInfo:uploaded()?(uploaded().statement?statementLabel:journalLabel):local?'브라우저 원장':loading?'서버 실적 조회 중…':failed?'서버 실적 조회 실패':'미등록 · 브라우저 원장';
  async function readJournals(){
   const current=++serial,years=[y,y-1].filter(v=>v>=2020&&v!==2026);
   requested=y;loading=true;failed=false;local=false;journals={};
@@ -67,8 +67,8 @@ export default function profit(view,{tab,params}={}){
    const result=await workspaceRpc('mm_journal_actuals',{p_years:years,p_detail:false});
    if(current!==serial||!allowed()||!root.isConnected)return;
    for(const year of years){
-    const parsed=unpack(result.data,year);
-    if(parsed)journals[year]=parsed.ledger;
+    const parsed=unpack(result.data,year,result.statements?.[year]);
+    if(parsed)journals[year]=parsed;
    }
   }catch(e){if(current===serial){failed=true;msg('전표 실적 조회 실패 · '+e.message);}}
   finally{if(current===serial&&allowed()&&root.isConnected){loading=false;generation++;draw();}}
@@ -79,7 +79,7 @@ export default function profit(view,{tab,params}={}){
  let sourceInfo='';
  const info=txt=>{sourceInfo=txt;get('#ledger-info').textContent=txt;};
  const period=()=>q?months.slice(q*3-3,q*3):months;
- const title=()=>`M&M통운㈜ ${y}년 월별 손익실적표(${units[u]}) · ${modes[mode]}`+(uploaded()&&mode==='actual'?' · 전표 기준 · 배부 전':'');
+ const title=()=>`M&M통운㈜ ${y}년 월별 손익실적표(${units[u]}) · ${modes[mode]}`+(uploaded()&&mode==='actual'?(uploaded().statement?' · 집계표 기준':' · 전표 기준 · 배부 전'):'');
  const sim=brandView(get('#pf-brand'),{rpc:workspaceRpc,allowed,actual:ms=>sheet(book,2026,'actual',37,ms),cloud:()=>!!ledger});
  const budget=expenseView(get('#pf-expense'),{allowed,rpc:workspaceRpc,owner:user.financeOwner===true,ledger:id=>!ledger&&sourceInfo.includes('조회 중')?null:months.map(m=>sheet(book,2026,'actual',id,[m])),origin:()=>ledger?'2026 구글시트':'2026 브라우저 원장',brand:sim.bridge});
  let comparison=tab==='compare',generation=0;
@@ -97,7 +97,7 @@ export default function profit(view,{tab,params}={}){
   const source={...book};
   for(const year of [y,y-1]){
    if(year<2020||year===2026||year===y&&local)continue;
-   if(journals[year]||failed||loading)source[year]={...book[year],actual:journals[year]||{},journal:!!journals[year]};
+   if(journals[year]||failed||loading)source[year]={...book[year],actual:journals[year]?.ledger||{},journal:!!journals[year]&&!journals[year].statement,statement:!!journals[year]?.statement};
   }
   const v=monthlyView(source,y,get('#pf-estimate').checked&&mode==='actual');
   const plan=annual.data(+get('#iljin').value);
