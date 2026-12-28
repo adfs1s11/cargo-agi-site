@@ -27,7 +27,7 @@ const errorText={
   expired:'조회 권한이 변경되었습니다. 다시 로그인해 주세요.'
 };
 
-export function mountDeliveryChat(root,{scope,read,submit,logo,close,deny,onBrand,initial='',demo=false}){
+export function mountDeliveryChat(root,{scope,read,release,submit,logo,close,deny,onBrand,initial='',demo=false}){
   const brands=[...new Set(scope.brands.filter(b=>Object.hasOwn(brandNames,b)))];
   if(!brands.length)throw Error('scope');
   let brand='',alive=true,busy=false,version=0;
@@ -41,7 +41,9 @@ export function mountDeliveryChat(root,{scope,read,submit,logo,close,deny,onBran
   </div>
   <div class="dc-log" tabindex="0" role="log" aria-live="polite" aria-label="배송 안내 대화"></div>
   <div class="dc-wait" role="status"></div>
-  <div class="dc-tools"><div class="dc-quick">
+  <div class="dc-tools">
+  <button class="dc-release" data-say="출고 예정" hidden>${icon('date')}BYD 출고 예정<small>날짜별 대수 · 차대번호</small>${icon('next')}</button>
+  <div class="dc-quick">
     <button data-say="오늘 배송 현황">오늘 배송</button><button data-say="내일 배송 현황">내일 배송</button>
     <button data-say="차대번호로 찾기">${icon('search')}차대번호</button><button data-say="담당자 문의">${icon('help')}담당자 문의</button>
   </div>
@@ -51,6 +53,7 @@ export function mountDeliveryChat(root,{scope,read,submit,logo,close,deny,onBran
     <button class="dc-send" aria-label="보내기">${icon('send')}<span>보내기</span></button>
   </form></div>`;
   const $=s=>root.querySelector(s), log=$('.dc-log'), form=$('.dc-ask'), input=form.elements.question,selector=$('select');
+  const canPlan=()=>brand==='BYD'&&!!release;
   function lock(working=false,label='배송 정보를 조회하고 있습니다…'){
     busy=working;
     $('.dc-wait').textContent=working?label:'';
@@ -79,6 +82,7 @@ export function mountDeliveryChat(root,{scope,read,submit,logo,close,deny,onBran
     brand=brands.includes(next)?next:'';
     input.value=''; log.replaceChildren();
     root.dataset.brand=brand;
+    $('.dc-release').hidden=!canPlan();
     if(selector)selector.value=brand;
     $('.dc-title strong').textContent=(brand?brandNames[brand]+' ':'')+'배송 안내';
     lock();
@@ -108,10 +112,74 @@ export function mountDeliveryChat(root,{scope,read,submit,logo,close,deny,onBran
       <div class="dc-route">${route(r)}</div><div class="dc-id">운송일　${esc(r.date)}<br>차대번호　${esc(r.vin||'확인 중')}</div>
       </div><button class="dc-action">이 차량 문의하기</button>`,at);
     item.querySelector('button').onclick=()=>inquiry(r);
+    if(canPlan()&&/^[A-Z0-9]{6,17}$/.test(r.vin))planButton(item,r.vin);
+  }
+  function planButton(item,vin){
+    const b=document.createElement('button');
+    b.className='dc-action';b.textContent='이 차량 출고 예정일 조회';
+    b.onclick=()=>{if(!busy&&canPlan()){append(esc(vin)+' 출고 예정',true);plans({vin});}};
+    item.querySelector('.dc-time').before(b);
+  }
+  function planVin(){
+    const item=say('출고 예정일을 확인할 차대번호를 입력해 주세요.',
+      '<form class="dc-calendar" autocomplete="off"><input aria-label="출고 예정 차대번호" placeholder="전체 또는 뒤 6자리" pattern="[a-zA-Z0-9]{6,17}" maxlength="17" required><button class="dc-primary">조회</button></form>');
+    const field=item.querySelector('input');
+    field.focus();
+    item.querySelector('form').onsubmit=e=>{
+      e.preventDefault();
+      if(busy||!canPlan())return;
+      const vin=vinText(field.value);
+      item.remove();append(esc(vin)+' 출고 예정',true);plans({vin});
+    };
+  }
+  async function plans(query={},more=null){
+    if(!canPlan())return;
+    const seq=version;
+    const inScope=d=>/^\d{4}-\d{2}-\d{2}$/.test(d)&&d>=scope.allowedFrom&&d<=scope.allowedTo;
+    const search='<button class="dc-action" data-plan-vin>차대번호로 출고 예정일 찾기</button>';
+    lock(true,'BYD 출고 예정 정보를 조회하고 있습니다…');
+    try{
+      if(query.day&&!inScope(query.day))throw Error('releaseRange');
+      const data=await release(query);
+      if(!alive||version!==seq)return;
+      const {days,rows,total,queriedAt,revision,nextOffset}=data;
+      if(data.brand!=='BYD'||days.some(d=>!inScope(d.date))||
+         rows.some(r=>!inScope(r.date)||!(/^[A-Z0-9]{17}$/.test(r.vin))||
+            query.day&&query.day!==r.date||query.vin&&!r.vin.endsWith(query.vin)))throw Error('scope');
+      const end=(query.offset||0)+rows.length,list=query.day||query.vin;
+      if(!revision||query.revision&&query.revision!==revision||!Number.isFinite(Date.parse(queriedAt))||
+         days.some(d=>!Number.isSafeInteger(d.units)||d.units<1)||
+         !Number.isSafeInteger(total)||total<0||days.reduce((n,d)=>n+d.units,0)!==total||
+         (list&&(end>total||total&&!rows.length||nextOffset!==(end<total?end:null))))throw Error('invalidPage');
+      more?.remove();
+      const range=scope.allowedFrom+' ~ '+scope.allowedTo;
+      const title=(query.day?query.day+' ':'')+'BYD 출고 예정';
+      if(!total)return say(title+' 차량이 없습니다.'+(query.day?'':'\n조회 기간 '+range),search+askContact,queriedAt);
+      const heading=`<strong class="dc-heading">${esc(title)} · ${count(total)}대</strong>`;
+      if(!list){
+        append(heading+'<div class="dc-note">딜러 도착일 기준 · 날짜를 선택하면 차량 목록을 볼 수 있습니다.</div>'+
+          '<div class="dc-stack dc-days">'+days.map(d=>`<button data-say="${esc(d.date)} 출고 예정">${esc(d.date)}<b>${count(d.units)}대</b>${icon('next')}</button>`).join('')+
+          '</div>'+search+'<div class="dc-id">조회 기간 '+esc(range)+'</div>',false,queriedAt);
+        return;
+      }
+      const item=append(heading+'<div class="dc-note">출고 예정일은 딜러 도착일 기준이며 변경될 수 있습니다.</div>'+
+        '<div class="dc-stack">'+rows.map(r=>`<div class="dc-detail dc-plan">
+          <div class="dc-row"><strong>${esc(r.model)}</strong><time>${esc(r.date)}</time></div>
+          <div class="dc-route">도착지　${esc(r.destination)}</div><div class="dc-id">차대번호　${esc(r.vin)}</div></div>`).join('')+'</div>'+
+        (nextOffset!==null?`<button class="dc-action dc-more">더 보기 (${count(end)}/${count(total)})</button>`:'')+
+        search+askContact,false,queriedAt);
+      const next=item.querySelector('.dc-more');
+      if(next)next.onclick=()=>{if(!busy)plans({...query,offset:nextOffset,revision},next);};
+    }catch(e){
+      if(!alive||version!==seq)return;
+      if(e.message==='releaseRange')return say('출고 예정일은 '+scope.allowedFrom+' ~ '+scope.allowedTo+' 범위에서 조회해 주세요.');
+      if(e.message==='invalidPage')more?.remove();
+      recover(e);
+    }finally{if(alive&&seq===version)lock();}
   }
   async function find(intent,cursor=null,picked=null,moreButton=null){
     const seq=version;
-    lock();
+    lock(true);
     try{
       const page=await readDeliveries(read,scope,brand,intent,cursor);
       if(!alive||version!==seq)return;
@@ -123,6 +191,10 @@ export function mountDeliveryChat(root,{scope,read,submit,logo,close,deny,onBran
       }
       const vin=intent.kind==='vin',s=page.summary;
       if(vin&&page.total===1)return detail(page.rows[0],page.at);
+      if(vin&&!page.total&&canPlan()){
+        const item=say('운송 내역에 일치하는 차량이 없습니다. 출고 예정 목록에서도 확인해 보세요.','',page.at);
+        return planButton(item,intent.q);
+      }
       const prefix=(intent.relative?intent.relative+' · ':'')+(intent.date||'')+(intent.status?' '+(intent.status==='미배차'?'미배차':statusText(intent.status)):'');
       if(!page.total)return say(vin?'일치하는 차량이 없습니다. 차대번호와 선택한 브랜드를 확인해 주세요.':prefix+'에 해당하는 운송 내역이 없습니다.',askContact,page.at);
       let index=0;
@@ -207,6 +279,17 @@ export function mountDeliveryChat(root,{scope,read,submit,logo,close,deny,onBran
        (brand==='ZEEKR'&&/(?:\bbyd\b|비야디|비와이디)/i.test(text))){
       return say('현재 '+brandNames[brand]+' 차량만 조회합니다. '+(brands.length>1?'상단에서 브랜드를 변경해 주세요.':'담당자에게 조회 권한을 확인해 주세요.'));
     }
+    const compact=text.normalize('NFKC').replace(/\s/g,'');
+    if(canPlan()&&/출고|딜러도착/.test(compact)&&!['private','contact'].includes(intent.kind)&&
+       !/미출고|출고완료|출고됐|출고되었|실제출고|출고여부|실시간|위치/.test(compact)){
+      const clean=text.normalize('NFKC').replace(/언제|몇\s*시|딜러\s*도착|도착|어디|출발|소요\s*시간/g,' ');
+      const vehicle=question(clean);
+      if(vehicle.kind==='vinHelp'||vehicle.kind!=='vin'&&/(?:^|\D)\d{5}(?!\d)/.test(clean))return planVin();
+      const vin=vehicle.kind==='vin'?vehicle.q:'';
+      const day=question(clean.replace(/[A-Za-z0-9]{6,}/g,' ').replace(/차대(?:번호)?|VIN|현황|배송|배정|운송|대기|배차/gi,' '));
+      if(day.kind==='badDate')return say('출고 예정일을 “12월 30일 출고 예정”처럼 입력해 주세요.');
+      return plans({day:day.kind==='date'?day.date:'',vin});
+    }
     switch(intent.kind){
       case 'private': return say('운임·정산과 기사 개인정보는 챗봇에서 안내하지 않습니다.',askContact);
       case 'tracking': return say('현재는 배차 여부까지만 확인할 수 있습니다. 실제 출발·도착 및 위치는 담당자에게 문의해 주세요.',askContact);
@@ -228,6 +311,7 @@ export function mountDeliveryChat(root,{scope,read,submit,logo,close,deny,onBran
     if(b.dataset.brandPick)clear(b.dataset.brandPick);
     if(b.dataset.say)ask(b.dataset.say);
     if(b.hasAttribute('data-date'))showDate();
+    if(b.hasAttribute('data-plan-vin')&&canPlan())planVin();
     if(b.hasAttribute('data-contact'))inquiry();
   };
   clear(brands.length===1?brands[0]:initial);

@@ -65,6 +65,13 @@ html:has(#delivery-dialog[open]){overflow:hidden}
 .mm-chat .dc-error:not(:empty){margin-top:8px}
 .mm-chat .dc-wait:not(:empty){padding:9px 14px;font-size:13px;font-weight:600;background:var(--soft);color:var(--accent)}
 .mm-chat .dc-tools{padding:12px 14px max(env(safe-area-inset-bottom),14px);border-top:1px solid var(--dc-line)}
+.mm-chat .dc-release:not([hidden]){display:flex;width:100%;align-items:center;gap:7px;margin-bottom:8px;min-height:44px;color:var(--accent);background:var(--soft);border-color:transparent;font-size:14px;font-weight:650}
+.mm-chat .dc-release small{margin-left:auto;font-weight:500;font-size:13px}
+.mm-chat .dc-days button{display:flex;align-items:center;gap:7px;width:100%;font-size:14px;font-variant-numeric:tabular-nums}
+.mm-chat .dc-days b{margin-left:auto;color:var(--accent)}
+.mm-chat .dc-plan .dc-id{padding-right:0}
+.mm-chat .dc-plan .dc-row{font-size:14px}
+.mm-chat .dc-plan time{white-space:nowrap;color:var(--accent);font-weight:600}
 .mm-chat .dc-quick{display:flex;gap:5px;margin-bottom:10px}
 .mm-chat .dc-quick button{display:flex;flex:auto;align-items:center;justify-content:center;gap:4px;font-size:13px;font-weight:600;padding:7px 4px;white-space:nowrap;letter-spacing:-.025em;min-height:44px}
 .mm-chat .dc-quick svg{width:15px;height:15px}
@@ -87,5 +94,5 @@ html:has(#delivery-dialog[open]){overflow:hidden}
   .mm-chat .dc-reply{max-width:100%}
 }
 @media(max-width:355px){.mm-chat .dc-head img{display:none}.mm-chat .dc-quick button{font-size:12px}}
-@media(max-height:500px){.mm-chat .dc-head{padding-block:4px}.mm-chat .dc-quick{display:none}}
+@media(max-height:500px){.mm-chat .dc-head{padding-block:4px}.mm-chat .dc-quick,.mm-chat .dc-release:not([hidden]){display:none}}
 @media print{#delivery-chat-open,#delivery-dialog,.mm-chat{display:none!important}}

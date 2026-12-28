@@ -26,6 +26,10 @@ export function deliveryLauncher(button,session,expire){
     close();
     controller=new AbortController();
     const {signal}=controller;
+    // Disabling the focused field during a request can move focus outside the dialog.
+    document.addEventListener('keydown',e=>{
+      if(dialog.open&&e.key==='Escape'&&!e.isComposing){e.preventDefault();close();}
+    },{signal});
     function deny(){
       if(signal.aborted)return;
       reset();expire();
@@ -37,8 +41,8 @@ export function deliveryLauncher(button,session,expire){
       if(signal.aborted||current.token!==session().token||Date.now()>=current.until)throw Error('expired');
       if([401,403].includes(r.status))throw Error('expired');
       if(r.status===429)throw Error('requestLimit');
-      if(r.status===422)throw Error('vehicle');
-      if(r.status===400)throw Error('invalidPage');
+      if(r.status===422)throw Error(url.endsWith('/customer-byd-release')?'releaseRange':'vehicle');
+      if(r.status===400||r.status===409)throw Error('invalidPage');
       if(!r.ok)throw Error('unavailable');
       const reply=await r.json();
       if(!reply?.ok||!reply.data)throw Error('unavailable');
@@ -58,8 +62,10 @@ export function deliveryLauncher(button,session,expire){
       }
     }
     const submit=current.preview?null:p=>send(current.endpoint.replace(/customer-read$/,'customer-inquiry'),{...p,token:current.token});
+    const release=current.preview||!scope.brands.includes('BYD')?null:
+      p=>send(current.endpoint.replace(/customer-read$/,'customer-byd-release'),{...p,brand:'BYD',token:current.token});
     dialog.showModal();
-    view=mountDeliveryChat(panel,{scope,read,submit,close,deny,logo:'../assets/logo.png'});
+    view=mountDeliveryChat(panel,{scope,read,release,submit,close,deny,logo:'../assets/logo.png'});
     if(!dialog.contains(document.activeElement)||document.activeElement===dialog)panel.querySelector('.dc-log').focus();
   };
   function update(data){
