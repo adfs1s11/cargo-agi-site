@@ -66,7 +66,6 @@ export function expenseView(host,{allowed,ledger,origin,brand,rpc,owner}){
   for(const field of ['rates','extra'])edit[field].forEach((n,i)=>get('[data-x="'+field+'-'+i+'"]').value=n||'');
   get('#xp-project').checked=edit.project;
   get('#xp-link').checked=edit.link;
-  get('#xp-link').disabled=unit()!==37;
   teams();payroll.open();refresh();
  }
  function refresh(){
@@ -87,8 +86,9 @@ export function expenseView(host,{allowed,ledger,origin,brand,rpc,owner}){
   if(!alive())return;
   get('h3').textContent=title();
   get('.pf-meta').textContent=units[unit()]+'　/　'+origin()+'　/　원 · 공급가';
-  const link=brand(),same=unit()===37&&link?.year===num('year')&&link?.period===num('span');
-  const impact=unit()===37&&link?.year===num('year')&&link.impact?.calendar?link.impact:same?link.impact:null;
+  const link=brand(unit()),same=unit()===37&&link?.year===num('year')&&link?.period===num('span');
+  const impact=link?.year===num('year')&&link.impact?.calendar?link.impact:same?link.impact:null;
+  get('#xp-link').disabled=unit()!==37&&!impact?.calendar;
   const series=edit.link&&impact?.calendar;
   const payrollState=payroll.active();
   let input=edit,uploaded={changes:{},rows:[]},notice='';
@@ -125,7 +125,7 @@ export function expenseView(host,{allowed,ledger,origin,brand,rpc,owner}){
   const basis='2026년 실적 '+when(entered)+'　·　'+(missing.length?(edit.project?when(missing)+'은 '+estimate+'으로 추정':when(missing)+' 제외'):'선택 기간 실적 전체 반영')+(series?'　·　업무 '+impact.excluded+'개 제외 · '+(impact.weighted?'월별 가중치 적용':'원장 월별 흐름'):'');
   get('#xp-basis').textContent=basis;
   const note=applied?applied.label+'　·　매출 '+sign(applied.sale)+'원 / 매출원가 '+sign(applied.buy)+'원 반영':
-   unit()!==37?'부문별 손익에는 브랜드 금액을 배부하지 않습니다.':
+   unit()!==37&&!impact?.calendar?'부서별 대수를 반영하려면 같은 연도의 손익 실적 기반 시뮬레이션을 여세요.':
    !edit.link?'브랜드 증감 반영 해제':!link?'브랜드 조정 전 · 매출과 매출원가는 2026년 원장 기준입니다.':!same?'브랜드 증감 미반영 · 같은 연도와 기간에서 브랜드를 조정하세요.':
    impact?'실적월과 브랜드 기간이 달라 미반영':link.reason;
   get('#xp-brand').textContent=note;

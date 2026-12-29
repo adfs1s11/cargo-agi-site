@@ -42,7 +42,7 @@ export function readActuals(data){
  const book={2026:{actual:data}};
  if(!data)throw Error('2026년 손익원장을 불러온 뒤 사용할 수 있습니다.');
  const ledger={};
- for(const id of [...departments,8,37]){
+ for(const id of units.keys()){
   const line=months.slice(0,11).map(m=>{
    const a=sheet(book,2026,'actual',id,[m]);
    if(!detail.every(r=>Number.isFinite(a[r])))throw Error('손익원장26의 '+units[id]+' '+m+'월 세부 항목을 확인하세요. 미입력 값을 0원으로 계산하지 않았습니다.');
@@ -182,9 +182,19 @@ export function summarize(rows,period=months,field='next'){
  return {...a,core,other:a[5]-core,qty:qty(false),port:qty(true)};
 }
 export const compact=a=>({sale:a[5],cost:a[16],values:costs.map(([,keys])=>add(keys,k=>a[k]))});
+export function unitSeries(model,unit){
+ if(unit===37)return {rows:model.rows,baseline:model.monthly.map(compact),calendar:model.plan.map(compact)};
+ const leaves=id=>groups[id]?groups[id].flatMap(leaves):[id];
+ const included=new Set(leaves(unit));
+ const rows=model.rows.filter(r=>included.has(r.unit));
+ const base=model.ledger[unit];
+ // Preserve the selected department's own ledger adjustments.
+ const calendar=base.map((line,i)=>compact(compute(k=>line[k]+add(rows,r=>r.next[i][k]-r.base[i][k]))));
+ return {rows,baseline:base.map(compact),calendar};
+}
 export function collect(rows,key){
  const groups=new Map();
- for(const r of rows){const k=r[key]||'미분류';if(!groups.has(k))groups.set(k,[]);groups.get(k).push(r);}
+ for(const r of rows){const k=r[key]??'미분류';if(!groups.has(k))groups.set(k,[]);groups.get(k).push(r);}
  return [...groups];
 }
 export function audit(ledger,plan,parties){

@@ -260,3 +260,31 @@
 @media screen and (max-width:700px){
  #profit #br-pnl .bs-sales small{display:block;margin:3px 0}
 }
+
+/* 부서와 브랜드가 같은 연간 계획 대수를 편집한다. */
+#profit #bs-volumes th:first-child{min-width:134px}
+#profit #bs-volumes th [data-drill]{text-align:left;color:#075a61;text-decoration:underline;text-underline-offset:3px;padding:3px 0;border:0;background:transparent}
+#profit #bs-volumes tr:not(.total) td:nth-child(2){background:#f6fafc}
+#profit #bs-volumes .bs-volume-cell{display:flex;align-items:center;justify-content:flex-end;gap:6px}
+#profit #bs-volumes .bs-volume-cell+.bs-volume-cell{margin-top:4px}
+#profit #bs-volumes .bs-volume-cell label span:first-child{min-width:86px;font-size:12px;color:#476279}
+#profit #bs-volumes input[data-volume]{width:86px;font-weight:600;padding:5px 6px;background:#fff;color:#124866;border-color:#85afc5}
+#profit #bs-volumes input[data-volume]:focus{outline:2px solid #087877;outline-offset:1px}
+#profit #bs-volumes [data-revert]{font-size:11px;padding:3px 5px;color:#075a61}
+#profit #bs-volumes [data-revert]:disabled{opacity:.42}
+#profit #bs-volumes [data-result]{display:none}
+#profit #bs-volumes [data-pct] [data-result],#profit.pf-focus #bs-volumes [data-result]{display:block;min-width:52px}
+#profit.pf-focus #bs-volumes label,#profit.pf-focus #bs-volumes button{display:none}
+#profit.pf-focus #bs-volumes .bs-paper{display:inline}
+#profit #bs-qty-status{font-size:13px;font-weight:600;min-height:21px;margin:4px 0}
+@media screen and (max-width:700px){
+ #profit #bs-volumes th:first-child{min-width:82px;max-width:103px;white-space:normal}
+ #profit #bs-volumes .bs-volume-cell label{display:grid;grid-template-columns:auto auto}
+ #profit #bs-volumes .bs-volume-cell label span:first-child{grid-column:1/-1}
+ #profit #bs-volumes .bs-volume-cell{flex-wrap:wrap}
+}
+@media print{
+ #profit #bs-volumes .bs-volume-cell label{display:none}
+ #profit #bs-volumes [data-result]{display:block}
+ #profit #bs-qty-status{display:none}
+}

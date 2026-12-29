@@ -105,7 +105,7 @@ export default function profit(view,{tab,params}={}){
  const info=txt=>{sourceInfo=txt;get('#ledger-info').textContent=txt;};
  const period=()=>q?months.slice(q*3-3,q*3):months;
  const title=()=>`M&M통운㈜ ${y}년 월별 손익실적표(${units[u]}) · ${mode==='plan'?annual.label():modes[mode]}`+(uploaded()&&mode==='actual'?' · '+uploaded().sourceLabel:'');
- const sim=brandView(get('#pf-brand'),{rpc:workspaceRpc,allowed,actual:ms=>sheet(book,2026,'actual',37,ms),cloud:()=>!!ledger,ledger:()=>book[2026]?.actual,division:()=>readFinanceSheet('division'),refresh:()=>readLedger(false),notice:()=>sourceInfo});
+ const sim=brandView(get('#pf-brand'),{account:user.id,rpc:workspaceRpc,allowed,actual:ms=>sheet(book,2026,'actual',37,ms),cloud:()=>!!ledger,ledger:()=>book[2026]?.actual,division:()=>readFinanceSheet('division'),refresh:()=>readLedger(false),notice:()=>sourceInfo});
  const budget=expenseView(get('#pf-expense'),{allowed,rpc:workspaceRpc,owner:user.financeOwner===true,ledger:id=>!ledger&&sourceInfo.includes('조회 중')?null:months.map(m=>sheet(book,2026,'actual',id,[m])),origin:()=>ledger?'2026 구글시트':'2026 브라우저 원장',brand:sim.bridge});
  let comparison=tab==='compare',meeting=false,generation=0,deck=null;
  const renderMeeting=meetingPreview(get('#pf-meeting'));

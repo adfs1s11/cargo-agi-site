@@ -18,7 +18,7 @@ const numberBox=(k,name,v,i,abs=false)=>`<input type="number" step="any" inputmo
 const pair=(x,y)=>`<td>${fmt(x,2)}</td><td><b>${fmt(y,2)}</b><small>${signed(diff(y,x),2)}</small></td>`;
 const result=(label,old,next,p=0)=>`<div>${label}<strong>${fmt(next,p)}</strong><small>기준 ${fmt(old,p)}　/　${signed(diff(next,old),p)}</small></div>`;
 
-export function brandView(host,{rpc,allowed,actual,cloud,ledger,division,refresh,notice}){
+export function brandView(host,{account,rpc,allowed,actual,cloud,ledger,division,refresh,notice}){
  host.innerHTML=`<div class="pf-tools pf-settings">
  <label>계획 연도 <select id="br-year"><option>2027</option><option>2026</option></select></label>
  <label>기준자료 <select id="br-source"><option value="5" selected>2026년 손익 실적 · 업무별 배부</option>${options(sources)}</select></label>
@@ -41,7 +41,7 @@ export function brandView(host,{rpc,allowed,actual,cloud,ledger,division,refresh
  const alive=()=>host.isConnected&&allowed();
  let plan=null,local=null,records=null,error='',failed=false,pending=false,opened=false,shown=[],exportRows=[];
  let bridge=null;
- const panel=businessPanel(host,{allowed,ledger,division,cloud,refresh,notice});
+ const panel=businessPanel(host,{account,allowed,ledger,division,cloud,refresh,notice});
  const projected=()=>val('#br-source')===5;
  const cases=new Map();
  const current=()=>[val('#br-source'),val('#br-year'),val('#br-period')].join('.');
@@ -206,7 +206,7 @@ export function brandView(host,{rpc,allowed,actual,cloud,ledger,division,refresh
   }
   draw();
  };
- return {bridge:()=>projected()?panel.bridge():bridge,open(selection){
+ return {bridge:unit=>projected()?panel.bridge(unit):bridge,open(selection){
   if(selection&&(val('#br-year')!==selection.year||val('#br-period')!==selection.period)){
    get('#br-year').value=selection.year;get('#br-period').value=selection.period;
    for(const el of host.querySelectorAll('#br-bulk input[data-field]'))el.value='';

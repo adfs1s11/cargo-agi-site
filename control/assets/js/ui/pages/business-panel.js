@@ -1,8 +1,9 @@
+import {volumeGroups,changeVolume,volumeType,quantityDraft,loadQuantities} from './business-volumes.js';
 import {esc} from '../../core/utils.js';
 import {units,labels} from './profit-form.js';
 import {detail,months} from './profit-model.js';
 import {periods,span} from './expense-model.js';
-import {add,emptyCase,readActuals,prepare,simulate,summarize,departments,portBrands,compact,collect,audit} from './business-forecast.js';
+import {add,emptyCase,readActuals,prepare,simulate,summarize,departments,portBrands,unitSeries,collect,audit} from './business-forecast.js';
 
 const fmt=(v,d=0)=>v==null?'—':(Math.abs(v)<.5/10**d?0:v).toLocaleString('ko-KR',{maximumFractionDigits:d});
 const signed=v=>(v>=.5?'+':'')+fmt(v);
@@ -33,7 +34,7 @@ const read=(f,k,nullable=false)=>{
  if(!input||!input.checkValidity()||input.value===''&&!nullable)throw Error('입력한 숫자와 범위를 확인하세요.');
  return input.value===''?null:input.valueAsNumber;
 };
-const choices=['업무별','브랜드별','거래처별','월별·분기별','원장 대조'];
+const choices=['업무별','브랜드별 대수','거래처별','월별·분기별','원장 대조','부서별 대수'];
 const card=(label,before,after)=>'<div>'+label+'<strong>'+fmt(after)+'</strong><small>기준 '+fmt(before)+'　/　'+signed(after-before)+'</small></div>';
 const balance=(items,key)=>items.some(x=>x[key]==null)?null:add(items,a=>a[key]);
 const auditLabels=['승인월','운송사업부 손익','기존 브랜드 계획','계획 − 손익','수입차 손익','거래처 전표','전표 − 손익'];
@@ -45,9 +46,10 @@ const expenseLines=[...detail,5,16,34,36,64,68].sort((a,b)=>a-b);
 const weights=(values)=>values.map(x=>Math.round(x*1000000)/10000);
 const meta=label=>'<p class="bs-muted">'+esc(label)+'</p>';
 
-export function businessPanel(host,{allowed,ledger,division,cloud,refresh,notice}){
+export function businessPanel(host,{account,allowed,ledger,division,cloud,refresh,notice}){
  const root=host.querySelector('#br-pnl'),q=s=>host.querySelector(s),val=s=>+q(s).value;
  const cases=new Map();
+ let percentMode=false,unitFilter='',undo=null;
  let active=false,tab=0,model=null,plan=null,reference=null,oldData=null,journal=null,status='',serial=0,editing='',tool='',filter='',hide=false;
  const selected=()=>val('#br-period'),year=()=>val('#br-year'),period=()=>span(selected());
  const config=()=>{if(!cases.has(year()))cases.set(year(),emptyCase());return cases.get(year());};
@@ -148,14 +150,139 @@ export function businessPanel(host,{allowed,ledger,division,cloud,refresh,notice
    table(['포함 · 브랜드 / 업무','대수',...cols,'세부'],render(ports,port)+(ports.length?subtotal(filter?'항작업 선택 합계':'PLS 항작업 합계',port):'')+render(rest,other)+subtotal(filter?'표시 합계':'전체 합계',all))+
    meta('항작업 대수는 완성차 배송과 분리합니다. GM 관리·일진은 대수 합계에서 제외합니다. 미연결 업무의 금액은 부서 원장에 그대로 남으며 부서 연결에서 조정할 수 있습니다.');
  }
+ function volumeData(){
+  const dept=tab===5;
+  const rows=dept||unitFilter===''?model.rows:model.rows.filter(r=>String(r.unit)===unitFilter);
+  const lines=collect(rows,dept?'unit':'brand').map(([key,items])=>({
+   key,name:dept?unitName(items[0]):key,items,sets:volumeGroups(items),
+   a:part(items,period()),base:part(items,period(),true)
+  }));
+  lines.sort((a,b)=>Number(!a.sets.length)-Number(!b.sets.length));
+  const total=part(rows,period()),base=part(rows,period(),true);
+  balanceDisplay(lines.map(r=>r.a),total);
+  return {lines,total,base};
+ }
+ function volumeCells(a,base){
+  return cells(a)+'<td>'+signed(a[5]-base[5])+'</td><td>'+signed(a[64]-base[64])+'</td>';
+ }
+ function volumeSum(lines){
+  const rows=lines.flatMap(r=>r.items);
+  const sets=volumeGroups(rows);
+  const eligible=new Set(sets.flatMap(g=>g.items));
+  const extra=add(rows,r=>!r.off&&!r.exclude&&!eligible.has(r)?r.units:0);
+  return sets.map(g=>'<div>'+g.kind+' '+fmt(g.base,1)+' → '+fmt(g.current,1)+'대</div>').join('')+
+   (extra?'<small>별도 참고 '+fmt(extra,1)+'대 · 상단 운송 합계 포함</small>':'');
+ }
+ function volumeField(r,i){
+  if(!r.sets.length)return '<small>'+(r.items.every(t=>t.off)?'제외됨':r.items.some(t=>t.unlinked)?'부서 연결 필요':'기준 대수 없음')+'</small>';
+  return r.sets.map((g,j)=>{
+   const pct=percentMode&&!!g.base;
+   const value=pct?+(100*(g.current/g.base-1)).toFixed(3):g.current;
+   const caption=r.name+' '+g.kind+' 연간 '+(pct?'증감률':'계획 대수');
+   return '<div class="bs-volume-cell"'+(pct?' data-pct':'')+'><label><span>'+g.kind+' '+fmt(g.base,1)+'</span>'+
+    '<input type="number" data-volume="'+i+'" data-set="'+j+'" aria-label="'+esc(caption)+'" value="'+value+'" min="'+(pct?-100:0)+'" max="'+(pct?10000:1e10)+'" step="'+(pct?'any':1)+'" inputmode="'+(pct?'decimal':'numeric')+'">'+
+    '<span>'+(pct?'%':'대')+'</span></label><small data-result>'+g.kind+' '+fmt(g.current,1)+'대</small><button type="button" data-revert="'+i+'" data-set="'+j+'" aria-label="'+esc(r.name+' '+g.kind+' 기준 대수 복원')+'" '+(g.changed?'':'disabled')+'>복원</button></div>';
+  }).join('');
+ }
+ function volumeTable(){
+  const dept=tab===5;
+  const depts=collect(model.rows,'unit');
+  if(!depts.some(([id])=>String(id)===unitFilter))unitFilter='';
+  const {lines,total,base}=volumeData();
+  const picker=dept?'':('<label>부서 <select id="bs-unit"><option value="">전체 부서</option>'+depts.map(([id,items])=>'<option value="'+id+'" '+(String(id)===unitFilter?'selected':'')+'>'+esc(unitName(items[0]))+'</option>').join('')+'</select></label>');
+  const toolbar='<div class="pf-tools pf-settings bs-volume-tools">'+picker+
+   '<label>입력 방식 <select id="bs-qty-mode"><option value="qty">계획 대수</option><option value="pct" '+(percentMode?'selected':'')+'>기준 대비 증감률 (%)</option></select></label>'+
+   '<button type="button" data-act="undo-volume" '+(undo?.after===config()?'':'disabled')+'>직전 대수 변경 취소</button><button type="button" data-act="links">부서 연결</button>'+
+   '<button type="button" data-act="qty-save" class="primary">대수안 저장</button><button type="button" data-act="qty-load">불러오기</button><button type="button" data-act="qty-delete">저장본 삭제</button></div>';
+  const hint=year()+'년 연간 대수를 입력하고 Enter를 누르거나 다른 칸으로 이동하세요. '+(dept?'부서명을 누르면 해당 부서의 브랜드별 조정으로 이동합니다. ':'')+
+   '이 브라우저에 본인 계정의 변경 대수만 연도별로 저장할 수 있습니다. '+(selected()?'금액은 '+periods[selected()]+' 기준이며 대수 변경은 연간 계획에 적용됩니다.':'');
+  const tr=(r,i)=>{
+   const label=dept&&r.sets.length?'<button data-drill="'+r.key+'">'+esc(r.name)+'</button><span class="bs-paper">'+esc(r.name)+'</span>':esc(r.name);
+   const note=r.items.some(t=>!t.off&&t.unlinked&&t.edit.price==null)?'<small>미연결 대수 제외</small>':'';
+   return '<tr><th>'+label+note+'</th><td>'+volumeField(r,i)+'</td>'+volumeCells(r.a,r.base)+'</tr>';
+  };
+  return toolbar+meta(hint)+'<div id="bs-qty-status" role="status" aria-live="polite"></div><div id="bs-volumes">'+
+   table([dept?'부서 · 브랜드 보기':'브랜드','연간 기준 → '+(percentMode?'증감률':'계획 대수'),...cols,'매출 증감','이익 증감'],
+    lines.map(tr).join('')+'<tr class="total"><th>'+(dept||!unitFilter?'전체 합계':'부서 합계')+'</th><td>'+volumeSum(lines)+'</td>'+volumeCells(total,base)+'</tr>')+'</div>'+
+   meta('동일 구분의 포함 업무에 현재 대수 비중으로 배분합니다. 운송과 항작업, 운송 외 관리 대수는 각각 조정합니다. 부서 미연결 및 단가가 없는 신규 업무는 업무별 화면에서 연결과 단가를 먼저 확인하세요. 대수에 따라 매출과 직접운송비가 바뀌고 기타 원가와 판관비는 유지됩니다.');
+ }
+ function localVolume(action){
+  const key='mm.profit.qty.v1.'+account+'.'+year();
+  const message=(text,fail=false)=>{
+   const status=q('#bs-qty-status');
+   status.className=fail?'pf-minus':'bs-ok';status.textContent=text;
+  };
+  try{
+   const raw=localStorage.getItem(key),label=year()+'년 이 브라우저의 대수안';
+   if(action==='qty-save'){
+    const values=quantityDraft(model.rows);
+    if(!values.length){message('먼저 계획 대수를 조정하세요.',true);return;}
+    if(raw&&!confirm(label+'을 현재 변경한 대수로 교체할까요?'))return;
+    localStorage.setItem(key,JSON.stringify(values));
+    message(label+'에 '+values.length+'개 업무의 대수를 저장했습니다. 단가·배부·제외 설정은 저장하지 않습니다.');
+    return;
+   }
+   if(!raw){message(label+'이 없습니다.',true);return;}
+   if(action==='qty-delete'){
+    if(confirm(label+'만 삭제할까요? 현재 화면은 유지됩니다.')){
+     localStorage.removeItem(key);message('이 브라우저에 저장한 대수안을 삭제했습니다.');
+    }
+    return;
+   }
+   const before=config(),after=loadQuantities(model.rows,before,JSON.parse(raw));
+   if(!confirm(label+'을 불러와 포함 업무의 대수 변경을 교체할까요? 현재 단가와 비중은 유지됩니다.'))return;
+   simulate(model,after);
+   undo={before,after};cases.set(year(),after);draw();message(label+'을 불러왔습니다.');
+  }catch(e){message(e instanceof DOMException?'브라우저 저장 공간과 권한을 확인하세요.':e.message,true);}
+ }
+ function applyVolume(el,reset=false){
+  const i=+(reset?el.dataset.revert:el.dataset.volume),j=+el.dataset.set;
+  const row=volumeData().lines[i],g=row.sets[j],pct=percentMode&&!!g.base;
+  const status=q('#bs-qty-status');
+  try{
+   const before=config(),draft=structuredClone(before);
+   if(!reset&&(!el.checkValidity()||el.value===''))throw Error(pct?'증감률을 확인하세요.':'계획 대수는 0 이상의 정수로 입력하세요.');
+   changeVolume(draft,g,reset?null:el.valueAsNumber,pct);
+   const updated=simulate(model,draft);
+   model=updated;cases.set(year(),draft);undo={before,after:draft};
+   // Keep the input elements mounted when tabbing through a column.
+   const {lines,total,base}=volumeData();
+   const trs=q('#bs-volumes tbody').rows;
+   trs[lines.length].cells[1].innerHTML=volumeSum(lines);
+   lines.forEach((line,k)=>{
+    const cells=trs[k].cells;
+    line.sets.forEach((set,h)=>{
+     const box=cells[1].querySelectorAll('.bs-volume-cell')[h];
+     const input=box.querySelector('input');
+     input.value=percentMode&&set.base?+(100*(set.current/set.base-1)).toFixed(3):set.current;
+     input.defaultValue=input.value;
+     box.querySelector('small').textContent=set.kind+' '+fmt(set.current,1)+'대';
+     box.querySelector('button').disabled=!set.changed;
+    });
+   });
+   [...lines,{a:total,base}].forEach(({a,base},k)=>{
+    const tr=trs[k];while(tr.cells.length>2)tr.deleteCell(-1);
+    tr.insertAdjacentHTML('beforeend',volumeCells(a,base));
+   });
+   q('[data-act=undo-volume]').disabled=false;
+   q('#bs-overview').innerHTML=overview();updateAudit();
+   const after=lines[i];
+   status.className='bs-ok';
+   status.textContent=row.name+' '+g.kind+' '+fmt(after.sets[j].current,1)+'대 반영 · '+periods[selected()]+' 매출 '+signed(after.a[5]-row.a[5])+'원 · 영업이익 '+signed(after.a[64]-row.a[64])+'원';
+  }catch(error){
+   if(!reset)el.value=pct?+(100*(g.current/g.base-1)).toFixed(3):g.current;
+   status.className='pf-minus';status.textContent=error.message;
+  }
+ }
  function content(){
+  if(tab===1||tab===5)return volumeTable();
   if(tab===0)return jobs();
   if(tab===3)return monthTable();
   if(tab===4)return auditTable(reconcile());
-  const key=tab===1?'brand':'party',lines=group(key),all=totals()[1];
+  const lines=group('party'),all=totals()[1];
   balanceDisplay(lines.map(r=>r[1]),all);
   return meta('부서 손익을 배부한 예상액입니다. 대수는 항작업과 운송을 합친 작업 건수입니다. 미분류 항목까지 포함해 합산합니다.')+
-   table([tab===1?'브랜드':'거래처','작업 대수',...cols],lines.map(([n,a])=>summary(n,a,'')).join('')+summary('전체 합계',all));
+   table(['거래처','작업 대수',...cols],lines.map(([n,a])=>summary(n,a,'')).join('')+summary('전체 합계',all));
  }
  function controls(){
   const data=config();
@@ -230,10 +357,10 @@ export function businessPanel(host,{allowed,ledger,division,cloud,refresh,notice
    if(!data||!plan)throw Error(!plan&&data&&cloud()?'기존 매출 계획표를 확인하지 못했습니다. 손익원장을 다시 조회하세요.':notice()||'손익원장26과 기존 계획표를 불러오고 있습니다.');
    if(!reference)reference=readActuals(data);
    oldData=data;model=simulate(prepare(reference,plan,config()),config());
-   root.innerHTML=overview()+'<div class="pf-tools pf-settings bs-actions"><button data-act="weights">월별 가중치 · '+(model.weights?'직접 설정':'원장 기준')+'</button><button data-act="mix">항작업 비중</button><button data-act="shares">부서 배부 비중</button><button data-act="reset">시뮬레이션 초기화</button><button data-act="refresh">원장 새로고침</button></div>'+
-    '<div class="bs-tabs" role="group" aria-label="예상 실적 보기">'+choices.map((v,i)=>'<button data-tab="'+i+'" aria-pressed="'+(tab===i)+'">'+v+'</button>').join('')+'</div>'+
+   root.innerHTML='<div id="bs-overview">'+overview()+'</div><div class="pf-tools pf-settings bs-actions"><button data-tab="5">대수 조정</button><button data-act="weights">월별 가중치 · '+(model.weights?'직접 설정':'원장 기준')+'</button><button data-act="mix">항작업 비중</button><button data-act="shares">부서 배부 비중</button><button data-act="reset">시뮬레이션 초기화</button><button data-act="refresh">원장 새로고침</button></div>'+
+    '<div class="bs-tabs" role="group" aria-label="예상 실적 보기">'+[0,5,1,2,3,4].map(i=>'<button data-tab="'+i+'" aria-pressed="'+(tab===i)+'">'+choices[i]+'</button>').join('')+'</div>'+
     '<form id="bs-form" class="pf-settings" hidden></form><div id="bs-content">'+content()+'</div>'+
-    meta('금액은 원 단위로 표시하며 매출 행의 반올림 차이는 소수 부분이 큰 순서로 배분합니다. 대수는 기존 계획표 기준이며 브랜드·거래처별 예상액은 부서 실적을 배부한 추정치입니다. 원본은 변경되지 않습니다. 변경한 가정은 이 화면의 계획 연도별로 유지하며 비교표 엑셀로 보관할 수 있습니다.');
+    meta('금액은 원 단위로 표시하며 매출 행의 반올림 차이는 소수 부분이 큰 순서로 배분합니다. 대수는 기존 계획표 기준이며 브랜드·거래처별 예상액은 부서 실적을 배부한 추정치입니다. 원본은 변경되지 않습니다. 대수안 저장은 이 브라우저의 계정별 대수만 보관합니다. 전체 가정과 금액은 비교표 엑셀로 보관할 수 있습니다.');
    q('#br-export').disabled=false;
    tool='';editing='';
    const grid=q('#bs-content .pf-scroll');if(grid){grid.scrollLeft=xy[0];grid.scrollTop=xy[1];}
@@ -249,6 +376,7 @@ export function businessPanel(host,{allowed,ledger,division,cloud,refresh,notice
   cases.set(year(),draft);draw();
  }
  root.oninput=event=>{
+  if(event.target.dataset.volume!=null)return;
   if(tool==='shares'&&event.target.type==='number'){
    const id=Number(event.target.name.replace(/\D/g,''));
    const unit=model.list.find(r=>r.id===id)?.unit;
@@ -295,9 +423,17 @@ export function businessPanel(host,{allowed,ledger,division,cloud,refresh,notice
    commit(draft);
   }catch(error){f.querySelector('[role=alert]').textContent=error.message;}
  };
+ root.onkeydown=e=>{
+  if(e.target.dataset.volume==null)return;
+  if(e.key==='Enter'){e.preventDefault();e.target.blur();}
+  if(e.key==='Escape'){e.preventDefault();e.target.value=e.target.defaultValue;e.target.blur();}
+ };
  root.onchange=e=>{
   if(!live()||covered()||!model)return;
   const el=e.target,draft=structuredClone(config());
+  if(el.dataset.volume!=null){applyVolume(el);return;}
+  if(el.id==='bs-unit'){unitFilter=el.value;draw();return;}
+  if(el.id==='bs-qty-mode'){percentMode=el.value==='pct';draw();return;}
   if(el.dataset.code){
    const code=el.dataset.code;
    if(el.checked)draft.off.delete(code);else draft.off.add(code);
@@ -312,14 +448,20 @@ export function businessPanel(host,{allowed,ledger,division,cloud,refresh,notice
   if(act==='refresh'){refresh();return;}
   if(!model)return;
   if(p!=null){q('#br-period').value=p;draw();return;}
-  if(next!=null){tab=+next;draw();return;}
+  if(button.dataset.revert!=null){applyVolume(button,true);return;}
+  if(act==='undo-volume'&&undo?.after===config()){cases.set(year(),undo.before);undo=null;draw();return;}
+  if(next!=null||button.dataset.drill!=null){
+   unitFilter=button.dataset.drill??'';tab=next==null?1:+next;
+   q('#bs-content')?.replaceChildren();draw();return;
+  }
   if(edit){settings('edit',edit);return;}
   if(!act)return;
+  if(act.startsWith('qty-')){localVolume(act);return;}
   if(act==='compare'){compare();return;}
   if(act==='close'){settings('');return;}
   if(act==='uniform'){for(const input of q('#bs-form').querySelectorAll('input'))input.value=1;preview();return;}
   const draft=structuredClone(config());
-  if(act==='reset'){if(confirm('선택 연도의 배부 비중·가중치·업무 제외·증감 가정을 모두 초기화할까요?')){filter='';hide=false;commit(emptyCase());}return;}
+  if(act==='reset'){if(confirm('선택 연도의 배부 비중·가중치·업무 제외·증감 가정을 모두 초기화할까요?')){filter='';hide=false;unitFilter='';undo=null;commit(emptyCase());}return;}
   if(act==='auto-rate'){draft.rate=null;commit(draft);return;}
   if(act==='service-rate'||act==='zero-rate'){
    q('#bs-form [name=allowance]').value=act==='zero-rate'?0:+(100*model.reference.service/model.reference.core).toFixed(8);
@@ -359,6 +501,14 @@ export function businessPanel(host,{allowed,ledger,division,cloud,refresh,notice
   append('기타매출 등',[['운송사업부 · 1~11월', '금액 또는 비율'],['손익 매출',ref.gross],['기존 브랜드 계획 매출',ref.core],['차액',ref.gross-ref.core],['원장 기타용역 수입 (참고)',ref.service],['기본 비율 (%)',ref.rate*100],['적용 비율 (%)',model.rate*100,config().rate==null?'차액 기준':'직접 설정'],['계획 매출 합계에 이미 포함된 추정액입니다. 수입차 전표 차액은 별도 가산하지 않습니다.'],[],['기간','본매출','기타매출 등','예상 매출'],...calendar(model.rows).map(({name,a})=>[name,a.core,a.other,a[5]])]);
   append('원장 대조',[['원본 간 비교 · 배부 전',status],auditLabels,...auditRows(reconcile())]);
   append('배부와 가정',[['항작업',...portBrands],['방식',config().mix?'직접 설정':'월별 대수'],['입력 또는 연간 참고 비중',...(config().mix||weights(model.baseMix))],[],['부서','업무','계산 기준','매출','직접운송비','나머지 비용'],...model.definitions.flatMap(g=>g.items.map((r,i)=>{const a=g.inputs?.[i]||r;return [units[g.unit],r.name,g.inputs?'직접 설정':'월별 자동 · 연간 참고 %',a.sale,a.buy,a.cost];})),[],['부서','업무','대수 증감 %','매출단가 증감 %','매입단가 증감 %','대수 입력','본매출 평단','매입 평단'],...model.rows.map(r=>[unitName(r),title(r),...['q','s','b','units','price','cost'].map(k=>r.edit[k]??null)])]);
+  const volumeHeader=['연간 부서','브랜드','구분','업무','상태','기준 대수','계획 대수','대수 증감','기준 매출','계획 매출','계획 원가','계획 판관비','계획 영업이익'];
+  const volumeRows=model.rows.map(r=>{
+   const count=add(r.qty,v=>v);
+   return [unitName(r),r.brand,r.exclude&&!r.id?'원장 단독':volumeType(r),title(r),r.off?'제외':r.unlinked?'미연결':'포함',count,r.units,r.units-count,r.basis[5],r.annual[5],r.annual[16],r.annual[36],r.annual[64]];
+  });
+  append('연간 대수 조정',[[year()+'년 업무별 연간 대수와 손익 · 공급가 원'],volumeHeader,...volumeRows]);
+  const departmentRows=group('unit').map(([id,a,b])=>[unitName({unit:id}),b.qty,a.qty,b.port,a.port,b[5],...nums(a)]);
+  append('부서별',[[name,'운송 외 관리 대수는 별도 집계'],['부서','기준 운송','계획 운송','기준 항작업','계획 항작업','기준 매출',...headings],...departmentRows,['합계',base.qty,now.qty,base.port,now.port,base[5],...nums(now)]]);
   X.writeFile(wb,name+'.xlsx',{compression:true});
  }
  return {
@@ -368,11 +518,12 @@ export function businessPanel(host,{allowed,ledger,division,cloud,refresh,notice
    if(enabled)draw();
   },
   download,compare,
-  bridge(){
+  bridge(unit=37){
    if(!active||!model||!live())return null;
-   const [before,after]=totals();
-   return {year:year(),period:selected(),impact:{label:'원장 기반 시뮬레이션',sale:after[5]-before[5],buy:after[16]-before[16],
-    baseline:model.monthly.map(compact),calendar:model.plan.map(compact),excluded:config().off.size,weighted:!!model.weights}};
+   const {rows,baseline,calendar}=unitSeries(model,unit);
+   const before=part(rows,period(),true),after=part(rows,period());
+   return {year:year(),period:selected(),impact:{label:units[unit]+' · 원장 기반 시뮬레이션',sale:after[5]-before[5],buy:after[16]-before[16],
+    baseline,calendar,excluded:rows.filter(r=>r.off).length,weighted:!!model.weights}};
   }
  };
 }
