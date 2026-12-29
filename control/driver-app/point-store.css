@@ -1,0 +1,14 @@
+.mm-driver .points-zone{color:#132e48;background:#fff;border:1px solid #c9dae9;border-radius:17px;margin:0 0 18px;padding:13px;overflow-wrap:anywhere}
+.mm-driver .points-zone .ps-head{padding:17px;background:linear-gradient(115deg,#103050,#0a5168);color:white;border-radius:12px;text-align:left}
+.points-zone .ps-head strong{display:block;font-size:28px;letter-spacing:-1px;margin:4px 0}
+.mm-driver .points-zone .ps-head small{color:#d4f6ff}
+.mm-driver .points-zone .ps-tabs,.mm-driver .points-zone .ps-line{display:flex;align-items:center;gap:5px;margin:10px 0}
+.mm-driver .points-zone button{min-height:44px;padding:7px 9px;font-size:14px;width:auto;color:white;background:#07599c;border:0;border-radius:10px;flex-shrink:0}
+.mm-driver .points-zone .ps-tabs button{flex:1 1 0;padding:6px 2px;min-width:0}
+.mm-driver .points-zone button[aria-pressed=false],.mm-driver .points-zone .ps-refresh{background:#eef5fc;color:#164c72}
+.mm-driver .points-zone button:disabled{background:#e2e9ed;color:#39516b;opacity:1}
+.mm-driver .points-zone .ps-line{justify-content:space-between;border-bottom:1px solid #dfe9ef;padding:9px 0;margin:0;font-size:14px}
+.mm-driver .points-zone .ps-line small{display:block;color:#506882;margin-top:3px}
+.mm-driver .points-zone h3{font-size:16px;margin:17px 0 4px}
+.mm-driver .points-zone progress,.mm-driver .points-zone .ps-refresh{width:100%;margin-top:9px;accent-color:#047d71}
+.mm-driver .points-zone .ps-info{color:#465f75;line-height:1.55;font-size:14px;margin:7px 0}

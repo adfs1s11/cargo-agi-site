@@ -1,3 +1,4 @@
+import {driverShop} from './point-store.js';
 import {rpc,uploadCredential} from './api.js';
 import {registrationImage} from '../ocr/registration.js';
 import {deadlineText,koreaDay} from './credential-center.js';
@@ -27,7 +28,7 @@ export async function renderHub(view,{page,demo,signal,onDirty}){
   if(!active())return;
   loading.remove();
   if(page==='tips')return tips(box,data);
-  if(page==='credits')return demo?credits(box,data,call):wallet(box,data,call,active);
+  if(page==='credits')return demo?credits(box,data,call):wallet(box,data,call,active,true);
   learning(box,data,{call,onDirty,signal,demo,active});
  }catch(e){
   if(!active())return;
@@ -188,10 +189,11 @@ export async function attachReward(content,orders,day,active,open){
  }else if(r.reading&&orders.length&&orders.every(x=>r.done.includes(x.id)))make(card,'small','배차 확인 완료 · '+orders.length+'대');
  content.prepend(card);content.querySelector('#day')?.addEventListener('input',()=>{card.hidden=!active()});
 }
-function wallet(box,w,call,active){
+function wallet(box,w,call,active,self=false){
  const root=make(box,'div','','rw-wallet');
  if(!w.eligible)make(root,'p','테스트 계정 또는 적립 대상 외 계정입니다.','rw-muted');
  const picker=make(root,'label','조회 월','rw-picker'),select=make(picker,'select');
+ if(self&&w.eligible)driverShop(root,w.month.slice(0,7),active);
  for(let y=w.current.slice(0,7);y>=localMonth(w.started);){
   const op=make(select,'option',y.replace('-','년 ')+'월');op.value=y;
   op.selected=y===w.month.slice(0,7);
@@ -202,11 +204,11 @@ function wallet(box,w,call,active){
   try{
    const data=await call({op:'wallet',month:select.value});
    if(!active())return;
-   root.remove();wallet(box,data,call,active);
+   root.remove();wallet(box,data,call,active,self);
   }catch{select.disabled=false;select.value=w.month.slice(0,7);make(picker,'small','조회 실패 · 다시 선택하세요.')}
  };
  const hero=make(root,'div','','rw-hero'),now=w.month===w.current;
- make(hero,'span',(now?'이번 달':select.value)+' 적립'+(w.payment?.paid?' · 지급 완료':w.payment?.approved?' · 승인 완료':' · 승인 전'));
+ make(hero,'span',(now?'이번 달':select.value)+' 적립'+(w.payment?.paid?' · 정산 완료':w.payment?.approved?' · 승인 완료':' · 승인 전'));
  make(hero,'strong',won(w.total));
  make(hero,'small',num(w.total)+' P  ·  1 P = 1원');
  make(hero,'span','기본 '+won(w.base)+'  +  별도 보상 '+won(w.extra));
@@ -224,10 +226,10 @@ function wallet(box,w,call,active){
  }
  make(hero,'span',w.payment?.paid?'지급 기록 '+when(w.payment.paid):'지급 예정일 '+(w.due||'미정'));
  const stat=make(root,'div','','rw-money');
- for(const [key,val] of [['승인 후 지급 예정',w.pending],['올해 지급 완료',w.year]]){
+ for(const [key,val] of [['승인 후 지급 예정',w.pending],['올해 정산 완료',w.year]]){
   const el=make(stat,'div',key);make(el,'b',won(val));
  }
- make(root,'p','운송료·기사 평가와 별도로 관리합니다. 5분마다 집계하며, 승인 후 이체한 금액만 지급 완료로 표시합니다.','rw-muted');
+ make(root,'p','운송료와 별도로 5분마다 집계합니다. 정산 완료에는 이체 확인분과 구매 포인트 발행분이 포함됩니다. 아래는 등급 가산 전 기준입니다.','rw-muted');
  make(root,'small','최근 집계 '+new Date(w.checked).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'}));
  const panel=make(root,'details');make(panel,'summary','현재 적립 기준 보기');
  for(const key of names){
@@ -247,7 +249,7 @@ function wallet(box,w,call,active){
      const row=make(list,'div','','rw-line');
      make(row,'b',i?r.month.slice(0,7)+' 정산':r.label);
      make(row,'span',r.voided?'취소':(i?'':'+')+won(r.amount));
-     make(row,'small',i?(r.paid?when(r.paid)+' 지급 완료':(r.due||'지급일 미정')+' 예정'):when(r.actual)+' · '+r.detail+(!r.voided&&r.amount<r.rate?' · '+({daily:'일',monthly:'월',both:'일·월'}[r.limit_kind]||'기본')+' 상한 적용':''));
+     make(row,'small',i?(r.paid?when(r.paid)+' 정산 완료':(r.due||'지급일 미정')+' 예정'):when(r.actual)+' · '+r.detail+(!r.voided&&(r.limit_kind||r.amount<r.rate)?' · '+({daily:'일',monthly:'월',both:'일·월'}[r.limit_kind]||'기본')+' 상한 적용':''));
     }
     n+=30;
     if(n<rows.length){const btn=make(list,'button','더 보기','secondary');btn.onclick=()=>{btn.remove();more()}}
