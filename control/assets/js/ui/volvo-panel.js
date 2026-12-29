@@ -1,23 +1,17 @@
 import {groups,defaults} from './volvo-detail.js';
 import {esc,openModal,toast} from '../core/utils.js';
-import {displayStages} from './truck-stages.js';
 
-export function voyages(host,rows,key,choose,bulk){
+// Planning groups are used only for explicit bulk edits. Browsing never selects one automatically.
+export function voyages(host,rows,bulk){
  const list=groups(rows);
- if(!list.some(g=>g.key===key))key='';
- host.innerHTML=`<div class="row"><h3>선박별 입항 계획</h3><button class="btn btn-sm ${key?'':'btn-primary'}" data-group="-1">전체 ${rows.length}대</button></div>
- <div class="layout-overflow-auto-e2c857"><table class="data layout-width-100--b600d0"><thead><tr><th>선명 · 항차</th><th>입항 예정</th><th>계획</th><th>입항·하역 대기</th><th>검수 대기</th><th>운송 대기</th><th>운송 중</th><th>도착 완료</th><th>도착 생략</th><th>일괄 변경</th></tr></thead><tbody>
- ${list.map((g,i)=>{
- const n=[0,0,0,0,0,0];
- for(const r of g.rows){const s=displayStages(r);n[s.도착?(s.도착.skipped?5:4):s.운송?3:s.검수?2:s['입항·하역']?1:0]++;}
- return `<tr><td><button class="btn btn-sm ${key===g.key?'btn-primary':''}" data-group="${i}">${esc(g.vessel||'선명 미입력')} · ${esc(g.voyage||'항차 미정')}</button></td><td>${esc(g.eta)}</td><td><strong>${g.rows.length}대</strong></td>${n.map(c=>'<td>'+c+'</td>').join('')}<td><button class="btn btn-sm" data-bulk="${i}">항차·경로</button></td></tr>`;
- }).join('')}</tbody></table></div><p>선명을 누르면 해당 입항분만 조회합니다. 항차·경로 변경은 해당 묶음 전체에 적용됩니다.</p>`;
- host.onclick=e=>{
- const b=e.target.closest('button');
- if(b?.hasAttribute('data-group'))choose(list[b.dataset.group]?.key||'');
- if(b?.hasAttribute('data-bulk'))bulk(list[b.dataset.bulk]);
- };
- return key;
+ host.innerHTML=`<details><summary>항차·경로 일괄 변경</summary>
+ <p>선명·항차·입항예정일이 같은 입항분 전체를 변경합니다. 검색어, 단계, 차량 체크는 적용되지 않습니다.</p>
+ <label>변경할 입항분 <select class="select"><option value="">입항분 선택</option>
+ ${list.map((g,i)=>`<option value="${i}">${esc([g.vessel||'선명 미입력',g.voyage||'항차 미정',g.eta||'입항일 미정',g.rows.length+'대'].join(' · '))}</option>`).join('')}</select></label>
+ <button class="btn btn-sm" type="button" disabled>차량 확인 및 변경</button></details>`;
+ const select=host.querySelector('select'),button=host.querySelector('button');
+ select.onchange=()=>{button.disabled=!select.value;};
+ button.onclick=()=>{if(select.value&&list[select.value])bulk(list[select.value]);};
 }
 
 export function review(result,save,bulk=false){
