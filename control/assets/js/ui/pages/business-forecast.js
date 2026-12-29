@@ -167,10 +167,48 @@ function project(row,options,weights,defaults,refRate,rate){
  const annual=total(next);
  return {...row,off,next,nextQ,basis,annual,units,edit,refRate,rate};
 }
+// Distribute each expense account within the edited leaf department only.
+// The yearly mix is independent of filters, rounding and monthly weights.
+const adminKeys=costs.flatMap(([,keys])=>keys);
+function redistributeAdmin(rows,definitions){
+ const manual=new Set(definitions.filter(g=>g.inputs).map(g=>g.unit));
+ for(const [unit,items] of collect(rows.filter(r=>!r.off),'unit')){
+  if(!departments.includes(unit)||items.length<2)continue;
+  const shares=(field,key)=>{
+   const values=items.map(r=>Math.max(0,number(r[field][key])));
+   return positive(values)?ratios(values):null;
+  };
+  const sale=shares('annual',5),cost=shares('annual',16);
+  if(!sale&&!cost)continue;
+  const changed=(after,before)=>!!after!==!!before||after?.some((v,i)=>Math.abs(v-before[i])>1e-10);
+  if(!manual.has(unit)&&!changed(sale,shares('basis',5))&&!changed(cost,shares('basis',16)))continue;
+  const parts=sale&&cost?sale.map((v,j)=>(v+cost[j])/2):sale||cost;
+  // Keep fractional estimates until display. Rounding each month and
+  // account separately would change annual profit when reweighting.
+  const largest=parts.indexOf(Math.max(...parts));
+  for(const i of months.keys()){
+   const splits=new Map(adminKeys.map(k=>{
+    const amount=add(items,r=>r.next[i][k]);
+    const values=parts.map(p=>amount*p);
+    values[largest]+=amount-add(values,v=>v);
+    return [k,values];
+   }));
+   items.forEach((r,j)=>{
+    const line=r.next[i];
+    r.next[i]=compute(k=>splits.get(k)?.[j]??line[k]);
+   });
+  }
+  items.forEach((r,j)=>{
+   r.adminAllocation={sale:sale?.[j]??null,cost:cost?.[j]??null,share:parts[j]};
+   r.annual=total(r.next);
+  });
+ }
+}
 export function simulate(source,options){
  const weights=options.weights?ratios(options.weights):null;
  const rate=allowance(source.reference,options);
  const rows=source.all.map(r=>project(r,options,weights,source.defaultWeights,source.reference.rate,rate));
+ redistributeAdmin(rows,source.definitions);
  return {...source,rows,weights,rate,plan:months.map((_,i)=>total(rows.map(r=>r.next[i])))};
 }
 export function summarize(rows,period=months,field='next'){

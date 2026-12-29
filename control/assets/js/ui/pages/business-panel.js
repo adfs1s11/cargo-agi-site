@@ -12,11 +12,10 @@ const ratio=v=>v==null?'—':fmt(100*v,2)+'%';
 const part=(rows,period,base=false)=>summarize(rows,period,base?'base':'next');
 const values=a=>[a[5],a.other,a[22],a[16]-a[22],a[36],a[64],a[65]];
 const cols=['매출 합계','그중 기타 등','직접운송비','기타 원가','판관비','영업이익','이익률'];
-// Round for display only. Distribute remaining won by fractional part so
-// adding visible sales reproduces the displayed subtotal exactly.
-function balanceDisplay(lines,target){
+// Round only for display, keeping visible allocations tied to subtotals.
+function balanceDisplay(lines,target,keys=[5,'other',36]){
  if(!lines.length)return;
- for(const k of [5,'other']){
+ for(const k of keys){
   const value=a=>a.display?.[k]??a[k];
   const sorted=lines.map(a=>({a,frac:a[k]-Math.floor(a[k])})).sort((x,y)=>y.frac-x.frac);
   const count=Math.round(value(target))-add(lines,a=>Math.floor(a[k]));
@@ -47,6 +46,7 @@ const groupRows=(rows,key,period)=>collect(rows,key).map(([name,items])=>[name,p
 const expenseLines=[...detail,5,16,34,36,64,68].sort((a,b)=>a-b);
 const weights=(values)=>values.map(x=>Math.round(x*1000000)/10000);
 const meta=label=>'<p class="bs-muted">'+esc(label)+'</p>';
+const adminRule='부서 안에서 업무 비중이 바뀌면 연간 매출 비중 50%와 매출원가 비중 50%로 판관비를 다시 나눕니다. 포함한 업무의 판관비 합계는 유지됩니다.';
 
 export function businessPanel(host,{account,allowed,ledger,division,cloud,refresh,notice}){
  const root=host.querySelector('#br-pnl'),q=s=>host.querySelector(s),val=s=>+q(s).value;
@@ -99,7 +99,7 @@ export function businessPanel(host,{account,allowed,ledger,division,cloud,refres
  function rateForm(){
   const r=model.reference;
   return '<h4>기타매출 등 · 운송사업부 전체</h4>'+ratesTable()+
-   meta('기본 비율은 (손익 매출 − 기존 브랜드 계획 매출) ÷ 기존 브랜드 계획 매출입니다. 원장 매출을 1 + 기본 비율로 나눠 본매출을 구합니다. 예상 매출은 조정한 본매출 × (1 + 적용 비율)입니다. 원가와 판관비는 비율을 바꿔도 유지합니다.')+
+   meta('기본 비율은 (손익 매출 − 기존 브랜드 계획 매출) ÷ 기존 브랜드 계획 매출입니다. 원장 매출을 1 + 기본 비율로 나눠 본매출을 구합니다. 예상 매출은 조정한 본매출 × (1 + 적용 비율)입니다. 원가와 부서 판관비 총액은 유지합니다.')+
    '<div class="pf-tools">'+field('본매출 대비 반영률 (%)','allowance',config().rate??+(r.rate*100).toFixed(8),-99.99,10000)+
    '<button type="button" data-act="auto-rate">차액 비율 복원 · '+rateText(r.rate)+'</button><button type="button" data-act="service-rate">기타용역 수입만큼 입력</button><button type="button" data-act="zero-rate">0% 입력</button></div>'+
    '<div id="bs-preview" aria-live="polite"></div>';
@@ -137,15 +137,25 @@ export function businessPanel(host,{account,allowed,ledger,division,cloud,refres
  // The table and workbook share the source order and IDs. Filters only
  // affect visible rows; a quantity always addresses one work code.
  function planLines(rows){
-  const portRows=rows.filter(r=>r.port),regular=rows.filter(r=>!r.port);
-  const total=part(rows,period()),ports=part(portRows,period()),other=part(regular,period());
-  balanceDisplay([ports,other],total);
+  const portRows=rows.filter(r=>r.port),regularRows=rows.filter(r=>!r.port);
+  const total=part(rows,period()),ports=part(portRows,period()),other=part(regularRows,period());
+  const sales=[5,'other'];
+  balanceDisplay([ports,other],total,sales);
   const lines=(items,target)=>{
-   const list=items.map(r=>({r,a:part([r],period()),base:part([r],period(),true)}));
-   balanceDisplay(list.map(x=>x.a),target);
+   const list=items.map(r=>({r,unit:r.unit,a:part([r],period()),base:part([r],period(),true)}));
+   balanceDisplay(list.map(x=>x.a),target,sales);
    return list;
   };
-  return {ports,portRows,portLines:lines(portRows,ports),regular:lines(regular,other),total};
+  const portLines=lines(portRows,ports),regular=lines(regularRows,other);
+  // A rounding remainder in one department must stay within it, even
+  // when the work is split between the port and transport sections.
+  const admin=collect([...portLines,...regular],'unit').map(([,group])=>({
+   items:group.map(x=>x.a),36:+add(group,x=>x.a[36]).toFixed(5)
+  }));
+  balanceDisplay(admin,total,[36]);
+  for(const group of admin)balanceDisplay(group.items,group,[36]);
+  if(portLines.length)ports.display[36]=add(portLines,line=>line.a.display[36]);
+  return {ports,portRows,portLines,regular,total};
  }
  function planCells(a,b){
   const n={...a,...a.display};
@@ -206,9 +216,9 @@ export function businessPanel(host,{account,allowed,ledger,division,cloud,refres
    '<button data-act="undo-volume" '+(undo?.after===config()?'':'disabled')+'>직전 대수 변경 취소</button>'+
    '<button data-act="qty-save" class="primary">대수안 저장</button><button data-act="qty-load">불러오기</button><button data-act="qty-delete">저장본 삭제</button></div>';
   const labels=['포함 · 부서','브랜드 / 거래처','업무 구분','연간 기준','연간 '+(percentMode?'증감률 (%)':'계획 대수'),'매출 합계','매출원가','판관비','영업이익','이익률','매출 중 기타 등','직접운송비','기타 원가','매출 증감','이익 증감'];
-  return filters+toolbar+meta('대수를 입력하고 Enter를 누르면 해당 행만 변경됩니다. 체크를 끄면 해당 업무의 매출·원가·판관비를 함께 제외합니다. 상단 합계는 전체 기준입니다.')+
+  return filters+toolbar+meta(adminRule+' 체크를 끄면 해당 업무의 기준 판관비도 제외합니다. 상단 합계는 전체 기준입니다.')+
    '<div id="bs-qty-status" role="status" aria-live="polite">'+periods[selected()]+' 손익 · 대수 입력은 연간 기준입니다.</div><div id="bs-volumes">'+table(labels,jobBody())+'</div>'+
-   meta('운송 대수에는 항작업과 GM 관리·일진을 포함하지 않습니다. 미연결 업무의 대수는 참고용이며 금액은 원장 단독 부서에 남습니다. 대수를 조정하면 매출과 직접운송비가 바뀌고 기타 원가와 판관비는 유지됩니다.');
+   meta('운송 대수에는 항작업과 GM 관리·일진을 포함하지 않습니다. 미연결 업무의 대수는 참고용이며 금액은 원장 단독 부서에 남습니다. 대수는 Enter로 반영합니다. 매출과 직접운송비가 바뀌고 기타 원가는 유지됩니다.');
  }
  function localVolume(action){
   const key='mm.profit.qty.v1.'+account+'.'+year();
@@ -271,8 +281,15 @@ export function businessPanel(host,{account,allowed,ledger,division,cloud,refres
   q('[data-act=undo-volume]').disabled=false;
   q('#bs-overview').innerHTML=overview();updateAudit();
   const changed=model.rows.find(r=>r.code===code),x=part([row],period()),y=part([changed],period());
+  const detailBox=q('#bs-cost-detail');
+  if(detailBox){
+   detailBox.innerHTML=costDetail(model.rows.find(r=>r.code===editing));
+   if(editing===code){
+    for(const key of ['units','q'])q('#bs-form [name='+key+']').value=changed.edit[key]??'';
+   }
+  }
   status.className='bs-ok';
-  status.textContent=title(row)+' '+fmt(changed.units,1)+'대 반영 · '+periods[selected()]+' 매출 '+signed(y[5]-x[5])+'원 · 영업이익 '+signed(y[64]-x[64])+'원';
+  status.textContent=title(row)+' '+fmt(changed.units,1)+'대 반영 · '+periods[selected()]+' 매출 '+signed(y[5]-x[5])+'원 · 판관비 '+signed(y[36]-x[36])+'원 · 영업이익 '+signed(y[64]-x[64])+'원 · 이익률 '+ratio(x[65])+' → '+ratio(y[65]);
  }
  function content(){
   if(tab===0)return jobs();
@@ -299,8 +316,9 @@ export function businessPanel(host,{account,allowed,ledger,division,cloud,refres
   }
   if(tool==='shares'){
    const defs=model.definitions.filter(g=>g.items.length>1);
-   return '<h4>부서 내 업무별 배부 비중</h4>'+meta('월별 기존 계획표의 매출·매입 비중으로 매출·직접운송비를 나눕니다. 나머지 원가와 판관비 등은 매출 비중을 사용합니다. 월별 비중이 없으면 연간 비중을 우선 사용합니다. 표시한 기본값은 연간 참고 비율(%)입니다. 직접 설정할 부서만 체크하면 해당 열 합계로 나눈 비중을 매월 적용합니다.')+
-    table(['부서 · 직접 설정','업무','매출','직접운송비','기타 원가·판관비'],defs.map(g=>g.items.map((r,i)=>'<tr><th>'+(i?'':'<label><input type="checkbox" name="group'+g.unit+'" '+(g.inputs?'checked':'')+'>'+esc(units[g.unit])+'</label>')+'</th><td>'+esc(r.name)+'</td>'+['sale','buy','cost'].map(k=>'<td>'+field('',k+r.id,+(g.inputs?.[i][k]??r[k]).toFixed(6))+'</td>').join('')+'</tr>').join('')).join(''));
+   return '<h4>부서 내 업무별 배부 비중</h4>'+meta('기준 매출과 직접운송비는 기존 계획표의 월별 매출·매입 비중으로, 기타 원가와 기준 판관비는 매출 비중으로 나눕니다. 월별 비중이 없으면 연간 비중을 사용합니다. 표의 기본값은 연간 참고 비율(%)입니다. 체크한 부서는 입력값을 열 합계로 나눠 매월 적용합니다.')+
+    meta(adminRule+' 직접 설정한 부서도 이 기준으로 재배부합니다. 양수인 금액만 비중에 사용합니다. 한쪽만 있으면 해당 비중을 쓰고 둘 다 없으면 기준 배부를 유지합니다. 필터로 가린 업무도 포함합니다.')+
+    table(['부서 · 직접 설정','업무','매출','직접운송비','기타 원가·기준 판관비'],defs.map(g=>g.items.map((r,i)=>'<tr><th>'+(i?'':'<label><input type="checkbox" name="group'+g.unit+'" '+(g.inputs?'checked':'')+'>'+esc(units[g.unit])+'</label>')+'</th><td>'+esc(r.name)+'</td>'+['sale','buy','cost'].map(k=>'<td>'+field('',k+r.id,+(g.inputs?.[i][k]??r[k]).toFixed(6))+'</td>').join('')+'</tr>').join('')).join(''));
   }
   if(tool==='links'){
    return '<h4>기존 계획 업무와 손익 부서 연결</h4>'+meta('부서가 분명하지 않은 업무는 미연결로 둡니다. 연결할 때 해당 부서의 매출과 비용을 다시 배부합니다. 부서가 변경되면 해당 부서의 직접 배부 비중만 초기화됩니다.')+
@@ -313,13 +331,18 @@ export function businessPanel(host,{account,allowed,ledger,division,cloud,refres
    const qty=item&&add(item.qty,v=>v),bq=item&&add(item.bq,v=>v);
    const box='<h4>'+(bulk?'표시 중인 포함 업무 일괄 증감':esc(title(item))+' · 연간 가정')+'</h4>'+
     (bulk?'':meta('기준 계획 수량 '+fmt(qty,1)+'대 · 본매출 평단 '+price(item.basis[5]/(1+model.reference.rate),qty)+' · 매입 평단 '+price(item.basis[22],bq)))+
-    meta('매출 평단에는 기타매출 등을 제외한 단가를 입력하세요. 변경은 연간 기준이며 월·분기에 함께 적용됩니다. 대수 증감은 매출과 직접운송비에 적용하고 그 외 원가와 판관비는 유지합니다. 직접 입력한 값이 증감률보다 우선합니다.')+
+    meta('매출 평단에는 기타매출 등을 제외한 단가를 입력하세요. 직접 입력한 값이 증감률보다 우선합니다. 연간 가정은 월·분기에 함께 적용됩니다. '+adminRule)+
     '<div class="bs-grid">'+field('대수 증감 %','q',edit.q,-100,10000)+field('매출단가 %','s',edit.s,-100,10000)+field('매입단가 %','b',edit.b,-100,10000)+
     (bulk?'':field('계획 대수','units',edit.units)+field('본매출 평단','price',edit.price)+field('매입 평단','cost',edit.cost))+'</div>';
    if(bulk)return box;
-   return box+breakdown([item]);
+   return box+'<div id="bs-cost-detail">'+costDetail(item)+'</div>';
   }
   return '<h4>'+(item?esc(title(item)):'제외한 업무 전체')+' · '+periods[selected()]+'</h4>'+breakdown(item?[item]:model.rows.filter(r=>r.off));
+ }
+ function costDetail(item){
+  const a=item.adminAllocation;
+  const share=a?meta(unitName(item)+' 연간 매출 비중 '+ratio(a.sale)+' · 매출원가 비중 '+ratio(a.cost)+' → 판관비 배부율 '+ratio(a.share)+' (매월 동일)'):'';
+  return share+breakdown([item]);
  }
  function breakdown(items){
   const a=part(items,period(),true),b=part(items,period());
@@ -359,7 +382,7 @@ export function businessPanel(host,{account,allowed,ledger,division,cloud,refres
    root.innerHTML='<div id="bs-overview">'+overview()+'</div><div class="pf-tools pf-settings bs-actions"><button data-act="weights">월별 가중치 · '+(model.weights?'직접 설정':'원장 기준')+'</button><button data-act="mix">항작업 비중</button><button data-act="shares">부서 배부 비중</button><button data-act="reset">시뮬레이션 초기화</button><button data-act="refresh">원장 새로고침</button></div>'+
     '<div class="bs-tabs" role="group" aria-label="예상 실적 보기">'+[0,2,3,4].map(i=>'<button data-tab="'+i+'" aria-pressed="'+(tab===i)+'">'+choices[i]+'</button>').join('')+'</div>'+
     '<form id="bs-form" class="pf-settings" hidden></form><div id="bs-content">'+content()+'</div>'+
-    meta('금액은 원 단위로 표시하며 매출 행의 반올림 차이는 소수 부분이 큰 순서로 배분합니다. 대수는 기존 계획표 기준이며 브랜드·거래처별 예상액은 부서 실적을 배부한 추정치입니다. 원본은 변경되지 않습니다. 대수안 저장은 이 브라우저의 계정별 대수만 보관합니다. 전체 가정과 금액은 비교표 엑셀로 보관할 수 있습니다.');
+    meta('금액은 원 단위로 표시하며 매출과 판관비의 반올림 차이는 소수 부분이 큰 순서로 배분합니다. 대수는 기존 계획표 기준이며 브랜드·거래처별 예상액은 부서 실적을 배부한 추정치입니다. 원본은 변경되지 않습니다. 대수안 저장은 이 브라우저의 계정별 대수만 보관합니다. 전체 가정과 금액은 비교표 엑셀로 보관할 수 있습니다.');
    q('#br-export').disabled=false;
    tool='';editing='';
    const grid=q('#bs-content .pf-scroll');if(grid){grid.scrollLeft=xy[0];grid.scrollTop=xy[1];}
@@ -498,7 +521,23 @@ export function businessPanel(host,{account,allowed,ledger,division,cloud,refres
   const ref=model.reference;
   append('기타매출 등',[['운송사업부 · 1~11월', '금액 또는 비율'],['손익 매출',ref.gross],['기존 브랜드 계획 매출',ref.core],['차액',ref.gross-ref.core],['원장 기타용역 수입 (참고)',ref.service],['기본 비율 (%)',ref.rate*100],['적용 비율 (%)',model.rate*100,config().rate==null?'차액 기준':'직접 설정'],['계획 매출 합계에 이미 포함된 추정액입니다. 수입차 전표 차액은 별도 가산하지 않습니다.'],[],['기간','본매출','기타매출 등','예상 매출'],...calendar(model.rows).map(({name,a})=>[name,a.core,a.other,a[5]])]);
   append('원장 대조',[['원본 간 비교 · 배부 전',status],auditLabels,...auditRows(reconcile())]);
-  append('배부와 가정',[['항작업',...portBrands],['방식',config().mix?'직접 설정':'월별 대수'],['입력 또는 연간 참고 비중',...(config().mix||weights(model.baseMix))],[],['부서','업무','계산 기준','매출','직접운송비','나머지 비용'],...model.definitions.flatMap(g=>g.items.map((r,i)=>{const a=g.inputs?.[i]||r;return [units[g.unit],r.name,g.inputs?'직접 설정':'월별 자동 · 연간 참고 %',a.sale,a.buy,a.cost];})),[],['부서','업무','대수 증감 %','매출단가 증감 %','매입단가 증감 %','대수 입력','본매출 평단','매입 평단'],...model.rows.map(r=>[unitName(r),title(r),...['q','s','b','units','price','cost'].map(k=>r.edit[k]??null)])]);
+  const sharePct=v=>v==null?null:v*100;
+  append('배부와 가정',[
+   ['항작업',...portBrands],['방식',config().mix?'직접 설정':'월별 대수'],
+   ['입력 또는 연간 참고 비중',...(config().mix||weights(model.baseMix))],[],
+   ['부서','업무','계산 기준','매출','직접운송비','기타 원가·기준 판관비'],
+   ...model.definitions.flatMap(g=>g.items.map((r,i)=>{
+    const a=g.inputs?.[i]||r;
+    return [units[g.unit],r.name,g.inputs?'직접 설정':'월별 자동 · 연간 참고 %',a.sale,a.buy,a.cost];
+   })),[],
+   ['부서','업무','대수 증감 %','매출단가 증감 %','매입단가 증감 %','대수 입력','본매출 평단','매입 평단'],
+   ...model.rows.map(r=>[unitName(r),title(r),...['q','s','b','units','price','cost'].map(k=>r.edit[k]??null)]),[],
+   [adminRule],['재배부 부서','업무','연간 매출 비중 (%)','연간 원가 비중 (%)','판관비 배부율 (%)'],
+   ...ordered().filter(r=>r.adminAllocation).map(r=>{
+    const a=r.adminAllocation;
+    return [unitName(r),title(r),sharePct(a.sale),sharePct(a.cost),sharePct(a.share)];
+   })
+  ]);
   X.writeFile(wb,name+'.xlsx',{compression:true});
  }
  return {
