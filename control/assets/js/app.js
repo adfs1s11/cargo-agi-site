@@ -494,7 +494,9 @@ async function boot() {
     renderRoute();
     document.body.dataset.ready = '1';
 
-    if(!forwardingOnly&&!executiveHome)startSharedWorkspace(()=>{if(document.querySelector('#view .wm-home, #view .ex-dashboard'))return;const reportNotice=document.querySelector('[data-efficiency-refresh]');if(reportNotice){reportNotice.hidden=false;return;}if(viewMappingDirty())return;if(document.querySelector('.vs-workspace'))window.dispatchEvent(new Event('vehicle-safety-sync'));else if(document.querySelector('.formation-workspace'))window.dispatchEvent(new Event('formation-sync'));else renderRoute();});
+    // Keep the finance workspace mounted on background sync. Its ledger has
+    // its own refresh action, and remounting drops the current tab and edits.
+    if(!forwardingOnly&&!executiveHome)startSharedWorkspace(()=>{if(document.querySelector('#view #profit, #view .wm-home, #view .ex-dashboard'))return;const reportNotice=document.querySelector('[data-efficiency-refresh]');if(reportNotice){reportNotice.hidden=false;return;}if(viewMappingDirty())return;if(document.querySelector('.vs-workspace'))window.dispatchEvent(new Event('vehicle-safety-sync'));else if(document.querySelector('.formation-workspace'))window.dispatchEvent(new Event('formation-sync'));else renderRoute();});
   } catch (err) {
     document.body.classList.remove('auth-pending');
     if(checkingLogin)document.body.classList.add('auth-mode');
