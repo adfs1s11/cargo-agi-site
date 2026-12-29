@@ -1,4 +1,5 @@
 import {inferredUnit, countIssue, unitsOf} from "../../core/quantity.js";
+import {boardShipping} from '../board-shipping.js';
 import {boardProgress,progressKeys,progressOptions} from '../board-progress.js';
 import {selectKeys} from '../selection.js';
 import {boardBrand,boardBrands,boardQueryBrand} from '../../core/board-brand.js';
@@ -58,10 +59,11 @@ import { openSheetHistory } from '../sheet-history.js';
 import { cancelAssignments,restoreBoardEdit } from '../../core/unassign.js';
 
 const PREF_KEY = 'mmtc.board.prefs.v3';
-const BASIC_COLS = ['date','status','customer','route','vehicle','driver','count','region'];
-const DEFAULT_COLS = ['date', 'status', 'customer', 'route', 'vehicle', 'yard', 'driver', 'formation', 'count', 'region'];
+const BASIC_COLS = ['date','status','shipping','customer','route','vehicle','driver','count','region'];
+const DEFAULT_COLS = ['date', 'status', 'shipping', 'customer', 'route', 'vehicle', 'yard', 'driver', 'formation', 'count', 'region'];
 const COLS = {
   date: { label: '일자', w: 78, sticky: true },
+  shipping: { label: '출고·배송', w: 123 },
   customer: { label: '거래처', w: 150, sticky: false },
   route: { label: '경로', w: 250 },
   vehicle: { label: '차종 / 차대번호', w: 184, sticky:true },
@@ -89,7 +91,7 @@ const loadPrefs = () => {
     return {
       density: p.density === 'compact' ? 'compact' : 'normal',
       split: p.split === true,
-      mobileTable:p.mobileTable===true,
+      mobileTable:p.mobileTable===true,shippingPreference:p.shippingPreference===true,
       cols: Array.isArray(p.cols)&&p.cols.length?p.cols.filter(k=>Object.hasOwn(COLS,k)):initialColumns(),
     };
   } catch {
@@ -97,7 +99,7 @@ const loadPrefs = () => {
   }
 };
 const savePrefs = (ui) => {
-  try { localStorage.setItem(PREF_KEY, JSON.stringify({ density: ui.density, split: ui.split, yardPreference:true, mobileTable:ui.mobileTable, cols: [...ui.cols] })); } catch { /* ignore */ }
+  try { localStorage.setItem(PREF_KEY, JSON.stringify({ density: ui.density, split: ui.split, yardPreference:true, shippingPreference:true, mobileTable:ui.mobileTable, cols: [...ui.cols] })); } catch { /* ignore */ }
 };
 const hl = (value, q) => {
   const s = str(value);
@@ -279,6 +281,8 @@ export default async function renderBoard(view, ctx = {}) {
     full: false,
   };
   if(returning){Object.assign(ui,returning.filters);returning.day=null;}
+  if(!yardAccess)ui.cols.delete('shipping');
+  else if(!prefs.shippingPreference)ui.cols.add('shipping');
   ui.cols.add('status');let period=null,closingFlags=new Map(),closingState='확인 중',closingReady=false,closingRequest=0,fleetLinks=createFleetLinks(state.drivers,state.equipment);
   let overlay = new Map(),tripPerformance=null,visibleTripPerformance=null,ledger=null;
   const effectiveRow=r=>{if(ledger?.byId.has(r.id))return ledger.byId.get(r.id).row;const p=overlay.get(r.id);return p&&p.date===r.date?{...r,driver:p.driverName,driverId:p.driverId,vehicleNo:p.vehicleNo,turn:p.turn??r.turn}:r;};
@@ -437,7 +441,13 @@ export default async function renderBoard(view, ctx = {}) {
   if(scoped){const line=view.querySelector('#board-safety-basis');workspaceRpc('tms_workspace_manifest').then(m=>{
     if(line.isConnected&&m.profile?.stores?.includes('safety')&&Number.isSafeInteger(m.counts?.safety))line.textContent='안전점검 기록 '+nf(m.counts.safety)+'건';
   }).catch(()=>{if(line.isConnected)line.textContent='안전점검 건수 조회 지연';});}
-  const yard=mountBoardYard(boardRoot,yardAccess,undefined,()=>ledger?.summary.counted||[]);
+  const shipping=yardAccess?boardShipping(boardRoot,()=>ready()?{
+    ledger,gm:id=>gmBoard[id],rows:ledger.summary.counted.filter(r=>{
+      const b=reviewBasis[r.date],flag=b?.orders?.[r.id]||b?.separate?.[r.id];
+      return !['sourceMissing','dateMoved','routeChanged'].includes(flag);
+    }).map(effectiveRow)
+  }:null):null;
+  const yard=mountBoardYard(boardRoot,yardAccess,shipping?.locations,()=>ledger?.summary.counted||[],shipping?.report);
   const noticeBrands=new Set(BRANDS.map(canonicalProductBrand));
   const boardDay=()=>state.dispatch.find(r=>r.id===ui.selectedId)?.date||ui.to||base;
   view.querySelector('#urgent-open')?.addEventListener('click',()=>openUrgent({date:ui.from||boardDay(),end:ui.to||boardDay(),brand:ui.brand||boardQueryBrand(ui.q),client:ui.client}));
@@ -454,7 +464,7 @@ export default async function renderBoard(view, ctx = {}) {
       for(const row of group.orders)slots.set(row.id,{rank:slots.size,driver:group.driverName,turn:group.turn});
     }
     const orders=ledger.summary.counted.filter(r=>r.date===day&&scope.eligible(r)).map(r=>({...effectiveRow(r),formationSlot:slots.get(r.id)}));
-    openMvms(day,orders,yard.sync,review,scope);
+    openMvms(day,orders,(...args)=>{yard.sync(...args);shipping?.refresh();},review,scope);
   };
   if(yardAccess){
     $('#board-mvms').onclick=()=>showMvms(boardDay());
@@ -607,7 +617,7 @@ export default async function renderBoard(view, ctx = {}) {
   $('#summary').onclick=e=>{const b=e.target.closest('[data-category]');if(b)showCategory(b.dataset.category);};
   $('#board-review-list').onclick=()=>showCategory('sourceMissing');
   if(progress)$('#board-tracking').onclick=e=>{
-    if(e.target.closest('[data-update]'))return progress.update();
+    if(e.target.closest('[data-update]')){shipping?.refresh();return progress.update();}
     const btn=e.target.closest('[data-progress]');if(btn)showCategory(btn.dataset.progress);
   };
   const eligible=r=>ready()&&!separatedOrder(r,reviewBasis)&&ledger.byId.get(r.id)?.kind==='pending'&&!ledger.byId.get(r.id)?.duplicate&&!queueReason(r);
@@ -808,7 +818,7 @@ export default async function renderBoard(view, ctx = {}) {
     }
     overlay=new Map();for(const a of period.assignments)if(a.status==='confirmed')for(const oid of a.orderIds||[])overlay.set(oid,{date:a.date,driverName:a.driverName,vehicleNo:a.vehicleNo,driverId:a.driverId,planId:a.id,formation:a.formation,turn:a.orderTurns?.[oid],totalCount:a.totalCount});
     tripPerformance=summarizePerformance({...state,dispatch:ledger.summary.counted,assignments:period.assignments,transportHistory:[]});
-    progress?.reset();reviewUnavailable=false;reviewBasis=null;closingFlags=new Map();closingReady=false;closingState='확인 중';
+    progress?.reset();reviewUnavailable=false;reviewBasis=null;shipping?.reset();closingFlags=new Map();closingReady=false;closingState='확인 중';
     mailIndex=new Map();mailChecks=new Map();mailPanel.hidden=true;mailCount=null;mailError=false;mailActive='';mailProgress='';++mailRun;checkMail();
     const request=++closingRequest,days=period.rows.map(r=>r.date).filter(validDate).sort();
     if(!days.length){reviewBasis={};closingState='해당 기간 운송 없음';closingReady=true;return;}
@@ -818,7 +828,7 @@ export default async function renderBoard(view, ctx = {}) {
     }).catch(e=>{if(current()){closingState='마감 상태 조회 실패 · '+e.message;resetView(true);}});
     const reviews=loadDispatchReview(days[0],days.at(-1)).then(result=>{if(current()){
        if(!result||typeof result!=='object'||Array.isArray(result))throw Error('원본 대조 응답 오류');
-       reviewBasis=result;
+       reviewBasis=result;shipping?.reset();
        lastGoodReview={identity,from:ui.from,to:ui.to,at:new Date().toLocaleTimeString('ko-KR',{timeZone:'Asia/Seoul'}),result};
        shownDays=undefined;dayUnits.clear();
        for(const row of period.rows)if(separatedOrder(row,result))ui.selected.delete(row.id);
@@ -866,8 +876,10 @@ export default async function renderBoard(view, ctx = {}) {
       const text=[r.customer,orderCustomer(r.customer),r.destination,r.vin,partnerLabel(effective.driver),effective.vehicleNo,r.model,r.origin,r.brand,boardBrand(r),boardBrand(r)==='GM 뷰익'?'GM BUICK':'',brandSearchText(r)].filter(Boolean).join(' ').toLowerCase();
       return matchMany(text, ui.q);
     });
+    const ranks=ui.sort==='shipping'&&shipping?new Map(rows.map(r=>[r.id,shipping.rank(r)])):null;
     const positions=ui.sort==='yard'?new Map(rows.map(r=>[r.id,yard.position(r)])):null;
     const va = (r) => {
+      if(ranks)return ranks.get(r.id);
       if(positions)return positions.get(r.id);
       if (ui.sort === 'date') return `${r.date} ${r.sheet || ''} ${String(r.rowNumber || 0).padStart(6, '0')}`;
       if(ui.sort==='route')return [r.origin,r.destination].join(' ');
@@ -881,6 +893,7 @@ export default async function renderBoard(view, ctx = {}) {
     };
     rows.sort((a, b) => {
       const x = va(a), y = va(b);
+      if(ranks&&(!x||!y))return Number(!x)-Number(!y);
       if(positions){if(!x||!y)return Number(!x)-Number(!y);return yardCompare.compare(x,y)*(ui.dir==='desc'?-1:1);}
       const cmp = typeof x === 'number' ? x - y : String(x).localeCompare(String(y), 'ko');
       return cmp * (ui.dir === 'desc' ? -1 : 1);
@@ -1010,7 +1023,7 @@ export default async function renderBoard(view, ctx = {}) {
   };
 
   const visibleCols = () => DEFAULT_COLS.filter((k) => ui.cols.has(k)).concat([...ui.cols].filter((k) => !DEFAULT_COLS.includes(k) && COLS[k]));
-  const compactWidths={date:70,status:108,customer:98,route:155,vehicle:154,yard:103,driver:109,formation:110,count:48,region:64};
+  const compactWidths={date:70,status:108,shipping:105,customer:98,route:155,vehicle:154,yard:103,driver:109,formation:110,count:48,region:64};
   let useCompact=false;
   const colWidth=key=>(useCompact&&compactWidths[key])||COLS[key].w;
   const stickyLeft = () => {
@@ -1035,7 +1048,7 @@ export default async function renderBoard(view, ctx = {}) {
       const arrow = ui.sort === k ? (ui.dir === 'asc' ? '↑' : '↓') : '';
       const cls = [c.num ? 'num' : '', c.sticky ? 'sticky-col' : ''].filter(Boolean).join(' ');
       const stickyAttr=c.sticky?'data-fixed-column="'+k+'"':'';
-      const tip=k==='yard'?'조회가 끝난 위치 기준 · 미조회 및 미등록은 마지막':['turn','formation'].includes(k)?'회전은 같은 기사·운송차량이 하루 동안 운송하는 순서입니다.':'';
+      const tip=k==='shipping'?'출고 시각 또는 첫 확인 후 30분부터 운송 중 추정 · 실제 출발·도착 기록 우선 · 조회된 상태 기준 정렬':k==='yard'?'조회가 끝난 위치 기준 · 미조회 및 미등록은 마지막':['turn','formation'].includes(k)?'회전은 같은 기사·운송차량이 하루 동안 운송하는 순서입니다.':'';
       return `<th scope="col" aria-sort="${ui.sort===k?(ui.dir==='asc'?'ascending':'descending'):'none'}" title="${tip}" class="${cls}" width="${colWidth(k)}" ${stickyAttr}><button class="th-sort" data-sort="${k}">${c.label}${tip?' ⓘ':''}<span>${arrow}</span></button></th>`;
     };
     $('#thead').innerHTML = `<tr>
@@ -1071,6 +1084,7 @@ export default async function renderBoard(view, ctx = {}) {
       case 'date': return `<td class="nowrap ${COLS[k].sticky ? 'sticky-col' : ''}" ${COLS[k].sticky ? `data-fixed-column="${k}"` : ''}><div class="t-title num">${shortDate(r.date)}</div>${r.arrivalDate?`<div class="tiny muted">도착 ${esc(r.arrivalDate)}</div>`:''}<div class="tiny muted">${esc(r.sheet || '')}</div></td>`;
       case 'customer': return `<td class="${COLS[k].sticky ? 'sticky-col' : ''}" ${COLS[k].sticky ? `data-fixed-column="${k}"` : ''}><div class="t-title ellipsis layout-max-width-146px-a74ab3">${hl(orderCustomer(r.customer) || '-', ui.q)}</div><div class="tiny muted">${esc(boardBrand(r)==='GM 뷰익'||boardBrand(r)==='GM'?boardBrand(r):brandOf(r)==='지커'?'지커':r.brand || brandOf(r))}</div></td>`;
       case 'route': return `<td title="${esc([r.origin,r.destination].join(' → '))}">${r.sheetLeg===1||r.sheetLeg===2?'<strong class="badge">'+r.sheetLeg+'/2구간 · 경유</strong>':''}<div class="muted">${hl(r.origin||'-',ui.q)}</div><b>→ ${hl(r.destination||'-',ui.q)}</b></td>`;
+      case 'shipping': return '<td>'+(shipping&&ready()?shipping.slot(r):'대조 대기')+'</td>';
       case 'yard': return '<td>'+yard.slot(r)+'</td>';
       case 'vehicle': return `<td class="sticky-col" data-fixed-column="vehicle" title="${esc([r.model,r.vin].filter(Boolean).join(' · '))}"><div class="board-vehicle"><span>${esc(r.model || '-')}</span><span class="mono">${hl(r.vin || '', ui.q)}</span></div></td>`;
       case 'driver': { const links=fleetLinks.dispatch(r);const marker=!r.driver&&!r.driverId&&!r.manualAssignmentClearedAt&&r.status==='normal'&&(sheetMarkers.get(r.date)?.get(r.id)||(r.sourceAssignmentMarker&&'등록 시 '+r.sourceAssignmentMarker));return `<td title="${esc([r.driver,r.vehicleNo].filter(Boolean).join(' · '))}">${record?.kind==='held'?`<span class="badge amber">자료 확인</span><div class="tiny muted">${esc(record.reason)}</div>`:record?.kind==='excluded'?'<span class="badge gray">집계 제외</span>':record?.kind==='assigned'?`<div class="t-title">${hl(partnerLabel(driverDisplayName(r.driver)),ui.q)}</div>${progress?.badge(r)||''}${carrierAssigned(r)?'<span class="badge blue">'+esc(record.reason)+'</span>':''}<div class="tiny muted mono">${esc(r.vehicleNo||'-')}</div>${plan?`<span class="badge blue">${plan.formation?'편성 확정':'가배차 확정'}</span>`:''}`:`<span class="badge amber">${esc(reviewBasis?(reviewLabels[queueReason(r)]||'기사 섭외 필요'):'대조 중')}</span>${marker?'<div class="tiny text-amber">'+esc(marker)+' · 실기사 대기</div>':''}${r.manualAssignmentClearedAt?'<div class="tiny text-amber">사용자 배차 해제</div>':''}`}${record?.duplicate?'<div class="tiny text-amber">동일 중복 · 대수 제외</div>':''}<div class="tiny muted">${group?`${group.turn}회전 · 묶음 ${nf(group.units)}대`:'회전·차량 정보 확인'}</div><span data-gm-plan="${esc(r.id)}">${esc(gmPhase(gmBoard[r.id])||(r.gmLoad?'실상차 · 점검 완료':''))}</span>${links.issues.length?`<details class="op-link-check"><summary>현재 명부 대조 ${links.issues.length}건</summary>${links.issues.map(message=>`<div>${esc(message)}</div>`).join('')}<small>과거 배차의 기사·차량을 현재 명부로 자동 변경하지 않습니다.</small></details>`:''}</td>`;
@@ -1133,6 +1147,7 @@ export default async function renderBoard(view, ctx = {}) {
     const slice=allRows.slice(ui.page*PAGE_SIZE,(ui.page+1)*PAGE_SIZE);
     $('#tbody').innerHTML=slice.map(rowHtml).join('');
     yard.connect($('#tbody'));
+    shipping?.connect(ui.cols.has('shipping')&&ready()?slice:[]);
     if($('#board-scroll').scrollTop)$('#board-scroll').scrollTop=0;
     if(!slice.some(row=>row.id===ui.selectedId))ui.selectedId=null;
     renderSide(slice.find(row=>row.id===ui.selectedId));
@@ -1604,7 +1619,7 @@ export default async function renderBoard(view, ctx = {}) {
     openModal({
       title: '표시할 열',
       sub: '차종·차대번호, 상품차량 위치, 대수 등 필요한 열을 선택하세요. 추가한 열은 이 기기에 저장됩니다.',
-      body: `<button type="button" class="btn btn-sm" id="col-basic">기본 8열</button><div class="column-grid">${Object.entries(COLS).map(([k, c]) => `<label class="check"><input type="checkbox" data-col="${k}" ${k==='status'?'disabled':''} ${ui.cols.has(k) ? 'checked' : ''}> ${c.label}</label>`).join('')}</div>`,
+      body: `<button type="button" class="btn btn-sm" id="col-basic">기본 ${yardAccess?9:8}열</button><div class="column-grid">${Object.entries(COLS).filter(([k])=>k!=='shipping'||yardAccess).map(([k, c]) => `<label class="check"><input type="checkbox" data-col="${k}" ${k==='status'?'disabled':''} ${ui.cols.has(k) ? 'checked' : ''}> ${c.label}</label>`).join('')}</div>`,
       foot: `<button class="btn btn-ghost" data-close>취소</button><button class="btn btn-primary" id="col-apply">적용</button>`,
       onMount(el, close) {
         el.querySelector('#col-basic').onclick=()=>el.querySelectorAll('[data-col]').forEach(i=>{i.checked=BASIC_COLS.includes(i.dataset.col);});
@@ -2252,7 +2267,7 @@ export default async function renderBoard(view, ctx = {}) {
           if(changed&&!hasPendingSupabase()&&!view.querySelector('input:focus,select:focus,textarea:focus')&&!ui.selected.size&&!vinBatch&&!document.querySelector('[aria-modal="true"],dialog[open]')){
             await renderBoard(view,{...ctx,refreshRange:true});return;
           }
-          gmBoard=snapshot;for(const el of view.querySelectorAll('[data-gm-plan]')){const g=gmBoard[el.dataset.gmPlan];el.textContent=gmPhase(g);el.className=g?.run?'badge '+(g.phase==='loaded'?'amber':'green'):'';}
+          gmBoard=snapshot;shipping?.paint();for(const el of view.querySelectorAll('[data-gm-plan]')){const g=gmBoard[el.dataset.gmPlan];el.textContent=gmPhase(g);el.className=g?.run?'badge '+(g.phase==='loaded'?'amber':'green'):'';}
           if(ui.split)renderSide(state.dispatch.find(r=>r.id===ui.selectedId));
         }
       }catch{/* Manual date lookup remains available. */}
