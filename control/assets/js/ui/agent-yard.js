@@ -1,4 +1,5 @@
 import {mountInspection} from './tesla-inspection.js';
+import {lastDigits,readButton,stopVoice} from '../core/voice-tools.js?v=voice1';
 import {esc} from '../core/utils.js';
 import {workspaceRpc} from '../core/supabase-session.js';
 
@@ -75,6 +76,7 @@ export function mountAgentYard(host,request=args=>workspaceRpc('mm_agent_yard',a
   }
  }
  function reset(message){
+  stopVoice();
   panel.hidden=true;panel.replaceChildren();
   closeCamera();
   seq++;qrRead=false;vin='';orders=[];order=null;zone='';ten='';match.replaceChildren();picker.replaceChildren();status.textContent=message;
@@ -84,6 +86,9 @@ export function mountAgentYard(host,request=args=>workspaceRpc('mm_agent_yard',a
   order=row;zone='';ten='';
   match.innerHTML='<div class="role-card"><b>'+esc(row.model||'상품차량')+(row.round?' · 재출고 -'+esc(row.round):'')+' · '+esc(vin)+'</b><p>'+esc(row.origin||'출발지 미입력')+' → '+esc(row.destination||'도착지 미입력')+'</p><p>배차 '+esc(row.day)+(row.arrival?' · 도착 '+esc(row.arrival):'')+'</p><strong>현재 위치 '+esc(row.position||'미등록')+'</strong></div>';
   status.textContent=(qrRead?'QR 확인':'수기 조회 · QR 미확인')+' · 차량 위치를 선택하세요.';draw();
+  match.firstElementChild.append(readButton(()=>[row.model,lastDigits(vin),row.day,
+   '출발지 '+(row.origin||'미입력'),'도착지 '+(row.destination||'미입력'),row.arrival&&'도착 '+row.arrival,
+   '현재 위치 '+(row.position||'미등록'),status.textContent].filter(Boolean).join('. '),'차량 정보 듣기'));
  }
  async function lookup(raw,n,feedback='',scanned=false){
   if(!current(n))return;

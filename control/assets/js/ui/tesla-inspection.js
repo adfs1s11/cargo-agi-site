@@ -1,4 +1,6 @@
 import {esc} from '../core/utils.js';
+import {agentMic,agentVoice} from './agent-voice.js';
+import {lastDigits,readButton} from '../core/voice-tools.js?v=voice1';
 import {workspaceRpc,workspaceProfile} from '../core/supabase-session.js';
 
 const fmt=v=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}).format(new Date(v));
@@ -37,6 +39,13 @@ export function mountInspection(host,api,call=(p_action,p_day,p_data={})=>worksp
  const now=()=>fmt(Date.now()).slice(0,10);
  let days=[],day='',rows=[],loading=true,busy=false,failed=false,seq=0,limit=40,editor=null,changed=false;
  const work=q('[data-workday]'),workDate=q('[data-workdate]'),total=q('[data-total]'),check=q('[data-check]');
+ agentVoice(box,()=>[
+  !work.hidden&&'다음 근무일 '+workDate.textContent,!work.hidden&&total.textContent,
+  day&&day+' 운송',info.textContent,
+  ...(!report.hidden?Array.from(report.querySelectorAll('b,p'),item=>item.textContent):[]),
+  host.querySelector(':scope > p[role=status]')?.textContent
+ ].filter(Boolean).join('. '),'현황 듣기');
+ agentMic(q('[data-key]'),'검수 차량 검색');
  const pretty=d=>new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',month:'long',day:'numeric',weekday:'short'}).format(new Date(d+'T00:00:00+09:00')).replace(' (','(');
  let cycle=0,workTimer,workDay='',checkedOn='';
  function paintWork(title,count,detail,tone){
@@ -144,6 +153,11 @@ export function mountInspection(host,api,call=(p_action,p_day,p_data={})=>worksp
   <p data-count></p><p data-error role="alert"></p><button type="button" class="btn btn-primary" data-check>검수 저장</button></section>`;
   const el=area.firstElementChild,get=s=>el.querySelector(s),loc=get('[data-loc]'),note=get('[data-note]'),err=get('[data-error]'),send=get('[data-check]');
   loc.value=r.position||'';note.value=r.remark||'';
+  el.querySelector('p + p').after(readButton(()=>[
+   lastDigits(vin),target+' 운송',...Array.from(el.querySelectorAll(':scope > p:not([data-count],[data-error])'),item=>item.textContent),
+   '실제 위치 '+(loc.value||'미입력'),status.textContent
+  ].join('. '),'검수 정보 듣기'));
+  if(!readonly)agentMic(note,'검수 특이사항');
   loc.oninput=note.oninput=()=>{changed=true;};
   const images=[];let converting=false;
   editor={fill:value=>{if(!readonly&&!busy){loc.value=value;changed=true;send.scrollIntoView({block:'center'});}}};

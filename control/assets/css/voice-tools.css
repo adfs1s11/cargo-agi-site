@@ -1,0 +1,60 @@
+/* Shared by driver, staff chat and the field inspection app. */
+#app button.mm-voice,#view button.mm-voice,.mm-voice-dialog button,.mm-mic-panel .mm-mic-actions button{
+ box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:6px;
+ min-width:0;min-height:42px;width:auto;margin:0;padding:8px 12px;
+ border:1px solid #bed6ee;border-radius:10px;background:#edf5ff;color:#084f9e;
+ font:700 14px/1.4 "Noto Sans KR","Malgun Gothic",sans-serif;letter-spacing:-.025em;
+ white-space:nowrap;cursor:pointer;box-shadow:none
+}
+.mm-voice svg{flex:none}
+.mm-voice[hidden],.mm-mic-panel [hidden],.mm-mic-panel[hidden]{display:none!important}
+#app .driver-identity button.mm-voice,#app .run-group h3 button.mm-voice{
+ margin-left:auto;padding:6px 9px;background:#f1f7ff;border:none;min-height:38px;flex:none;font-size:13px
+}
+#app .run-group h3 small{margin-left:auto}
+#app .run-group h3 button.mm-voice{margin-left:0}
+#app #content .mm-voice:not(h3 *),#view .ti-edit button.mm-voice{margin:6px 0 10px}
+#view [data-match] .role-card:not(.ti-edit)>button.mm-voice{display:flex;margin:12px 0 0;width:100%}
+#view .sc-bubble button.mm-voice{display:flex;margin:10px 0 0}
+#view .sc-top button.mm-voice{padding:4px;width:36px;min-height:40px;flex:none;border-radius:50%}
+@media(max-width:390px){#view .sc-top img{width:34px;margin-right:0}#view .sc-top{gap:2px}}
+@media(max-width:345px){#view .sc-top img{display:none}}
+#view .mm-voice-bar{display:flex;justify-content:space-between;gap:6px;margin-bottom:10px;flex-wrap:wrap}
+#view .mm-agent-search{display:flex;align-items:center;gap:4px;min-width:0;flex:1}
+#view .mm-agent-search input{flex:1;min-width:0;width:100%;margin:0}
+#view .mm-agent-search .mm-agent-mic{padding:6px;min-width:42px;flex:none}
+#view .search .mm-agent-mic svg{position:static;width:22px;height:22px;color:inherit}
+#view .search .mm-agent-search input{min-height:42px;font-size:16px}
+#view .ti-row>.mm-agent-search{flex:2 1 184px}
+#view .ti-row>[data-filter]{flex:1 1 116px}
+#app #content button.mm-voice[aria-pressed=true],#view button.mm-voice[aria-pressed=true],.mm-voice-dialog button.mm-voice[aria-pressed=true]{background:#9b3025;color:white;border-color:#9b3025;transition:none}
+.mm-voice-message{display:block;box-sizing:border-box;font:600 14px/1.5 "Malgun Gothic",sans-serif;letter-spacing:normal;color:#83331d;background:#fff4df;padding:8px;margin:6px 0;white-space:normal;flex-basis:100%;border-radius:8px;word-break:keep-all;overflow-wrap:anywhere}
+#app .run-group h3:has(.mm-voice-message){flex-wrap:wrap}
+.mm-voice-message:empty{display:none}
+dialog.mm-voice-dialog{
+ box-sizing:border-box;width:min(94vw,418px);max-height:90vh;max-height:90dvh;overflow:auto;overscroll-behavior:contain;
+ margin:auto;padding:18px 20px 20px;border:0;border-radius:18px;box-shadow:0 24px 70px #07274944;
+ background:white;color:#102f50;font:400 15px/1.5 "Noto Sans KR","Malgun Gothic",sans-serif;letter-spacing:-.02em
+}
+.mm-voice-dialog::backdrop{background:rgba(3,25,50,.62)}
+dialog.mm-voice-dialog>header{display:flex;justify-content:space-between;align-items:center;position:static;margin:0;padding:0 0 12px;height:auto;background:white;border:0;border-bottom:1px solid #dce6f3;box-shadow:none}
+.mm-voice-dialog h2,.mm-voice-dialog h3{font-size:20px;line-height:1.4;color:#102f50;margin:0;font-weight:750}
+.mm-voice-dialog h3{font-size:16px;margin-top:16px}
+.mm-voice-dialog p,dialog .mm-mic-panel p{margin:7px 0 12px;font-size:14px;font-weight:400;color:#435973;line-height:1.55;word-break:keep-all;overflow-wrap:anywhere}
+.mm-voice-rate,.mm-mic-actions{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+.mm-voice-rate label{display:flex;align-items:center;gap:6px;font-size:14px;margin:0;color:#153650;font-weight:650}
+.mm-voice-rate select{font:inherit;background:white;color:#123e65;border:1px solid #a8bfd9;border-radius:9px;height:42px;width:auto;min-width:66px;padding:0 5px;margin:0}
+dialog .mm-mic-panel{border:0;border-top:1px solid #dce6f3;padding:10px 0 0;margin-top:16px;text-align:left}
+dialog .mm-mic-panel details{border:0;padding:0;margin:0;background:none;box-shadow:none}
+dialog .mm-mic-panel summary{display:list-item;cursor:pointer;font-size:16px;font-weight:700;color:#14395e;line-height:1.5;padding:9px 0;margin:0;list-style:revert}
+dialog .mm-mic-panel summary span{display:inline-block;border-radius:20px;padding:3px 10px;margin-left:6px;background:#e6f2ff;color:#0757a5;font-size:13px}
+dialog .mm-mic-panel p.mm-mic-state{font-weight:650;color:#122f50}
+dialog .mm-mic-panel p:empty{display:none}
+dialog .mm-mic-panel .mm-mic-help summary{font-size:14px;color:#0757a5;padding:9px 0}
+dialog .mm-mic-help ol{margin:0;padding:10px 10px 10px 28px;background:#f0f5fb;border-radius:9px;font-size:14px;line-height:1.6;color:#204361;word-break:keep-all;overflow-wrap:anywhere}
+.mm-mic-help li+li{margin-top:6px}
+.mm-mic-actions button{flex:1}
+dialog .mm-mic-panel .mm-mic-actions [data-mic-check]{background:#075dab;color:white;border-color:#075dab;flex:1.6}
+dialog .mm-mic-panel .mm-mic-actions button:disabled,.mm-voice-dialog button:disabled{opacity:.55;cursor:wait}
+:is(.mm-voice,.mm-voice-dialog button,.mm-mic-panel summary,.mm-mic-panel button):focus-visible{outline:3px solid #4287e6;outline-offset:2px}
+@media(max-width:350px){dialog.mm-voice-dialog{padding:14px}dialog .mm-mic-panel .mm-mic-actions button,.mm-voice-rate button.mm-voice{padding:7px;font-size:13px}}

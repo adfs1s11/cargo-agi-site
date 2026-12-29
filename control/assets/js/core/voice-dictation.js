@@ -1,7 +1,9 @@
+import {mountMicrophone} from './voice-permission.js?v=voice1';
+import {stopVoice} from './voice-tools.js?v=voice1';
 // Audio is handled by the browser's recognition service. No form submission or storage.
 export const mic='<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M9 22h6"/></svg>';
 const problems={
- 'not-allowed':'마이크를 사용할 수 없습니다. 브라우저의 사이트 설정에서 마이크 권한을 확인하세요.',
+ 'not-allowed':'마이크 권한을 확인하고 아래 안내에 따라 다시 시도하세요.',
  'service-not-allowed':'브라우저에서 음성 인식이 차단되어 있습니다. 키보드로 입력해 주세요.',
  'audio-capture':'마이크를 사용할 수 없습니다. 다른 앱에서 사용 중인지 확인하세요.',
  'no-speech':'음성이 들리지 않았습니다. 마이크 가까이에서 다시 말씀해 주세요.',
@@ -22,25 +24,29 @@ let current=null;
 export function cancelDictation(field){
  if(current?.field===field)current.close();
 }
-export function openDictation(field,{title,usable,chat=false,sensitive=()=>false}){
+export function openDictation(field,{title,usable,chat=false,agent=false,sensitive=()=>false}){
 
  if(current||!usable(field))return;
- const Speech=window.SpeechRecognition||window.webkitSpeechRecognition;
+ stopVoice();
+ const Speech=window.isSecureContext&&(window.SpeechRecognition||window.webkitSpeechRecognition);
  const search=field.type==='search',original=field.value;
  const separator=!search&&original&&!/\s$/.test(original)?' ':'';
  const box=document.createElement('dialog');
- box.className=chat?'sc-dictation':'driver-dictation';
+ box.className=chat||agent?'sc-dictation':'driver-dictation';
  box.setAttribute('aria-labelledby','dictation-heading');
  box.innerHTML=`<div class="dictation-title">${mic}<h2 id="dictation-heading"></h2></div>
   <p class="dictation-hint"></p>
   <p class="dictation-state" role="status" aria-live="polite"></p>
   <button type="button" data-listen autofocus>말하기 시작</button>
+  <div data-mic-panel></div>
   <label>인식 내용 확인·수정<textarea rows="3" placeholder="여기에 직접 입력할 수도 있습니다." spellcheck="false"></textarea></label>
   <p class="dictation-limit"></p>
   <div class="dictation-actions"><button type="button" data-cancel>취소</button><button type="button" data-apply disabled></button></div>`;
  const q=s=>box.querySelector(s),listen=q('[data-listen]'),editor=q('textarea'),apply=q('[data-apply]'),status=q('[role=status]');
  q('h2').textContent=title+' 음성 입력';
- q('.dictation-hint').textContent=Speech?(chat?'':'안전하게 정차한 뒤 이용하세요. ')+'브라우저가 음성을 외부 인식 서비스로 보낼 수 있습니다. 비밀번호와 개인정보는 말하지 마세요.':unsupported;
+ q('.dictation-hint').textContent=Speech?(chat||agent?'':'안전하게 정차한 뒤 이용하세요. ')+'브라우저가 음성을 외부 인식 서비스로 보낼 수 있습니다. 비밀번호와 개인정보는 말하지 마세요.':unsupported;
+ const panel=q('[data-mic-panel]');
+ const setup=mountMicrophone(panel,{compact:true,onBusy:v=>{listen.disabled=v}});
  listen.hidden=!Speech;
  status.textContent=Speech?(chat?'인식한 문구는 질문란에만 입력됩니다. 직접 보내기를 눌러 주세요.':search?'검색어 또는 차량 끝번호를 말씀해 주세요.':'내용을 확인한 뒤 입력하면 기존 글 뒤에 추가됩니다.'):'';
  apply.textContent=chat?'질문란에 넣기':search?'검색하기':'내용 추가';
@@ -64,14 +70,14 @@ export function openDictation(field,{title,usable,chat=false,sensitive=()=>false
  function finish(message,abort=true){
   if(closed)return;
   detach(abort);
-  editor.readOnly=false;listen.disabled=false;listen.textContent='다시 말하기';
+  panel.hidden=false;editor.readOnly=false;listen.disabled=false;listen.textContent='다시 말하기';
   status.textContent=message;
   box.classList.remove('listening');
   validate();
  }
  function close(){
   if(closed)return;
-  closed=true;detach(true);current=null;
+  closed=true;detach(true);setup.destroy();current=null;
   watch.disconnect();
   document.removeEventListener('visibilitychange',onVisibility);
   window.removeEventListener('pagehide',close);
@@ -108,6 +114,7 @@ export function openDictation(field,{title,usable,chat=false,sensitive=()=>false
   }
   let rec;
   try{
+   stopVoice();panel.hidden=true;
    rec=new Speech();session=rec;
    rec.lang='ko-KR';rec.continuous=false;rec.interimResults=true;rec.maxAlternatives=1;
    editor.readOnly=true;apply.disabled=true;listen.textContent='말하기 끝';
@@ -126,10 +133,17 @@ export function openDictation(field,{title,usable,chat=false,sensitive=()=>false
     finish('인식한 내용을 확인해 주세요. 틀린 부분은 직접 수정할 수 있습니다.');
    };
    rec.onnomatch=()=>{if(session===rec)finish(problems['no-speech'])};
-   rec.onerror=e=>{if(session===rec)finish(problems[e.error]||speechError)};
+   rec.onerror=e=>{
+    if(session!==rec)return;
+    finish(problems[e.error]||speechError);
+    if(['not-allowed','service-not-allowed','audio-capture'].includes(e.error))setup.blocked();
+   };
    rec.onend=()=>{if(session===rec)finish(problems['no-speech'],false)};
    rec.start();
-  }catch(e){finish(e.name==='NotAllowedError'?problems['not-allowed']:speechError)}
+  }catch(e){
+   finish(e.name==='NotAllowedError'?problems['not-allowed']:speechError);
+   if(e.name==='NotAllowedError')setup.blocked();
+  }
  };
  document.body.append(box);
  watch.observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['disabled','readonly','hidden','inert']});

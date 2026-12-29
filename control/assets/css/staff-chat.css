@@ -44,7 +44,7 @@ body.sc-mode .main{height:auto;min-height:0;overflow:visible}
 .sc-bottom>small{display:block;text-align:center;color:#60738c;margin-top:5px;font-size:11px}
 .sc-tools{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}
 .sc-tools:not(:empty){margin:0 0 8px}
-.sc-tools .sc-pill{min-height:36px;padding:5px 12px;border-radius:18px;border:1px solid #d2dfed;white-space:nowrap;font-size:13px;font-weight:600}
+.sc-tools .sc-pill{flex:none;min-height:36px;padding:5px 12px;border-radius:18px;border:1px solid #d2dfed;white-space:nowrap;font-size:13px;font-weight:600}
 .sc-compose{display:flex;align-items:center;background:#f4f7fa;padding:5px;border:1px solid #cbd8e7;border-radius:20px;gap:4px}
 .sc-compose:focus-within{border-color:var(--blue)}
 .sc-compose input{padding:4px 0;font-size:16px;flex:1;height:40px}

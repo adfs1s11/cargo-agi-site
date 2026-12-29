@@ -1,4 +1,5 @@
 import {mic,openDictation,cancelDictation} from '../core/voice-dictation.js';
+import {readButton,voiceSettings,stopVoice} from '../core/voice-tools.js?v=voice1';
 import {canOpenPage,operationsRole} from '../core/workspace-access.js';
 import {allowedGroups} from './menu-catalog.js';
 import {workspaceAction} from '../core/supabase-session.js';
@@ -39,8 +40,11 @@ export function mountStaffChat(view,{profile,request,logout,back,demo=false}){
  const $=s=>host.querySelector(s),log=$('.sc-scroll'),bar=$('.sc-tools'),input=$('.sc-compose input'),drawer=$('.sc-drawer');
  let caps=[],waiting=false,serial=0,ctx={},activeForm=null,editBox=null,inactive,started=false;
  const voice=$('.sc-mic');
+ const settings=voiceSettings(true);
+ $('[data-reset]').before(settings);
  const canDictate=()=>started&&!waiting&&!activeForm&&host.isConnected&&input.isConnected&&!input.disabled&&!input.readOnly;
  function syncVoice(){
+  settings.hidden=!started;
   voice.disabled=!canDictate();
   if(voice.disabled)cancelDictation(input);
  }
@@ -78,6 +82,7 @@ export function mountStaffChat(view,{profile,request,logout,back,demo=false}){
   $('.sc-send').disabled=state;syncVoice();
  }
  function clear(){
+  stopVoice();
   cancelDictation(input);serial++;lock(false);ctx={};input.value='';input.placeholder='업무를 물어보세요';
   log.replaceChildren();bar.replaceChildren();activeForm=null;editBox=null;
   drawer.hidden=true;$('[data-menu]').setAttribute('aria-expanded','false');
@@ -91,6 +96,29 @@ export function mountStaffChat(view,{profile,request,logout,back,demo=false}){
   const box=el(row,'div','sc-bubble');
   if(value)el(box,'p','',value);
   atEnd(row);return box;
+ }
+ // Only read the assistant's display fields. Omit questions, editable forms,
+ // names, full vehicle identifiers, incident details and action labels.
+ function spokenReply(box,k){
+  if(!started||!box.isConnected)return '';
+  const lines=[];
+  const add=s=>{if(s)lines.push(s)};
+  for(const item of box.children){
+   if(item.matches('strong,h4,p,small')){
+    if(item.classList.contains('sc-total'))add(item.textContent.replace(/^.*”\s*·?\s*/,''));
+    else if(k!=='incidents'||!lines.length)add(item.textContent);
+   }else if(item.matches('article.sc-result')){
+    if(k!=='drivers'&&k!=='equipment'&&k!=='due')add(item.querySelector('h4,.sc-book')?.textContent);
+    else if(k==='drivers')add('기사 정보');
+    else add('운송차량');
+    add(item.querySelector('.sc-article,.sc-excerpt')?.textContent);
+    for(const row of item.querySelectorAll('.sc-line')){
+     const title=row.firstElementChild.textContent;
+     if(!['차대번호','기사 · 차량','운송차량','소속'].includes(title))add(title+' '+row.lastElementChild.textContent);
+    }
+   }
+  }
+  return lines.join('. ');
  }
  function again(box,call,label='다시 조회'){btn(box,label,call,'sc-action','reset')}
  function reset(){if(waiting&&activeForm?.dataset.saving)return;clear();start()}
@@ -352,13 +380,15 @@ export function mountStaffChat(view,{profile,request,logout,back,demo=false}){
  }
  async function ask(req,question){
   if(waiting||!started)return;
+  stopVoice();
   discard();
   if(req.op==='home'){showChoices();return}
   if(req.op==='private'){bubble('인증번호나 개인 연락처는 채팅에 남기지 마세요. 이름이나 차량번호로 찾아 주세요.');return}
   if(question)bubble(question,true);
   const k=req.op,box=bubble();
   tools();
-  const note=t=>el(box,'p','',t);
+  const speak=()=>box.append(readButton(()=>spokenReply(box,k),'답변 듣기'));
+  const note=t=>{el(box,'p','',t);if(!waiting)speak()};
   if(k==='unknown'){note('업무 이름과 검색할 내용을 함께 적어 주세요. 예를 들어 “기사 김예시”, “차량 1234”처럼 입력할 수 있습니다.');choices(box);return}
   if(k==='badDate'){note('실제 운송일을 확인해 주세요.');return}
   if(k==='readonly'){note('배송·배차는 채팅에서 조회만 가능합니다. 보험·검사와 차량 제원은 수정 권한이 있으면 저장할 수 있습니다.');if(fieldStaff)workMenu(box);return}
@@ -387,6 +417,7 @@ export function mountStaffChat(view,{profile,request,logout,back,demo=false}){
     brief(box,k,res);
     if(k==='incidents'&&(offset||0)+res.rows.length<res.total)btn(box,'다음 사고 보기',()=>ask({...req,offset:(offset||0)+6},day+' 사고 더 보기'),'sc-action');
    }else if(k==='health')renderHealth(box,res);else renderRows(box,req,res);
+   speak();
   }catch(e){
    if(id!==serial)return;
    if([401,403].includes(e.status)||e.code==='42501')return deny();

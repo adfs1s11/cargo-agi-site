@@ -1,6 +1,7 @@
 import {unitsOf} from "../core/quantity.js";
 import {matchMany} from '../core/multi-search.js';
 import {mountAgentYard} from './agent-yard.js';
+import {agentMic,agentVoice} from './agent-voice.js';
 import {workspaceProfile,supabaseMode,workspaceRpc} from '../core/supabase-session.js';
 import {canOpenPage} from '../core/workspace-access.js';
 import {effectiveOrders} from '../core/schedule.js';
@@ -231,7 +232,7 @@ export function renderAgentMobile(view,params=new URLSearchParams()) {
       </div>
       <div class="role-card">
         <div class="small strong layout-margin-bottom-6px-f85c70">차대번호 · 차량번호 검색</div>
-        <div class="search layout-max-width-none-396ab9">${icon('search')}<input id="ag-q" data-search placeholder="VIN 뒤 6자리 또는 차량번호" autocomplete="off"></div>
+        <div class="search layout-max-width-none-396ab9">${icon('search')}<input type="search" id="ag-q" data-search placeholder="VIN 뒤 6자리 또는 차량번호" autocomplete="off"></div>
         <div id="ag-result" data-ui-layout="layout-margin-top-8px-43a97f"></div>
       </div>
       <div class="role-card">
@@ -244,6 +245,13 @@ export function renderAgentMobile(view,params=new URLSearchParams()) {
 
   if(!['admin','dispatch'].includes(workspaceProfile()?.role))view.querySelector('[data-yard]').hidden=true;
   view.querySelector('[data-yard]').onclick=()=>{location.hash='#/m/agent?task=yard';};
+  agentMic(view.querySelector('#ag-q'),'현장 차량 검색');
+  agentVoice(view.querySelector('[data-yard]').closest('.role-card'),()=>{
+    const results=view.querySelector('#ag-result');
+    if(results.textContent)return Array.from(results.querySelectorAll('small,.badge,.muted'),item=>item.textContent).join('. ');
+    const counts=[...regions.entries()].sort((a,b)=>b[1]-a[1]).slice(0,6).map(([r,n])=>r+' '+n+'건');
+    return [dateLabel(date,true),'출고 '+rows.length+'건',...counts].join('. ');
+  },'현장 안내 듣기');
   const list=view.querySelector('#ag-list'),more=view.querySelector('#ag-more');
   function drawList(){
     list.innerHTML=agentList(rows.slice(0,limit),date);
