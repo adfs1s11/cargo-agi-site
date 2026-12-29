@@ -1,0 +1,197 @@
+import {compute,detail,groups,months,sheet} from './profit-model.js';
+import {units} from './profit-form.js';
+import {costs} from './expense-model.js';
+
+// The row IDs belong to the validated 2026 sales-estimate template, not to the ledger.
+// Leave ambiguous matches (including Iljin) unassigned until the planner links them.
+const mapping={5:3,6:3,7:3,8:3,9:3,10:3,11:4,12:4,13:2,14:2,15:6,16:6,18:11,19:11,20:11,22:9,24:15,25:16,28:20,29:20,34:29,35:30,37:32,38:33,39:34};
+export const departments=units.map((_,i)=>i).filter(i=>!groups[i]);
+export const portBrands=['VOLVO','HONDA','POLSTAR','BYD'];
+export const add=(rows,fn)=>rows.reduce((s,r,i)=>s+fn(r,i),0);
+export const emptyCase=()=>({weights:null,rate:null,shares:{},links:{},off:new Set(),edits:{},mix:null});
+const number=x=>{if(!Number.isFinite(x)||Math.abs(x)>Number.MAX_SAFE_INTEGER)throw Error('금액 또는 수량의 입력 범위를 확인하세요.');return x;};
+function ratios(values){
+ const sum=add(values,v=>number(v));
+ if(!sum||values.some(v=>v<0))throw Error('비중은 음수 없이 합계가 0보다 크게 입력하세요.');
+ return values.map(v=>v/sum);
+}
+const positive=values=>values.some(v=>v>0);
+const ratio=(values,backup)=>ratios(positive(values)?values:backup);
+const total=lines=>compute(k=>add(lines,r=>r[k]));
+const estimate=(oct,nov)=>compute(k=>(oct[k]+nov[k])/2);
+function amount(n){
+ // Keep half-won arithmetic for the Oct/Nov mean, including negative adjustments.
+ return Math.sign(n)*Math.round(Math.abs(number(n))*2)/2;
+}
+export function allocate(value,parts,whole=false){
+ // Largest remainders keep small allocations nonnegative, even when there
+ // are fewer vehicles than months. Retain any fractional source balance.
+ const magnitude=Math.abs(number(value)),scale=whole?1:2;
+ const raw=parts.map(v=>magnitude*v*scale),row=raw.map(Math.floor);
+ const rank=raw.map((v,i)=>({i,remainder:v-row[i]})).filter(r=>parts[r.i]>0)
+  .sort((a,b)=>b.remainder-a.remainder||a.i-b.i);
+ let left=magnitude*scale-add(row,v=>v);
+ for(const {i} of rank){
+  if(left<=0)break;
+  const portion=Math.min(1,left);row[i]+=portion;left-=portion;
+ }
+ if(left)row[parts.indexOf(Math.max(...parts))]+=left;
+ return row.map(v=>v?Math.sign(value)*v/scale:0);
+}
+export function readActuals(data){
+ const book={2026:{actual:data}};
+ if(!data)throw Error('2026년 손익원장을 불러온 뒤 사용할 수 있습니다.');
+ const ledger={};
+ for(const id of [...departments,8,37]){
+  const line=months.slice(0,11).map(m=>{
+   const a=sheet(book,2026,'actual',id,[m]);
+   if(!detail.every(r=>Number.isFinite(a[r])))throw Error('손익원장26의 '+units[id]+' '+m+'월 세부 항목을 확인하세요. 미입력 값을 0원으로 계산하지 않았습니다.');
+   return a;
+  });
+  line.push(estimate(line[9],line[10]));
+  ledger[id]=line;
+ }
+ ledger.delta=months.map((_,i)=>compute(k=>ledger[37][i][k]-add(departments,d=>ledger[d][i][k])));
+ return ledger;
+}
+function planned(row,i,k){
+ const amount=j=>Math.max(0,number(row.monthly[j]?.[k]??0));
+ return i<11?amount(i):(amount(9)+amount(10))/2;
+}
+// Split revenue already included in the P&L. Never add the plan-to-actual
+// gap again, or combine it with the overlapping import voucher comparison.
+export function salesReference(ledger,plan){
+ const actual=total(ledger[37].slice(0,11));
+ const core=add(plan.rows,r=>add(r.monthly.slice(0,11),m=>number(m[1]??0)));
+ if(!(core>0&&actual[5]>0))throw Error('기타매출 비율을 계산할 1~11월 매출을 확인하세요.');
+ return {gross:actual[5],service:actual[13],core,rate:(actual[5]-core)/core};
+}
+function allowance(ref,options){
+ const rate=options.rate==null?ref.rate:number(options.rate)/100;
+ if(rate<=-1||rate>100)throw Error('기타매출 비율은 −100% 초과, 10,000% 이하로 입력하세요.');
+ return rate;
+}
+export function prepare(ledger,plan,options){
+ const rows=plan?.rows;
+ if(!rows?.length)throw Error('브랜드 배부에 필요한 기존 매출계획을 불러오지 못했습니다.');
+ const list=rows.map(r=>{
+  const [site,party,job]=r.desc.split(' · ');
+  const unit=options.links[r.id]??mapping[r.id]??-1;
+  return {...r,site,party,job,unit,code:String(r.id)};
+ });
+ const port=list.find(r=>r.id===5),four=[6,7,8,9].map(id=>list.find(r=>r.id===id));
+ if(!port||!departments.includes(port.unit)||four.some((r,i)=>r?.brand!==portBrands[i]))throw Error('PLS 항작업과 브랜드 네 개의 계획표 분류를 확인하세요.');
+ const annual=(row,k)=>add(months,m=>planned(row,m-1,k));
+ const volume=four.map(r=>annual(r,0));
+ const mix=options.mix?ratios(options.mix):null;
+ const baseMix=ratios(positive(volume)?volume:[1,1,1,1]);
+ const portRows=four.map((r,i)=>({...port,brand:r.brand,code:'port'+i,port:true,monthly:undefined,base:[]}));
+ const definitions=[],all=[],unassigned=[];
+ function insert(r){
+  const lines=r.base||months.map(()=>compute(()=>0));
+  const a={...r,base:lines,qty:months.map((m,i)=>r.monthly?planned(r,i,0):0),bq:months.map((m,i)=>r.monthly?planned(r,i,2):0)};
+  all.push(a);return a;
+ }
+ const portItems=portRows.map(insert);
+ const fallback=(unit,name)=>({unit,brand:name,party:'거래처 미분류',job:'원장 단독',site:name,code:'unit'+unit,exclude:true});
+ for(const unit of departments){
+  const mapped=list.filter(r=>r.unit===unit);
+  if(!mapped.length){
+   if(ledger[unit].some(a=>detail.some(k=>a[k]!==0))){
+    insert({...fallback(unit,units[unit]),base:ledger[unit]});unassigned.push(unit);
+   }
+   continue;
+  }
+  const lines=mapped.map(r=>r.id===5?null:insert(r));
+  const equal=mapped.map(()=>1);
+  const sale=ratio(mapped.map(r=>annual(r,1)),equal);
+  const buy=ratio(mapped.map(r=>annual(r,3)),sale);
+  const manual=options.shares[unit];
+  const inputs=manual?.map(r=>r.id).join()===mapped.map(r=>r.id).join()?manual:null;
+  const custom=inputs&&['sale','buy','cost'].map(k=>ratios(inputs.map(r=>r[k])));
+  definitions.push({unit,items:mapped.map((r,i)=>({id:r.id,name:(r.id===5?'PLS':r.brand)+' · '+r.job,sale:sale[i]*100,buy:buy[i]*100,cost:sale[i]*100})),inputs});
+  for(let i=0;i<12;i++){
+   const s=ratio(mapped.map(r=>planned(r,i,1)),sale),b=ratio(mapped.map(r=>planned(r,i,3)),buy);
+   const [saleShare,buyShare,commonShare]=custom||[s,b,s];
+   const parts=Object.fromEntries(detail.map(k=>[k,allocate(ledger[unit][i][k],k<16?saleShare:k===22?buyShare:commonShare)]));
+   mapped.forEach((r,j)=>{
+    if(r.id!==5){lines[j].base[i]=compute(k=>parts[k][j]);return;}
+    const distribution=mix||ratio(four.map(z=>planned(z,i,0)),baseMix);
+    const group=Object.fromEntries(detail.map(k=>[k,allocate(parts[k][j],distribution)]));
+    const q=allocate(planned(port,i,0),distribution,true),bq=allocate(planned(port,i,2),distribution,true);
+    portItems.forEach((item,h)=>{
+     item.base[i]=compute(k=>group[k][h]);item.qty[i]=q[h];item.bq[i]=bq[h];
+    });
+   });
+  }
+ }
+ for(const r of list)if(r.unit<0)insert({...r,unlinked:true});
+ if(ledger.delta.some(a=>detail.some(k=>a[k]!==0)))insert({...fallback('delta','원본 분류 조정'),base:ledger.delta});
+ const monthly=months.map((m,i)=>{
+  const combined=total(all.map(r=>r.base[i]));
+  if(detail.some(k=>Math.abs(combined[k]-ledger[37][i][k])>.01))throw Error(m+'월 배부액과 손익원장 금액을 다시 확인하세요.');
+  return combined;
+ });
+ const defaultWeights=ratio(monthly.map(a=>Math.max(0,a[5])),months.map(()=>1));
+ return {all,ledger,monthly,definitions,list,baseMix,defaultWeights,unassigned,reference:salesReference(ledger,plan)};
+}
+function series(base,weights,n,parts){
+ const value=number(n);
+ if(weights)return allocate(value,weights);
+ const sum=add(base,v=>v);
+ if(Math.abs(sum-value)<.00001)return base;
+ if(!sum)return allocate(value,parts);
+ const out=base.map(v=>amount(value*v/sum));
+ const key=base.map(Math.abs).indexOf(Math.max(...base.map(Math.abs)));
+ out[key]+=value-add(out,v=>v);
+ return out;
+}
+function project(row,options,weights,defaults,refRate,rate){
+ const edit=options.edits[row.code]||{},off=options.off.has(row.code);
+ const q=add(row.qty,v=>v),bq=add(row.bq,v=>v);
+ const units=off?0:edit.units??(edit.q!=null?Math.round(q*(1+edit.q/100)):q);
+ const factor=q?units/q:1;
+ const basis=total(row.base);
+ const multiplier=rate===refRate?1:(1+rate)/(1+refRate);
+ const sale=off?0:edit.price!=null?units*edit.price*(1+rate):basis[5]*factor*(1+(edit.s??0)/100)*multiplier;
+ const buyQty=q?bq*factor:bq||units;
+ const buy=off?0:edit.cost!=null?buyQty*edit.cost:basis[22]*factor*(1+(edit.b??0)/100);
+ if(!off&&units>0&&!q&&(!basis[5]&&edit.price==null||!basis[22]&&edit.cost==null))throw Error(row.brand+' 신규 물량의 매출·매입 단가를 모두 입력하세요.');
+ const nextQ=weights?allocate(units,weights,true):units===q?row.qty:allocate(units,ratio(row.qty,defaults),true);
+ const byAccount={};
+ for(const k of detail){
+  const n=off?0:k===22?buy:k<16?(basis[5]?basis[k]*sale/basis[5]:basis[k]+(k===10?sale:0)):basis[k];
+  byAccount[k]=off?months.map(()=>0):series(row.base.map(v=>v[k]),weights,n,defaults);
+ }
+ const next=months.map((m,i)=>compute(k=>byAccount[k][i]));
+ const annual=total(next);
+ return {...row,off,next,nextQ,basis,annual,units,edit,refRate,rate};
+}
+export function simulate(source,options){
+ const weights=options.weights?ratios(options.weights):null;
+ const rate=allowance(source.reference,options);
+ const rows=source.all.map(r=>project(r,options,weights,source.defaultWeights,source.reference.rate,rate));
+ return {...source,rows,weights,rate,plan:months.map((_,i)=>total(rows.map(r=>r.next[i])))};
+}
+export function summarize(rows,period=months,field='next'){
+ const indices=period.map(m=>m-1);
+ const a=compute(k=>add(rows,r=>add(indices,i=>r[field][i][k])));
+ const qty=port=>add(rows.filter(r=>!r.exclude&&!!r.port===port),r=>add(indices,i=>r[field==='base'?'qty':'nextQ'][i]));
+ const rate=rows[0]?.[field==='base'?'refRate':'rate']??0;
+ const core=a[5]/(1+rate);
+ return {...a,core,other:a[5]-core,qty:qty(false),port:qty(true)};
+}
+export const compact=a=>({sale:a[5],cost:a[16],values:costs.map(([,keys])=>add(keys,k=>a[k]))});
+export function collect(rows,key){
+ const groups=new Map();
+ for(const r of rows){const k=r[key]||'미분류';if(!groups.has(k))groups.set(k,[]);groups.get(k).push(r);}
+ return [...groups];
+}
+export function audit(ledger,plan,parties){
+ return months.slice(0,11).map(m=>{
+  const available=parties?.filter(r=>+r[1]===m);
+  const journal=available?.length&&available.every(r=>Number.isFinite(r[4]))?add(available,a=>a[4]):null;
+  const actual=ledger[37][m-1][5],imports=ledger[8][m-1][5],original=add(plan.rows,r=>r.monthly[m-1][1]??0);
+  return {m,actual,original,gap:original-actual,imports,journal,variance:journal==null?null:journal-imports};
+ });
+}

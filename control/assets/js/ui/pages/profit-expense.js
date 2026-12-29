@@ -88,7 +88,8 @@ export function expenseView(host,{allowed,ledger,origin,brand,rpc,owner}){
   get('h3').textContent=title();
   get('.pf-meta').textContent=units[unit()]+'　/　'+origin()+'　/　원 · 공급가';
   const link=brand(),same=unit()===37&&link?.year===num('year')&&link?.period===num('span');
-  const impact=same?link.impact:null;
+  const impact=unit()===37&&link?.year===num('year')&&link.impact?.calendar?link.impact:same?link.impact:null;
+  const series=edit.link&&impact?.calendar;
   const payrollState=payroll.active();
   let input=edit,uploaded={changes:{},rows:[]},notice='';
   payroll.notice('');
@@ -105,21 +106,23 @@ export function expenseView(host,{allowed,ledger,origin,brand,rpc,owner}){
   for(const field of ['rates','extra'])edit[field].forEach((v,i)=>get('[data-label="'+field+'-'+i+'"]').textContent=field==='rates'?v+'%':fmt(v));
   try{
    if(problem)throw Error(problem);
-   if(payrollState.blocked)throw Error(payrollState.blocked);
+   if(!series&&payrollState.blocked)throw Error(payrollState.blocked);
    const activeMonths=period().filter(m=>edit.project||lines[m-1]);
-   uploaded=replacement(payrollState.items,unit(),activeMonths,getLedger);
+   if(!series)uploaded=replacement(payrollState.items,unit(),activeMonths,getLedger);
+   else notice='업무별로 배부한 판관비를 사용합니다. 업로드한 인건비 계획은 브랜드 증감 반영을 해제하면 적용됩니다.';
    setManual(!uploaded.rows.length);
    if(uploaded.rows.length){
     input={...edit,rates:edit.rates.map((v,i)=>i<3?0:v),extra:edit.extra.map((v,i)=>i<3?0:v),staff:[]};
     notice=payrollState.state+' · '+uploaded.rows.length+'개 부서·월 대체 · 미입력 월과 부서는 원장 기준 유지 · 기존 급여·퇴직·복리 증감 및 수동 인력계획 일시 중지';
-   }else if(payrollState.state!=='서버 저장본')notice=payrollState.state+' · 현재 조회 범위는 원장 기준';
+   }else if(!series&&payrollState.state!=='서버 저장본')notice=payrollState.state+' · 현재 조회 범위는 원장 기준';
    payroll.notice(notice);
    if(host.querySelector('input:invalid'))throw Error('입력한 값의 단위와 허용 범위를 확인하세요.');
    current=forecast(lines,period(),input,impact,uploaded.changes);
   }catch(e){clearOutput(e.message);return;}
   const {actual,source,missing,entered,used,base,plan,calendar,impact:applied}=current;
   get('#xp-error').textContent='';get('#xp-staff-warning').textContent='';get('#xp-download').disabled=false;
-  const basis='2026년 실적 '+when(entered)+'　·　'+(missing.length?(edit.project?when(missing)+'은 '+when(source)+' 월평균으로 추정':when(missing)+' 제외'):'선택 기간 실적 전체 반영');
+  const estimate=series&&missing.length===1&&missing[0]===12&&lines[9]&&lines[10]?'10·11월 평균':when(source)+' 월평균';
+  const basis='2026년 실적 '+when(entered)+'　·　'+(missing.length?(edit.project?when(missing)+'은 '+estimate+'으로 추정':when(missing)+' 제외'):'선택 기간 실적 전체 반영')+(series?'　·　업무 '+impact.excluded+'개 제외 · '+(impact.weighted?'월별 가중치 적용':'원장 월별 흐름'):'');
   get('#xp-basis').textContent=basis;
   const note=applied?applied.label+'　·　매출 '+sign(applied.sale)+'원 / 매출원가 '+sign(applied.buy)+'원 반영':
    unit()!==37?'부문별 손익에는 브랜드 금액을 배부하지 않습니다.':

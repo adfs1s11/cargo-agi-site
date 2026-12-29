@@ -1,3 +1,4 @@
+import {businessPanel} from './business-panel.js';
 import {esc} from '../../core/utils.js';
 import {months} from './profit-model.js';
 import {readPlan,fromFacts,baseLine,scenario,aggregate} from './brand-model.js';
@@ -17,14 +18,15 @@ const numberBox=(k,name,v,i,abs=false)=>`<input type="number" step="any" inputmo
 const pair=(x,y)=>`<td>${fmt(x,2)}</td><td><b>${fmt(y,2)}</b><small>${signed(diff(y,x),2)}</small></td>`;
 const result=(label,old,next,p=0)=>`<div>${label}<strong>${fmt(next,p)}</strong><small>기준 ${fmt(old,p)}　/　${signed(diff(next,old),p)}</small></div>`;
 
-export function brandView(host,{rpc,allowed,actual,cloud}){
+export function brandView(host,{rpc,allowed,actual,cloud,ledger,division,refresh,notice}){
  host.innerHTML=`<div class="pf-tools pf-settings">
  <label>계획 연도 <select id="br-year"><option>2027</option><option>2026</option></select></label>
- <label>기준자료 <select id="br-source">${options(sources)}</select></label>
+ <label>기준자료 <select id="br-source"><option value="5" selected>2026년 손익 실적 · 업무별 배부</option>${options(sources)}</select></label>
  <select id="br-period" aria-label="시뮬레이션 기간">${options(periods)}</select>
  <select id="br-name" aria-label="브랜드"></select>
  <button id="br-sync">배차·마감 갱신</button><button id="br-open">계획표 열기</button><input id="br-file" type="file" hidden accept=".xlsx">
  <button id="br-op" class="primary">판관비·영업이익 검토</button><button id="br-export">비교표 엑셀</button></div>
+ <div id="br-legacy" hidden>
  <div class="pf-head"><div><b>M&amp;M통운㈜　/　운송사업부</b><h3></h3></div><div class="pf-meta"></div></div>
  <div class="pf-kpis"></div><div class="pf-line" id="br-note"></div>
  <div class="pf-tools pf-settings" id="br-bulk"><b>선택 범위 일괄 증감</b>
@@ -33,18 +35,25 @@ export function brandView(host,{rpc,allowed,actual,cloud}){
  <label><input id="br-direct" type="checkbox"> 대수·단가 직접 입력</label></div>
  <p class="pf-settings" id="br-guide"></p><p aria-live="polite" id="br-msg"></p>
  <div class="pf-scroll"><table id="br-table"></table></div>
- <div class="pf-notes"></div><details id="br-ledger"><summary>2026년 손익 원장 대조 · 운송사업부 전체</summary><div></div></details>`;
+ <div class="pf-notes"></div><details id="br-ledger"><summary>2026년 손익 원장 대조 · 운송사업부 전체</summary><div></div></details></div><div id="br-pnl"></div>`;
  const get=s=>host.querySelector(s),val=s=>+get(s).value;
  const msg=t=>get('#br-msg').textContent=t;
  const alive=()=>host.isConnected&&allowed();
  let plan=null,local=null,records=null,error='',failed=false,pending=false,opened=false,shown=[],exportRows=[];
  let bridge=null;
+ const panel=businessPanel(host,{allowed,ledger,division,cloud,refresh,notice});
+ const projected=()=>val('#br-source')===5;
  const cases=new Map();
  const current=()=>[val('#br-source'),val('#br-year'),val('#br-period')].join('.');
  const edits=()=>{const k=current();if(!cases.has(k))cases.set(k,new Map());return cases.get(k);};
  const scope=()=>{const p=val('#br-period');return !p?months:p<=4?months.slice(p*3-3,p*3):[p-4];};
  function draw(){
   if(!opened||!alive())return;
+  const useActual=projected();
+  get('#br-legacy').hidden=useActual;
+  for(const id of ['name','sync'])get('#br-'+id).hidden=useActual;
+  panel.set(useActual,plan);
+  if(useActual){bridge=null;return;}
   const s=val('#br-source'),period=scope(),periodName=periods[val('#br-period')],src=s===0?plan:s===3?local:null;
   const facts=(s===4?records?.volumes:records?.rows)??[];
   const data=src?.rows??([1,2,4].includes(s)?fromFacts(facts,s===2,s===4):[]);
@@ -157,7 +166,9 @@ export function brandView(host,{rpc,allowed,actual,cloud}){
   msg('');draw();
  };
  get('#br-export').onclick=()=>{
-  if(!alive()||!shown.length)return;
+  if(!alive())return;
+  if(projected())return panel.download();
+  if(!shown.length)return;
   const X=globalThis.XLSX,wb=X.utils.book_new(),ws=X.utils.aoa_to_sheet(exportRows);
   ws['!cols']=Array.from({length:17},(_,i)=>({wch:i===1||i===16?48:21}));
   for(const [k,c] of Object.entries(ws))if(c.t==='n')c.z='#,##0.00;[Red](#,##0.00);0';
@@ -195,7 +206,7 @@ export function brandView(host,{rpc,allowed,actual,cloud}){
   }
   draw();
  };
- return {bridge:()=>bridge,open(selection){
+ return {bridge:()=>projected()?panel.bridge():bridge,open(selection){
   if(selection&&(val('#br-year')!==selection.year||val('#br-period')!==selection.period)){
    get('#br-year').value=selection.year;get('#br-period').value=selection.period;
    for(const el of host.querySelectorAll('#br-bulk input[data-field]'))el.value='';

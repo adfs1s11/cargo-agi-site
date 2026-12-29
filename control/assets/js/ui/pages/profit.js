@@ -105,7 +105,7 @@ export default function profit(view,{tab,params}={}){
  const info=txt=>{sourceInfo=txt;get('#ledger-info').textContent=txt;};
  const period=()=>q?months.slice(q*3-3,q*3):months;
  const title=()=>`M&M통운㈜ ${y}년 월별 손익실적표(${units[u]}) · ${mode==='plan'?annual.label():modes[mode]}`+(uploaded()&&mode==='actual'?' · '+uploaded().sourceLabel:'');
- const sim=brandView(get('#pf-brand'),{rpc:workspaceRpc,allowed,actual:ms=>sheet(book,2026,'actual',37,ms),cloud:()=>!!ledger});
+ const sim=brandView(get('#pf-brand'),{rpc:workspaceRpc,allowed,actual:ms=>sheet(book,2026,'actual',37,ms),cloud:()=>!!ledger,ledger:()=>book[2026]?.actual,division:()=>readFinanceSheet('division'),refresh:()=>readLedger(false),notice:()=>sourceInfo});
  const budget=expenseView(get('#pf-expense'),{allowed,rpc:workspaceRpc,owner:user.financeOwner===true,ledger:id=>!ledger&&sourceInfo.includes('조회 중')?null:months.map(m=>sheet(book,2026,'actual',id,[m])),origin:()=>ledger?'2026 구글시트':'2026 브라우저 원장',brand:sim.bridge});
  let comparison=tab==='compare',meeting=false,generation=0,deck=null;
  const renderMeeting=meetingPreview(get('#pf-meeting'));
@@ -285,7 +285,7 @@ export default function profit(view,{tab,params}={}){
  async function readLedger(selectYear){
   if(!online||!allowed()||annual.busy())return;
   const version=++ticket;
-  get('#google-read').disabled=true;info('구글시트 조회 중…');draw();
+  get('#google-read').disabled=true;info('구글시트 조회 중…');sim.update();draw();
   try{
    const r=await readFinanceSheet('ledger');
    if(version!==ticket||!root.isConnected||!allowed())return;
@@ -294,7 +294,7 @@ export default function profit(view,{tab,params}={}){
    sim.source(r.brandPlan);
    switchBook(r.data,'구글시트 · '+r.notice+' · '+new Date(r.readAt).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'}));
   }catch(e){
-   if(version===ticket&&root.isConnected){sim.fail();info('조회 실패 · '+e.message+(ledger?' · 이전 구글시트 조회본 유지':' · 브라우저 원장 표시'));budget.refresh();}
+   if(version===ticket&&root.isConnected){info('조회 실패 · '+e.message+(ledger?' · 이전 구글시트 조회본 유지':' · 브라우저 원장 표시'));sim.fail();budget.refresh();}
   }finally{if(version===ticket){get('#google-read').disabled=false;draw();}}
  }
  get('#google-read').onclick=()=>{readJournals();draw();if(y===2026)readLedger(true);};
