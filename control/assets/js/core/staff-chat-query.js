@@ -62,7 +62,8 @@ export function understand(input,context={},now=Date.now()){
  if(/시스템|서버|장애|오류|자동화|접속이상|먹통/.test(compact))return {op:'health'};
  if(/만료(예정|임박|목록|차량)|기한임박|이번달보험|갱신대상|30일이내|보험.*(얼마안|곧)/.test(compact)&&!v)return {op:'due'};
  if(/(?:아까|그차|이차|해당차)/.test(compact)&&context.op==='equipment'&&context.plate&&!v&&write.test(s))return {op:'equipment',q:context.plate,edit:/보험|검사/.test(s)?'insurance':'spec'};
- const goods=/상품차|상품제원|차종|모델명/.test(compact)||/제원/.test(s)&&!v&&!/운송|장비|트럭|갱신|입력|수정|등록/.test(s);
+ const fleetNumber=/(?:차량(?:번호)?|끝번호|끝4자리)\d{4}(?!\d)/.test(compact);
+ const goods=/상품차|상품제원|차종|모델명/.test(compact)||/제원/.test(s)&&!v&&!fleetNumber&&!/운송|장비|트럭|갱신|입력|수정|등록/.test(s);
  let op=shipping?'delivery':/기사|승무원/.test(s)?'drivers':goods?'products':/보험|검사|제원|장비|운송차|차량|트럭/.test(compact)||v||/^\d{4}$/.test(s)&&context.op!=='drivers'?'equipment':(id&&/\d/.test(id))||text?'delivery':context.op;
  if(!shipping&&!v&&!write.test(s)&&context.op!=='delivery'&&!goods&&!/기사|장비|검사|차량|보험/.test(s)&&/BYD|MBK|테슬라|벤츠|지커|볼보/i.test(s))op='products';
  if(!op&&/^[가-힣]{2,4}$/.test(s))op='drivers';

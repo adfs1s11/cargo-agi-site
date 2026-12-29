@@ -1,4 +1,5 @@
-import {mic,openDictation,cancelDictation} from '../core/voice-dictation.js';
+import {inlineSpeech} from './staff-speech.js';
+import {mic} from '../core/voice-dictation.js';
 import {readButton,voiceSettings,stopVoice} from '../core/voice-tools.js?v=voice1';
 import {canOpenPage,operationsRole} from '../core/workspace-access.js';
 import {allowedGroups} from './menu-catalog.js';
@@ -34,26 +35,24 @@ function btn(parent,label,act,cls='',icon=''){
 export function mountStaffChat(view,{profile,request,logout,back,demo=false}){
  const host=el(view,'div','sc-app');
  view.replaceChildren(host);
- document.body.classList.add('sc-mode','role-mode');
- document.title='직원 업무 도우미 · M&M통운';
- host.innerHTML='<header class="sc-top"><button data-back aria-label="관제로 돌아가기">'+svg('back')+'</button><img src="assets/logo.png" alt="M&M통운"><div><h1>직원 업무 도우미</h1><small></small></div><button data-reset aria-label="대화 지우고 새로 시작">'+svg('reset')+'</button><button data-menu aria-label="내 메뉴" aria-expanded="false">'+svg('more')+'</button></header><div class="sc-drawer" hidden></div><div class="sc-scroll" role="log" aria-label="업무 대화" aria-live="polite" tabindex="0"></div><div class="sc-bottom"><div class="sc-tools"></div><form class="sc-compose"><button type="button" data-plus aria-label="업무 선택">'+svg('plus')+'</button><input type="text" maxlength="100" autocomplete="off" placeholder="업무를 물어보세요" aria-label="질문 입력"><button type="button" class="sc-mic" disabled title="음성 입력" aria-label="질문 음성 입력" aria-haspopup="dialog">'+mic+'</button><button class="sc-send" type="submit" aria-label="보내기">'+svg('send')+'</button></form><small>비밀번호와 문자 인증번호는 입력하지 마세요.</small></div>';
- const $=s=>host.querySelector(s),log=$('.sc-scroll'),bar=$('.sc-tools'),input=$('.sc-compose input'),drawer=$('.sc-drawer');
+ host.innerHTML='<header class="sc-top"><button data-back aria-label="업무 화면으로 돌아가기">'+svg('back')+'</button><img src="assets/logo.png" alt="M&M통운"><div><h1>업무 챗봇</h1><small></small></div><button data-reset aria-label="대화 지우고 새로 시작">'+svg('reset')+'</button><button data-menu aria-label="내 메뉴" aria-expanded="false">'+svg('more')+'</button></header><div class="sc-drawer" hidden></div><div class="sc-scroll" role="log" aria-label="업무 대화" aria-live="polite" tabindex="0"></div><div class="sc-bottom"><div class="sc-tools"></div><div class="sc-feedback" role="status" hidden><span></span><button type="button" class="sc-cancel" hidden>취소</button></div><div class="sc-alternatives" aria-label="인식 후보"></div><form class="sc-compose"><button type="button" data-plus aria-label="업무 선택">'+svg('plus')+'</button><textarea rows="1" maxlength="100" autocomplete="off" enterkeyhint="send" placeholder="업무를 물어보세요" aria-label="질문 입력"></textarea><button type="button" class="sc-mic" disabled title="음성 입력" aria-label="질문 음성 입력" aria-pressed="false" aria-describedby="sc-privacy">'+mic+'</button><button class="sc-send" type="submit" aria-label="보내기">'+svg('send')+'</button></form><small id="sc-privacy">음성은 브라우저가 외부에서 처리할 수 있습니다. 개인정보는 말하지 마세요.</small></div>';
+ const $=s=>host.querySelector(s),log=$('.sc-scroll'),bar=$('.sc-tools'),input=$('.sc-compose textarea'),drawer=$('.sc-drawer');
  let caps=[],waiting=false,serial=0,ctx={},activeForm=null,editBox=null,inactive,started=false;
  const voice=$('.sc-mic');
  const settings=voiceSettings(true);
  $('[data-reset]').before(settings);
- const canDictate=()=>started&&!waiting&&!activeForm&&host.isConnected&&input.isConnected&&!input.disabled&&!input.readOnly;
+ const canDictate=()=>started&&!waiting&&!activeForm&&host.isConnected&&!view.hidden&&!document.hidden&&!host.closest('[inert]')&&!input.disabled;
+ const speech=inlineSpeech(host,canDictate);
  function syncVoice(){
-  settings.hidden=!started;
+  settings.hidden=!started||view.hidden;
   voice.disabled=!canDictate();
-  if(voice.disabled)cancelDictation(input);
+  if(voice.disabled)speech.reset();
+  $('.sc-send').disabled=voice.disabled||speech.busy();
  }
- voice.hidden=typeof HTMLDialogElement==='undefined';
- voice.onclick=()=>openDictation(input,{title:'질문',chat:true,usable:canDictate,sensitive});
  const fieldStaff=!demo&&(operationsRole(profile.role)||profile.role==='admin');
  const has=k=>caps.includes(k)||fieldStaff&&(k==='work'||k==='dashboard'&&canOpenPage(profile.role,k));
  function jump(box,label,hash){
-  btn(box,label,()=>{if(!waiting&&!demo)location.hash=hash},'sc-action');
+  btn(box,label,()=>{if(!waiting&&!demo){back();location.hash=hash}},'sc-action');
  }
  function workMenu(box){
   for(const group of allowedGroups(id=>canOpenPage(profile.role,id),true,true)){
@@ -79,11 +78,11 @@ export function mountStaffChat(view,{profile,request,logout,back,demo=false}){
  header.textContent=demo?'체험용 · 가상 자료':'접속 권한 확인 중';
  function lock(state){
   waiting=state;host.setAttribute('aria-busy',String(state));
-  $('.sc-send').disabled=state;syncVoice();
+  syncVoice();
  }
  function clear(){
   stopVoice();
-  cancelDictation(input);serial++;lock(false);ctx={};input.value='';input.placeholder='업무를 물어보세요';
+  serial++;ctx={};speech.reset();input.value='';speech.size();lock(false);input.placeholder='업무를 물어보세요';
   log.replaceChildren();bar.replaceChildren();activeForm=null;editBox=null;
   drawer.hidden=true;$('[data-menu]').setAttribute('aria-expanded','false');
  }
@@ -129,7 +128,7 @@ export function mountStaffChat(view,{profile,request,logout,back,demo=false}){
  $('[data-back]').onclick=()=>demo?reset():back();
  $('[data-reset]').onclick=reset;
  btn(drawer,'새 대화',reset,'','reset');
- if(!demo){btn(drawer,'관제 화면',back);btn(drawer,'로그아웃',()=>{clear();logout()})}
+ if(!demo){btn(drawer,'업무 화면',back);btn(drawer,'로그아웃',()=>{clear();logout()})}
  function tools(){
   bar.replaceChildren();
   if(!started)return;
@@ -427,25 +426,50 @@ export function mountStaffChat(view,{profile,request,logout,back,demo=false}){
   }finally{if(id===serial){lock(false);if(!editBox)atEnd(box.parentElement)}}
  }
  $('.sc-compose').onsubmit=e=>{
-  e.preventDefault();if(!started||waiting)return;
+  e.preventDefault();if(!started||waiting||speech.busy()||e.submitter?.disabled)return;
   const s=input.value.trim();if(!s)return;
-  const req=understand(s,ctx);input.value='';
+  const req=understand(s,ctx);input.value='';speech.reset();
   if(req.op==='equipment'&&ctx.edit&&!req.edit)req.edit=ctx.edit;
   if(activeForm&&req.op!=='home'){atEnd(activeForm.parentElement.parentElement);input.placeholder='입력을 마치거나 취소해 주세요';return}
   ask(req,s);
  };
- const heartbeat=()=>{clearTimeout(inactive);inactive=setTimeout(()=>{if(activeForm?.dataset.saving==='1'){heartbeat();return}reset()},10*60000)};
+ const heartbeat=()=>{clearTimeout(inactive);inactive=setTimeout(()=>{
+  if(activeForm?.dataset.saving==='1'){heartbeat();return}
+  if(view.hidden||document.hidden){started=false;clear();return}
+  reset();
+ },10*60000)};
  for(const type of ['pointerdown','keydown'])host.addEventListener(type,heartbeat);
  window.addEventListener('pagehide',()=>{clearTimeout(inactive);clear();started=false},{once:true});
+ async function checkAgain(){
+  if(document.hidden||view.hidden||!host.isConnected)return;
+  if(!started&&!waiting){reset();return}
+  if(!started||waiting||demo){syncVoice();speech.size();return}
+  const id=serial;
+  host.classList.add('sc-checking');lock(true);
+  try{
+   const info=await request({op:'hello'});
+   if(id!==serial)return;
+   if(!Array.isArray(info?.caps)){deny();return}
+   if(caps.length!==info.caps.length||caps.some(k=>!info.caps.includes(k)))reset();
+  }catch{if(id===serial)deny()}
+  finally{
+   host.classList.remove('sc-checking');
+   if(id===serial)lock(false);
+   speech.size();
+  }
+ }
+ function pause(){
+  stopVoice();speech.reset();settings.hidden=true;drawer.hidden=true;
+  $('[data-menu]').setAttribute('aria-expanded','false');
+ }
+ const monitor=new MutationObserver(syncVoice);
+ monitor.observe(document.getElementById('app')||view,{attributes:true,attributeFilter:['inert']});
+ window.addEventListener('pagehide',()=>monitor.disconnect(),{once:true});
  if(!demo){
   heartbeat();
-  const checkAgain=async()=>{
-   if(document.hidden||!started||waiting||!host.isConnected)return;
-   const id=serial;
-   try{await request({op:'hello'})}catch(e){if(id===serial)deny()}
-  };
   document.addEventListener('visibilitychange',checkAgain);
   window.addEventListener('pagehide',()=>document.removeEventListener('visibilitychange',checkAgain),{once:true});
  }
  start();
+ return {pause,clear,resume(){heartbeat();checkAgain()}};
 }

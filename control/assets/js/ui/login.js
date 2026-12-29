@@ -31,7 +31,7 @@ export default function renderLogin(view) {
     view.querySelector('.wm-login-links').insertAdjacentHTML('afterbegin','<a href="#/m/agent?task=yard" data-mode>현장검차 로그인</a>');
     view.querySelector('[data-mode]').onclick=e=>{e.preventDefault();history.replaceState(null,'','#/m/agent?task=yard');renderLogin(view)};
     view.querySelector('h2').textContent='직원 개인 로그인';
-    view.querySelector('h2 + p').textContent='휴대폰 번호와 비밀번호를 입력한 뒤 문자로 본인 확인을 합니다. 현장검차 담당자도 등록된 번호로 로그인하세요.';
+    view.querySelector('h2 + p').textContent='휴대폰 번호와 비밀번호를 입력하고 문자로 본인 확인을 해 주세요. 로그인하면 업무 화면에서 바로 챗봇을 사용할 수 있습니다.';
     view.querySelector('label[for="login-id"]').textContent='휴대폰 번호';
     const input=view.querySelector('#login-id');input.type='tel';input.maxLength=13;input.placeholder='010-0000-0000';input.autocapitalize='none';input.spellcheck=false;
     view.querySelector('.login-note').textContent='기본 로그인은 최대 24시간입니다. 본인 관리자 계정은 로그인 후 개인 PC 한 곳에서 30일 유지를 선택할 수 있습니다. 공용 PC에서는 꼭 로그아웃하세요. 비밀번호를 잊으셨다면 관리자에게 재발급을 요청하세요.';
@@ -39,18 +39,7 @@ export default function renderLogin(view) {
     resumeExpiredSession=notice==='expired';
     if(notice)view.querySelector('#login-error').textContent=notice==='denied'?'직원 접근 권한을 확인해 주세요. 관리자에게 문의하세요.':'로그인 유효기간이 끝났습니다. 다시 로그인하면 선택한 메뉴로 돌아갑니다.';
     view.querySelector('#login-submit').textContent='인증번호 받기';
-    const chat=location.hash==='#/staff-chat';
-    if(chat){
-      document.title='직원 챗봇 로그인 · M&M통운';
-      view.querySelector('h2').textContent='직원 챗봇 로그인';
-      view.querySelector('h2 + p').textContent='등록한 휴대폰 번호가 개인 아이디입니다. 비밀번호와 문자 인증으로 본인 확인 후 이용하세요.';
-      view.querySelector('.login-note').textContent='내 권한에 맞는 업무만 표시됩니다. 배송은 조회만 가능하며 대화는 이 화면에서만 유지됩니다.';
-    }
-    const move=document.createElement('a');
-    move.className='sc-login';move.href=chat?'#/dashboard':'#/staff-chat';
-    move.textContent=chat?'직원 업무 포털로':'직원 챗봇으로 로그인';
-    move.onclick=e=>{e.preventDefault();history.replaceState(null,'',move.href);renderLogin(view)};
-    view.querySelector('.login-note').before(move);
+    view.querySelector('.login-intro p').textContent='업무 메뉴와 챗봇을 한곳에서 이용하세요.';
     view.querySelector('#login-error').insertAdjacentHTML('beforebegin',`<div id="staff-sms" hidden>
       <div id="staff-code-step"><p>문자 발송 후 5분 안에 인증과 첫 비밀번호 설정을 마쳐 주세요.</p>
       <label for="staff-code">문자 인증번호</label><input id="staff-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}">

@@ -1,13 +1,9 @@
-/* Staff assistant owns only its mobile viewport. */
-body.sc-mode{margin:0;overflow:hidden;background:#e7edf5}
-body.sc-mode #view.view{padding:0!important;margin:0!important;width:100%;max-width:none}
-body.sc-mode .main{height:auto;min-height:0;overflow:visible}
 .sc-app,.sc-app *{box-sizing:border-box}
-.sc-app{--blue:#135cc7;--dim:#546a86;position:fixed;z-index:45;inset:0;margin:auto;width:min(100%,610px);height:100vh;height:100dvh;background:#f3f6fb;color:#102845;display:flex;flex-direction:column;font:400 15px/1.54 "Noto Sans KR","Malgun Gothic",sans-serif;letter-spacing:-.03em;box-shadow:0 0 50px #1c3d6321;text-align:left;isolation:isolate}
+.sc-app{--blue:#135cc7;--dim:#546a86;position:relative;width:100%;height:100vh;height:100dvh;background:#f3f6fb;color:#102845;display:flex;flex-direction:column;font:400 15px/1.54 "Noto Sans KR","Malgun Gothic",sans-serif;letter-spacing:-.03em;text-align:left;isolation:isolate}
 .sc-app :is(h1,h2,h3,h4,p,small){margin:0;letter-spacing:inherit;line-height:inherit;color:inherit}
-.sc-app :is(button,input){font:inherit;letter-spacing:inherit;color:inherit;border:0;background:none;margin:0;box-shadow:none;text-transform:none;width:auto;min-width:0}
+.sc-app :is(button,input,textarea){font:inherit;letter-spacing:inherit;color:inherit;border:0;background:none;margin:0;box-shadow:none;text-transform:none;width:auto;min-width:0}
 .sc-app button{display:inline-flex;align-items:center;justify-content:center;gap:6px;cursor:pointer;min-height:42px;padding:7px;transition:background .14s;border-radius:12px;touch-action:manipulation}
-.sc-app :is(button,input):focus-visible{outline:3px solid #4287e6;outline-offset:1px}
+.sc-app :is(button,input,textarea):focus-visible{outline:3px solid #4287e6;outline-offset:1px}
 .sc-app button:active{transform:scale(.97)}
 .sc-app button:disabled{opacity:.52}
 .sc-app [hidden]{display:none!important}
@@ -47,9 +43,9 @@ body.sc-mode .main{height:auto;min-height:0;overflow:visible}
 .sc-tools .sc-pill{flex:none;min-height:36px;padding:5px 12px;border-radius:18px;border:1px solid #d2dfed;white-space:nowrap;font-size:13px;font-weight:600}
 .sc-compose{display:flex;align-items:center;background:#f4f7fa;padding:5px;border:1px solid #cbd8e7;border-radius:20px;gap:4px}
 .sc-compose:focus-within{border-color:var(--blue)}
-.sc-compose input{padding:4px 0;font-size:16px;flex:1;height:40px}
-.sc-compose input:focus-visible{outline:0}
-.sc-compose input::placeholder{color:#647993}
+.sc-compose textarea{padding:8px 0;font-size:16px;line-height:24px;flex:1;resize:none;min-height:40px;max-height:136px;overflow-y:auto;word-break:break-word}
+.sc-compose textarea:focus-visible{outline:0}
+.sc-compose textarea::placeholder{color:#647993}
 .sc-compose button{color:#526d92;padding:7px;width:35px}
 .sc-compose .sc-send{background:var(--blue);color:white;border-radius:15px;width:42px}
 .sc-reply,.sc-user{display:flex;align-items:flex-start;gap:7px;margin:17px 0 0}
@@ -88,22 +84,21 @@ body.sc-mode .main{height:auto;min-height:0;overflow:visible}
 @media (max-width:355px){.sc-top img{width:34px}.sc-top h1{font-size:15px}.sc-top button{width:30px}.sc-grid .sc-tile{padding-inline:10px}.sc-avatar{display:none}.sc-label small{font-size:11px}.sc-bottom{padding-inline:9px}}
 @media (hover:hover){.sc-app button:hover{background:#e5efff;color:#12395f}}
 .sc-launch{display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;font-size:13px;font-weight:730;padding:7px 11px;background:#e4eeff;color:#194f97;border-radius:12px;text-decoration:none}
-body.auth-mode .sc-login{display:block;margin:12px 0;text-align:center;padding:12px;color:#124c96;background:#eef5ff;font-weight:700;border-radius:10px;text-decoration:none}
 /* The staff portal applies a dense table-control theme. Keep chat buttons separate. */
-#view .sc-app :is(.sc-top,.sc-compose,.sc-drawer) button,#view .sc-app .sc-suggest,#view .sc-app .sc-book{border:0!important;box-shadow:none!important}
-#view .sc-app .sc-suggest{border-bottom:1px solid #d9e4f0!important}
-#view .sc-app .sc-tile{border:1px solid #dce5ef!important;box-shadow:0 2px 4px #21365906!important}
-#view .sc-app .sc-compose input{border:0!important;outline:0!important;box-shadow:none!important}
-#view .sc-app .sc-action{border:0!important;box-shadow:none!important}
-#view .sc-app .sc-pill{border:1px solid #d1deee!important;box-shadow:none!important}
-#view .sc-app button:focus-visible{outline:2px solid #1b66c8;outline-offset:1px}
+#staff-assistant .sc-app :is(.sc-top,.sc-compose,.sc-drawer) button,#staff-assistant .sc-app .sc-suggest,#staff-assistant .sc-app .sc-book{border:0!important;box-shadow:none!important}
+#staff-assistant .sc-app .sc-suggest{border-bottom:1px solid #d9e4f0!important}
+#staff-assistant .sc-app .sc-tile{border:1px solid #dce5ef!important;box-shadow:0 2px 4px #21365906!important}
+#staff-assistant .sc-app .sc-compose textarea{border:0!important;outline:0!important;box-shadow:none!important}
+#staff-assistant .sc-app .sc-action{border:0!important;box-shadow:none!important}
+#staff-assistant .sc-app .sc-pill{border:1px solid #d1deee!important;box-shadow:none!important}
+#staff-assistant .sc-app button:focus-visible{outline:2px solid #1b66c8;outline-offset:1px}
 .sc-app .sc-intro{padding-top:clamp(15px,3vh,32px);padding-bottom:18px}
 @media(max-width:480px){.sc-launch{padding:6px 8px;font-size:12px}.sc-welcome .sc-tile{padding-block:12px}}
-@media(max-height:660px){.sc-top{padding:4px 6px}.sc-compose{padding:3px}.sc-bottom>small{display:none}}
-body.sc-mode #view .sc-app button:not(:focus-visible){outline:none!important}
-body.sc-mode #view .sc-app button:focus-visible{outline:2px solid #1b66c8!important;outline-offset:2px}
+@media(max-height:660px){.sc-top{padding:4px 6px}.sc-compose{padding:3px}.sc-bottom>small{font-size:10px}}
+#staff-assistant .sc-app button:not(:focus-visible){outline:none!important}
+#staff-assistant .sc-app button:focus-visible{outline:2px solid #1b66c8!important;outline-offset:2px}
 
-/* The voice dialog lives outside the message form, so it cannot submit a request. */
+/* Inline dictation is restricted to the staff question field. */
 .sc-compose .sc-mic{flex:0 0 42px;width:42px;min-height:44px;color:#135cc7;background:#e2edff;border-radius:15px}
 .sc-compose .sc-mic:disabled{opacity:.48;cursor:default}
 .sc-compose .sc-mic[hidden],.sc-dictation [hidden]{display:none!important}
@@ -127,3 +122,51 @@ body.sc-mode #view .sc-app button:focus-visible{outline:2px solid #1b66c8!import
 .sc-dictation .dictation-limit{color:#a93020}
 .sc-dictation .dictation-actions{display:grid;grid-template-columns:1fr 1.6fr;gap:8px;margin-top:16px}
 .sc-dictation [data-cancel]{background:#eaf2fa;color:#154870}
+
+/* Keep the portal view mounted, including form fields and scroll position. */
+#staff-assistant[hidden],body.auth-pending #staff-assistant,body.auth-mode #staff-assistant{display:none!important}
+#staff-assistant{min-width:0;outline:0;background:#f3f6fb}
+body.sc-side #app{display:flex}
+.sc-side #staff-assistant{position:sticky;top:0;height:100vh;height:100dvh;align-self:flex-start;flex:0 0 clamp(370px,30vw,470px);border-left:1px solid #d3dfec;z-index:22}
+body.sc-full{overflow:hidden}
+.sc-full #staff-assistant{position:fixed;inset:0;z-index:55}
+.sc-full #staff-assistant .sc-app{max-width:660px;margin:auto}
+.sc-full #app>.main,.sc-full #app>.sidebar,.sc-full #app>.sc-special,.sc-full #mobile-nav{visibility:hidden;pointer-events:none}
+.sc-prepare{padding:2rem 1rem;text-align:center;color:#274b72}
+.sc-prepare button{display:block;padding:12px;border:1px solid #c0d3e9;background:white;color:#164980;margin:1em auto;border-radius:12px}
+button.sc-launch{border:1px solid #b7d4f6;cursor:pointer;gap:6px;font-family:inherit;min-height:40px}
+button.sc-launch[aria-expanded=true],button.sc-launch:hover{background:#135cc7;border-color:#135cc7;color:white}
+button.sc-special{position:fixed;right:12px;bottom:calc(14px + env(safe-area-inset-bottom));z-index:38;box-shadow:0 2px 12px #152b4b24}
+.sc-side button.sc-special{display:none}
+.sc-side #app>.main>.topbar{display:grid;grid-template-columns:minmax(0,1fr) auto}
+.sc-side .topbar .topbar-user{grid-column:2;grid-row:1}
+.sc-side .topbar .topbar-actions{grid-column:1/-1;grid-row:2;justify-content:flex-start}
+.sc-side .sc-app .sc-tile{padding-inline:10px;gap:8px}
+.sc-side .sc-label small{font-size:11px;letter-spacing:-.045em}
+.sc-app.sc-checking .sc-scroll,.sc-app.sc-checking .sc-bottom{visibility:hidden}
+.sc-app.sc-checking:after{content:'접속 권한 확인 중…';position:absolute;top:100px;width:100%;text-align:center;color:#345374}
+#staff-assistant .sc-compose button:not(:disabled){opacity:1}
+#staff-assistant .sc-top .mm-voice-settings{width:36px;min-height:40px;padding:4px;border-radius:50%;flex:none}
+#staff-assistant .sc-bubble .mm-voice{display:flex;margin:10px 0 0}
+#staff-assistant button.mm-voice[aria-pressed=true]{background:#9b3025;color:white}
+.sc-feedback{display:flex;align-items:center;gap:8px;color:#0e5598;font-size:13px;line-height:1.48;font-weight:650;margin:5px 4px 8px;word-break:keep-all}
+.sc-feedback span{flex:1;min-width:0}
+.sc-feedback.sc-problem{color:#9f3015}
+.sc-feedback .sc-cancel{flex:none;min-height:34px;background:#edf3fb;padding:5px 12px}
+.sc-alternatives:not(:empty){display:flex;gap:6px;overflow-x:auto;margin-bottom:8px;scrollbar-width:thin}
+.sc-alternatives button{min-height:36px;padding:5px 11px;flex:none;border-radius:12px;font-size:13px;white-space:normal;overflow-wrap:anywhere;max-width:85%;background:#e7f1ff;color:#174e95}
+.sc-alternatives button:last-child{background:#f0f3f8;color:#455c74;order:-1}
+.sc-compose textarea:read-only{color:#0c4278}
+.sc-listening .sc-compose{border-color:#3d79d3;background:#eff6ff}
+.sc-listening .sc-compose .sc-mic{background:#ac3625;color:white}
+.sc-listening .sc-mic svg{display:none}
+.sc-listening .sc-mic:before{content:'';width:13px;height:13px;border-radius:3px;background:currentColor}
+.sc-listening .sc-tools{display:none}
+.sc-listening .sc-feedback:before{content:'';width:8px;height:8px;border-radius:50%;background:#ac3625}
+.sc-app #sc-privacy{display:block;font-size:11px;word-break:keep-all;line-height:1.45;color:#546982}
+@media(max-width:510px){.topbar-user .sc-launch{min-width:44px;min-height:44px;padding:6px;font-size:12px}.topbar-user .sc-launch svg{display:none}.topbar-user{gap:4px}.main>.topbar{column-gap:6px;padding-inline:9px}}
+@media(max-width:390px){#staff-assistant .sc-top img{width:32px;margin-right:0}#staff-assistant .sc-top{gap:2px}.topbar-user .sc-launch span{font-size:0}.topbar-user .sc-launch span:after{content:'챗봇';font-size:12px}}
+@media(max-width:345px){#staff-assistant .sc-top img{display:none}}
+@media(max-height:540px){.sc-app .sc-tools{display:none}.sc-app .sc-bottom{padding-block:4px}.sc-app .sc-top{padding-block:2px}.sc-feedback{margin-block:2px}}
+@media(max-width:355px){.topbar-user .chip-date{font-size:11px;padding-inline:5px}.topbar-user .sc-launch{min-width:40px}.main>.topbar{padding-inline:6px;column-gap:4px}}
+@media print{#staff-assistant,.sc-launch{display:none!important}}
