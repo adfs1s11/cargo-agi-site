@@ -11,27 +11,22 @@ const reportUrl='https://mvms.sonavpckorea.co.kr/report/report_out_req_list.asp'
 // This device preference contains no login details.
 const deviceKey='mnm.sona.localReport.v1';
 function bindSonaReport(root,day,webUrl){
-  const link=root.querySelector('[data-sona-link]');
-  const mode=root.querySelector('[data-sona-local]');
-  const direct=root.querySelector('[data-sona-web]');
-  const message=root.querySelector('[data-sona-help]');
-  if(!link||!mode||!direct||!message)return;
+  const web=root.querySelector('[data-sona-link]');
+  const local=root.querySelector('[data-sona-local]');
+  const help=root.querySelector('[data-sona-help]');
   const enabled=/^\d{4}-\d{2}-\d{2}$/.test(day)&&/Windows/i.test(navigator.userAgent);
-  mode.closest('label').hidden=!enabled;
-  try{mode.checked=enabled&&localStorage.getItem(deviceKey)==='1';}catch{}
-  function update(){
-    const local=enabled&&mode.checked;
-    link.href=local?'mnm-sona-report://open/'+day:webUrl;
-    if(local)link.removeAttribute('target');else link.target='_blank';
-    direct.hidden=!local;
-    message.hidden=!local;
-    link.title=local?'이 PC의 전용 창으로 '+day+' 딜러도착일 조회':'SONA 사이트에서 직접 확인';
-  }
-  mode.onchange=()=>{
-    try{localStorage.setItem(deviceKey,mode.checked?'1':'0');}catch{}
-    update();
+  web.href=webUrl;
+  web.onclick=()=>{
+    help.textContent='일반 창에서 로그인 후 출고 리포트의 딜러도착일을 '+day+'로 선택하세요. 로그인 후에는 이 버튼을 다시 눌러도 됩니다.';
   };
-  update();
+  if(!enabled){local.remove();return;}
+  local.href='mnm-sona-report://open/'+day;
+  local.textContent='전용 창 · '+day.slice(5)+' 자동 로그인';
+  local.onclick=()=>{
+    help.textContent='브라우저에서 열기를 허용하세요. 창이 열리지 않으면 “SONA 출고 리포트 · 일반 창”을 누르세요.';
+  };
+  // Keep the old device preference as a visual hint. Never launch a protocol automatically.
+  try{if(localStorage.getItem(deviceKey)==='1')web.before(local);}catch{}
 }
 
 const formatTime=value=>new Date(value).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',hour12:false});
@@ -50,12 +45,14 @@ export function sonaClocks(sync,snap,now=Date.now(),day=kstInput(now).slice(0,10
   clocks.push('구글시트 원본 수정 '+(verified?formatTime(sync.sourceAt):'확인 불가'),
     '시트 수신 '+(sync.at?formatTime(sync.at):'수신 전'));
   if(!verified&&sync.changedAt)clocks.push('선택일 내용 변경 감지 '+formatTime(sync.changedAt));
+  if(direct&&!current.stale&&day===kstInput(now).slice(0,10)&&elapsed>=370&&elapsed<1020&&
+    now-Date.parse(direct)>10*minute&&snap.rows?.some(r=>r.release===''))warnings.push('SONA 원본 갱신 지연 · 출고 리포트에서 현재 상태를 확인하세요.');
   if(current.stale)warnings.push(current.reason+' · SONA 원본 확인 후 최신 엑셀로 복구하세요.');
   if(sync.error)warnings.push('시트 조회 실패 · '+sync.error);
   else if(due>=360&&!(Date.parse(sync.at)>=start+due*minute))warnings.push('구글시트 수신 지연');
   if(direct&&!current.stale)warnings.push('표시 기준은 SONA 보고서입니다. 구글시트 수신 시각과 다를 수 있습니다.');
   else if(snap.source==='sheet'&&current.stale)warnings.push('시트를 다시 읽어도 원본이 같으면 출고 상태는 갱신되지 않습니다.');
-  return {clocks,warnings,attention:current.stale||(!direct&&warnings.length>0)};
+  return {clocks,warnings,attention:current.stale||warnings.some(w=>w.startsWith('SONA 원본 갱신 지연'))||(!direct&&warnings.length>0)};
 }
 
 const cell=value=>esc(value||'—');
@@ -95,9 +92,8 @@ function tableRow(item,stale,yardFailed){
 export function openMvms(day,orders,onUpdate=()=>{},review=false,scope){
 
   let stopRefresh=()=>{};
-  const body='<div class="toolbar"><button type="button" class="btn btn-primary" data-reload>최신 출고자료 조회</button><a class="btn" data-sona-link target="_blank" rel="noreferrer noopener" href="'+reportUrl+'">SONA 출고 리포트 열기</a><button type="button" class="btn btn-ghost" data-sync>구글시트 다시 확인</button></div>'+
-    '<div class="row"><label class="check"><input type="checkbox" data-sona-local> 이 PC에서 SONA 자동 로그인 사용</label> <a data-sona-web hidden target="_blank" rel="noreferrer noopener" href="'+reportUrl+'">일반 창으로 열기</a></div>'+
-    '<p data-sona-help class="small muted" hidden>전용 연결 프로그램을 설치한 PC에서만 사용하세요. 열기 요청을 허용하면 선택일로 조회합니다. 창이 열리지 않으면 일반 창을 이용하세요.</p>'+
+  const body='<div class="toolbar"><button type="button" class="btn btn-primary" data-reload>최신 출고자료 조회</button><a class="btn" data-sona-link target="_blank" rel="noopener noreferrer">SONA 출고 리포트 · 일반 창</a><a class="btn" data-sona-local rel="noopener noreferrer">전용 창 · 자동 로그인</a><button type="button" class="btn btn-ghost" data-sync>구글시트 다시 확인</button></div>'+
+    '<p data-sona-help class="small muted" role="status">최신 출고자료 조회는 관제 저장본을 다시 읽습니다. 전용 창은 연결 프로그램을 설치한 PC에서 사용하세요.</p>'+
     '<div data-scope></div><p data-summary aria-live="polite"></p><p role="status" data-msg></p><p data-clocks class="small"></p><p data-health role="status"></p><div data-recovery hidden><button type="button" data-rescue class="btn btn-primary">최신 엑셀로 복구</button></div><details><summary>조회 기준 · 자동 수집 안내</summary><p class="small">당일 SONA 수집 예정 · 매일 06:00~17:00 (한국시간). 미출고가 있으면 5분마다, 전부 출고되면 30분마다 수집합니다. 오늘 자료는 이 탭을 보는 동안 1분마다 다시 읽습니다. 최신 출고자료 조회는 관제에 저장된 보고서를 불러옵니다. 원본 조회 후 45분이 지나면 현재 미확인으로 표시합니다.<br>딜러도착일 기준으로 반출일이 비어 있으면 미출고입니다. 배차판은 직접 입력한 위치를 우선하고, SONA 위치는 지역 / 위치 / 번호 순서로 표시합니다.</p></details><div data-regions></div><div class="toolbar" data-filters></div><div data-table class="scroll-x"></div>'+
     '<details data-audit><summary>전체 배차 대조 및 변경 내역</summary><div data-audit-body></div></details>'+
     '<details data-restore><summary>최신 출고 리포트 등록</summary><p>SONA에서 딜러도착일 시작·종료를 '+esc(day)+'로 맞추고 출고유무와 그 외 조건을 전체로 조회한 뒤 엑셀을 내려받으세요. 반출일이 비어 있으면 미출고로 표시합니다.</p>'+
@@ -171,7 +167,6 @@ export function openMvms(day,orders,onUpdate=()=>{},review=false,scope){
       const list=view.partition(0,vehiclesByRelease(report,comparison,'미출고'));
       const released=vehiclesByRelease(report,comparison,'출고').filter(x=>scope.classify(0,x)==='ours');
       const renderRow=item=>tableRow(item,stale,yardFailed);
-      const sync=snap.sync||{};
       const returned=comparison.filter(x=>x.category==='return').length;
       const unresolved=comparison.filter(x=>x.category==='unknown');
       const routes=comparison.filter(x=>x.category==='route');
@@ -186,10 +181,10 @@ export function openMvms(day,orders,onUpdate=()=>{},review=false,scope){
       };
       q('[data-summary]').textContent=snap.at?((stale||sonaError?'현재 출고 미확인 · 이전 자료 · ':'')+
         '당사 전국 출고 '+released.length+'대 · SONA 원본 '+report.rows.length+'건 · '+(snap.source==='sheet'?'구글시트':'저장 보고서')+
-        (yardFailed?' · 현장 위치 조회 지연':'')):'이 날짜에 등록한 SONA 보고서가 없습니다.';
+        (yardPending?' · 위치 조회 중':yardFailed?' · 현장 위치 조회 지연':'')):'이 날짜에 등록한 SONA 보고서가 없습니다.';
       if(returned)q('[data-summary]').textContent+=' · SONA 회송 '+returned+'건 제외';
       paintClocks();
-      view.publish(0,list,sonaError?'조회 실패':!snap.at?'자료 없음':stale?'지연 · 이전 자료':'',sonaFreshness(day,snap).at,yardFailed?'위치 확인 필요':'');
+      view.publish(0,list,sonaError?'조회 실패':!snap.at?'자료 없음':stale?'지연 · 이전 자료':'',sonaFreshness(day,snap).at,yardPending?'위치 조회 중':yardFailed?'위치 확인 필요':'');
       if(benz.hidden)return;
       view.info(q('[data-scope]'),0);
       const filters=q('[data-filters]');
@@ -217,31 +212,53 @@ export function openMvms(day,orders,onUpdate=()=>{},review=false,scope){
       }
       audit.ontoggle=showAudit;showAudit();
     }
+    let yardPending=false,readId=0;
     async function readLatest(){
-      const [s,y]=await Promise.all([workspaceRpc('mm_sona_sheet_view',{p_day:day}),positions().then(rows=>({rows})).catch(()=>({failed:true,rows:[]}))]);
-      if(closed)return;
-      sonaError=false;snap=s;locations=y.rows;yardFailed=!!y.failed;
-      if(!yardFailed)onUpdate(day,snap,locations);
+      const id=++readId;
+      let result;
+      const yard=positions().then(rows=>Array.isArray(rows)?rows:null,()=>null).then(rows=>{result=rows;});
+      const data=await workspaceRpc('mm_sona_sheet_view',{p_day:day},{timeoutMs:12000});
+      if(closed||id!==readId)return;
+      if(!Array.isArray(data?.rows))throw Error('SONA 저장 자료 형식을 확인하세요.');
+      sonaError=false;snap=data;
+      function applyPositions(){
+        yardPending=false;
+        yardFailed=!result;
+        if(!yardFailed){locations=result;onUpdate(day,snap,locations);}
+      }
+      if(result!==undefined){applyPositions();return;}
+      // Position lookup is optional. Retain the last manual positions until the new ones arrive.
+      yardPending=true;
+      void yard.then(()=>{
+        if(closed||id!==readId||snap!==data||sonaError)return;
+        const box=q('[data-table]'),left=box.scrollLeft,top=box.scrollTop;
+        applyPositions();paint();
+        box.scrollLeft=left;box.scrollTop=top;
+      });
     }
     async function reload(auto=false){
-      if(busy)return;busy=true;controls();say('출고 자료 조회 중…');
+      if(busy)return;busy=true;controls();if(auto!==true||!snap)say('관제 저장 자료 조회 중…');
       try{
-        const before=sonaError?null:snap,oldLocations=locations,oldFailed=yardFailed;
+        const before=sonaError?null:snap,oldLocations=locations,oldFailed=yardFailed,wasPending=yardPending;
         await readLatest();if(closed)return;
         if(auto===true){
           if(before) {
             const list=q('[data-table]'),left=list.scrollLeft,top=list.scrollTop;
-            if(oldFailed===yardFailed&&JSON.stringify(oldLocations)===JSON.stringify(locations)&&shownStale===sonaFreshness(day,snap).stale&&JSON.stringify(before.sync)===JSON.stringify(snap.sync)&&before.at===snap.at&&before.source===snap.source&&before.revision===snap.revision&&JSON.stringify(before.rows)===JSON.stringify(snap.rows))paintClocks();
+            if(wasPending===yardPending&&oldFailed===yardFailed&&JSON.stringify(oldLocations)===JSON.stringify(locations)&&shownStale===sonaFreshness(day,snap).stale&&JSON.stringify(before.sync)===JSON.stringify(snap.sync)&&before.at===snap.at&&before.source===snap.source&&before.revision===snap.revision&&JSON.stringify(before.rows)===JSON.stringify(snap.rows))paintClocks();
             else {paint();list.scrollLeft=left;list.scrollTop=top;}
             say('');return;
           }
         }
         plan=null;q('[data-all]').checked=false;q('[data-preview]').textContent='';q('[data-file]').value='';
-        paint();say('');
-      }catch(e){sonaError=true;view.publish(0,[],'조회 실패');if(snap)paint();say('저장 자료 조회 실패 · '+(snap?.at?'마지막 확인 자료를 표시합니다. ':'')+'다시 조회하세요. '+e.message);}
+        paint();
+        const at=sonaFreshness(day,snap).at;
+        const same=before&&at&&at===sonaFreshness(day,before).at;
+        say(auto===true?'':!at?'선택일의 출고 원본 시각을 확인할 수 없습니다.':
+          (same?'추가 수신 없음 · ':'저장 자료 조회 완료 · ')+'원본 '+formatTime(at)+(shownStale?' · 지연 중입니다. SONA 리포트를 직접 확인하세요.':''));
+      }catch(e){yardPending=false;sonaError=true;view.publish(0,[],'조회 실패');if(snap)paint();say('저장 자료 조회 실패 · '+(snap?.at?'마지막 확인 자료를 표시합니다. ':'')+'다시 조회하세요. '+e.message);}
       finally{busy=false;controls();}
     }
-    q('[data-reload]').onclick=reload;
+    q('[data-reload]').onclick=()=>reload();
     q('[data-sync]').onclick=async()=>{
       if(busy)return;
       const before=snap?.sync?.sourceAt;
