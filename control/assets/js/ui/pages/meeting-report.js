@@ -2,6 +2,7 @@ import {comparePeriod,populated} from './annual-plan.js';
 import {units} from './profit-form.js';
 import {sheet,months} from './profit-model.js';
 import {esc} from '../../core/utils.js';
+import {periodTotals} from './simulation-meeting.js';
 
 // Physical order in the supplied template. The GM tables on slide 3 have reversed XML order.
 const layout=[
@@ -72,6 +73,30 @@ export function meetingDeck(book,y,mode,q,iljin=-1,est=[],unit=-1,method='table'
  const title='■ M&M통운㈜  '+y+'년 '+(q?q+'분기':'연간')+' '+(mode==='forecast'?'예상':'실적')+'회의 - 운송사업부'+(basis?'  ·  '+basis:'');
  return {title,method,note:sources.join(' · '),pages,scope:selected?.[1]||'전 부서'};
 }
+export function simulationDeck(snapshot,q=0,unit=-1,method='table',iljin=-1){
+ const selected=[...subjects,...extra].find(([id])=>id===unit);
+ const period=q?months.slice(3*q-3,3*q):months;
+ const breakdown=q?[...period.map(m=>[m]),months.slice(0,3*q)]:[0,3,6,9].map(i=>months.slice(i,i+3));
+ const periods=q?[...period.map(m=>m+'월'),'누계']:['1분기','2분기','3분기','4분기'];
+ const label=q?q+'분기':'연간';
+ const pages=(selected?[[selected]]:layout).map(group=>group.map(([key,name])=>{
+  const id=key===40?iljin:key,row=snapshot.departments[id];
+  const data=[periodTotals(row,period,true),periodTotals(row,period),...breakdown.map(ms=>periodTotals(row,ms))];
+  const shown=data.map(v=>displayAmounts(v||{},method)),annual=displayAmounts(row?.plan||{},method);
+  const header=['구분','2026 기준\n'+label,'2027 계획\n'+label,'증감','증감률',...periods];
+  const rows=metrics.map((k,i)=>{
+   const value=j=>amount(shown[j][k])+(k===64&&data[j]?.[65]!=null?'\n('+(nearest(data[j][65]*1000)/10).toFixed(1)+'%)':'');
+   const diff=shown[0][k]==null||shown[1][k]==null?null:shown[1][k]-shown[0][k];
+   const change=data[0]?.[k]>0&&data[1]?((data[1][k]/data[0][k]-1)*100).toFixed(1)+'%':'—';
+   return [labels[i]+(k===64?'\n(이익률)':''),value(0),value(1),amount(diff,true),change,...[2,3,4,5].map(value)];
+  });
+  const line=!row?'연결 자료 없음':'연간 계획   '+metrics.map((k,i)=>labels[i]+' '+amount(annual[k])).join('    ');
+  return {key,unit:id,name,line,quarter:'',cells:[header,...rows]};
+ }));
+ const hint=snapshot.legacy?'기존 비교표의 부서별 금액은 연간 업무 합계입니다. 월·분기 수치는 운송사업부 전체만 제공됩니다.':'2026 기준은 1~11월 실적과 10·11월 평균으로 추정한 12월입니다. 증감률은 양수인 기준 금액에서 계산합니다.';
+ const note=snapshot.origin+' · '+(snapshot.legacy?'부서별 연간 합계 · 분기별은 사업부 계만':'2026년 12월은 10·11월 평균')+' · '+(method==='table'?'표시액 기준':'원금액 반올림');
+ return {title:'■ M&M통운㈜  2027년 '+label+' 사업계획 시뮬레이션',note,hint,method,pages,scope:selected?.[1]||'전 부서'};
+}
 function tableHtml(t){
  const tr=(row,i)=>'<tr>'+row.map((s,j)=>{
   const tag=i&&j?'td':'th',scope=j?'col':'row';
@@ -107,7 +132,7 @@ export function meetingPreview(host){
     '<button data-flow aria-pressed="'+continuous+'">연속 보기</button></div></div>'+
     '<div class="mt-layout"><nav class="mt-index pf-settings" aria-label="회의자료 페이지">'+deck.pages.map((tables,i)=>
      '<button data-page="'+i+'"><b>'+String(i+1).padStart(2,'0')+'</b><span>'+tables.map(t=>esc(t.name)).join('<br>')+'</span></button>').join('')+
-    '<p>표의 계획과 전년 실적은 집계된 월에 맞춥니다. 상단 연간 계획은 12개월 전체입니다. 미입력은 — 로 표시합니다.</p><p>'+ (deck.method==='table'?'표시한 매출액에서 원가와 판관비를 차례로 뺍니다.':'이익은 원 단위 손익을 백만원으로 반올림합니다. 표시액의 차감 결과와 다를 수 있습니다.')+' 증감은 표에 보이는 금액의 차이입니다. 이익률은 원금액으로 계산합니다.</p></nav>'+
+    '<p>'+esc(deck.hint||'표의 계획과 전년 실적은 집계된 월에 맞춥니다. 상단 연간 계획은 12개월 전체입니다. 미입력은 — 로 표시합니다.')+'</p><p>'+ (deck.method==='table'?'표시한 매출액에서 원가와 판관비를 차례로 뺍니다.':'이익은 원 단위 손익을 백만원으로 반올림합니다. 표시액의 차감 결과와 다를 수 있습니다.')+' 증감은 표에 보이는 금액의 차이입니다. 이익률은 원금액으로 계산합니다.</p></nav>'+
     '<div class="mt-scroll"><div class="mt-paper">'+deck.pages.map((tables,i)=>
      '<article class="mt-sheet" aria-label="'+(i+1)+'장"><div class="mt-title"><b>'+esc(deck.title)+'</b><div>'+esc(deck.note)+'</div></div><div class="mt-frame">'+tables.map(tableHtml).join('')+'</div></article>').join('')+'</div></div></div>';
   const flow=get('[data-flow]');

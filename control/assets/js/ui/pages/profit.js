@@ -11,7 +11,8 @@ import {esc,todayStr} from '../../core/utils.js';
 import {units,labels} from './profit-form.js';
 import {sheet,months,groups,detail,totals,rates,importSheet,sum} from './profit-model.js';
 import {report} from './profit-export.js';
-import {meetingDeck,meetingPreview,meetingOptions} from './meeting-report.js';
+import {meetingDeck,meetingPreview,meetingOptions,simulationDeck} from './meeting-report.js';
+import {meetingWorkbook,readComparison} from './simulation-meeting.js';
 
 const modes={actual:'실적',plan:'사업계획',forecast:'예상 실적'};
 const fmt=(v,r)=>v==null?'—':rates.includes(r)?(100*v).toFixed(1)+'%':(Math.round(v)||0).toLocaleString('ko-KR');
@@ -28,13 +29,17 @@ export default function profit(view,{tab,params}={}){
  <span></span><button id="pf-mask" aria-pressed="false">화면 가리기</button><button id="pf-focus" aria-pressed="false">설정 숨기기</button><button id="pf-print" class="primary">보고서 인쇄</button></div>
  <div id="pf-private" hidden>손익 및 사업계획 화면을 가렸습니다.</div>
  <div id="pf-ledger">
+ <div class="pf-tools pf-settings" id="mt-sources" hidden>
+ <label>회의자료 기준 <select id="mt-source"><option value="book">등록 계획 · 실적</option><option value="live" disabled>2027년 현재 시뮬레이션</option><option value="saved" disabled>2027년 비교표 엑셀</option></select></label>
+ <button id="mt-open" type="button">2027년 비교표 엑셀 열기</button><input id="mt-file" hidden type="file" accept=".xlsx">
+ <span id="mt-info" role="status"></span></div>
  <header class="pf-tools pf-settings">
  <select aria-label="연도" id="year">${Array.from({length:31},(_,i)=>'<option>'+(2020+i)+'</option>').join('')}</select>
  <select aria-label="부문" id="unit">${options(units)}</select>
  <label hidden>백만원 기준 <select id="mt-method" aria-label="회의자료 계산 기준"><option value="table">표시액으로 이익 계산</option><option value="source">원 단위 이익 반올림</option></select></label>
  <select id="mt-unit" aria-label="회의자료 부서" hidden>${meetingOptions}</select>
- <label hidden>사업계획 <select aria-label="사업계획 선택" id="pf-plan-choice"></select></label>
- <label hidden><span id="pf-actual-year"></span> <select aria-label="손익 실적 기준" id="pf-actual-choice"></select></label>
+ <span id="mt-registered"><label hidden>사업계획 <select aria-label="사업계획 선택" id="pf-plan-choice"></select></label>
+ <label hidden><span id="pf-actual-year"></span> <select aria-label="손익 실적 기준" id="pf-actual-choice"></select></label></span>
  <select aria-label="자료" id="mode">${Object.entries(modes).map(([k,v])=>'<option value="'+k+'">'+v+'</option>').join('')}</select>
  <select aria-label="기간" id="quarter">${options(['연간','1분기','2분기','3분기','4분기'])}</select>
  <label><input type="checkbox" id="pf-short"> 주요 항목만</label><label><input type="checkbox" id="pf-zero"> 0원·공란 숨기기</label>
@@ -110,6 +115,30 @@ export default function profit(view,{tab,params}={}){
  let comparison=tab==='compare',meeting=false,generation=0,deck=null;
  const renderMeeting=meetingPreview(get('#pf-meeting'));
  const masked=()=>root.classList.contains('pf-masked');
+ const mtSource=get('#mt-source'),mtInfo=get('#mt-info');
+ const mtMethod=get('#mt-method'),rounding={book:'table',simulation:'source'};
+ mtMethod.onchange=()=>{rounding[meetingPlan()?'simulation':'book']=mtMethod.value;};
+ let livePlan=null,savedPlan=null,importVersion=0;
+ const meetingPlan=()=>!meeting?null:mtSource.value==='live'?livePlan:mtSource.value==='saved'?savedPlan:null;
+ const setQuarter=value=>{q=value;get('#quarter').value=String(q);};
+ mtSource.onchange=()=>{
+  generation++;importVersion++;msg('');setQuarter(0);draw();
+ };
+ get('#mt-open').onclick=()=>{if(allowed()&&!masked()&&meeting)get('#mt-file').click();};
+ get('#mt-file').onchange=async e=>{
+  const file=e.target.files[0];e.target.value='';
+  if(!file||!allowed()||masked()||!meeting)return;
+  const request=++importVersion;
+  try{
+   if(!/\.xlsx$/i.test(file.name)||file.size>5*1024*1024)throw Error('5MB 이하의 연간 비교표 엑셀을 선택하세요.');
+   const bytes=await file.arrayBuffer();
+   if(request!==importVersion||!root.isConnected||!allowed()||masked()||!meeting)return;
+   const X=globalThis.XLSX;
+   const plan=readComparison(X.read(bytes,{type:'array',cellHTML:false,bookVBA:false,sheets:['매출·손익 기준표','월별 및 분기별','부서별 월 손익']}),X);
+   savedPlan=plan;mtSource.querySelector('[value=saved]').disabled=false;
+   mtSource.value='saved';get('#mt-unit').value='-1';setQuarter(0);generation++;msg('');draw();
+  }catch(err){msg('비교표 열기 실패 · '+err.message+' 기존 화면은 유지됩니다.');}
+ };
  const annual=annualPanel(get('#pf-annual'),{
   rpc:workspaceRpc,allowed,owner:user.financeOwner===true,alive:()=>!masked(),choice:get('#pf-plan-choice'),
   changed(year){
@@ -133,6 +162,20 @@ export default function profit(view,{tab,params}={}){
   return v;
  }
  function show(page){
+  importVersion++;
+  const fromBrand=!get('#pf-brand').hidden,fromExpense=!get('#pf-expense').hidden;
+  if(page==='meeting'&&allowed()&&!masked()){
+   livePlan=sim.meeting();
+   mtSource.querySelector('[value=live]').disabled=!livePlan;
+   if(fromBrand||fromExpense&&livePlan){
+    mtSource.value=livePlan?'live':'book';
+    if(livePlan){
+     const p=+get('#br-period').value;
+     setQuarter(p<=4?p:Math.ceil((p-4)/3));get('#mt-unit').value='-1';
+    }
+   }else if(!meetingPlan()&&mtSource.value==='live'&&!livePlan)mtSource.value='book';
+   msg('');
+  }
   if(page==='compare'||page==='ledger'||page==='meeting'){
    meeting=page==='meeting';
    if(meeting&&mode==='plan'){mode='actual';get('#mode').value=mode;}
@@ -140,7 +183,6 @@ export default function profit(view,{tab,params}={}){
    if(comparison){mode='actual';get('#mode').value=mode;}
    page='ledger';generation++;draw();
   }
-  const fromBrand=!get('#pf-brand').hidden,fromExpense=!get('#pf-expense').hidden;
   for(const [button,panel] of [['main','ledger'],['sim','brand'],['cost','expense']]){
    get('#pf-'+panel).hidden=page!==panel;
    get('#pf-'+button).setAttribute('aria-pressed',String(page===panel));
@@ -153,7 +195,7 @@ export default function profit(view,{tab,params}={}){
   if(page==='brand')sim.open(fromExpense?budget.selection():null);
   if(page==='expense')budget.open(fromBrand);
  }
- get('#pf-meet').onclick=()=>show('meeting');
+ get('#br-meeting').onclick=get('#pf-meet').onclick=()=>{if(allowed()&&!masked())show('meeting');};
  get('#pf-compare').onclick=()=>show('compare');
  get('#pf-main').onclick=()=>show('ledger');get('#pf-sim').onclick=()=>show('brand');
  get('#br-op').onclick=get('#pf-cost').onclick=()=>show('expense');
@@ -184,12 +226,37 @@ export default function profit(view,{tab,params}={}){
   draw();
  }
  function draw(){
+  const planned=meetingPlan();
+  mtMethod.value=rounding[planned?'simulation':'book'];
+  get('#mt-sources').hidden=!meeting;
+  get('#pf-meeting').hidden=!meeting;
+  get('#mt-registered').hidden=!!planned;
+  get('#year').hidden=!!planned;
+  get('#google-read').hidden=!!planned;
+  get('.pf-admin').hidden=!!planned;
+  get('#excel').textContent=planned?'회의자료 엑셀':'연간 엑셀';
+  mtInfo.textContent=planned?(planned.legacy?'기존 비교표 · 부서별 연간, 사업부 전체 분기만 제공':'2027년 시뮬레이션 · 등록 계획과 별도'):'시뮬레이션 탭에서 2027년 계획을 열거나 연간 비교표를 선택하세요.';
+  if(planned){
+   for(const id of ['pf-annual','unit','mode','journal-open','pf-comparison','pf-statement','pf-trend','pf-q-toggle','pf-est-toggle'])get('#'+id).hidden=true;
+   for(const id of ['pf-short','pf-zero'])get('#'+id).parentElement.hidden=true;
+   get('#mt-method').parentElement.hidden=false;
+   get('#mt-unit').hidden=false;
+   if(planned.legacy&&q&&+get('#mt-unit').value!==37)get('#mt-unit').value='37';
+   get('#mt-unit').disabled=!!planned.legacy&&!!q;
+   deck=simulationDeck(planned,q,+get('#mt-unit').value,get('#mt-method').value,+get('#iljin').value);
+   get('#excel').hidden=false;get('#excel').disabled=false;
+   get('#slides').disabled=false;get('#slides').classList.add('primary');
+   get('#slides').textContent='PPTX 다운로드 · '+deck.pages.length+'장';
+   get('#slides').title='화면의 2027년 사업계획 시뮬레이션을 저장합니다.';
+   renderMeeting(deck,planned.origin+' · 2027년 사업계획 · 별도 판관비·인력 가정 제외');
+   return;
+  }
+  get('#mt-unit').disabled=false;
   if(requested!==y)readJournals();
   chooseBasis();
   get('#google-read').textContent=y===2026?'구글시트 새로고침':'실적 새로고침';
   get('#year').disabled=annual.busy();get('#iljin').disabled=annual.busy();
   get('#pf-annual').hidden=!comparison&&mode!=='plan'&&!annual.blocked();
-  get('#pf-meeting').hidden=!meeting;
   get('#mt-method').parentElement.hidden=!meeting;
   get('#mt-unit').hidden=!meeting;get('#unit').hidden=meeting;
   get('#mode').querySelector('[value=plan]').hidden=meeting;
@@ -314,6 +381,21 @@ export default function profit(view,{tab,params}={}){
  for(const [id,ext] of [['excel','xlsx'],['slides','pptx']])get('#'+id).onclick=async()=>{
   try{
    const ticket=generation;
+   const planned=meetingPlan();
+   if(planned){
+    if(!allowed()||masked()||!deck||!root.isConnected||get('#pf-ledger').hidden)return;
+    const output=deck,name='2027년 '+(q?q+'분기':'연간')+' 사업계획 시뮬레이션 회의자료 · '+output.scope;
+    if(ext==='xlsx'){
+     const X=globalThis.XLSX;
+     X.writeFile(meetingWorkbook(planned,output,q,X),name+'.xlsx',{compression:true});
+    }else{
+     const bytes=await report('pptx',null,2027,'plan',u,q,name,-1,[],output);
+     if(!allowed()||masked()||ticket!==generation||!root.isConnected||get('#pf-ledger').hidden||deck!==output)return;
+     const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([bytes],{type:'application/vnd.openxmlformats-officedocument.presentationml.presentation'}));
+     a.download=name+'.pptx';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+    }
+    return;
+   }
    if(!allowed()||masked()||annual.blocked()&&(ext==='pptx'||mode==='plan')||meeting&&!deck)return;
    const out=ext==='pptx'&&mode==='plan'?'actual':mode;
    const v=reportView(),est=v.projected.filter(m=>ext==='xlsx'||!q||m<=q*3);

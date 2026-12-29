@@ -1,4 +1,5 @@
 import {baseQty,editableVolume,changeVolume,changePrice,quantityDraft,loadQuantities} from './business-volumes.js';
+import {liveMeeting,monthlyData} from './simulation-meeting.js';
 import {esc} from '../../core/utils.js';
 import {units,labels} from './profit-form.js';
 import {detail,months} from './profit-model.js';
@@ -581,6 +582,7 @@ export function businessPanel(host,{account,allowed,ledger,division,cloud,refres
     return [unitName(r),title(r),sharePct(a.sale),sharePct(a.cost),sharePct(a.share)];
    })
   ]);
+  if(year()===2027&&!selected())append('부서별 월 손익',monthlyData(liveMeeting(model,year())));
   X.writeFile(wb,name+'.xlsx',{compression:true});
  }
  return {
@@ -590,6 +592,7 @@ export function businessPanel(host,{account,allowed,ledger,division,cloud,refres
    if(enabled)draw();
   },
   download,compare,
+  meeting:()=>active&&model&&live()&&!covered()?liveMeeting(model,year()):null,
   bridge(unit=37){
    if(!active||!model||!live())return null;
    const {rows,baseline,calendar}=unitSeries(model,unit);

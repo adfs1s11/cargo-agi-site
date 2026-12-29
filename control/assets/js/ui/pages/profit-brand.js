@@ -25,7 +25,7 @@ export function brandView(host,{account,rpc,allowed,actual,cloud,ledger,division
  <select id="br-period" aria-label="시뮬레이션 기간">${options(periods)}</select>
  <select id="br-name" aria-label="브랜드"></select>
  <button id="br-sync">배차·마감 갱신</button><button id="br-open">계획표 열기</button><input id="br-file" type="file" hidden accept=".xlsx">
- <button id="br-op" class="primary">판관비·영업이익 검토</button><button id="br-export">비교표 엑셀</button></div>
+ <button id="br-op" class="primary">판관비·영업이익 검토</button><button id="br-export">비교표 엑셀</button><button id="br-meeting" hidden>2027년 회의자료</button></div>
  <div id="br-legacy" hidden>
  <div class="pf-head"><div><b>M&amp;M통운㈜　/　운송사업부</b><h3></h3></div><div class="pf-meta"></div></div>
  <div class="pf-kpis"></div><div class="pf-line" id="br-note"></div>
@@ -53,6 +53,8 @@ export function brandView(host,{account,rpc,allowed,actual,cloud,ledger,division
   get('#br-legacy').hidden=useActual;
   for(const id of ['name','sync'])get('#br-'+id).hidden=useActual;
   panel.set(useActual,plan);
+  get('#br-meeting').hidden=!useActual||val('#br-year')!==2027;
+  get('#br-meeting').disabled=get('#br-export').disabled;
   if(useActual){bridge=null;return;}
   const s=val('#br-source'),period=scope(),periodName=periods[val('#br-period')],src=s===0?plan:s===3?local:null;
   const facts=(s===4?records?.volumes:records?.rows)??[];
@@ -206,7 +208,7 @@ export function brandView(host,{account,rpc,allowed,actual,cloud,ledger,division
   }
   draw();
  };
- return {bridge:unit=>projected()?panel.bridge(unit):bridge,open(selection){
+ return {meeting:()=>projected()?panel.meeting():null,bridge:unit=>projected()?panel.bridge(unit):bridge,open(selection){
   if(selection&&(val('#br-year')!==selection.year||val('#br-period')!==selection.period)){
    get('#br-year').value=selection.year;get('#br-period').value=selection.period;
    for(const el of host.querySelectorAll('#br-bulk input[data-field]'))el.value='';
