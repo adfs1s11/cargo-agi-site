@@ -2,6 +2,26 @@
 const lines=[5,6,7,8,9,10,11,12,13,14,15,16,18,19,20,22,24,25,26,28,29,30,31,32,34,35,37,38,39];
 const total=values=>values.reduce((n,v)=>n+(v??0),0);
 const combine=values=>values.some(v=>v!=null)?total(values):null;
+// Only relabel confirmed source dimensions. Do not infer a route for a
+// brand-only dispatch aggregate or reassign the unclassified KGM line.
+export function workLabels(row){
+ const parts=row.desc.split(' · ');
+ const raw=parts.at(-2)||'',site=parts.slice(0,-2).join(' · ');
+ const party=raw.replace(/\s/g,'').toUpperCase();
+ const brand=row.brand.trim().toUpperCase();
+ const label=(job,name=raw)=>({site,party:name,job,desc:[site,name,job].filter(Boolean).join(' · ')});
+ if(['TESLA','테슬라'].includes(brand)){
+  if(party==='PH선광')return label('인바운드','PH선광');
+  if(party==='삼성SDS')return label('출고(아웃바운드)','삼성SDS');
+ }
+ if(brand==='KGM'){
+  if(/내수/.test(site))return label('내수');
+  if(/수출/.test(site))return label('수출');
+  if(/KG지사/.test(site))return label('지사 기타');
+ }
+ return label(parts.at(-1));
+}
+
 export function readPlan(wb){
  const ws=wb.Sheets[wb.SheetNames.find(n=>/매출추정\s*2026\s*매출/.test(n))];
  if(!ws||ws.E4?.v!=='브랜드'||ws.H51?.v!=='지급단가'||ws.A41?.v!=='합계'||ws.A88?.v!=='합계')throw Error('2026 매출추정 시트의 브랜드·수량·단가 양식을 확인하세요.');

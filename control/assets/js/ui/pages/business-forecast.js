@@ -1,3 +1,4 @@
+import {workLabels} from './brand-model.js';
 import {compute,detail,groups,months,sheet} from './profit-model.js';
 import {units} from './profit-form.js';
 import {costs} from './expense-model.js';
@@ -75,9 +76,8 @@ export function prepare(ledger,plan,options){
  const rows=plan?.rows;
  if(!rows?.length)throw Error('브랜드 배부에 필요한 기존 매출계획을 불러오지 못했습니다.');
  const list=rows.map(r=>{
-  const [site,party,job]=r.desc.split(' · ');
   const unit=options.links[r.id]??mapping[r.id]??-1;
-  return {...r,site,party,job,unit,code:String(r.id)};
+  return {...r,...workLabels(r),unit,code:String(r.id)};
  });
  const port=list.find(r=>r.id===5),four=[6,7,8,9].map(id=>list.find(r=>r.id===id));
  if(!port||!departments.includes(port.unit)||four.some((r,i)=>r?.brand!==portBrands[i]))throw Error('PLS 항작업과 브랜드 네 개의 계획표 분류를 확인하세요.');
@@ -109,7 +109,7 @@ export function prepare(ledger,plan,options){
   const manual=options.shares[unit];
   const inputs=manual?.map(r=>r.id).join()===mapped.map(r=>r.id).join()?manual:null;
   const custom=inputs&&['sale','buy','cost'].map(k=>ratios(inputs.map(r=>r[k])));
-  definitions.push({unit,items:mapped.map((r,i)=>({id:r.id,name:(r.id===5?'PLS':r.brand)+' · '+r.job,sale:sale[i]*100,buy:buy[i]*100,cost:sale[i]*100})),inputs});
+  definitions.push({unit,items:mapped.map((r,i)=>({id:r.id,name:(r.id===5?'PLS':r.brand)+' · '+r.job+(r.id===5?'':' · '+r.party),sale:sale[i]*100,buy:buy[i]*100,cost:sale[i]*100})),inputs});
   for(let i=0;i<12;i++){
    const s=ratio(mapped.map(r=>planned(r,i,1)),sale),b=ratio(mapped.map(r=>planned(r,i,3)),buy);
    const [saleShare,buyShare,commonShare]=custom||[s,b,s];

@@ -1,7 +1,7 @@
 import {businessPanel} from './business-panel.js';
 import {esc} from '../../core/utils.js';
 import {months} from './profit-model.js';
-import {readPlan,fromFacts,baseLine,scenario,aggregate} from './brand-model.js';
+import {workLabels,readPlan,fromFacts,baseLine,scenario,aggregate} from './brand-model.js';
 
 const fmt=(v,p=0)=>v==null?'—':(Math.abs(v)<0.5/10**p?0:v).toLocaleString('ko-KR',{maximumFractionDigits:p});
 const diff=(a,b)=>a==null||b==null?null:a-b;
@@ -62,7 +62,7 @@ export function brandView(host,{account,rpc,allowed,actual,cloud,ledger,division
   filter.innerHTML='<option value="">전체 브랜드</option>'+brands.map(name=>`<option>${esc(name)}</option>`).join('');
   if(brands.includes(prev))filter.value=prev;
   const selection=filter.value;
-  const matrix=data.filter(r=>!selection||r.brand===selection).map(r=>baseLine(r,period));
+  const matrix=data.filter(r=>!selection||r.brand===selection).map(r=>baseLine(src?{...r,...workLabels(r)}:r,period));
   shown=matrix.filter(r=>src||r.qty!=null);
   const direct=get('#br-direct').checked,keys=direct?editable.slice(3):editable.slice(0,3);
   const changes=edits();
