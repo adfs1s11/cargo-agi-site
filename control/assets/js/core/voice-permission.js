@@ -42,6 +42,16 @@ export function mountMicrophone(panel,{compact=false,beforeTest=()=>{},onBusy=()
   '<p data-mic-note></p><details class="mm-mic-help"><summary>차단을 해제하는 방법</summary><ol></ol></details></details>';
  const q=s=>panel.querySelector(s),details=q('.mm-mic-detail'),tag=q('span'),state=q('.mm-mic-state'),help=q('.mm-mic-help');
  const test=q('[data-mic-check]'),retry=q('[data-mic-retry]');
+ // A document policy can veto getUserMedia even when site permission is granted.
+ // It cannot be changed from the device permission prompt.
+ const policy=document.permissionsPolicy||document.featurePolicy;
+ if(secure&&policy?.allowsFeature?.('microphone')===false){
+  details.open=true;tag.textContent='사이트 제한';
+  state.textContent='사이트에서 마이크 연결을 제한하고 있습니다. 기기의 권한을 바꿀 필요가 없습니다.';
+  q('.mm-mic-actions').hidden=true;help.hidden=true;
+  q('[data-mic-note]').textContent='직접 입력하거나 휴대폰 키보드의 마이크를 이용하세요. 관리자가 설정을 변경한 뒤 앱을 다시 열어 주세요.';
+  return {restricted:true,blocked(){},destroy(){}};
+ }
  details.open=!compact;
  for(const step of instructions()){
   const li=document.createElement('li');li.textContent=step;q('ol').append(li);

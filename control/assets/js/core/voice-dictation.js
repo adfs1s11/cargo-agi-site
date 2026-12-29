@@ -47,8 +47,9 @@ export function openDictation(field,{title,usable,chat=false,agent=false,sensiti
  q('.dictation-hint').textContent=Speech?(chat||agent?'':'안전하게 정차한 뒤 이용하세요. ')+'브라우저가 음성을 외부 인식 서비스로 보낼 수 있습니다. 비밀번호와 개인정보는 말하지 마세요.':unsupported;
  const panel=q('[data-mic-panel]');
  const setup=mountMicrophone(panel,{compact:true,onBusy:v=>{listen.disabled=v}});
- listen.hidden=!Speech;
- status.textContent=Speech?(chat?'인식한 문구는 질문란에만 입력됩니다. 직접 보내기를 눌러 주세요.':search?'검색어 또는 차량 끝번호를 말씀해 주세요.':'내용을 확인한 뒤 입력하면 기존 글 뒤에 추가됩니다.'):'';
+ listen.hidden=!Speech||!!setup.restricted;
+ if(setup.restricted)q('.dictation-hint').textContent='';
+ status.textContent=!listen.hidden?(chat?'인식한 문구는 질문란에만 입력됩니다. 직접 보내기를 눌러 주세요.':search?'검색어 또는 차량 끝번호를 말씀해 주세요.':'내용을 확인한 뒤 입력하면 기존 글 뒤에 추가됩니다.'):'';
  apply.textContent=chat?'질문란에 넣기':search?'검색하기':'내용 추가';
  let session=null,timer,closed=false;
  const value=()=>chat?editor.value.trim().replace(/\s+/g,' '):editor.value.trim();
@@ -104,7 +105,7 @@ export function openDictation(field,{title,usable,chat=false,agent=false,sensiti
   field.dispatchEvent(new Event('input',{bubbles:true}));
  };
  listen.onclick=()=>{
-  if(!Speech||closed||!usable(field))return;
+  if(!Speech||listen.hidden||closed||!usable(field))return;
   if(session){
    listen.disabled=true;status.textContent='말씀하신 내용을 확인하고 있습니다.';
    clearTimeout(timer);
