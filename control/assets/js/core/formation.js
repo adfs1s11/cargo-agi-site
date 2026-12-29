@@ -30,7 +30,7 @@ export async function saveFormations(plans,{status='draft'}={}){
  if(!plans.length||!['draft','confirmed'].includes(status))throw Error('편성 내용을 확인하세요.');
  const dates=plans.map(p=>p.date).sort();
  const [reviews,closed]=await Promise.all([loadDispatchReview(dates[0],dates.at(-1)),loadClosingStatus(dates[0],dates.at(-1))]);
- const staffOnly=supabaseMode()&&workspaceProfile()?.role==='dispatch';
+ const staffOnly=supabaseMode()&&['dispatch','safety'].includes(workspaceProfile()?.role);
  const period=supabaseMode()&&!workspaceStoresReady(['dispatch'])?await referencePeriod(dates[0],dates.at(-1),undefined,['dispatch']):null;
  if(period){const basis=displayedWorkspaceBasis();if(basis?.revision!==period.revision||basis?.baseImportId!==period.baseImportId)throw Error('편성 조회 중 원장이 변경됐습니다. 최신 자료를 다시 조회하세요.');}
  const names=[...(period?[]:['dispatch']),'drivers','equipment','assignments','products','closings','settlements'],database=await db.openDb();

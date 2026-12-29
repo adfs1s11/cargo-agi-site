@@ -1,3 +1,6 @@
+import {canOpenPage,operationsRole} from '../core/workspace-access.js';
+import {allowedGroups} from './menu-catalog.js';
+import {workspaceAction} from '../core/supabase-session.js';
 import {understand,labels,koreaDay,fields,validDate,sensitive} from '../core/staff-chat-query.js';
 const paths={
  delivery:'M2 5h12v12H8M2 17h1m11-9h4l4 5v4h-2m-6 0h1M2 9h6M2 13h3 M8 18a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0m12 0a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0',
@@ -34,7 +37,29 @@ export function mountStaffChat(view,{profile,request,logout,back,demo=false}){
  host.innerHTML='<header class="sc-top"><button data-back aria-label="관제로 돌아가기">'+svg('back')+'</button><img src="assets/logo.png" alt="M&M통운"><div><h1>직원 업무 도우미</h1><small></small></div><button data-reset aria-label="대화 지우고 새로 시작">'+svg('reset')+'</button><button data-menu aria-label="내 메뉴" aria-expanded="false">'+svg('more')+'</button></header><div class="sc-drawer" hidden></div><div class="sc-scroll" role="log" aria-label="업무 대화" aria-live="polite" tabindex="0"></div><div class="sc-bottom"><div class="sc-tools"></div><form class="sc-compose"><button type="button" data-plus aria-label="업무 선택">'+svg('plus')+'</button><input type="text" maxlength="100" autocomplete="off" placeholder="업무를 물어보세요" aria-label="질문 입력"><button class="sc-send" type="submit" aria-label="보내기">'+svg('send')+'</button></form><small>비밀번호와 문자 인증번호는 입력하지 마세요.</small></div>';
  const $=s=>host.querySelector(s),log=$('.sc-scroll'),bar=$('.sc-tools'),input=$('.sc-compose input'),drawer=$('.sc-drawer');
  let caps=[],waiting=false,serial=0,ctx={},activeForm=null,editBox=null,inactive,started=false;
- const has=k=>caps.includes(k);
+ const fieldStaff=!demo&&(operationsRole(profile.role)||profile.role==='admin');
+ const has=k=>caps.includes(k)||fieldStaff&&(k==='work'||k==='dashboard'&&canOpenPage(profile.role,k));
+ function jump(box,label,hash){
+  btn(box,label,()=>{if(!waiting&&!demo)location.hash=hash},'sc-action');
+ }
+ function workMenu(box){
+  for(const group of allowedGroups(id=>canOpenPage(profile.role,id),true,true)){
+   el(box,'p','',group.group);
+   for(const item of group.items)jump(box,item.label,item.hash);
+  }
+ }
+ function brief(box,k,res){
+  if(k==='dashboard'){
+   el(box,'p','',res.date+' 수입차 운송');
+   el(box,'strong','','총 '+res.units+'대 · 배정 '+res.assignedUnits+'대 · 미배차 '+res.pendingUnits+'대');
+   jump(box,'수입차 대시보드 열기','#/dashboard?date='+res.date);
+   if(canOpenPage(profile.role,'board'))jump(box,'배차판 열기','#/board?date='+res.date);
+  }else{
+   el(box,'p','',res.day+' 안전사고 '+res.total+'건');
+   for(const item of res.rows)el(box,'p','',text(item.driver,item.plate,item.type,status[item.status]||item.status));
+   jump(box,'사고 조회·등록·수정','#/incidents');
+  }
+ }
  const menu=['delivery','products','drivers','equipment','manual','health'];
  const label=roles[profile.role]||'직원';
  const header=$('header small');
@@ -72,6 +97,9 @@ export function mountStaffChat(view,{profile,request,logout,back,demo=false}){
   bar.replaceChildren();
   if(!started)return;
   btn(bar,'업무 선택',()=>showChoices(),'sc-pill');
+  if(fieldStaff)btn(bar,'현업 메뉴',()=>ask({op:'work'},'업무 바로가기'),'sc-pill');
+  if(has('dashboard'))btn(bar,'수입차 현황',()=>ask({op:'dashboard',day:koreaDay()},'오늘 수입차 현황'),'sc-pill');
+  if(has('incidents'))btn(bar,'안전사고',()=>ask({op:'incidents',day:koreaDay()},'오늘 안전사고'),'sc-pill');
   if(has('delivery'))btn(bar,'오늘 배송',()=>ask({op:'delivery',day:koreaDay()},'오늘 배송'),'sc-pill');
   if(has('kgm'))btn(bar,'KGM 배송',()=>ask({op:'kgm',day:koreaDay()},'KGM 배송'),'sc-pill');
   if(has('due'))btn(bar,'만료 차량',()=>ask({op:'due'},'보험·검사 만료 차량'),'sc-pill');
@@ -140,7 +168,7 @@ export function mountStaffChat(view,{profile,request,logout,back,demo=false}){
  function renderHealth(box,res){
   el(box,'strong','',res.db?'관제 서버 응답 정상':'관제 서버 확인 필요');
   el(box,'p','sc-muted',ktime(res.at)+' 기준 · 한국 시간');
-  if(has('save')){
+  if(profile.role==='admin'){
    if(!Array.isArray(res.issues))el(box,'p','sc-warn','자동화 상태를 불러오지 못했습니다.');
    else{
     const scan=Date.parse(res.scan),old=!Number.isFinite(scan)||Date.parse(res.at)-scan>720000||res.alert;
@@ -324,8 +352,9 @@ export function mountStaffChat(view,{profile,request,logout,back,demo=false}){
   const note=t=>el(box,'p','',t);
   if(k==='unknown'){note('업무 이름과 검색할 내용을 함께 적어 주세요. 예를 들어 “기사 김예시”, “차량 1234”처럼 입력할 수 있습니다.');choices(box);return}
   if(k==='badDate'){note('실제 운송일을 확인해 주세요.');return}
-  if(k==='readonly'){note('배송·배차, 기사와 상품차량은 조회만 가능합니다. 운송차량 보험·검사와 제원은 관리자가 변경할 수 있습니다.');return}
+  if(k==='readonly'){note('배송·배차는 채팅에서 조회만 가능합니다. 보험·검사와 차량 제원은 수정 권한이 있으면 저장할 수 있습니다.');if(fieldStaff)workMenu(box);return}
   if(!has(k)||req.edit&&!has('preview')){note('이 계정에 허용된 업무가 아닙니다. 메뉴 권한은 관리자에게 문의해 주세요.');return}
+  if(k==='work'){workMenu(box);return}
   if(['kgm','delivery'].includes(k)&&!req.day)req.day=koreaDay();
   ctx={op:k==='due'?'equipment':k,day:req.day,q:req.q};
   input.placeholder=({drivers:'기사 이름 또는 차량번호',equipment:'차량번호 또는 끝 4자리',products:'브랜드 또는 모델명',manual:'매뉴얼에서 찾을 내용',delivery:'차대번호 또는 도착지',kgm:'KGM 차종 또는 도착지'})[k]||'업무를 물어보세요';
@@ -340,11 +369,15 @@ export function mountStaffChat(view,{profile,request,logout,back,demo=false}){
   note('권한과 최신 자료를 확인하고 있습니다…');
   try{
    const {op,day,q,offset,page}=req;
-   const res=await request({op,day,q,offset,page});
+   const res=k==='dashboard'?await workspaceAction('dashboard.summary',{date:day,staffBrief:true}):await request({op,day,q,offset,page});
    if(id!==serial)return;
    lock(false);box.replaceChildren();
    if(res.error){note(errors[res.error]||'조회 조건을 확인하세요.');return}
-   if(k==='health')renderHealth(box,res);else renderRows(box,req,res);
+   if(['dashboard','incidents'].includes(k)){
+    if(k==='dashboard'&&(!Number.isFinite(res.units)||res.date!==day))throw Error('조회 기준 확인');
+    brief(box,k,res);
+    if(k==='incidents'&&(offset||0)+res.rows.length<res.total)btn(box,'다음 사고 보기',()=>ask({...req,offset:(offset||0)+6},day+' 사고 더 보기'),'sc-action');
+   }else if(k==='health')renderHealth(box,res);else renderRows(box,req,res);
   }catch(e){
    if(id!==serial)return;
    if([401,403].includes(e.status)||e.code==='42501')return deny();

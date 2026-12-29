@@ -69,7 +69,7 @@ export function openStaffMenuRights({row,name,roleLabel,rpc}){
      groups.forEach(g=>g.querySelector('[data-group]').onclick=()=>select(g));
      panel.onchange=sync;
      restore.hidden=false;restore.disabled=false;
-     restore.onclick=()=>{boxes.forEach(b=>b.checked=base.has(b.dataset.entry));if(edit)edit.checked=s.role==='dispatch';if(truck)truck.checked=false;search.value='';search.oninput();};
+     restore.onclick=()=>{boxes.forEach(b=>b.checked=base.has(b.dataset.entry));if(edit)edit.checked=['dispatch','safety'].includes(s.role);if(truck)truck.checked=false;search.value='';search.oninput();};
      save.onclick=async()=>{
       if(busy||save.disabled)return;
       const blocked=s.eligible.filter(id=>!box(id).checked),added=s.assignable.filter(id=>box(id).checked);

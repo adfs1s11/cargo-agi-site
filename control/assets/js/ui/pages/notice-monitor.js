@@ -53,12 +53,12 @@ function messageCard(r,i){
  ${finalPass?`<p><strong>21시 배정분 안내</strong> · ${esc(finalPass.info.replace(/^21시 부분 발송 · /,''))} · 발송 당시 기준</p>`:r.brand==='ZEEKR'&&r.autoSeal&&r.enabled&&!r.paused&&r.source==='dispatch'&&!retries.some(x=>x.slot===2100)?'<p><strong>21시 최종 확인</strong> · 미배정이 남아도 기사와 요청서 수신처가 확인된 미발송 차량은 먼저 안내합니다. 미배정 차량은 마감하지 않습니다.</p>':''}
  <div class="nd-steps">${slots.map((_,n)=>step(r,n)).join('')}</div>
  ${retries.length?`<details class="nd-log"><summary>10분 간격 재확인 · ${retries.length}회 · 최근 ${hhmm(retries.at(-1).slot)} ${esc(runLabel(retries.at(-1)))}</summary>${retries.map(x=>`<p>${hhmm(x.slot)} · ${esc(runLabel(x))} · ${esc(x.info||'')}</p>`).join('')}</details>`:''}
- <footer><a class="btn btn-primary" href="${esc(route(r.day,r.source,r.brand))}">대상 확인 · 마감 및 설정</a>
- ${r.day===dateAt(1)&&r.enabled?`<button class="btn" data-pause="${i}">${r.paused?'중지 해제':'이 배송일만 자동 발송 중지'}</button>`:''}</footer>
+ <footer><a class="btn btn-primary" href="${esc(route(r.day,r.source,r.brand))}">대상 확인</a>
+ ${workspaceProfile()?.role==='admin'&&r.day===dateAt(1)&&r.enabled?`<button class="btn" data-pause="${i}">${r.paused?'중지 해제':'이 배송일만 자동 발송 중지'}</button>`:''}</footer>
  </article>`;
 }
 export default async function render(view){
- if(workspaceProfile()?.role!=='admin'){view.textContent='관리자 전용 화면입니다.';return;}
+ if(!['admin','dispatch','safety'].includes(workspaceProfile()?.role)){view.textContent='문자 현황 조회 권한을 확인하세요.';return;}
  const root=document.createElement('section');root.className='nd-board';view.replaceChildren(root);
  const options=[...brands].filter(([b])=>b!=='TESLA').map(([b,n])=>`<option value="${esc((b==='KGM'?'kgm':'dispatch')+'/'+b)}">${esc(n)}</option>`).join('');
  root.innerHTML=`<div class="card card-pad"><div class="nd-tools">

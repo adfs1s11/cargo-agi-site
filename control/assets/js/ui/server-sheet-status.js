@@ -8,7 +8,7 @@ import {readSheetStatus,sheetDayText,sheetRunLabel,koreaTime} from '../core/work
 const labels={queued:'실행 대기',running:'원본 확인 중',no_tab:'일자 탭 없음',failed:'재확인 필요',verified:'원장 대조 완료'};
 export function mountServerSheetStatus(view){
  const role=workspaceProfile()?.role;
- if(!supabaseMode()||!['admin','dispatch'].includes(role))return;
+ if(!supabaseMode()||!['admin','dispatch','safety'].includes(role))return;
  const panel=document.createElement('section');panel.className='card card-pad';
  panel.innerHTML='<div class="row"><h3>구글시트 자동 갱신</h3><button class="btn btn-sm btn-ghost" data-check>상태 확인</button></div><p data-note role="status">서버 실행 기록 확인 중…</p><div data-days></div><button class="btn btn-sm btn-ghost" data-config hidden></button>';
  const root=view.querySelector('.dispatch-dashboard')||view;

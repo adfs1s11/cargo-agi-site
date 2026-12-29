@@ -371,6 +371,7 @@ export default function renderEquipment(view,ctx={}) {
   };
   view.querySelector('#btn-master-workbook')?.addEventListener('click',()=>import('../master-workbook.js').then(m=>m.openMasterWorkbook('equipment',()=>renderEquipment(view,ctx))).catch(e=>toast(e.message,'error')));
   view.querySelector('#equipment-changes')?.addEventListener('click',()=>openChangeHistory(state.equipment,'equipment'));
+  if(dispatchEditor())$('#btn-add').hidden=false;
   $('#btn-add').onclick = () => openEditor();
   if(editable)mountFleetReview(view,state.equipment,false,row=>openEditor(row),()=>view.querySelector('#btn-ocr-vehicles').click());
   $('#btn-export').onclick = () => {

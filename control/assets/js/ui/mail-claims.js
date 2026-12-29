@@ -5,7 +5,7 @@ import {confirmSupabaseSaved,reloadSupabase} from '../core/supabase-cloud.js';
 const request=p=>workspaceRpc('mm_claim_mail',{p});
 export function mailInbox(button){
  const role=workspaceProfile()?.role;
- if(!['admin','dispatch'].includes(role)||!['mail-flags','incidents','board','dispatch-reference'].every(id=>canOpenPage(role,id)))return;
+ if(!['admin','dispatch','safety'].includes(role)||!['mail-flags','incidents','board','dispatch-reference'].every(id=>canOpenPage(role,id)))return;
  button.hidden=false;
  button.onclick=()=>openModal({title:'회사 메일 · 컴플레인 대조',size:'xl',
  sub:'파손·사고 등 관련 메일도 후보에 포함됩니다. 원문에서 실제 컴플레인과 담당 기사를 확인하세요.',

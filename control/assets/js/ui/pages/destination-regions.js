@@ -102,7 +102,7 @@ function mountRegionReview(view,{getRows,getRevision,commit,editing,busy}) {
 }
 
 export default async function renderDestinationRegions(view){
- const role=workspaceProfile()?.role,editable=['admin','dispatch'].includes(role),token=Symbol();
+ const role=workspaceProfile()?.role,editable=['admin','dispatch','safety'].includes(role),token=Symbol();
  const kgmAccess=editable||role==='settlement';view.regionRequest=token;
  let review=null,reviewEditing=false;
  let rows=[],revision=0,dirty=false,q='',filter='',page=0,busy=false;

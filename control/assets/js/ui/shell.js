@@ -39,7 +39,7 @@ const addDaysLocal = (s, n) => { const d = new Date(s); d.setDate(d.getDate() + 
 
 export function visibleMenuGroups(){
   const role = workspaceProfile()?.role;
-  return supabaseMode() ? allowedGroups(id => canOpenPage(role,id), ['admin','dispatch','settlement'].includes(role),typeof workspaceProfile()?.boardEdit==='boolean') : NAV;
+  return supabaseMode() ? allowedGroups(id => canOpenPage(role,id), ['admin','dispatch','safety','settlement'].includes(role),['dispatch','safety'].includes(role)||typeof workspaceProfile()?.boardEdit==='boolean') : NAV;
 }
 
 // Preserve the selected dispatch day when switching between the board and planning.

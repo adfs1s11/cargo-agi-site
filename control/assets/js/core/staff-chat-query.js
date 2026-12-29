@@ -1,7 +1,7 @@
 export function koreaDay(delta=0,now=Date.now()){
  return new Date(now+9*3600000+delta*86400000).toISOString().slice(0,10);
 }
-export const labels={delivery:'배송 조회',kgm:'KGM 배송',products:'상품차량',drivers:'기사 찾기',equipment:'운송차량',manual:'업무 매뉴얼',health:'시스템 상태',due:'보험·검사 만료'};
+export const labels={dashboard:'수입차 대시보드',incidents:'안전사고',work:'현업 메뉴',delivery:'배송 조회',kgm:'KGM 배송',products:'상품차량',drivers:'기사 찾기',equipment:'운송차량',manual:'업무 매뉴얼',health:'시스템 상태',due:'보험·검사 만료'};
 const stop=/^(도움말|처음|시작|취소|메뉴|다시|처음으로|홈|안녕(?:하세요)?)[.!? ]*$/;
 const write=/바꿔|변경|수정|반영|지워|추가|갱신|등록|입력|저장|배정해|취소|삭제|전송|발송|처리해|완료해/;
 const plate=/(?:(?:서울|경기|부산|대구|인천|광주|대전|울산|세종|강원|충북|충남|전북|전남|경북|경남|제주)\s*)?\d{2,3}\s*[가-힣]\s*\d{4}/;
@@ -50,6 +50,10 @@ export function understand(input,context={},now=Date.now()){
   else if(/휴무|스케줄/.test(q))q='휴무';
   return {op:'manual',q};
  }
+ if(/경영|정산|매출|매입|손익/.test(compact))return {op:'unknown'};
+ if(/수입차대시보드|^대시보드|수입차현황|배차현황|미배차현황/.test(compact)&&!write.test(s))return day?{op:'dashboard',day}:{op:'badDate'};
+ if(/안전사고|사고현황|사고조회|사고목록|사고내역|사고등록|사고수정/.test(compact))return day?{op:'incidents',day}:{op:'badDate'};
+ if(/현업메뉴|업무바로가기|전체업무|배차판열|기사등록|기사추가|기사수정|차량추가|차량신규등록|상품차량등록/.test(compact))return {op:'work'};
  if((shipping||/KGM/i.test(s))&&write.test(s))return {op:'readonly'};
  if(/KGM|케이지엠/i.test(compact)||context.op==='kgm'&&!/통합|기사|보험|제원|차량|장비|시스템|서버|장애|오류|자동화/.test(compact)){
   const q=clean(s.replace(text,' ').replace(/KGM|케이지엠|배송|배차|일정|현황|예정|운송일|목록|상태|전체/ig,' '));

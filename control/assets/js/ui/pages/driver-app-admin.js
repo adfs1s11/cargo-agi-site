@@ -108,7 +108,7 @@ export default async function renderDriverAppAdmin(view){
        ${action('신규 계정 일괄 발급','오늘까지 최근 3개월간 유효한 운행 기록이 있는 기사만 확인합니다.',`id="da-issue" ${unavailable}`)}
        ${action('개별 계정 관리','한 명의 번호나 차량을 변경하거나 앱 이용을 중지합니다.',`id="da-bind" ${unavailable}`)}
      </div>`:''}${status()}<h2>배차와 공지</h2><div class="da-grid">
-       ${['admin','dispatch'].includes(role)?action('배차 연결 확인','기사가 앱에서 본인 배차를 볼 수 있는지 확인합니다.','id="da-order-links"'):''}
+       ${['admin','dispatch','safety'].includes(role)?action('배차 연결 확인','기사가 앱에서 본인 배차를 볼 수 있는지 확인합니다.','id="da-order-links"'):''}
        ${role!=='safety'?action('상품차 위치 전달','배차된 상품차의 야드 위치를 기사에게 전달합니다.','id="da-position"'):''}
        <div class="da-action"><p>기사에게 공지를 게시하고 누가 읽었는지 확인합니다.</p><a class="btn" href="#/driver-notices">공지 작성·확인 현황</a></div>
      </div>`;

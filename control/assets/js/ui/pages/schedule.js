@@ -4,12 +4,12 @@ import {showQueryProgress} from '../../core/query-progress.js';
 import {listOrder} from '../column-order.js';
 const scheduleKeys=r=>[r.driver.name,r.driver.vehicleNo||r.equipment?.plateNo,PRIORITY_REGIONS[r.region]||'기타',statusText(r),r.orders,r.capacity];
 import {matchMany} from '../../core/multi-search.js';
-import {supabaseMode,workspaceProfile} from '../../core/supabase-session.js';
+import {supabaseMode,workspaceProfile,workspaceRpc} from '../../core/supabase-session.js';
 import {PRIORITY_REGIONS,regionalSchedule} from '../../core/schedule-regions.js';
 import {assignedDriver,carrierAssigned} from '../../core/dispatch-metrics.js';
 import { fleetClass } from '../../core/fleet.js';
 import { state, saveDriverSchedule, reloadAll } from '../../core/data.js';
-import { availabilityRows, scheduleLabel, SCHEDULE_MODES, WEEKDAYS, validDate, effectiveOrders, rotationLoad } from '../../core/schedule.js';
+import { validateSchedule, availabilityRows, scheduleLabel, SCHEDULE_MODES, WEEKDAYS, validDate, effectiveOrders, rotationLoad } from '../../core/schedule.js';
 import { esc, nf, todayStr, addDays, openModal, toast } from '../../core/utils.js';
 import { pageHead, field, kpi } from '../components.js';
 
@@ -120,7 +120,7 @@ export default function renderSchedule(view,{params}={}){
    const visibleOrders=new Set(visible.flatMap(r=>r.booked.map(o=>o.id)));
    scopeOrders=model.scopedOrders(region).filter(o=>(filter==='all'||visibleOrders.has(o.id))&&(!query||visibleOrders.has(o.id)||matchMany([o.driver,o.vehicleNo].join(' ').toLowerCase(), query.toLowerCase())));
   }
-  view.querySelector('#sc-list').innerHTML=overview?overviewTable(date,visible,query,scopeOrders):pagedTable(columnOrder.rows(visible,scheduleKeys),!supabaseMode()||workspaceProfile()?.role==='admin',page);
+  view.querySelector('#sc-list').innerHTML=overview?overviewTable(date,visible,query,scopeOrders):pagedTable(columnOrder.rows(visible,scheduleKeys),!supabaseMode()||['admin','dispatch','safety'].includes(workspaceProfile()?.role),page);
   bindPages(view.querySelector('#sc-list'),n=>{page=n;reader.draw();});
   if(!overview)columnOrder.bind(view.querySelector('#sc-list'),draw);view.querySelectorAll('[data-schedule-edit]').forEach(b=>b.onclick=()=>editSchedule(b.dataset.scheduleEdit,date,reader.rebuild));view.querySelector('#sc-manage').className='btn '+(!overview?'btn-primary':'btn-ghost');view.querySelector('#sc-overview').className='btn '+(overview?'btn-primary':'btn-ghost');
  });
@@ -141,9 +141,17 @@ export default function renderSchedule(view,{params}={}){
  return reader.load();
 }
 
-function editSchedule(id,date,onSaved) {
+async function editSchedule(id,date,onSaved) {
   const driver=state.drivers.find(d=>d.id===id);if(!driver)return;
-  const schedule=driver.schedule || {mode:'daily',weekdays:[1,2,3,4,5],exceptions:{}};
+  const operational=supabaseMode()&&['dispatch','safety'].includes(workspaceProfile()?.role);
+  const rpc=p=>workspaceRpc('mm_dispatch_field',{p:{store:'schedule',id,...p}});
+  const route=location.hash;
+  let current;
+  if(operational){
+   try{current=await rpc({op:'get'});}catch(e){toast(e.message,'error');return}
+   if(location.hash!==route)return;
+  }
+  const schedule=(operational?current.values:driver.schedule) || {mode:'daily',weekdays:[1,2,3,4,5],exceptions:{}};
   const exceptions=Object.entries(schedule.exceptions || {}).sort(([a],[b])=>a.localeCompare(b));
   openModal({title:`${driver.name} · 스케줄 설정`,sub:'기본 운행과 지정 기간 출근·휴무를 함께 저장합니다.',size:'wide',
     body:`<div class="form-grid">${field('우선 배정 권역',`<select class="select" id="sc-priority-region" aria-label="우선 배정 권역"><option value="">선호 권역 기준 자동 분류</option>${Object.entries(PRIORITY_REGIONS).map(([key,label])=>`<option value="${key}" ${schedule.priorityRegion===key?'selected':''}>${label}</option>`).join('')}</select>`)}${field('기본 운행 유형',`<select class="select" id="sc-mode">${Object.entries(SCHEDULE_MODES).map(([k,v])=>`<option value="${k}" ${schedule.mode===k?'selected':''}>${v}</option>`).join('')}</select>`)}<div class="field"><label>정기 운행 요일 (요일별 운행 시 적용)</label><div class="schedule-days">${WEEKDAYS.map((label,n)=>`<label class="check"><input type="checkbox" value="${n}" data-weekday ${(schedule.weekdays || []).includes(n)?'checked':''}>${label}</label>`).join('')}</div></div></div><div class="divider"></div><h4>상차·회전 한도</h4><div class="form-grid">${field('회전당 상차 가능 대수',`<input class="input" type="number" min="1" max="50" id="sc-capacity" value="${schedule.capacity || ''}" placeholder="미입력 시 운송차량의 적재 대수 사용">`)}${field('일일 최대 회전수 (기본 3)',`<input class="input" type="number" min="1" max="20" id="sc-turns" value="${schedule.maxTurns || 3}">`)}${field('추가 회전 허용 사유 (3회전 초과 시 필수)',`<input class="input" id="sc-extra" maxlength="300" value="${esc(schedule.extraReason || '')}" placeholder="소형차량 근거리 운송, 특수 작업 등">`)}</div><p class="small muted">차량 크기로 자동 예외를 적용하지 않습니다. 기존 배차와 마감 자료는 변경하지 않습니다.</p><div class="divider"></div><h4>날짜별 지정 (최대 366일)</h4><div class="form-grid">${field('시작일',`<input class="input" type="date" id="sc-from" value="${date}">`)}${field('종료일',`<input class="input" type="date" id="sc-to" value="${date}">`)}${field('지정 내용',`<select class="select" id="sc-exception"><option value="keep">날짜별 지정 변경 없음</option><option value="available">출근 지정</option><option value="off">휴무 지정</option><option value="reset">지정 해제 (기본 운행 적용)</option></select>`)}${field('사유',`<input class="input" id="sc-reason" maxlength="300" placeholder="휴가, 차량 정비, 임시 출근 등">`)}</div><p class="small muted">차량 정비·기사 비활동 상태는 출근 지정으로 해제되지 않습니다.</p><h4>등록된 날짜별 지정 ${exceptions.length}일</h4><div class="scroll-x layout-max-height-220px-e9391a"><table class="data"><thead><tr><th>날짜</th><th>지정</th><th>사유</th></tr></thead><tbody>${exceptions.map(([d,e])=>`<tr><td>${esc(d)}</td><td>${e.status==='available'?'출근':'휴무'}</td><td>${esc(e.reason || '-')}</td></tr>`).join('') || '<tr><td colspan="3">날짜별 지정 없음</td></tr>'}</tbody></table></div>`,
@@ -154,11 +162,18 @@ function editSchedule(id,date,onSaved) {
         const mode=el.querySelector('#sc-mode').value,weekdays=[...el.querySelectorAll('[data-weekday]:checked')].map(x=>Number(x.value));
         const action=el.querySelector('#sc-exception').value,from=el.querySelector('#sc-from').value,to=el.querySelector('#sc-to').value,reason=el.querySelector('#sc-reason').value.trim();
         if(action!=='keep' && (!validDate(from)||!validDate(to)||from>to||(Date.parse(to)-Date.parse(from))/86400000>365))throw Error('유효한 지정 기간을 최대 366일로 입력하세요.');
-        await saveDriverSchedule(id,current=>{
+        const update=current=>{
           const exceptions={...(current.exceptions || {})};
           if(action!=='keep')for(let day=from;day<=to;day=addDays(day,1)){if(action==='reset')delete exceptions[day];else exceptions[day]={status:action,reason};}
           return {...current,mode,weekdays,exceptions,priorityRegion:el.querySelector('#sc-priority-region').value,capacity:Number(el.querySelector('#sc-capacity').value),maxTurns:Number(el.querySelector('#sc-turns').value),extraReason:el.querySelector('#sc-extra').value};
-        });
+        };
+        if(operational){
+          const patch=validateSchedule(update(schedule));
+          const res=await rpc({op:'save',rev:current.rev,patch});
+          if(!res?.saved)throw Error('일정 저장 결과를 확인하세요.');
+          driver.schedule=patch;
+          await reloadSupabase().catch(()=>toast('저장 완료 · 최신 일정은 새로고침하세요.','warn'));
+        }else await saveDriverSchedule(id,update);
         close();const conflicts=onSaved()?.rows.some(r=>r.driver.id===id&&r.conflict);
         toast(conflicts?'스케줄 저장 · 기존 배차를 재확인하세요.':'스케줄을 저장했습니다.',conflicts?'warn':'success');
       }catch(e){toast(e.message,'warn',6000);}finally{button.disabled=false;}

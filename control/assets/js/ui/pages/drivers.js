@@ -391,7 +391,6 @@ export default function renderDrivers(view,ctx={}) {
   $('#driver-duplicates')?.addEventListener('click',()=>openDirectoryReview(state.drivers,state.equipment,()=>renderDrivers(view,ctx)));
   $('#driver-changes').onclick=()=>openChangeHistory(state.drivers,'driver');
   view.querySelector('#urgent-open')?.addEventListener('click',()=>openUrgent({all:true}));
-  if(dispatchEditor())$('#btn-add').hidden=true;
   $('#btn-add').onclick = () => openEditor();
   if(canManageEquipment()&&!dispatchEditor())mountFleetReview(view,state.drivers,true,row=>openEditor(row,true));
   if(ctx.params?.get('create')==='port'&&!view.querySelector('#btn-add').hidden)openEditor();

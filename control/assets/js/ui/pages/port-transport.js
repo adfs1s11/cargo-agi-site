@@ -9,7 +9,7 @@ const table=(labels,body)=>`<div class="table-scroll"><table class="data"><thead
 const fmt=n=>nf(n)+'원';
 const weekHeaders=['주 시작일','업무','브랜드','예정 대수','완료 대수'];
 export default async function renderPort(view,{section='port-import'}={}){
- const role=workspaceProfile()?.role,finance=['admin','settlement'].includes(role),edit=['admin','dispatch'].includes(role);
+ const role=workspaceProfile()?.role,finance=['admin','settlement'].includes(role),edit=['admin','dispatch','safety'].includes(role);
  const today=todayStr(),end=new Date(monday(today)+'T00:00:00Z');end.setUTCDate(end.getUTCDate()+6);
  let from=monday(today),to=end.toISOString().slice(0,10),mode=section==='port-closing'?'sale':'schedule',scope=section==='port-export'?'kgm':section==='port-closing'?'':'imports';
  let manifestPeriod='',stopCounts,vehicles=new Map();

@@ -250,7 +250,6 @@ export default function renderProducts(view) {
     });
   }
 
-  if(dispatchEditor())$('#btn-add').hidden=true;
   $('#btn-add').onclick = () => openEditor();
   $('#btn-monthly')?.addEventListener('click', openMonthly);
   $('#btn-import').disabled=!fullAccess;

@@ -74,7 +74,7 @@ function bindCustomers(el){
 export default function renderCustomerShare(view){
  const tabs={passenger:'승용차 조회 링크',truck:'상용트럭 조회 링크',showrooms:'배송 문자 발송',zmail:'운송 요청 메일 자동 대조',sms:'안내 방식 설정·문안 검토'};
  const profile=workspaceProfile();
- if(supabaseMode()&&['admin','dispatch'].includes(profile?.role)&&!profile.blockedMenus?.includes('customer-share'))tabs.inquiries='고객 문의함';
+ if(supabaseMode()&&['admin','dispatch','safety'].includes(profile?.role)&&!profile.blockedMenus?.includes('customer-share'))tabs.inquiries='고객 문의함';
  view.innerHTML='<div class="card card-pad layout-margin-bottom-16px-bf4a21"><div class="row" role="group" aria-label="고객 안내 종류" data-ui-layout="layout-gap-12px-b02502">'+Object.entries(tabs).map(([key,label])=>'<button class="btn" data-kind="'+key+'">'+label+'</button>').join('')+'</div></div>'+Object.keys(tabs).map(key=>'<section data-content="'+key+'" hidden></section>').join('');
  const loaded=new Set(),renderers={showrooms:renderShowrooms,zmail:renderMail,truck:renderTruckShare,sms:renderDeliverySms,passenger:renderPassengerShare,inquiries:renderInquiries};
  function select(key){
@@ -101,7 +101,7 @@ function renderPassengerShare(view){
   if(!sharedOnlineMode())throw Error('공용 서버 연결 후 사용할 수 있습니다.');
   const [owner,g,f,counts,names]=await Promise.all([
  workspaceProfile()?.role==='admin'?workspaceRpc('mm_customer_owner_view',{},{timeoutMs:5000}).catch(()=>null):null,
-sharedCall('customer.grants.list'),sharedCall('customer.favorites.list'),['admin','dispatch'].includes(workspaceProfile()?.role)?workspaceRpc('mm_customer_account_counts').catch(()=>null):null,workspaceRpc('mm_order_party_names',{}, {timeoutMs:4000}).catch(()=>({}))]);if(!view.isConnected||n!==loadNumber)return;partyNames=names||{};ownerView=owner?.allowed===true;accountCounts=counts;grants=g.grants;favorites=f.favorites;selected.clear();
+sharedCall('customer.grants.list'),sharedCall('customer.favorites.list'),['admin','dispatch','safety'].includes(workspaceProfile()?.role)?workspaceRpc('mm_customer_account_counts').catch(()=>null):null,workspaceRpc('mm_order_party_names',{}, {timeoutMs:4000}).catch(()=>({}))]);if(!view.isConnected||n!==loadNumber)return;partyNames=names||{};ownerView=owner?.allowed===true;accountCounts=counts;grants=g.grants;favorites=f.favorites;selected.clear();
   $('#customer-favorites').innerHTML=favorites.length?`<div data-ui-layout="layout-display-grid-6129d9">${favorites.map(f=>`<article class="card card-pad"><h3>${esc(f.label)}</h3><p class="small">${partyTitles(f.customers).map(esc).join(' / ')}</p><p class="small muted">${esc(brandText(f))} · 유효기간 ${f.expiresDays}일</p><button class="btn btn-primary" data-fissue="${esc(f.id)}">이 설정으로 링크 발급</button> <button class="btn btn-ghost btn-sm" data-fedit="${esc(f.id)}">수정</button> <button class="btn btn-ghost btn-sm" data-farchive="${esc(f.id)}">보관</button></article>`).join('')}</div>`:'즐겨찾기를 추가하면 거래처와 브랜드를 매번 다시 선택하지 않아도 됩니다.';
   renderGrantTable();
   bindGrantActions();

@@ -87,9 +87,9 @@ export function dashboardBrandRegions(rows,overlay=new Map(),assignedIds=null){
 }
 
 export default async function renderDashboard(view,{refreshSummary=false}={}) {
-  const role=workspaceProfile()?.role,staffView=supabaseMode()&&role==='dispatch';
+  const role=workspaceProfile()?.role,staffView=supabaseMode()&&['dispatch','safety'].includes(role);
   if(supabaseMode()){
-    if(['admin','dispatch'].includes(role))return renderDispatchDesk(view,day=>attachSheetControls(view,day,staffView));
+    if(['admin','dispatch','safety'].includes(role))return renderDispatchDesk(view,day=>attachSheetControls(view,day,staffView));
     return renderServerDashboard(view);
   }
   const date = state.workdate || todayStr();
