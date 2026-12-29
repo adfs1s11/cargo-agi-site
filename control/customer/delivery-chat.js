@@ -211,8 +211,33 @@ export function mountDeliveryChat(root,{scope,read,release,submit,logo,close,den
     }catch(e){if(alive&&version===seq)recover(e);}
     finally{if(alive&&version===seq)lock(false);}
   }
+  async function showContact(item){
+    if(!canPlan()||demo)return;
+    const v=version,box=document.createElement('div');
+    box.className='dc-contact';box.setAttribute('role','status');
+    box.textContent='BYD 배송 담당자 확인 중…';
+    item.prepend(box);
+    try{
+      const data=await release({mode:'contact'});
+      if(!alive||v!==version||!canPlan()||!root.contains(box))return;
+      const c=data?.contact;
+      if(data?.brand!=='BYD'||data.allowedFrom!==scope.allowedFrom||data.allowedTo!==scope.allowedTo||
+         !c?.name||!/^010-\d{4}-\d{4}$/.test(c.phone))throw Error('unavailable');
+      const label=document.createElement('strong'),link=document.createElement('a');
+      label.textContent='BYD 배송 담당자 · '+c.name;
+      link.href='tel:'+c.phone.replaceAll('-','');link.textContent=c.phone+' 전화하기';
+      box.replaceChildren(label,link);
+    }catch(e){
+      if(!alive||v!==version||!root.contains(box))return;
+      if(e.message==='expired'||e.message==='scope')return deny();
+      box.textContent='현재 BYD 담당자 연락처를 불러올 수 없습니다.';
+    }
+  }
   function inquiry(row){
-    if(!submit)return say('관리자 미리보기에서는 문의를 접수할 수 없습니다.');
+    if(!submit){
+      const item=say('관리자 미리보기에서는 문의를 접수할 수 없습니다.');
+      showContact(item);return;
+    }
     const value=row&&/^[A-Z0-9]{6,17}$/.test(row.vin)?row.vin:'';
     const item=say(demo?'체험용 문의입니다. 실제로 전송되지 않습니다.':'등록된 휴대폰 번호로 회신드립니다. 문의 기록은 처리 완료 후 90일간 보관합니다.',
       `<form class="dc-inquiry" autocomplete="off">
@@ -220,10 +245,11 @@ export function mountDeliveryChat(root,{scope,read,release,submit,logo,close,den
       <label>문의 내용<textarea name="message" rows="3" maxlength="500" required placeholder="개인정보를 제외하고 입력해 주세요."></textarea></label>
       <div class="dc-row"><small>0 / 500</small><button class="dc-primary">${demo?'접수 체험':'문의 접수'}</button></div>
       <div class="dc-error" role="status"></div></form>`);
+    showContact(item);
     const f=item.querySelector('form'),msg=f.elements.message,err=f.querySelector('.dc-error');
     let requestId=crypto.randomUUID(),previous='';
     msg.oninput=()=>{f.querySelector('small').textContent=msg.value.length+' / 500';};
-    msg.focus({preventScroll:true});
+    if(!canPlan())msg.focus({preventScroll:true});
     f.onsubmit=async e=>{
       e.preventDefault();
       if(busy||!alive||!root.contains(f))return;
@@ -260,6 +286,10 @@ export function mountDeliveryChat(root,{scope,read,release,submit,logo,close,den
     if(/테슬라|tesla/i.test(text)||(brand==='BYD'&&/(?:\bzeekr\b|지커)/i.test(text))||
        (brand==='ZEEKR'&&/(?:\bbyd\b|비야디|비와이디)/i.test(text))){
       return say('현재 '+brandNames[brand]+' 차량만 조회합니다. '+(brands.length>1?'상단에서 브랜드를 변경해 주세요.':'담당자에게 조회 권한을 확인해 주세요.'));
+    }
+    if(canPlan()&&/(?:담당|매니[저져]|문의처|고객센터|상담원)/.test(query)&&
+       !/기사|운전자|운전원|차주|딜러|고객사|운임|정산|요금|금액|비용|단가|가격|매입|매출|개인정보|비밀번호/.test(query.replace(/\s/g,''))){
+      planner.reset();return inquiry();
     }
     if(canPlan()&&!['private','contact'].includes(intent.kind)&&isPlanQuestion(query,planner.last()))return planner.run(query);
     planner.reset();

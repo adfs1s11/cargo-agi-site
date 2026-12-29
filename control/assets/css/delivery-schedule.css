@@ -16,6 +16,8 @@
 .ds-sources{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:10px;margin:16px 0 9px}
 .ds-source{padding:14px;border-radius:10px;background:#f4f7fb;display:flex;align-items:center;justify-content:space-between;gap:6px 10px;flex-wrap:wrap;font-size:14px}
 .ds-source small{flex-basis:100%;font-size:12px}
+.ds-contact{flex-basis:100%;display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;font-size:13px;border-top:1px solid #dae4ef;padding-top:8px}
+.ds-contact a{color:#1558a3;font-weight:700;text-decoration:underline;text-underline-offset:3px}
 .ds-source span,.ds-counts b{color:#185bbd;font-weight:700}
 .ds-source[data-state=error],.ds-source[data-state=restricted]{background:#fff6db}
 .ds-source:not([data-state=ready]) span{color:#885111;font-size:13px}

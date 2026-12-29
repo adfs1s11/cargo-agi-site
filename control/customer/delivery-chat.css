@@ -32,6 +32,9 @@ html:has(#delivery-dialog[open]){overflow:hidden}
 .mm-chat .dc-reply{max-width:97%;margin:0 auto 18px 0}
 .mm-chat .dc-reply:last-child{margin-bottom:0}
 .mm-chat .dc-reply>p{margin-bottom:8px}
+.mm-chat .dc-contact{display:grid;gap:6px;padding:12px 14px;border:1px solid var(--dc-line);background:#fff;border-radius:12px;margin:0 0 10px;font-size:14px}
+.mm-chat .dc-contact a{display:inline-flex;align-items:center;justify-content:center;min-height:42px;font-weight:700;color:#fff;background:#123a59;text-decoration:none;border-radius:8px;font-variant-numeric:tabular-nums}
+.mm-chat .dc-contact a:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 .mm-chat .dc-intro{padding:16px 15px 12px;background:#fff;border:1px solid var(--dc-line);border-radius:4px 16px 16px 16px;max-width:100%}
 .mm-chat .dc-starters{display:grid;gap:7px;margin:14px 0 10px}
 .mm-chat .dc-starters button{display:flex;align-items:center;justify-content:space-between;text-align:left;font-size:14px;font-weight:600;color:var(--accent);background:var(--tint)}

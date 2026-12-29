@@ -9,9 +9,12 @@ const badges={empty:'선택일 미등록',error:'원본 갱신 확인 필요',ar
 function sourceCard(s){
  const note=s.version?'검수 '+s.inspect+' · '+s.version+'판':'';
  const info=[note,s.at&&'조회본 '+stamp(s.at)].filter(Boolean).join(' · ');
+ const c=s.contact;
+ const line=s.name==='BYD 예정표'&&c?.name&&/^010-\d{4}-\d{4}$/.test(c.phone)?
+   `<div class="ds-contact">담당 ${esc(c.name)} <a href="tel:${c.phone.replaceAll('-','')}">${esc(c.phone)}</a></div>`:'';
  return `<div class="ds-source" data-state="${esc(s.state)}"><strong>${esc(s.name)}</strong>
  <span>${s.state==='ready'?num(s.count)+'대':badges[s.state]||'확인 필요'}</span>
- <small>${esc(info||'원본을 확인해 주세요.')}</small></div>`;
+ <small>${esc(info||'원본을 확인해 주세요.')}</small>${line}</div>`;
 }
 export function mountSchedule(view,load=readDeliverySchedule){
  const today=dayAt(0),tomorrow=dayAt(1);
