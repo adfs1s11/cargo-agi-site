@@ -2,6 +2,17 @@ import {add} from './business-forecast.js';
 
 // Group labels may repeat. Only the original work code owns a quantity.
 export const baseQty=r=>add(r.qty,n=>n);
+export function changePrice(draft,row,key,value){
+ const delta=key==='price'?'s':key==='cost'?'b':null;
+ if(!delta||!row.id||row.unlinked||!editableVolume(row))throw Error('부서 연결과 기준 대수를 확인하세요.');
+ const edit=draft.edits[row.code]??={};
+ if(value!=null){
+  if(!Number.isFinite(value)||value<0||value>1e10)throw Error('평균단가는 0~100억 원 범위의 숫자로 입력하세요.');
+  edit[key]=value;
+ }else delete edit[key];
+ delete edit[delta];
+ if(!Object.keys(edit).length)delete draft.edits[row.code];
+}
 export function editableVolume(r){
  if(r.off)return false;
  if(r.edit.price!=null&&r.edit.cost!=null)return true;

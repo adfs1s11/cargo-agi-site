@@ -262,12 +262,18 @@
 }
 
 /* 매출·손익 기준표 */
-#profit #bs-volumes th:first-child{min-width:130px;max-width:175px;white-space:normal}
-#profit #bs-volumes .bs-job{text-align:left;min-width:98px}
+#profit #bs-volumes th:first-child{min-width:102px;max-width:132px;white-space:normal}
+#profit #bs-volumes .bs-job{text-align:left;min-width:78px;max-width:105px;white-space:normal;overflow-wrap:anywhere}
+#profit #bs-volumes td,#profit #bs-volumes th{padding:6px 4px}
 #profit #bs-volumes .bs-job small{margin-top:2px}
 #profit #bs-volumes [data-edit]{display:block;border:0;text-align:left;padding:1px 0;font-size:11px;color:#176876;text-decoration:underline;text-underline-offset:2px}
-#profit #bs-volumes tr:not(.total) td:nth-child(5){background:#f5faff}
-#profit #bs-volumes tr:not(.total) td:nth-child(9){font-weight:700;color:#075a61}
+#profit #bs-volumes tr:not(.total) td:nth-child(5),#profit #bs-volumes td.bs-price{background:#f5faff}
+#profit #bs-volumes tr:not(.total) td:nth-child(11){font-weight:700;color:#075a61}
+#profit #bs-volumes [data-avg]{width:98px;padding:5px 4px;background:#fff;color:#124866;font-weight:600;border-color:#85afc5;font-variant-numeric:tabular-nums}
+#profit #bs-volumes [data-avg]:focus{outline:2px solid #087877;outline-offset:1px}
+#profit #bs-volumes [data-price-reset]{display:block;margin:2px 0 0 auto;background:none;border:0;padding:1px;color:#176876;font-weight:500;font-size:11px}
+#profit #bs-volumes .bs-average{font-size:11px;font-variant-numeric:tabular-nums;letter-spacing:-.025em}
+#profit #bs-volumes .bs-buy-count:empty{display:none}
 #profit #bs-volumes .bs-volume-cell{display:flex;align-items:center;justify-content:flex-end;gap:5px}
 #profit #bs-volumes input[data-volume]{width:80px;font-weight:600;padding:5px 6px;background:#fff;color:#124866;border-color:#85afc5}
 #profit #bs-volumes input[data-volume]:focus{outline:2px solid #087877;outline-offset:1px}
@@ -280,10 +286,12 @@
  #profit #bs-volumes th:first-child{min-width:77px;max-width:103px;white-space:normal}
  #profit #bs-volumes .bs-job{min-width:72px;max-width:114px;white-space:normal}
  #profit #bs-volumes td,#profit #bs-volumes th{padding:6px}
- #profit #bs-volumes [data-volume]{font-size:16px}
+ #profit #bs-volumes [data-volume],#profit #bs-volumes [data-avg]{font-size:16px}
+ #profit #bs-volumes [data-avg]{width:116px}
 }
 @media print{
- #profit #bs-volumes .bs-volume-cell,#profit #bs-qty-status{display:none}
+ #profit #bs-volumes .bs-volume-cell,#profit #bs-volumes [data-avg],#profit #bs-volumes [data-price-reset],#profit #bs-qty-status{display:none}
+ #profit #bs-volumes .bs-average{font-size:6pt}
  #profit #bs-volumes table{font-size:6.4pt}
  #profit #bs-volumes th:first-child{width:9%}
  #profit #bs-volumes table tr>*{padding:2pt 1pt}

@@ -152,9 +152,15 @@ function project(row,options,weights,defaults,refRate,rate){
  const units=off?0:edit.units??(edit.q!=null?Math.round(q*(1+edit.q/100)):q);
  const factor=q?units/q:1;
  const basis=total(row.base);
+ // Rates are annual supply prices. Keep the unrounded ledger allocation
+ // for untouched amounts, including fixed jobs with no quantity.
+ const basePrice=q?basis[5]/(1+refRate)/q:null;
+ const baseCost=bq?basis[22]/bq:null;
+ const price=edit.price??(basePrice==null?null:basePrice*(1+(edit.s??0)/100));
+ const cost=edit.cost??(baseCost==null?null:baseCost*(1+(edit.b??0)/100));
  const multiplier=rate===refRate?1:(1+rate)/(1+refRate);
  const sale=off?0:edit.price!=null?units*edit.price*(1+rate):basis[5]*factor*(1+(edit.s??0)/100)*multiplier;
- const buyQty=q?bq*factor:bq||units;
+ const buyQty=off?0:q&&bq?bq*factor:bq||units;
  const buy=off?0:edit.cost!=null?buyQty*edit.cost:basis[22]*factor*(1+(edit.b??0)/100);
  if(!off&&units>0&&!q&&(!basis[5]&&edit.price==null||!basis[22]&&edit.cost==null))throw Error(row.brand+' 신규 물량의 매출·매입 단가를 모두 입력하세요.');
  const nextQ=weights?allocate(units,weights,true):units===q?row.qty:allocate(units,ratio(row.qty,defaults),true);
@@ -165,7 +171,17 @@ function project(row,options,weights,defaults,refRate,rate){
  }
  const next=months.map((m,i)=>compute(k=>byAccount[k][i]));
  const annual=total(next);
- return {...row,off,next,nextQ,basis,annual,units,edit,refRate,rate};
+ const pricing={basePrice,baseCost,price,cost,buyQty};
+ return {...row,off,next,nextQ,basis,annual,units,edit,refRate,rate,pricing};
+}
+export function averagePrices(rows){
+ const active=rows.filter(r=>!r.off&&r.id&&!r.unlinked);
+ const weighted=(key,quantity)=>{
+  const items=active.filter(r=>r.pricing[key]!=null&&quantity(r)>0);
+  const count=add(items,quantity);
+  return count?add(items,r=>quantity(r)*r.pricing[key])/count:null;
+ };
+ return {price:weighted('price',r=>r.units),cost:weighted('cost',r=>r.pricing.buyQty)};
 }
 // Distribute each expense account within the edited leaf department only.
 // The yearly mix is independent of filters, rounding and monthly weights.
