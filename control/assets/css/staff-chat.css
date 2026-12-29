@@ -102,3 +102,28 @@ body.auth-mode .sc-login{display:block;margin:12px 0;text-align:center;padding:1
 @media(max-height:660px){.sc-top{padding:4px 6px}.sc-compose{padding:3px}.sc-bottom>small{display:none}}
 body.sc-mode #view .sc-app button:not(:focus-visible){outline:none!important}
 body.sc-mode #view .sc-app button:focus-visible{outline:2px solid #1b66c8!important;outline-offset:2px}
+
+/* The voice dialog lives outside the message form, so it cannot submit a request. */
+.sc-compose .sc-mic{flex:0 0 42px;width:42px;min-height:44px;color:#135cc7;background:#e2edff;border-radius:15px}
+.sc-compose .sc-mic:disabled{opacity:.48;cursor:default}
+.sc-compose .sc-mic[hidden],.sc-dictation [hidden]{display:none!important}
+.sc-compose .sc-mic svg{width:22px;height:22px}
+.sc-compose .sc-send{flex:none}
+.sc-dictation{font:400 16px/1.5 "Noto Sans KR","Malgun Gothic",sans-serif;letter-spacing:-.025em}
+.sc-dictation *{box-sizing:border-box}
+.sc-dictation button:focus-visible,.sc-dictation textarea:focus-visible{outline:3px solid #4287e6;outline-offset:2px}
+.sc-dictation{box-sizing:border-box;width:min(92vw,410px);max-height:90vh;max-height:90dvh;overflow:auto;overscroll-behavior:contain;padding:19px;border:0;border-radius:16px;background:#fff;color:#122e4a;box-shadow:0 16px 40px #08274833}
+.sc-dictation::backdrop{background:rgba(3,25,50,.64)}
+.sc-dictation .dictation-title{display:flex;align-items:center;gap:8px;color:#135cc7}
+.sc-dictation h2{font-size:19px;color:#153650;line-height:1.35;margin:0}
+.sc-dictation p{font-size:14px;line-height:1.55;word-break:keep-all;overflow-wrap:anywhere;margin:12px 0;color:#445a71}
+.sc-dictation .dictation-state{font-weight:700;font-size:16px;color:#074d81}
+.sc-dictation p:empty{display:none}
+.sc-dictation button{width:100%;min-height:48px;padding:9px 8px;margin:0;border:0;border-radius:9px;line-height:1.4;background:#135cc7;color:white;font-weight:700;font-size:16px}
+.sc-dictation button:disabled{opacity:.48}
+.sc-dictation.listening [data-listen]{background:#9f3023}
+.sc-dictation label{display:block;margin:16px 0 0;font-weight:700;font-size:15px}
+.sc-dictation textarea{box-sizing:border-box;width:100%;display:block;margin:6px 0 0;min-height:90px;padding:10px;font-size:16px;line-height:1.5;color:#122e4a;border:1px solid #9cb6ce;border-radius:8px;resize:vertical}
+.sc-dictation .dictation-limit{color:#a93020}
+.sc-dictation .dictation-actions{display:grid;grid-template-columns:1fr 1.6fr;gap:8px;margin-top:16px}
+.sc-dictation [data-cancel]{background:#eaf2fa;color:#154870}

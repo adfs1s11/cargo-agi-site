@@ -1,3 +1,4 @@
+import {mic,openDictation,cancelDictation} from '../core/voice-dictation.js';
 import {canOpenPage,operationsRole} from '../core/workspace-access.js';
 import {allowedGroups} from './menu-catalog.js';
 import {workspaceAction} from '../core/supabase-session.js';
@@ -34,9 +35,17 @@ export function mountStaffChat(view,{profile,request,logout,back,demo=false}){
  view.replaceChildren(host);
  document.body.classList.add('sc-mode','role-mode');
  document.title='직원 업무 도우미 · M&M통운';
- host.innerHTML='<header class="sc-top"><button data-back aria-label="관제로 돌아가기">'+svg('back')+'</button><img src="assets/logo.png" alt="M&M통운"><div><h1>직원 업무 도우미</h1><small></small></div><button data-reset aria-label="대화 지우고 새로 시작">'+svg('reset')+'</button><button data-menu aria-label="내 메뉴" aria-expanded="false">'+svg('more')+'</button></header><div class="sc-drawer" hidden></div><div class="sc-scroll" role="log" aria-label="업무 대화" aria-live="polite" tabindex="0"></div><div class="sc-bottom"><div class="sc-tools"></div><form class="sc-compose"><button type="button" data-plus aria-label="업무 선택">'+svg('plus')+'</button><input type="text" maxlength="100" autocomplete="off" placeholder="업무를 물어보세요" aria-label="질문 입력"><button class="sc-send" type="submit" aria-label="보내기">'+svg('send')+'</button></form><small>비밀번호와 문자 인증번호는 입력하지 마세요.</small></div>';
+ host.innerHTML='<header class="sc-top"><button data-back aria-label="관제로 돌아가기">'+svg('back')+'</button><img src="assets/logo.png" alt="M&M통운"><div><h1>직원 업무 도우미</h1><small></small></div><button data-reset aria-label="대화 지우고 새로 시작">'+svg('reset')+'</button><button data-menu aria-label="내 메뉴" aria-expanded="false">'+svg('more')+'</button></header><div class="sc-drawer" hidden></div><div class="sc-scroll" role="log" aria-label="업무 대화" aria-live="polite" tabindex="0"></div><div class="sc-bottom"><div class="sc-tools"></div><form class="sc-compose"><button type="button" data-plus aria-label="업무 선택">'+svg('plus')+'</button><input type="text" maxlength="100" autocomplete="off" placeholder="업무를 물어보세요" aria-label="질문 입력"><button type="button" class="sc-mic" disabled title="음성 입력" aria-label="질문 음성 입력" aria-haspopup="dialog">'+mic+'</button><button class="sc-send" type="submit" aria-label="보내기">'+svg('send')+'</button></form><small>비밀번호와 문자 인증번호는 입력하지 마세요.</small></div>';
  const $=s=>host.querySelector(s),log=$('.sc-scroll'),bar=$('.sc-tools'),input=$('.sc-compose input'),drawer=$('.sc-drawer');
  let caps=[],waiting=false,serial=0,ctx={},activeForm=null,editBox=null,inactive,started=false;
+ const voice=$('.sc-mic');
+ const canDictate=()=>started&&!waiting&&!activeForm&&host.isConnected&&input.isConnected&&!input.disabled&&!input.readOnly;
+ function syncVoice(){
+  voice.disabled=!canDictate();
+  if(voice.disabled)cancelDictation(input);
+ }
+ voice.hidden=typeof HTMLDialogElement==='undefined';
+ voice.onclick=()=>openDictation(input,{title:'질문',chat:true,usable:canDictate,sensitive});
  const fieldStaff=!demo&&(operationsRole(profile.role)||profile.role==='admin');
  const has=k=>caps.includes(k)||fieldStaff&&(k==='work'||k==='dashboard'&&canOpenPage(profile.role,k));
  function jump(box,label,hash){
@@ -66,10 +75,10 @@ export function mountStaffChat(view,{profile,request,logout,back,demo=false}){
  header.textContent=demo?'체험용 · 가상 자료':'접속 권한 확인 중';
  function lock(state){
   waiting=state;host.setAttribute('aria-busy',String(state));
-  $('.sc-send').disabled=state;
+  $('.sc-send').disabled=state;syncVoice();
  }
  function clear(){
-  serial++;lock(false);ctx={};input.value='';input.placeholder='업무를 물어보세요';
+  cancelDictation(input);serial++;lock(false);ctx={};input.value='';input.placeholder='업무를 물어보세요';
   log.replaceChildren();bar.replaceChildren();activeForm=null;editBox=null;
   drawer.hidden=true;$('[data-menu]').setAttribute('aria-expanded','false');
  }
@@ -163,7 +172,7 @@ export function mountStaffChat(view,{profile,request,logout,back,demo=false}){
  }
  function discard(){
   if(activeForm?.isConnected){activeForm.replaceChildren();el(activeForm,'small','sc-muted','입력을 닫았습니다. 변경 사항은 저장되지 않았습니다.')}
-  activeForm=null;editBox=null;
+  activeForm=null;editBox=null;syncVoice();
  }
  function renderHealth(box,res){
   el(box,'strong','',res.db?'관제 서버 응답 정상':'관제 서버 확인 필요');
@@ -184,7 +193,7 @@ export function mountStaffChat(view,{profile,request,logout,back,demo=false}){
   if(waiting||!has('preview'))return;
   discard();
   const box=bubble();editBox=box;
-  const form=activeForm=el(box,'form','sc-editor');
+  const form=activeForm=el(box,'form','sc-editor');syncVoice();
   el(form,'strong','',text(row.plateNo,mode==='insurance'?'보험·검사 갱신':'운송차량 제원'));
   el(form,'p','sc-muted','바꿀 항목만 입력해 주세요. 기존 값은 그대로 유지됩니다.');
   const inputs={};
