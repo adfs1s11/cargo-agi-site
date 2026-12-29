@@ -284,6 +284,7 @@ function route({ path, segments, params }) {
   if(document.querySelector('#view')?.dataset.kgmDirty==='true'){if(!confirm('KGM 화면에 저장하지 않은 입력이 있습니다. 이동할까요?')){history.replaceState(null,'',document.querySelector('#view').dataset.kgmHash);return;}}
   if(document.querySelector('#view')?.dataset.forwardingDirty==='true'){if(!confirm('저장하지 않은 입력이 있습니다. 이동하면 입력이 사라집니다. 이동할까요?')){history.replaceState(null,'',document.querySelector('#view').dataset.forwardingHash);return;}}
   if (!isAuthenticated()) { if(supabaseMode()){location.reload();}else{logout();} return; }
+  if(supabaseMode()&&path==='staff-chat'){location.reload();return;}
   if(path==='dashboard'&&params.has('detail')){
     params.delete('detail');
     history.replaceState(null,'','#/dashboard'+(params.size?'?'+params:''));
@@ -426,6 +427,17 @@ async function boot() {
     checkingLogin=false;
     if (!isAuthenticated()) { renderLogin($('#view')); return; }
     document.body.classList.remove('auth-mode', 'auth-pending');
+    if(supabaseMode()&&parseHash().path==='staff-chat'){
+      document.body.classList.add('role-mode');
+      const profile=workspaceProfile();
+      const {mountStaffChat}=await import('./ui/staff-chat.js');
+      const back=()=>{location.hash='#/'+firstPage(profile.role)};
+      const request=payload=>workspaceRpc('mm_staff_chat',{p:{...payload,role:profile.role,access:profile.accessRevision}},{timeoutMs:16000});
+      window.addEventListener('hashchange',()=>location.reload(),{once:true});
+      mountStaffChat($('#view'),{profile,request,back,logout});
+      document.body.dataset.ready='1';
+      return;
+    }
     if(supabaseMode()&&workspaceProfile()?.role==='kgm_closing'){
       document.body.classList.add('role-mode');
       const {mountKgmSale}=await import('./ui/pages/kgm.js');
@@ -477,6 +489,7 @@ async function boot() {
       if(!dailyBoard)await regions;
     }
     initShell();
+    if(supabaseMode())document.querySelector('.topbar-user')?.insertAdjacentHTML('beforebegin','<a class="sc-launch" href="#/staff-chat">직원 챗봇</a>');
     setRouteHandler(args=>{if(executiveHome&&args.path!=='executive'){location.reload();return;}route(args);});
     renderRoute();
     document.body.dataset.ready = '1';
