@@ -1,5 +1,6 @@
 // Read only the summary supplied by each screen, never the document or form contents.
 import {mountMicrophone} from './voice-permission.js?v=voice1';
+import {learningPanel} from './logistics-speech.js?v=voice1';
 const speaker='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="20" height="20" aria-hidden="true"><path d="M11 4 5 9H2v6h3l6 5zM15 8a5 5 0 0 1 0 8m3-11a9 9 0 0 1 0 14"/></svg>';
 const rates=[0.8,1,1.2,1.5];
 let rate=1,active=null;
@@ -128,6 +129,7 @@ export function voiceSettings(compact=false){
    try{localStorage.setItem('mm.voice.rate',String(rate))}catch{}
   };
   select.parentElement.after(readButton(()=>'안녕하세요. 엠앤엠통운 음성 안내입니다.','미리 듣기'));
+  learningPanel(box);
   document.body.append(box);
   const preview=box.querySelector('.mm-voice-rate button');
   const mic=mountMicrophone(box.querySelector('[data-mic-panel]'),{beforeTest:stopVoice,onBusy:v=>{preview.disabled=v}});

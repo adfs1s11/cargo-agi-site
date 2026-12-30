@@ -1,4 +1,12 @@
 /* Shared by driver, staff chat and the field inspection app. */
+dialog .mm-speech-options:not(:empty){display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+dialog .mm-speech-options button{min-width:0;width:auto;max-width:100%;min-height:40px;padding:7px 12px;margin:0;border:1px solid #aac5e6;border-radius:10px;background:#eef6ff;color:#074f91;font:650 14px/1.5 "Noto Sans KR",sans-serif;white-space:normal;word-break:keep-all;overflow-wrap:anywhere}
+dialog.mm-voice-dialog .mm-terms{display:block;margin:10px 0 0;padding:0;background:transparent;box-shadow:none;border:0;border-top:1px solid #dce6f3}
+dialog .mm-terms>div,dialog .mm-terms label{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+dialog .mm-terms>div{justify-content:space-between}
+dialog .mm-terms label{margin:0;font-size:14px;font-weight:700;color:#153650}
+dialog .mm-terms input[type=checkbox]{width:19px;height:19px;margin:0;min-height:0;accent-color:#075dab}
+dialog .mm-terms small{display:block;color:#365a7b;margin-top:6px;font-size:13px;line-height:1.5}
 #app button.mm-voice,#view button.mm-voice,.mm-voice-dialog button,.mm-mic-panel .mm-mic-actions button{
  box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:6px;
  min-width:0;min-height:42px;width:auto;margin:0;padding:8px 12px;

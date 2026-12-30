@@ -5,6 +5,11 @@ const rememberedUntil=()=>Math.min(Number(session?.remember_until||0),Number(ses
 export const sessionExpiry=()=>remember?rememberedUntil():0;
 export async function init(){config=await(await fetch('./config.json',{cache:'no-store'})).json();if(config.url!=='https://wlrtwatqcspdroraeuni.supabase.co')throw Error('연결 설정 오류');try{remember=!sessionStorage.getItem(KEY);session=JSON.parse(sessionStorage.getItem(KEY)||localStorage.getItem(KEY)||'null');}catch{session=null;}if(remember&&session){if(rememberedUntil()<=Date.now())clear();}return config;}
 export const hasSession=()=>!!session?.refresh_token;
+// Optional vocabulary traffic must not refresh or invalidate a driver's session.
+export function syncVoiceTerms(p){
+ if(!config?.enabled||!sessionOwner()||!session.access_token)return;
+ return request('/rest/v1/rpc/mm_voice_terms',{p:{...p,app:'driver'}},session.access_token);
+}
 export function sessionOwner(){try{return JSON.parse(atob(session.access_token.split('.')[1].replace(/-/g,'+').replace(/_/g,'/'))).sub||'';}catch{return '';}}
 export async function uploadEquipmentPhoto(path,blob){
  if(!config.enabled||!sessionOwner())throw Error('기사 로그인이 필요합니다.');

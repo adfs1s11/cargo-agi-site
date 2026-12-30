@@ -1,7 +1,10 @@
 import {mic,openDictation} from '../core/voice-dictation.js';
+import {connectFreightSpeech} from '../core/logistics-speech.js?v=voice1';
+import {workspaceRpc,supabaseMode} from '../core/supabase-session.js';
 import {readButton,voiceSettings} from '../core/voice-tools.js?v=voice1';
 
 export function agentVoice(host,getText,label){
+ if(supabaseMode())connectFreightSpeech(p=>workspaceRpc('mm_voice_terms',{p:{...p,app:'staff'}},{timeoutMs:5000}));
  const bar=document.createElement('div');
  bar.className='mm-voice-bar';
  bar.append(readButton(getText,label),voiceSettings());

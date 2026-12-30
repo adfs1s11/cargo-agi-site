@@ -3,7 +3,8 @@ import {mic} from '../core/voice-dictation.js';
 import {readButton,voiceSettings,stopVoice} from '../core/voice-tools.js?v=voice1';
 import {canOpenPage,operationsRole} from '../core/workspace-access.js';
 import {allowedGroups} from './menu-catalog.js';
-import {workspaceAction} from '../core/supabase-session.js';
+import {workspaceAction,workspaceRpc} from '../core/supabase-session.js';
+import {connectFreightSpeech} from '../core/logistics-speech.js?v=voice1';
 import {understand,labels,koreaDay,fields,validDate,sensitive} from '../core/staff-chat-query.js';
 const paths={
  delivery:'M2 5h12v12H8M2 17h1m11-9h4l4 5v4h-2m-6 0h1M2 9h6M2 13h3 M8 18a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0m12 0a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0',
@@ -33,12 +34,14 @@ function btn(parent,label,act,cls='',icon=''){
  const b=el(parent,'button',cls,label);b.type='button';if(icon)b.insertAdjacentHTML('afterbegin',svg(icon));b.onclick=act;return b;
 }
 export function mountStaffChat(view,{profile,request,logout,back,demo=false}){
+ connectFreightSpeech(demo?null:p=>workspaceRpc('mm_voice_terms',{p:{...p,app:'staff'}},{timeoutMs:5000}));
  const host=el(view,'div','sc-app');
  view.replaceChildren(host);
  host.innerHTML='<header class="sc-top"><button data-back aria-label="업무 화면으로 돌아가기">'+svg('back')+'</button><img src="assets/logo.png" alt="M&M통운"><div><h1>업무 챗봇</h1><small></small></div><button data-reset aria-label="대화 지우고 새로 시작">'+svg('reset')+'</button><button data-menu aria-label="내 메뉴" aria-expanded="false">'+svg('more')+'</button></header><div class="sc-drawer" hidden></div><div class="sc-scroll" role="log" aria-label="업무 대화" aria-live="polite" tabindex="0"></div><div class="sc-bottom"><div class="sc-tools"></div><div class="sc-feedback" role="status" hidden><span></span><button type="button" class="sc-cancel" hidden>취소</button></div><div class="sc-alternatives" aria-label="인식 후보"></div><form class="sc-compose"><button type="button" data-plus aria-label="업무 선택">'+svg('plus')+'</button><textarea rows="1" maxlength="100" autocomplete="off" enterkeyhint="send" placeholder="업무를 물어보세요" aria-label="질문 입력"></textarea><button type="button" class="sc-mic" disabled title="음성 입력" aria-label="질문 음성 입력" aria-pressed="false" aria-describedby="sc-privacy">'+mic+'</button><button class="sc-send" type="submit" aria-label="보내기">'+svg('send')+'</button></form><small id="sc-privacy">음성은 브라우저가 외부에서 처리할 수 있습니다. 개인정보는 말하지 마세요.</small></div>';
  const $=s=>host.querySelector(s),log=$('.sc-scroll'),bar=$('.sc-tools'),input=$('.sc-compose textarea'),drawer=$('.sc-drawer');
  let caps=[],waiting=false,serial=0,ctx={},activeForm=null,editBox=null,inactive,started=false;
  const voice=$('.sc-mic');
+ if(!demo)$('#sc-privacy').append(' 사전 용어 집계는 음성 설정에서 끌 수 있습니다.');
  const settings=voiceSettings(true);
  $('[data-reset]').before(settings);
  const canDictate=()=>started&&!waiting&&!activeForm&&host.isConnected&&!view.hidden&&!document.hidden&&!host.closest('[inert]')&&!input.disabled;
@@ -428,7 +431,9 @@ export function mountStaffChat(view,{profile,request,logout,back,demo=false}){
  $('.sc-compose').onsubmit=e=>{
   e.preventDefault();if(!started||waiting||speech.busy()||e.submitter?.disabled)return;
   const s=input.value.trim();if(!s)return;
-  const req=understand(s,ctx);input.value='';speech.reset();
+  const req=understand(s,ctx);
+  if(!demo&&!activeForm&&has(req.op)&&(!req.edit||has('preview')))speech.confirm(s);
+  input.value='';speech.reset();
   if(req.op==='equipment'&&ctx.edit&&!req.edit)req.edit=ctx.edit;
   if(activeForm&&req.op!=='home'){atEnd(activeForm.parentElement.parentElement);input.placeholder='입력을 마치거나 취소해 주세요';return}
   ask(req,s);

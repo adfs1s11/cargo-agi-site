@@ -1,12 +1,5 @@
-// Static vocabulary only. No account, order, contact or vehicle data goes into hints.
-const terms=['배차','배차판','미배차','수입차','운송차량','상품차량','차대번호','차량번호','운송기사',
- '출고','상차','하차','배정','배송','포워딩','안전사고','보험 갱신','보험 만료','차량 제원',
- '메인배차판','매뉴얼','전시장','테슬라','볼보','지커','케이지엠','비와이디','엠비케이',
- '미배차 현황','배차 현황','기사 배정','수입차 대시보드','보험 만료 차량','차대번호 뒷자리'];
-export function addKoreanHints(rec){
- if(!('phrases' in rec)||typeof window.SpeechRecognitionPhrase!=='function')return false;
- try{rec.phrases=terms.map(t=>new window.SpeechRecognitionPhrase(t,2));return true}catch{return false}
-}
+import {installHints,rankOptions,vocabulary} from './logistics-speech.js?v=voice1';
+export const addKoreanHints=(rec,profile=vocabulary('staff'))=>installHints(rec,profile);
 const digits='영일이삼사오육칠팔구';
 function number(s){
  const raw=s.replace(/\s/g,'').replace(/공/g,'영').replace(/[영일이삼사오육칠팔구]/g,d=>digits.indexOf(d));
@@ -19,6 +12,17 @@ function number(s){
 const whole=/^[\d영공일이삼사오육칠팔구십백천\s]+$/;
 const plate=/(^|[\s]|차량번호|차량|번호|기사)([\d영공일이삼사오육칠팔구십백천 ]{1,9})\s*([가나다라마바사아자거너더러머버서어저고노도로모보소오조구누두루무부수우주허하호배])\s*([\d영공일이삼사오육칠팔구십백천 ]{1,15})(?=$|[ ]|차량|보험|조회|검색)/g;
 const aliases=[
+ [/피\s*디\s*아이(?=\s|$)/gi,'PDI'],
+ [/카\s*[캐케]\s*리\s*어/g,'카캐리어'],[/폴\s*스\s*타/g,'폴스타'],
+ [/미\s+출\s*고/g,'미출고'],[/출\s+고\s*장/g,'출고장'],[/출\s+고(?=\s|일|장|$)/g,'출고'],
+ [/상\s*하\s*차/g,'상하차'],[/([상하])\s*차\s+지(?=\s|$|에서|까지|로)/g,'$1차지'],
+ [/상\s+차(?=\s|지|장|$)/g,'상차'],[/하\s+차(?=\s|지|장|$)/g,'하차'],
+ [/전\s+시\s*장|전시\s+장/g,'전시장'],[/보\s*세\s*운\s*송/g,'보세운송'],
+ [/인\s*바\s*운\s*드/g,'인바운드'],[/아\s*웃\s*바\s*운\s*드/g,'아웃바운드'],
+ [/탁\s+송/g,'탁송'],[/회\s+송/g,'회송'],[/순\s*번\s*표/g,'순번표'],
+ [/안\s*전\s*점\s*검/g,'안전점검'],[/일\s*일\s*점\s*검/g,'일일점검'],
+ [/차\s*대\s*번\s*오(?=\s*(?:조회|뒤|끝|뒷|\d|$))/g,'차대번호'],
+ [/(^|\s)배차\s*반(?=\s*(?:열어|조회|보기|검색|$))/g,'$1배차판'],
  [/(?:케이|K)\s*(?:지|쥐|G)\s*(?:엠|앰|M)(?![A-Z0-9])/gi,'KGM'],
  [/(?:비|B)\s*(?:와이|Y)\s*(?:디|D)(?![A-Z0-9])/gi,'BYD'],
  [/(?:엠|M)\s*(?:비|B)\s*(?:케이|K)(?![A-Z0-9])/gi,'MBK'],
@@ -62,13 +66,23 @@ export function koreanText(spoken){
  return s.trim();
 }
 // Rebuild from the complete result list; browsers replace interim results in place.
-export function speechOptions(results){
- const parts=Array.from(results,group=>Array.from(group,a=>a.transcript?.trim()).filter(Boolean));
+export function speechOptions(results,profile=vocabulary('staff'),mode='staff'){
+ const parts=Array.from(results,group=>Array.from(group,a=>a.transcript?.trim()).slice(0,5));
  const combine=(index=-1,alternative=0)=>parts.map((part,i)=>part[i===index?alternative:0]).filter(Boolean).join(' ').trim();
- const raw=combine(),options=new Set([koreanText(raw)]);
- if(raw)options.add(raw.replace(/[.。?!]+$/,''));
- for(let i=parts.length-1;i>=0&&options.size<5;i--){
-  for(let j=1;j<parts[i].length&&options.size<5;j++)options.add(koreanText(combine(i,j)));
+ const raw=combine();
+ if(!raw)return [];
+ const plain=mode==='note'?raw:raw.replace(/[.。?!]+$/,'');
+ const options=new Set(),first=mode==='note'?raw:koreanText(raw);
+ if(mode==='note'&&/[가-힣]/.test(raw)){
+  const corrected=raw.replace(/고\s*박\s*[벨밸]\s*트/g,'고박벨트').replace(/유\s*압\s*호\s*스/g,'유압호스').replace(/공\s*기\s*압/g,'공기압').replace(/타\s*이\s*어/g,'타이어');
+  if(corrected!==raw)options.add(corrected);
  }
- return [...options].filter(Boolean);
+ for(let i=parts.length-1;i>=0&&options.size<12;i--){
+  for(let j=1;j<parts[i].length&&options.size<12;j++){
+   if(!parts[i][j])continue;
+   const value=combine(i,j);
+   options.add(mode==='note'?value:koreanText(value));
+  }
+ }
+ return rankOptions(first,plain,[...options],profile);
 }

@@ -1,6 +1,8 @@
 import {mountMicrophone} from './voice-permission.js?v=voice1';
 import {stopVoice} from './voice-tools.js?v=voice1';
-// Audio is handled by the browser's recognition service. No form submission or storage.
+import {learnTerms,voiceEvidence,vocabulary,installHints} from './logistics-speech.js?v=voice1';
+import {speechOptions} from './staff-speech-ko.js?v=voice1';
+// Audio is handled by the browser's recognition service. Never store audio or draft text.
 export const mic='<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M9 22h6"/></svg>';
 const problems={
  'not-allowed':'마이크 권한을 확인하고 아래 안내에 따라 다시 시도하세요.',
@@ -13,14 +15,7 @@ const problems={
 const unsupported='이 브라우저에서는 음성 인식을 사용할 수 없습니다. 아래 칸에 직접 입력하거나 휴대폰 키보드의 마이크를 이용하세요.';
 const speechError='음성 인식을 마치지 못했습니다. 다시 시도하거나 직접 입력하세요.';
 
-// Normalize only an entire sequence of spoken digits, never place names or notes.
-function searchText(text){
- const value=text.trim().replace(/[.。]$/,'');
- const digits=value.replace(/\s/g,'');
- if(!/^[0-9공영일이삼사오육칠팔구]{4,10}$/.test(digits))return value;
- return digits.replace(/[공영일이삼사오육칠팔구]/g,d=>String('영일이삼사오육칠팔구'.indexOf(d==='공'?'영':d)));
-}
-let current=null;
+let current=null,noHints=false;
 export function cancelDictation(field){
  if(current?.field===field)current.close();
 }
@@ -30,6 +25,7 @@ export function openDictation(field,{title,usable,chat=false,agent=false,sensiti
  stopVoice();
  const Speech=window.isSecureContext&&(window.SpeechRecognition||window.webkitSpeechRecognition);
  const search=field.type==='search',original=field.value;
+ const mode=chat?'staff':!search?'note':agent?'inspection':'search';
  const separator=!search&&original&&!/\s$/.test(original)?' ':'';
  const box=document.createElement('dialog');
  box.className=chat||agent?'sc-dictation':'driver-dictation';
@@ -40,6 +36,7 @@ export function openDictation(field,{title,usable,chat=false,agent=false,sensiti
   <button type="button" data-listen autofocus>말하기 시작</button>
   <div data-mic-panel></div>
   <label>인식 내용 확인·수정<textarea rows="3" placeholder="여기에 직접 입력할 수도 있습니다." spellcheck="false"></textarea></label>
+  <div class="mm-speech-options" aria-label="인식 후보"></div>
   <p class="dictation-limit"></p>
   <div class="dictation-actions"><button type="button" data-cancel>취소</button><button type="button" data-apply disabled></button></div>`;
  const q=s=>box.querySelector(s),listen=q('[data-listen]'),editor=q('textarea'),apply=q('[data-apply]'),status=q('[role=status]');
@@ -49,9 +46,11 @@ export function openDictation(field,{title,usable,chat=false,agent=false,sensiti
  const setup=mountMicrophone(panel,{compact:true,onBusy:v=>{listen.disabled=v}});
  listen.hidden=!Speech||!!setup.restricted;
  if(setup.restricted)q('.dictation-hint').textContent='';
+ else if(Speech)q('.dictation-hint').append(' 사전 용어 집계는 음성 설정에서 끌 수 있습니다.');
  status.textContent=!listen.hidden?(chat?'인식한 문구는 질문란에만 입력됩니다. 직접 보내기를 눌러 주세요.':search?'검색어 또는 차량 끝번호를 말씀해 주세요.':'내용을 확인한 뒤 입력하면 기존 글 뒤에 추가됩니다.'):'';
  apply.textContent=chat?'질문란에 넣기':search?'검색하기':'내용 추가';
- let session=null,timer,closed=false;
+ let session=null,timer,closed=false,evidence=null;
+ const choices=q('.mm-speech-options');
  const value=()=>chat?editor.value.trim().replace(/\s+/g,' '):editor.value.trim();
  const candidate=()=>search?value():original+separator+value();
  function validate(){
@@ -91,7 +90,7 @@ export function openDictation(field,{title,usable,chat=false,agent=false,sensiti
  box.oncancel=e=>{e.preventDefault();close()};
  box.onclose=close;
  q('[data-cancel]').onclick=close;
- editor.oninput=validate;
+ editor.oninput=()=>{choices.replaceChildren();validate()};
  apply.onclick=()=>{
   validate();
   if(apply.disabled||closed)return;
@@ -99,12 +98,14 @@ export function openDictation(field,{title,usable,chat=false,agent=false,sensiti
    status.textContent='원래 입력 내용이 바뀌었습니다. 취소한 뒤 다시 열어 주세요.';return;
   }
   const text=candidate();
+  const selected=value();
   close();
   if(!usable(field))return;
   field.value=text;
+  if(field.value===text)learnTerms(mode,evidence,selected);
   field.dispatchEvent(new Event('input',{bubbles:true}));
  };
- listen.onclick=()=>{
+ function start(){
   if(!Speech||listen.hidden||closed||!usable(field))return;
   if(session){
    listen.disabled=true;status.textContent='말씀하신 내용을 확인하고 있습니다.';
@@ -113,39 +114,62 @@ export function openDictation(field,{title,usable,chat=false,agent=false,sensiti
    try{session.stop()}catch{finish(speechError)}
    return;
   }
-  let rec;
+  let rec,hinted=false;
+  choices.replaceChildren();evidence=null;
+  const profile=vocabulary(mode);
+  const fallback=()=>{
+   noHints=true;detach(true);
+   if(!closed&&usable(field))start();
+  };
   try{
    stopVoice();panel.hidden=true;
    rec=new Speech();session=rec;
-   rec.lang='ko-KR';rec.continuous=false;rec.interimResults=true;rec.maxAlternatives=1;
+   rec.lang='ko-KR';rec.continuous=false;rec.interimResults=true;rec.maxAlternatives=5;
+   hinted=!noHints&&installHints(rec,profile);
    editor.readOnly=true;apply.disabled=true;listen.textContent='말하기 끝';
    status.textContent='마이크 연결 중…';box.classList.add('listening');
    timer=setTimeout(()=>finish('인식 시간이 지났습니다. 짧게 나눠서 말씀해 주세요.'),30000);
    rec.onstart=()=>{if(session===rec)status.textContent='듣고 있습니다. 말씀해 주세요.'};
    rec.onresult=e=>{
     if(session!==rec||!usable(field))return;
-    let text='',final=true;
-    for(const result of Array.from(e.results)){
-     text+=result[0]?.transcript||'';final=final&&result.isFinal;
+    const results=Array.from(e.results);
+    if(!results.every(r=>r.isFinal)){
+     const text=results.map(r=>r[0]?.transcript||'').join(' ').trim()||'듣고 있습니다.';
+     if(status.textContent!==text)status.textContent=text;
+     return;
     }
-    if(!final){status.textContent=text||'듣고 있습니다.';return}
-    if(!text.trim()){finish(problems['no-speech']);return}
-    editor.value=search||chat?searchText(text):text.trim();
+    const options=speechOptions(results,profile,mode);
+    if(!options.length){finish(problems['no-speech']);return}
+    editor.value=options[0];
+    evidence=voiceEvidence(options);
+    for(const item of options.slice(1,4)){
+     if(chat&&sensitive(item))continue;
+     const button=document.createElement('button');
+     button.type='button';button.textContent=item;
+     button.onclick=()=>{
+      if(closed||session||!usable(field))return;
+      editor.value=item;choices.replaceChildren();validate();
+     };
+     choices.append(button);
+    }
     finish('인식한 내용을 확인해 주세요. 틀린 부분은 직접 수정할 수 있습니다.');
    };
    rec.onnomatch=()=>{if(session===rec)finish(problems['no-speech'])};
    rec.onerror=e=>{
     if(session!==rec)return;
+    if(hinted&&e.error==='phrases-not-supported'&&!listen.disabled)return fallback();
     finish(problems[e.error]||speechError);
     if(['not-allowed','service-not-allowed','audio-capture'].includes(e.error))setup.blocked();
    };
    rec.onend=()=>{if(session===rec)finish(problems['no-speech'],false)};
    rec.start();
   }catch(e){
+   if(hinted&&e.name==='NotSupportedError')return fallback();
    finish(e.name==='NotAllowedError'?problems['not-allowed']:speechError);
    if(e.name==='NotAllowedError')setup.blocked();
   }
- };
+ }
+ listen.onclick=start;
  document.body.append(box);
  watch.observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['disabled','readonly','hidden','inert']});
  document.addEventListener('visibilitychange',onVisibility);

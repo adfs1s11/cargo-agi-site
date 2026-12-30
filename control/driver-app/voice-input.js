@@ -1,4 +1,6 @@
 import {mic,openDictation} from '../assets/js/core/voice-dictation.js';
+import {connectFreightSpeech} from '../assets/js/core/logistics-speech.js?v=voice1';
+import {sessionOwner,syncVoiceTerms} from './api.js';
 import {lastDigits,readButton,voiceSettings} from '../assets/js/core/voice-tools.js?v=voice1';
 // Only these driver fields accept dictation. Login, VIN verification, staff views and
 // report actions are deliberately outside this module.
@@ -38,7 +40,11 @@ function attach(field){
 function attachReaders(host){
  const identity=host.parentElement.querySelector('.driver-identity');
  if(!identity||identity.querySelector('.tag'))return;
- if(!identity.querySelector('.mm-voice-settings'))identity.append(voiceSettings());
+ if(!identity.querySelector('.mm-voice-settings')){
+  const live=sessionOwner()&&!identity.previousElementSibling?.matches('.notice');
+  connectFreightSpeech(live?syncVoiceTerms:null);
+  identity.append(voiceSettings());
+ }
  for(const title of host.querySelectorAll('.run-group h3:not([data-read])')){
   const group=title.closest('.run-group');
   title.dataset.read='yes';
