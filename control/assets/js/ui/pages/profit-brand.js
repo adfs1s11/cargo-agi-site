@@ -105,7 +105,7 @@ export function brandView(host,{account,rpc,allowed,actual,cloud,ledger,division
   get('#br-guide').textContent=(direct?'빈칸은 기준값을 사용합니다. 대수가 없던 항목은 대수와 양쪽 단가를 함께 입력하세요.':'각 행의 % 칸에 증감률을 입력하세요. 일괄 적용은 입력한 항목만 바꿉니다.')+' 변경은 기준자료·연도·기간별로 이 화면에서만 유지됩니다. 보관할 때는 비교표 엑셀을 저장하세요.';
   get('#br-export').disabled=!shown.length;
   get('#br-table').innerHTML=shown.length?`<thead><tr>${cols.map(t=>'<th>'+t+'</th>').join('')}</tr></thead><tbody>${entries.map(e=>e.row).join('')}<tr class="total"><th>선택 합계</th><td>${fmt(a.qty,2)}</td><td>${fmt(b.qty,2)}</td><td colspan="4">차익률　${percent(b.margin)}</td><td>${fmt(b.sale)}</td><td>${fmt(b.buy)}</td><td>${fmt(b.gp)}</td><td>${signed(diff(b.gp,a.gp))}</td></tr></tbody>`:'';
-  const notes=['평단은 수량이 있는 금액 합계 ÷ 해당 대수이며 전체 평단은 운송대수 산입 항목만 반영합니다. 대수 변경 시 매출·매입 대수 비율을 유지합니다. 차익에는 기타 원가와 판관비가 빠져 있습니다.'];
+  const notes=['평단은 수량이 있는 금액 합계 ÷ 해당 대수이며 전체 평단은 운송대수 산입 항목만 반영합니다. 계획 매출과 매입은 같은 대수를 사용합니다. 원본 대수가 다르면 기준 매입금액에서 고정액을 뺀 뒤 기준 매출 대수로 나눠 계획 매입 평단을 구합니다. 차익에는 기타 원가와 판관비가 빠져 있습니다.'];
   if(s===4){
    notes.push('배정된 차량 중 수량이 있는 건만 포함합니다. 양쪽 단가를 입력해야 차익이 계산됩니다.');
   }else if(src){

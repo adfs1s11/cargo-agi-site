@@ -48,7 +48,7 @@ const expenseLines=[...detail,5,16,34,36,64,68].sort((a,b)=>a-b);
 const weights=(values)=>values.map(x=>Math.round(x*1000000)/10000);
 const meta=label=>'<p class="bs-muted">'+esc(label)+'</p>';
 const adminRule='부서 안에서 업무 비중이 바뀌면 연간 매출 비중 50%와 매출원가 비중 50%로 판관비를 다시 나눕니다. 포함한 업무의 판관비 합계는 유지됩니다.';
-const priceRule='총매출 = 계획 대수 × 매출 평균단가 × (1 + 기타매출 비율). 매출원가 = 매입 대수 × 매입 평균단가 + 기타 원가.';
+const priceRule='본매출 = 계획 대수 × 매출 평균단가. 직접운송비 = 같은 계획 대수 × 매입 평균단가. 매출총이익 = 본매출 + 기타매출 − 직접운송비 − 기타 원가.';
 const priceLabels={price:'매출 평균단가',cost:'매입 평균단가'};
 const priceText=value=>value==null?'':fmt(value,2);
 function readPrice(text){
@@ -190,10 +190,9 @@ export function businessPanel(host,{account,allowed,ledger,division,cloud,refres
   const sale=key==='price',base=sale?r.pricing.basePrice:r.pricing.baseCost;
   const changed=r.edit[key]!=null||r.edit[sale?'s':'b']!=null;
   const label=esc(title(r)+' 연간 '+priceLabels[key]),value=priceText(r.pricing[key]);
-  const count=!sale&&Math.abs(r.pricing.buyQty-r.units)>.00001?'매입 '+fmt(r.pricing.buyQty,2)+'대':'';
   const restore=changed&&base!=null?'<button type="button" data-price-reset="'+key+'" data-line="'+r.code+'" aria-label="'+label+' 기준 복원">기준 '+fmt(base,2)+' ↺</button>':'';
   return '<td class="bs-price"><input type="text" inputmode="decimal" data-avg="'+key+'" data-line="'+r.code+'" aria-label="'+label+'" value="'+value+'" placeholder="직접 입력" autocomplete="off">'+
-   '<small class="bs-paper">'+(value||'—')+'</small>'+restore+'<small class="bs-buy-count">'+count+'</small></td>';
+   '<small class="bs-paper">'+(value||'—')+'</small>'+restore+'</td>';
  }
  function priceTotals(rows){
   const groups=[['운송',rows.filter(r=>!r.port&&!r.exclude)],['항작업',rows.filter(r=>r.port)],['운송 외',rows.filter(r=>r.exclude)]]
@@ -243,7 +242,7 @@ export function businessPanel(host,{account,allowed,ledger,division,cloud,refres
    '<button data-act="undo-volume" '+(undo?.after===config()?'':'disabled')+'>직전 대수·단가 변경 취소</button>'+
    '<button data-act="qty-save" class="primary">대수안 저장</button><button data-act="qty-load">불러오기</button><button data-act="qty-delete">저장본 삭제</button></div>';
   const labels=['포함 · 부서','브랜드 / 거래처','업무 구분','연간 기준','연간 '+(percentMode?'증감률 (%)':'계획 대수'),priceLabels.price,priceLabels.cost,'총매출','매출원가','판관비','영업이익','영업이익률','매출 중 기타 등','직접운송비','기타 원가','매출 증감','이익 증감'];
-  return filters+toolbar+meta(priceRule+' 매입 대수는 기존 매입·매출 대수 비율을 유지합니다.')+
+  return filters+toolbar+meta(priceRule)+
    '<div id="bs-qty-status" role="status" aria-live="polite">'+periods[selected()]+' 손익 · 연간 대수와 평균단가(원)를 입력하고 Enter 또는 Tab으로 반영하세요. 단가를 지우면 기준값으로 돌아갑니다.</div><div id="bs-volumes">'+table(labels,jobBody())+'</div>'+
    meta(adminRule+' 체크를 끄면 해당 업무의 기준 판관비도 제외합니다. 상단 합계는 전체 기준입니다.')+
    meta('평균단가는 연간 금액과 대수 기준이며 화면에는 소수 둘째 자리까지 표시합니다. 합계 행은 운송·항작업·운송 외 업무별로 대수를 가중한 평균입니다. 미연결·수량 없는 고정액은 단가 계산에서 제외합니다.');
@@ -370,10 +369,10 @@ export function businessPanel(host,{account,allowed,ledger,division,cloud,refres
   if(tool==='bulk'||item&&!item.off){
    const bulk=tool==='bulk';
    const price=(v,q)=>q?fmt(v/q,2)+'원':'대수 미입력';
-   const qty=item&&add(item.qty,v=>v),bq=item&&add(item.bq,v=>v);
+   const qty=item&&baseQty(item);
    const box='<h4>'+(bulk?'표시 중인 포함 업무 일괄 증감':esc(title(item))+' · 연간 가정')+'</h4>'+
-    (bulk?'':meta('기준 계획 수량 '+fmt(qty,1)+'대 · 본매출 평단 '+price(item.basis[5]/(1+model.reference.rate),qty)+' · 매입 평단 '+price(item.basis[22],bq)))+
-    meta('매출 평단에는 기타매출 등을 제외한 단가를 입력하세요. 직접 입력한 값이 증감률보다 우선합니다. 연간 가정은 월·분기에 함께 적용됩니다. '+adminRule)+
+    (bulk?'':meta('기준 계획 수량 '+fmt(qty,1)+'대 · 본매출 평단 '+price(item.basis[5]/(1+model.reference.rate),qty)+' · 매입 평단 '+price(item.basis[22],qty)))+
+    meta('매출 평단은 기타매출을 제외하고 입력하세요. 직접 입력한 값이 증감률보다 우선합니다. 대수나 단가를 바꾸면 본매출과 직접운송비를 같은 월별 대수 비중으로 나눕니다. '+adminRule)+
     '<div class="bs-grid">'+field('대수 증감 %','q',edit.q,-100,10000)+field('매출단가 %','s',edit.s,-100,10000)+field('매입단가 %','b',edit.b,-100,10000)+
     (bulk?'':field('계획 대수','units',edit.units)+field('본매출 평단','price',edit.price)+field('매입 평단','cost',edit.cost))+'</div>';
    if(bulk)return box;

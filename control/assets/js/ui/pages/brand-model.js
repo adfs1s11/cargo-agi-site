@@ -73,9 +73,11 @@ export function baseLine(row,period){
 export function scenario(a,edit={}){
  const f=k=>1+(edit[k]??0)/100;
  const qty=edit.units??(a.qty==null?null:edit.q?Math.round(a.qty*f('q')):a.qty);
- const bq=edit.units!=null||edit.q?a.qty?Math.round((a.bq??0)*qty/a.qty):qty:a.bq;
+ // The comparison keeps both original counts. Only the plan uses a common count.
+ const bq=a.qty||edit.units!=null?qty:a.bq;
+ const costBasis=a.qty&&a.qty!==a.bq&&a.bRate!=null?(a.buy-a.fb)/a.qty:a.bRate;
  const change=(rate,override,key)=>edit[override]??(rate==null?null:rate*f(key));
- const sRate=change(a.sRate,'price','s'),bRate=change(a.bRate,'cost','b');
+ const sRate=change(a.sRate,'price','s'),bRate=change(costBasis,'cost','b');
  const amount=(q,rate,fixed,base)=>q?rate==null?null:fixed+q*rate:base==null&&!fixed?null:fixed;
  const sale=amount(qty,sRate,a.fs,a.sale),buy=amount(bq,bRate,a.fb,a.buy);
  const incomplete=!!(qty&&sale==null||bq&&buy==null);

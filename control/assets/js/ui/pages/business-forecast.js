@@ -92,7 +92,7 @@ export function prepare(ledger,plan,options,year=2027){
  const definitions=[],all=[],unassigned=[];
  function insert(r){
   const lines=r.base||months.map(()=>compute(()=>0));
-  const a={...r,base:lines,qty:months.map((m,i)=>r.monthly?planned(r,i,0):0),bq:months.map((m,i)=>r.monthly?planned(r,i,2):0)};
+  const a={...r,base:lines,qty:months.map((m,i)=>r.monthly?planned(r,i,0):0)};
   all.push(a);return a;
  }
  const portItems=portRows.map(insert);
@@ -121,9 +121,9 @@ export function prepare(ledger,plan,options,year=2027){
     if(r.id!==5){lines[j].base[i]=compute(k=>parts[k][j]);return;}
     const distribution=mix||ratio(four.map(z=>planned(z,i,0)),baseMix);
     const group=Object.fromEntries(detail.map(k=>[k,allocate(parts[k][j],distribution)]));
-    const q=allocate(planned(port,i,0),distribution,true),bq=allocate(planned(port,i,2),distribution,true);
+    const q=allocate(planned(port,i,0),distribution,true);
     portItems.forEach((item,h)=>{
-     item.base[i]=compute(k=>group[k][h]);item.qty[i]=q[h];item.bq[i]=bq[h];
+     item.base[i]=compute(k=>group[k][h]);item.qty[i]=q[h];
     });
    });
   }
@@ -151,40 +151,46 @@ function series(base,weights,n,parts){
 }
 function project(row,options,weights,defaults,refRate,rate){
  const edit=options.edits[row.code]||{},off=options.off.has(row.code);
- const q=add(row.qty,v=>v),bq=add(row.bq,v=>v);
+ const q=add(row.qty,v=>v);
  const units=off?0:edit.units??(edit.q!=null?Math.round(q*(1+edit.q/100)):q);
  const factor=q?units/q:1;
  const basis=total(row.base);
  // Rates are annual supply prices. Keep the unrounded ledger allocation
  // for untouched amounts, including fixed jobs with no quantity.
  const basePrice=q?basis[5]/(1+refRate)/q:null;
- const baseCost=bq?basis[22]/bq:null;
+ // Normalize both rates to the same volume while preserving the source amounts.
+ const baseCost=q?basis[22]/q:null;
  const price=edit.price??(basePrice==null?null:basePrice*(1+(edit.s??0)/100));
  const cost=edit.cost??(baseCost==null?null:baseCost*(1+(edit.b??0)/100));
  const multiplier=rate===refRate?1:(1+rate)/(1+refRate);
  const sale=off?0:edit.price!=null?units*edit.price*(1+rate):basis[5]*factor*(1+(edit.s??0)/100)*multiplier;
- const buyQty=off?0:q&&bq?bq*factor:bq||units;
- const buy=off?0:edit.cost!=null?buyQty*edit.cost:basis[22]*factor*(1+(edit.b??0)/100);
+ const buy=off?0:edit.cost!=null?units*edit.cost:basis[22]*factor*(1+(edit.b??0)/100);
  if(!off&&units>0&&!q&&(!basis[5]&&edit.price==null||!basis[22]&&edit.cost==null))throw Error(row.brand+' 신규 물량의 매출·매입 단가를 모두 입력하세요.');
  const nextQ=weights?allocate(units,weights,true):units===q?row.qty:allocate(units,ratio(row.qty,defaults),true);
+ // Keep untouched ledger months intact. For a revised plan, allocate
+ // variable revenue and direct transport cost by the very same monthly units.
+ const revised=units>0&&(weights||units!==q||price!==basePrice||cost!==baseCost);
  const byAccount={};
  for(const k of detail){
   const n=off?0:k===22?buy:k<16?(basis[5]?basis[k]*sale/basis[5]:basis[k]+(k===10?sale:0)):basis[k];
-  byAccount[k]=off?months.map(()=>0):series(row.base.map(v=>v[k]),weights,n,defaults);
+  const variable=k===22?cost!=null:k<16&&price!=null;
+  byAccount[k]=off?months.map(()=>0):revised&&variable
+   ?nextQ.map(count=>number(n*count/units))
+   :series(row.base.map(v=>v[k]),weights,n,defaults);
  }
  const next=months.map((m,i)=>compute(k=>byAccount[k][i]));
  const annual=total(next);
- const pricing={basePrice,baseCost,price,cost,buyQty};
+ const pricing={basePrice,baseCost,price,cost,buyQty:units};
  return {...row,off,next,nextQ,basis,annual,units,edit,refRate,rate,pricing};
 }
 export function averagePrices(rows){
  const active=rows.filter(r=>!r.off&&r.id&&!r.unlinked);
- const weighted=(key,quantity)=>{
-  const items=active.filter(r=>r.pricing[key]!=null&&quantity(r)>0);
-  const count=add(items,quantity);
-  return count?add(items,r=>quantity(r)*r.pricing[key])/count:null;
+ const weighted=key=>{
+  const items=active.filter(r=>r.pricing[key]!=null&&r.units>0);
+  const count=add(items,r=>r.units);
+  return count?add(items,r=>r.units*r.pricing[key])/count:null;
  };
- return {price:weighted('price',r=>r.units),cost:weighted('cost',r=>r.pricing.buyQty)};
+ return {price:weighted('price'),cost:weighted('cost')};
 }
 // Distribute each expense account within the edited leaf department only.
 // The yearly mix is independent of filters, rounding and monthly weights.
