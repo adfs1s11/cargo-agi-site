@@ -457,3 +457,19 @@ export async function credentialPhotoUrl(path){
 }
 
 export const syncKgmMap=()=>fetchJson('/functions/v1/kgm-address-read',{},{timeoutMs:24000});
+
+// Originals stay in private Storage. Only the current administrator can move file bytes.
+export async function fleetDocumentFile(path,blob){
+ const epoch=generation;
+ if(profile?.role!=='admin'||!/^[a-f0-9-]{36}\.(pdf|jpg|png)$/.test(path))throw Error('서류 권한과 저장 경로를 확인하세요.');
+ await ensureToken();
+ const check=()=>{if(epoch!==generation||profile?.role!=='admin')throw Error('관리자 로그인을 다시 확인하세요.');};
+ check();
+ const url=PROJECT+'/storage/v1/object/'+(blob?'':'authenticated/')+'mm-fleet-docs/'+path;
+ const headers={apikey:config.publishableKey,Authorization:'Bearer '+session.access_token};
+ if(blob)Object.assign(headers,{'Content-Type':blob.type,'x-upsert':'false','cache-control':'no-store'});
+ const result=await fetch(url,{method:blob?'POST':'GET',body:blob,headers,credentials:'omit',cache:'no-store',redirect:'error',signal:AbortSignal.timeout(90000)});
+ if(!result.ok)throw Error('원본 '+(blob?'전송':'조회')+' 실패 ('+result.status+'). 권한과 연결을 확인한 뒤 다시 시도하세요.');
+ const file=blob?null:await result.blob();
+ check();return file;
+}

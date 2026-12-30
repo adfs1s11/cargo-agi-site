@@ -71,6 +71,7 @@ export default function renderEquipment(view,ctx={}) {
   view.innerHTML = `
     ${pageHead('장비 관리', '차량번호로 관리 카드를 열고, 차량 정보 수정에서 소속·적재·검사·운행 정보를 입력합니다.', `
 
+      ${editable&&supabaseMode()?'<button class="btn btn-primary" id="fleet-documents">전자서류 보관함 · 일괄 등록</button>':''}
       ${editable?'<button class="btn btn-ghost" id="btn-master-workbook">표준 엑셀 일괄 등록</button>':''}
       ${canCases?'<button class="btn btn-primary" id="vehicle-admin">대관업무</button>':''}
       ${canCases?'<button class="btn btn-primary" id="district-contracts">구청 점검 · 운수종사자 계약 현황</button>':''}
@@ -95,6 +96,7 @@ export default function renderEquipment(view,ctx={}) {
       ${kpi({ label: '정비·휴차', value: nf(state.equipment.filter((e) => ['maintenance','idle'].includes(e.status)).length), unit: '대', iconName: 'clock', foot: '가배차에서 제외' })}
     </div>
     ${expiring.length ? banner(`보험·검사가 30일 이내인 차량이 <b>${expiring.length}대</b> 있습니다. 만료 전 갱신해 주세요.`, 'warn') : ''}
+    ${editable&&supabaseMode()&&expiring.some(e=>!e.retiredKind)?'<p><button class="btn btn-sm" id="fleet-documents-due">만료·30일 이내 서류 확인 →</button></p>':''}
     <div data-inspection-note role="status">${safetyNotice()}</div>
     <div class="toolbar layout-margin-bottom-12px-b56987">
       ${searchInput('f-q', '차량번호·모델·기사 검색',ui.q)}
@@ -122,6 +124,9 @@ export default function renderEquipment(view,ctx={}) {
 
   if(!editable){for(const id of ['btn-ocr-vehicles','btn-fleet-import','btn-safety-import','btn-add'])view.querySelector('#'+id)?.setAttribute('hidden','');}
   if(!editable){view.querySelectorAll('.kpi')[2]?.setAttribute('hidden','');}
+  const openDocs=filter=>import('../fleet-documents.js').then(m=>m.openFleetDocuments('',filter)).catch(e=>toast(e.message,'error'));
+  view.querySelector('#fleet-documents')?.addEventListener('click',()=>openDocs(''));
+  view.querySelector('#fleet-documents-due')?.addEventListener('click',()=>openDocs('due'));
   view.querySelector('#vehicle-admin')?.addEventListener('click',()=>cases(''));
   view.querySelector('#district-contracts')?.addEventListener('click',()=>import('./district-contract-view.js').then(m=>m.openDistrictContracts()).catch(e=>toast(e.message,'error')));
   view.querySelector('#btn-directory')?.addEventListener('click',()=>import('./fleet-directory.js').then(m=>m.openFleetDirectory()).catch(e=>toast(e.message,'error')));
