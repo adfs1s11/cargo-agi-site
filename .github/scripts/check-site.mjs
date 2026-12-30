@@ -157,4 +157,7 @@ for (const file of ['control/manifest.webmanifest','control/driver-app/manifest.
   for (const {src} of manifest.icons) checkRef(src,file);
   checkRef(manifest.start_url,file);
 }
+if(process.env.STAFF_BUNDLE!=='0'&&(process.env.GITHUB_ACTIONS==='true'||process.env.TEST_INCIDENT_PPTX==='1')){
+  await import('./test-incident.mjs');
+}
 console.log('Verified '+files.size+' files, portal references and offline cache.');

@@ -2,8 +2,10 @@ import {safeIncidentImage} from "../../core/incident-image.js";
 import {mailInbox} from '../mail-claims.js';
 import {matchMany} from '../../core/multi-search.js';
 import {picker,bindIncidentLinks} from '../incident-links.js';
-import {ensureWorkspaceStores,confirmSupabaseSaved} from '../../core/supabase-cloud.js';
-import {supabaseMode,workspaceProfile} from '../../core/supabase-session.js';
+import {ensureWorkspaceStores,confirmSupabaseSaved,incidentReportSaved,incidentReportPending} from '../../core/supabase-cloud.js';
+import {supabaseMode,workspaceProfile,workspaceSession} from '../../core/supabase-session.js';
+import {canOpenPage} from '../../core/workspace-access.js';
+import {buildIncidentReport,incidentReportFilename} from '../../core/incident-report.js';
 import {INCIDENT_TYPES,incidentTypeLabel,canRegisterDamage,mayCorrectHistory,setIncidentReview} from '../../core/data.js';
 import {accidentGrades,gradeLabel,suggestGrade,reviewPoints,reviewableIncident,isMailClaim,confirmedAccident} from '../../core/system-use.js';
 import {
@@ -175,18 +177,94 @@ async function exportTesla(item,button){
 }
 async function exportReport(item,button){
   if(button.disabled)return;
-  const label=button.textContent;
-  button.disabled=true;button.textContent='작성 중…';
-  try{
-    if(supabaseMode()){
-      await confirmSupabaseSaved();
-      if(isAdmin()&&item.photos?.some(id=>!id.startsWith('ev1:')))await ensureWorkspaceStores(['photos']);
+  const cloud=supabaseMode(),nonce=workspaceSession()?.nonce,user=workspaceProfile()?.id,access=workspaceProfile()?.accessRevision;
+  const allowed=()=>cloud===supabaseMode()&&(!cloud||(nonce&&nonce===workspaceSession()?.nonce&&
+    workspaceSession().deadline>Date.now()&&access===workspaceProfile()?.accessRevision&&
+    user&&user===workspaceProfile()?.id&&canOpenPage(workspaceProfile()?.role,'incidents')));
+  let url,timer;
+  function release(){
+    clearTimeout(timer);
+    window.removeEventListener('pagehide',close);
+    button.disabled=false;
+    if(url){
+      const old=url;
+      url=null;
+      setTimeout(()=>URL.revokeObjectURL(old),3000);
     }
-    const {downloadIncidentReport}=await import('../../core/incident-report.js');
-    await downloadIncidentReport({...item,report:historyReport(item)},text=>{button.textContent=text;});
-    toast('사고보고서 다운로드를 시작했습니다. 제출 전 내용과 사진을 확인하세요.','success');
-  }catch(err){toast('보고서 다운로드 실패 · '+err.message,'error');}
-  finally{button.disabled=false;button.textContent=label;}
+  }
+  const {el,close}=openModal({
+    title:'사고보고서 PPTX',
+    body:'<p data-progress role="status"></p><p class="small muted" data-help></p>',
+    foot:'<button class="btn" data-close>닫기</button><span data-actions></span>',
+    onClose:release
+  });
+  button.disabled=true;
+  window.addEventListener('pagehide',close);
+  const status=el.querySelector('[data-progress]'),help=el.querySelector('[data-help]'),actions=el.querySelector('[data-actions]');
+  function active(){
+    if(!el.isConnected){release();return false;}
+    if(allowed())return true;
+    close();toast('로그인 또는 권한이 변경됐습니다. 사고 목록에서 다시 확인하세요.','error');
+    return false;
+  }
+  async function prepare(draft=false){
+    if(!active())return;
+    actions.replaceChildren();
+    help.textContent='창을 닫으면 다운로드를 취소합니다.';
+    const step=text=>{status.textContent=text;};
+    step('서버 저장 확인');
+    try{
+      if(cloud){
+        if(draft){
+          if(!await incidentReportPending(item))throw Error('저장 상태가 변경됐습니다. 사고 목록에서 다시 확인하세요.');
+        }else if(!incidentReportSaved(item)){
+          await confirmSupabaseSaved();
+          if(!incidentReportSaved(item))throw Error('사고 내용이 변경됐습니다. 목록에서 최신 내용을 확인하세요.');
+        }
+        if(!active())return;
+        if(isAdmin()&&item.photos?.some(id=>!id.startsWith('ev1:'))){
+          step('기존 첨부 사진 조회');
+          await ensureWorkspaceStores(['photos']);
+        }
+      }
+      if(!active())return;
+      step('사고보고서 양식 작성');
+      const blob=await buildIncidentReport({...item,report:historyReport(item)},undefined,step,{draft});
+      if(!active())return;
+      step('다운로드 준비');
+      const link=document.createElement('a');
+      link.download=(draft?'서버미저장_임시본_':'')+incidentReportFilename(item);
+      link.className='btn btn-primary';
+      link.textContent=draft?'임시본 PPTX 저장':'PPTX 직접 저장';
+      link.href=url=URL.createObjectURL(blob);
+      link.onclick=e=>{if(!active()||!url)e.preventDefault();};
+      actions.append(link);
+      timer=setTimeout(close,5*60*1000);
+      step(draft?'서버 저장이 확인되지 않은 임시본입니다. 제출 전 원장 저장을 확인하세요.':
+        '파일이 준비됐습니다. 다운로드가 시작되지 않으면 아래에서 직접 저장하세요.');
+      help.textContent=draft?'창을 닫은 뒤 저장 상태에서 작업 백업과 저장 다시 확인을 진행하세요.':
+        '직접 저장은 5분 동안 가능합니다. 제출 전 내용과 사진을 확인하세요.';
+      if(!draft)link.click();
+    }catch(err){
+      if(!active())return;
+      if(url){step('자동 다운로드가 차단됐습니다. 아래에서 직접 저장하세요.');return;}
+      const pending=!draft&&cloud&&await incidentReportPending(item).catch(()=>false);
+      if(!active())return;
+      step(pending?'원장 저장 충돌 · 새로 등록하지 마세요.':'보고서 다운로드 실패 · '+status.textContent);
+      help.textContent=err.message||'연결을 확인하고 다시 시도하세요.';
+      if(pending){
+        const proof=document.createElement('button');
+        proof.className='btn';proof.textContent='미저장 임시본 만들기';
+        proof.onclick=()=>prepare(true);
+        actions.append(proof);
+      }
+      const retry=document.createElement('button');
+      retry.className='btn btn-primary';retry.textContent='다시 시도';
+      retry.onclick=()=>prepare();
+      actions.append(retry);
+    }
+  }
+  await prepare();
 }
 
 export default function renderIncidents(view) {
@@ -508,15 +586,19 @@ export default function renderIncidents(view) {
             for(const pid of item?.photos||[]){if(!existing.includes(pid)&&!pid.startsWith('ev1:'))await deletePhoto(pid);}
             saving=false;_close();
             if(historical&&view.querySelector('#f-grade'))renderRows();else renderIncidents(view);
+            if(generate===true){
+              const tr=Array.from(view.querySelectorAll('tr[data-id]')).find(t=>t.dataset.id===id);
+              await exportReport(saved,tr?.querySelector('[data-pptx]')||document.createElement('button'));
+              return;
+            }
             if(supabaseMode()){
               try{await confirmSupabaseSaved();}
               catch(error){toast('서버 저장 미확인 · 새로 등록하지 말고 저장 상태를 확인하세요. '+error.message,'error');return;}
             }
             toast(historical?'과거 이력과 등급을 저장했습니다.':saved.type==='원인 불명 데미지'?'원인 불명 데미지로 저장했습니다. 감점 대상에서 제외됩니다.':saved.driverId?'이력을 저장했습니다.':'기사 미연결 상태로 저장했습니다.', 'success');
-            if(generate){
+            if(generate==='tesla'){
               const tr=Array.from(view.querySelectorAll('tr[data-id]')).find(t=>t.dataset.id===id);
-              if(generate==='tesla')await exportTesla(saved,tr?.querySelector('[data-tesla-doc]')||document.createElement('button'));
-              else await exportReport(saved,tr?.querySelector('[data-pptx]')||document.createElement('button'));
+              await exportTesla(saved,tr?.querySelector('[data-tesla-doc]')||document.createElement('button'));
             }
           } catch (err) {
             saving=false;

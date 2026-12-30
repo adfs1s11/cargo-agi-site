@@ -1,6 +1,6 @@
 import {gradeLabel} from './system-use.js';
-import {unzipSync,zipSync,strFromU8,strToU8} from '../../../vendor/fflate.js';
 import {downloadBlob} from './utils.js';
+import {unzipSync,zipSync,strFromU8,strToU8} from '../../../vendor/fflate.js';
 import {getPhoto} from './photos.js';
 
 const a='http://schemas.openxmlformats.org/drawingml/2006/main';
@@ -115,10 +115,16 @@ function placePhoto(slide,image,index,box,zip){
   setBox(pic,x+(w-image.w*scale)/2,y+(h-image.h*scale)/2,image.w*scale,image.h*scale);
 }
 
-export async function buildIncidentReport(row,readPhoto=getPhoto,progress=()=>{}){
-  const res=await fetch('./templates/incident-v1.pptx',{cache:'no-store',credentials:'same-origin'});
+async function incidentTemplate(){
+  if(typeof __MNM_INCIDENT_TEMPLATE__==='string'){
+    return Uint8Array.from(atob(__MNM_INCIDENT_TEMPLATE__),c=>c.charCodeAt(0));
+  }
+  const res=await fetch(new URL('../../../templates/incident-v1.pptx',import.meta.url),{cache:'no-cache',credentials:'same-origin'});
   if(!res.ok)throw Error('회사 양식을 불러오지 못했습니다. 잠시 후 다시 시도하세요.');
-  const zip=unzipSync(new Uint8Array(await res.arrayBuffer()));
+  return new Uint8Array(await res.arrayBuffer());
+}
+export async function buildIncidentReport(row,readPhoto=getPhoto,progress=()=>{},{draft=false}={}){
+  const zip=unzipSync(await incidentTemplate());
   const read=name=>{
     const doc=new DOMParser().parseFromString(strFromU8(zip[name]),'application/xml');
     if(first(doc,'parsererror'))throw Error('사고보고서 양식을 확인하세요.');
@@ -163,11 +169,13 @@ export async function buildIncidentReport(row,readPhoto=getPhoto,progress=()=>{}
     const box=[32+(slot%cols)*(width+8),front?466:122+Math.floor(slot/cols)*282,width,front?226:274];
     let image;
     try{image=await jpeg(await readPhoto(ids[i]));}
-    catch{throw Error((i+1)+'번째 사진을 읽지 못했습니다. 첨부를 확인하고 다시 내려받으세요.');}
+    catch{throw Error((i+1)+'번째 사진을 읽지 못했습니다. 연결과 사진 조회 권한을 확인한 뒤 다시 시도하세요.');}
     placePhoto(target,image,i+1,box,zip);
   }
+  progress('PPTX 파일 생성');
   slides.forEach(({doc,rels},i)=>{
-    textBox(shape(doc,19469),['Ⅰ. 사고보고서 ('+titleDate(row.date)+' M&M통운)'],18,{bold:true});
+    const heading=draft?'임시본 · 서버 저장 미확인 · 사고보고서':'Ⅰ. 사고보고서';
+    textBox(shape(doc,19469),[heading+' ('+titleDate(row.date)+' M&M통운)'],18,{bold:true});
     const footer=shape(doc,22);setBox(footer,838,696,102,21);
     textBox(footer,[(i+1)+'/'+slides.length],10,{align:'r',padding:3});
     write(page(i+1),doc);write(links(i+1),rels);
@@ -175,8 +183,11 @@ export async function buildIncidentReport(row,readPhoto=getPhoto,progress=()=>{}
   write(presentation,main);write(relationships,refs);write(types,content);
   return new Blob([zipSync(zip,{level:0})],{type:'application/vnd.openxmlformats-officedocument.presentationml.presentation'});
 }
-export async function downloadIncidentReport(row,progress){
-  const blob=await buildIncidentReport(row,getPhoto,progress);
+export function incidentReportFilename(row){
   const name=[row.date,'사고보고서',row.vehicleNo||row.driverName,'M&M'].join('_').replace(/[\\/:*?"<>|\u0000-\u001f]/g,'_');
-  downloadBlob(blob,name+'.pptx');
+  return name+'.pptx';
+}
+// Older tabs may still request this named export from the compatibility module.
+export async function downloadIncidentReport(row,progress){
+  downloadBlob(await buildIncidentReport(row,getPhoto,progress),incidentReportFilename(row));
 }

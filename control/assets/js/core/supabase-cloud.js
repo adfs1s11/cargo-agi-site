@@ -15,7 +15,7 @@ import {cleanRecords,delta,canonical,overlayChanges} from './cloud-model.js';
 import {reloadAll,reloadDataStores} from './data.js';
 import {downloadJson} from './utils.js';
 import {installWorkspaceCache} from './workspace-cache.js';
-import {canAutoRetry,rebasePendingRecords} from './workspace-retry.js';
+import {canAutoRetry,onlyNewIncident,rebasePendingRecords} from './workspace-retry.js';
 let loadingStores=null;
 let dirtyStores=new Set();
 let fastStart=false;
@@ -253,6 +253,19 @@ export function startSupabase(onRefresh){
 
 export const loadedWorkspaceStores=()=>snapshot?.loadedStores;
 export function workspaceStoresReady(stores=NORMAL_STORES){return storesReady(snapshot,stores);}
+// An unchanged incident can be exported while another store is saving.
+export function incidentReportSaved(item){
+ if(!item?.id||!workspaceStoresReady(['incidents']))return false;
+ const saved=snapshot.records.incidents?.find(row=>row.id===item.id);
+ return !!saved&&canonical(saved)===canonical(item);
+}
+// A local proof is available only for the exact new record held after a revision conflict.
+export async function incidentReportPending(item){
+ if(!dirty||lastSaveStatus!==409||!item?.id||!snapshot?.loadedStores.includes('incidents'))return false;
+ const queue=await db.getSetting('_supabaseOutgoing');
+ return onlyNewIncident(queue?.changes)&&canonical(queue.changes[0].after)===canonical(item)&&
+   canonical(await db.get('incidents',item.id))===canonical(item)&&dirty&&lastSaveStatus===409;
+}
 export function referenceHistoryReady(){return workspaceStoresReady(['transportHistory']);}
 export function ensureReferenceHistory(progress){return ensureWorkspaceStores(['transportHistory'],progress);}
 export async function ensureWorkspaceStores(stores=NORMAL_STORES,progress=()=>{},signal){

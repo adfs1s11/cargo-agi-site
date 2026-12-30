@@ -24,7 +24,10 @@ export async function bundleStaff(root,files){
  for(const f of files.filter(f=>!f.startsWith(js)&&f!=='control/sw.js'&&f!=='control/index.html'&&/\.(js|html)$/.test(f)&&!f.includes('/vendor/'))){
    for(const [,ref] of source(f).matchAll(/assets\/js\/([\w./-]+\.js)/g))preserve(js+ref);
  }
+ // Package the same redacted blank checked by check-site, including for pre-bundle tabs.
+ const define={__MNM_INCIDENT_TEMPLATE__:JSON.stringify(read('control/templates/incident-v1.pptx').toString('base64'))};
  const {outputFiles}=await build({
+   define,
    entryPoints:[path.join(dir,'app.js')],bundle:true,write:false,format:'esm',outdir:path.join(root,js),
    splitting:true,chunkNames:'part-[hash]',minify:true,sourcemap:false,legalComments:'inline',target:'es2020',charset:'utf8',
    plugins:[{name:'portal-paths',setup(b){
@@ -60,6 +63,7 @@ export async function bundleStaff(root,files){
  for(let i=0;i<compat.length;i+=12){
    await Promise.all(compat.slice(i,i+12).map(async f=>{
      const {code}=await transform(source(f),{
+       define,
        format:'esm',target:'es2020',charset:'utf8',minify:true,
        legalComments:'inline',sourcemap:false,sourcefile:f
      });

@@ -9,7 +9,34 @@ function equipmentEdit(changes){
  return changes?.some(c=>c.store==='equipment') && changes.every(c=>
   (c.store==='equipment'||c.store==='drivers') && c.before && c.after);
 }
-export const canAutoRetry = changes => onlyNewPlans(changes)||equipmentEdit(changes);
+export function onlyNewIncident(changes){
+ const c=changes?.[0];
+ return changes?.length===1&&c.store==='incidents'&&c.before===null&&c.after?.id===c.key&&
+   /^inc_[a-z0-9-]+$/i.test(c.key)&&!!c.after.date&&c.after.status!=='history'&&!c.after.incidentReview;
+}
+export const canAutoRetry = changes => onlyNewPlans(changes)||equipmentEdit(changes)||onlyNewIncident(changes);
+
+function checkIncidentSources(base,latest,changes){
+ if(!onlyNewIncident(changes))return;
+ const row=changes[0].after;
+ const links={drivers:row.driverId,dispatch:row.report?.dispatchId,equipment:row.report?.equipmentId,products:row.report?.productId};
+ for(const [store,id] of Object.entries(links)){
+   if(!id)continue;
+   const find=s=>s.records[store]?.find(x=>x.id===id);
+   if(!find(base)||canonical(find(base))!==canonical(find(latest)))
+     throw Error('연결된 기사·배차·차량 자료를 다시 확인하세요. 사고 입력은 보관 중입니다.');
+ }
+ const norm=v=>String(v||'').toUpperCase().replace(/[\s-]/g,'');
+ for(const c of delta(base.records,latest.records,['incidents'])){
+   for(const other of [c.before,c.after]){
+     if(!other)continue;
+     const samePhoto=row.photos?.some(id=>other.photos?.includes(id));
+     const sameVehicle=['vin','vehicleNo','driverId'].some(k=>norm(row[k])&&norm(row[k])===norm(other[k]));
+     if(samePhoto||(other.date===row.date&&sameVehicle))
+       throw Error('같은 사진 또는 같은 날의 차량·기사에 다른 사고 기록이 있습니다. 중복 여부를 확인하세요.');
+   }
+ }
+}
 
 function checkFleetLinks(base,latest,changes){
  if(!equipmentEdit(changes))return;
@@ -49,6 +76,7 @@ export function rebasePendingRecords(base,latest,local){
  const changes=delta(base.records,local,base.loadedStores);
  checkPlanSources(base,latest,changes);
  checkFleetLinks(base,latest,changes);
+ checkIncidentSources(base,latest,changes);
  for(const c of changes){
   const remote=(latest.records[c.store]||[]).find(r=>recordKey(c.store,r)===c.key)??null;
   if(canonical(remote)!==canonical(c.before))throw Error('같은 자료가 다른 곳에서도 변경되어 자동으로 합치지 않았습니다. 입력은 보관 중입니다. 작업 백업 후 관리자에게 확인하세요.');
