@@ -1,3 +1,4 @@
+import {downloadButton,bindDownload} from '../fleet-list.js';
 import {mountFleetReview} from '../fleet-review.js';
 import {dispatchEditor,editOperational} from './dispatch-edit.js';
 import {directoryOrder} from '../../core/directory-sort.js';
@@ -74,6 +75,7 @@ export default function renderEquipment(view,ctx={}) {
       ${canCases?'<button class="btn btn-primary" id="vehicle-admin">대관업무</button>':''}
       ${canCases?'<button class="btn btn-primary" id="district-contracts">구청 점검 · 운수종사자 계약 현황</button>':''}
       ${editable?'<button class="btn btn-ghost" id="equipment-changes">장비 변경 이력</button>':''}<button class="btn btn-primary" id="btn-add">${icon('plus')} 차량 추가</button>
+      ${downloadButton('equipment')}
       <button class="btn btn-ghost" id="btn-ocr-vehicles">등록증 OCR · 장비정보</button>
       ${editable?'<button class="btn btn-ghost" id="btn-registry">등록원부 한 대 확인</button> <button class="btn btn-ghost" id="btn-registry-batch">등록원부 PDF 일괄 대조</button>':''}
       ${editable?'<button class="btn btn-ghost" id="btn-directory">기사·차량 통합 검색 및 조직도</button>':''}
@@ -373,6 +375,7 @@ export default function renderEquipment(view,ctx={}) {
   view.querySelector('#equipment-changes')?.addEventListener('click',()=>openChangeHistory(state.equipment,'equipment'));
   if(dispatchEditor())$('#btn-add').hidden=false;
   $('#btn-add').onclick = () => openEditor();
+  bindDownload(view,'equipment',state);
   if(editable)mountFleetReview(view,state.equipment,false,row=>openEditor(row),()=>view.querySelector('#btn-ocr-vehicles').click());
   $('#btn-export').onclick = () => {
     const rows = [['차량번호', '장비 구조·용도', '모델 / 원본 참고', '적재량 구분', '실제 적재 가능 대수', '기사', '보험만료', '검사만료', '상태', '메모', ...SAFETY_COUNTS.map(([,label])=>label)]];

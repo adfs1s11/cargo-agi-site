@@ -1,3 +1,4 @@
+import {downloadButton,bindDownload,loadFilter,matchesLoad,loadTag,historyView} from '../fleet-list.js';
 import {mountFleetReview} from '../fleet-review.js';
 import {selectKeys} from '../selection.js';
 import {unitsOf} from "../../core/quantity.js";
@@ -51,7 +52,7 @@ import {openClosingContact} from '../closing-contacts.js';
 export default function renderDrivers(view,ctx={}) {
   const fleetLinks=createFleetLinks(state.drivers,state.equipment),initialQuery=ctx.params?.get('q')||new URLSearchParams(location.hash.split('?')[1]).get('q')||'';
   const canReadMetro=supabaseMode()&&canOpenPage(workspaceProfile()?.role,'dispatch-reference');
-  const ui = { q: initialQuery, status: initialQuery?'':'active', fleet:'', department:'', metro:false };
+  const ui = { q: initialQuery, status: initialQuery?'':'active', fleet:'', department:'', load:'', metro:false };
   let metroIds=new Set();
   const vehicleLink=(plate,label=plate)=>!supabaseMode()||canOpenPage(workspaceProfile()?.role,'equipment')?`<a class="link" href="#/equipment?q=${encodeURIComponent(plate)}">${esc(label)}</a>`:esc(label);
   const range = evaluationMonthRange(todayStr().slice(0,7));
@@ -74,6 +75,7 @@ export default function renderDrivers(view,ctx={}) {
       <button class="btn btn-primary" id="btn-add">${icon('plus')} 기사 추가</button>
       ${workspaceProfile()?.role==='admin'?'<button class="btn btn-primary" id="driver-duplicates">중복·변경 확인</button>':''}<button class="btn btn-ghost" id="driver-changes">기사 변경 이력</button><a class="btn btn-ghost" href="#/schedule" data-link>기사 스케줄 · 가용 현황</a>
       ${canManageEquipment()?'<button class="btn btn-ghost" id="btn-directory">기사·차량 통합 검색 및 조직도</button>':''}
+      ${downloadButton('drivers')}
       <button class="btn btn-primary" id="btn-driver-period">기간별 운송 현황</button>
       <details class="ops-tools"><summary class="btn btn-ghost">명단·평가·엑셀</summary><div class="ops-tools-list"><button class="btn btn-primary" id="btn-period-review">실적·정기 평가</button><button class="btn btn-primary" id="btn-fleet">용차 분류·명단 관리</button>
       <button class="btn btn-ghost" id="btn-auto">${icon('refresh')} 배차판에서 자동 등록</button>
@@ -88,6 +90,7 @@ export default function renderDrivers(view,ctx={}) {
     <div class="toolbar layout-margin-bottom-12px-b56987">
       ${searchInput('f-q', '이름·연락처·차량번호 검색',ui.q)}
       ${canReadMetro?`<select class="select select-sm" id="f-metro" aria-label="수도권 고정 기사 필터" disabled><option value="">전체 운영 구분</option><option value="metro">수도권 고정 기사</option></select><a class="btn btn-ghost btn-sm" href="#/dispatch-reference">고정차량 운영 순번</a><span class="small muted" id="f-metro-status" role="status">순번표 확인 중…</span>`:''}
+      ${loadFilter()}
       <select class="select select-sm" id="f-status">
         <option value="active">활동 중</option>
         <option value="">전체</option>
@@ -100,7 +103,7 @@ export default function renderDrivers(view,ctx={}) {
       <div class="table-scroll">
         <table class="data driver-directory">
           <thead><tr>
-            <th data-ui-layout="layout-width-34px-d12729"></th><th>기사</th><th>연락처</th><th>차량번호</th><th>고용 유형 / 회사 구분</th>
+            <th data-ui-layout="layout-width-34px-d12729"></th><th>기사</th><th>연락처</th><th>차량번호</th><th>고용 유형 / 회사 구분<br>기사 적재 구분</th>
             <th>선호 권역</th><th class="num">이번 달 / 편성</th><th>등급</th><th class="num">이슈</th><th>상태</th><th data-ui-layout="layout-width-44px-d1caea"></th>
           </tr></thead>
           <tbody id="tbody"></tbody>
@@ -135,6 +138,7 @@ export default function renderDrivers(view,ctx={}) {
     for(const d of roster){const k=directoryKey(d.name);names.set(k,(names.get(k)||0)+1);}
     let rows = roster.filter((d) => (!ui.status || d.status === ui.status) && (!ui.fleet || fleetClass(d,state.equipment,state.settings.fleet).code===ui.fleet));
     if(ui.metro)rows=rows.filter(d=>metroIds.has(d.id));
+    if(ui.load)rows=rows.filter(d=>matchesLoad(d,ui.load));
     if(ui.department)rows=rows.filter(d=>departmentMatch(d,ui.department)||fleetLinks.driver(d).vehicles.some(e=>departmentMatch(e,ui.department)));
     if (q) rows = rows.filter((d) => matchMany(`${d.name} ${affiliation(d)} ${d.phone} ${d.vehicleNo} ${d.type} ${(d.aliases || []).join(' ')}`.toLowerCase(), q));
     rows=directoryOrder(rows,d=>driverIdentity(d.name,affiliation(d)).name,d=>affiliation(d),d=>d.vehicleNo);
@@ -153,7 +157,7 @@ export default function renderDrivers(view,ctx={}) {
         <td><button class="row-detail" type="button" title="기사 상세">${esc(identity.name)}</button> <small>${esc(identity.company)}</small>${names.get(directoryKey(d.name))>1?'<span class="badge amber">동명 기록 · 확인</span>':''}${metroIds.has(d.id)?'<span class="badge blue">수도권 고정</span>':''}<div class="small">${operationBadge(d)}</div><div class="tiny muted">${esc(d.type)}${d.aliases?.length ? ` · 별칭 ${d.aliases.length}` : ''}</div></td>
         <td class="small num">${esc(d.phone || '-')}</td>
         <td class="mono small">${d.vehicleNo?vehicleLink(d.vehicleNo):'<span class="muted">명부 차량 미입력</span>'}${linked.vehicles.filter(e=>normalizePlate(e.plateNo)!==normalizePlate(d.vehicleNo)).map(e=>`<div>${vehicleLink(e.plateNo,'현황: '+e.plateNo)}</div>`).join('')}${linked.vehicles.map(e=>'<div data-ui-layout="layout-margin-4px-0-17a868">'+operationBadge(e)+'</div>').join('')}${linked.issues.map(message=>`<div class="op-link-warning">${esc(message)}</div>`).join('')}</td>
-        <td><span class="tag">${esc(d.type || '-')}</span><div class="small strong">${esc(fleetClass(d,state.equipment,state.settings.fleet).label)}</div></td>
+        <td><span class="tag">${esc(d.type || '-')}</span><div class="small strong">${esc(fleetClass(d,state.equipment,state.settings.fleet).label)}</div>${loadTag(d)}</td>
         <td>${(d.preferred || []).slice(0, 3).map((r) => `<span class="tag layout-margin-right-3px-f9f265">${esc(r)}</span>`).join('') || '<span class="muted small">-</span>'}</td>
         ${!ev ? '<td class="num">실적 확인 전</td><td>—</td><td class="num">—</td>' : `<td class="num"><b>${s?.count?nf(s.count)+'대':Number(range.from.slice(5,7))+'월 실적 없음'}</b><div class="tiny muted">${nf(s?.days || 0)}일 · 기록상 ${nf(s?.turns||0)}배차</div><div class="tiny muted">미확인 ${nf(s?.performance?.unclassifiedRecords||0)}건 · 회전당 ${s?.performance?.avgPerTrip??'-'}대</div></td>
         <td>${rated ? `<span class="strong">${s.total}</span><span class="tiny muted">점</span>` : '<span class="muted small">-</span>'}</td>
@@ -199,6 +203,7 @@ export default function renderDrivers(view,ctx={}) {
           <div class="row-between layout-margin-bottom-10px-b922c8"><strong data-ui-layout="layout-font-size-12-5px-7e6609">지표별 점수</strong><span class="tiny muted">이번 달 · 감점 ${s.penalty}</span></div>
           <div class="stack layout-gap-9px-55e58d">${metricBars(s.subscores, ev.weights, METRIC_LABELS)}</div><p class="small muted">${usageSummary(s)} · 확정 사고 감점 ${s.incidentPenalty}점 · 미확정 예상 ${s.incidentEstimate}점 (총점 제외)</p>
         </div>` : ''}
+        ${historyView(d)}
         ${performancePanel(s?.performance,'운영 배차 · 확정 편성 반영')}${performancePanel(s?.historyPerformance,'참고 이력 포함 · 검토용(중복 제거)')}
         <div class="section">
           <div class="section-head"><h3>기본 정보</h3></div>
@@ -392,6 +397,7 @@ export default function renderDrivers(view,ctx={}) {
   $('#driver-changes').onclick=()=>openChangeHistory(state.drivers,'driver');
   view.querySelector('#urgent-open')?.addEventListener('click',()=>openUrgent({all:true}));
   $('#btn-add').onclick = () => openEditor();
+  bindDownload(view,'drivers',state);
   if(canManageEquipment()&&!dispatchEditor())mountFleetReview(view,state.drivers,true,row=>openEditor(row,true));
   if(ctx.params?.get('create')==='port'&&!view.querySelector('#btn-add').hidden)openEditor();
   $('#btn-auto').onclick = ()=>withDispatch(openAutoRegister);
@@ -407,6 +413,7 @@ export default function renderDrivers(view,ctx={}) {
   $('#f-status').addEventListener('change', (e) => { ui.status = e.target.value; renderRows(); });
 
   $('#btn-fleet').onclick=()=>openFleetManager(()=>renderDrivers(view));
+  $('#f-load').onchange=e=>{ui.load=e.target.value;renderRows();};
   $('#f-operation').onchange=e=>{ui.department=e.target.value;renderRows();};
   $('#f-fleet').onchange=e=>{ui.fleet=e.target.value;renderRows();};
   renderRows();
