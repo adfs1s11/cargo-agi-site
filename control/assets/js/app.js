@@ -1,3 +1,4 @@
+import {watchYards} from './ui/yard-watch.js';
 import {installListOrder} from './ui/column-order.js';
 installListOrder();
 import {installSearchInputs} from './core/multi-search.js';
@@ -362,6 +363,7 @@ function route({ path, segments, params }) {
   updateWorkdateLabel();
   topbarFor(id);
   mountMailAttention();
+  watchYards();
   if(via){
     const hash=location.hash;
     import('./ui/staff-menu-view.js').then(module=>{if(view.isConnected&&location.hash===hash)return module.default(view,id,params);})

@@ -1,3 +1,4 @@
+import {sourceHealth} from '../core/board-shipping.js';
 import {esc} from '../core/utils.js';
 import {workspaceRpc} from '../core/supabase-session.js';
 import {comparePh} from '../core/tesla-ph.js';
@@ -91,7 +92,7 @@ export function mountPh(root,day,orders,view,positions){
   let failed=false;
   function render(){
     const sync=snap.sync;
-    const status=failed?'조회 실패':!snap.at?'자료 없음':sync.error?'수집 오류':snap.archived?'이전 자료':sync.running?'수집 중':'';
+    const status=failed?'조회 실패':!snap.at?'자료 없음':sync.error?'수집 오류':snap.archived?'이전 자료':sync.running?'수집 중':sourceHealth('PH선광',day,snap,Date.now());
     view.publish(1,groups.pending,status,snap.at,yardFailed?'위치 확인 필요':'',locations);
     if(root.hidden)return;
     view.info(q('[data-scope]'),1);
@@ -99,7 +100,7 @@ export function mountPh(root,day,orders,view,positions){
       (groups.returns.length?' · PH선광 회송 '+groups.returns.length+'건 제외':'');
     q('[data-summary]').innerHTML='<strong>'+esc(day)+' · '+counts+'</strong><br>마지막 동기화 '+esc(stamp(sync.at))+
       ' · 전체 시트 '+(sync.at?Number(sync.total)+'대':'—')+(snap.previousAt?' · 변경 비교 '+esc(stamp(snap.previousAt)):' · 이전 조회 없음');
-    q('[data-health]').textContent=[sync.error&&'최신 조회 실패 · '+sync.error,snap.archived&&'최신 시트에 선택일이 없어 '+stamp(snap.at)+' 보관 자료를 표시합니다.',
+    q('[data-health]').textContent=[status==='자료 지연'&&'90분 초과 · 이전 자료 표시 중 · 종합 합계 제외',sync.error&&'최신 조회 실패 · '+sync.error,snap.archived&&'최신 시트에 선택일이 없어 '+stamp(snap.at)+' 보관 자료를 표시합니다.',
       !snap.at&&'선택한 날짜의 출고 여부를 판단할 수 없습니다.',yardFailed&&'현장 위치 조회 지연 · PH선광 위치는 조회 가능합니다.'].filter(Boolean).join(' ');
     const names={pending:'전체 미출고',linked:'미출고 · 배차 연결',missing:'미출고 · 배차 미연결'};
     if(groups.conflict.length)names.conflict='미출고 · 배차 중복';
@@ -137,7 +138,7 @@ export function mountPh(root,day,orders,view,positions){
           failed=false;groups=next;snap=data;render();
         }
         if(!data.sync.running){
-          say(data.sync.error?(data.sync.at?'마지막 정상 자료를 유지합니다.':'동기화되지 않았습니다.'):fresh?'최신 시트 확인 완료':'');
+          say(data.sync.error?(data.sync.at?'마지막 정상 자료를 유지합니다.':'동기화되지 않았습니다.'):sourceHealth('PH선광',day,data,Date.now())?'원본 시각을 확인하세요.':fresh?'최신 시트 확인 완료':'');
           break;
         }
         if(Date.now()>=until)throw Error('서버 응답 시간 초과');

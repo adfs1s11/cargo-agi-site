@@ -1,5 +1,6 @@
 import {esc} from '../../core/utils.js';
 import {readDeliverySchedule} from '../../core/supabase-session.js';
+import {sourceHealth} from '../../core/board-shipping.js';
 
 const dayAt=n=>new Date(Date.now()+32400000+86400000*n).toISOString().slice(0,10);
 const stamp=t=>t?new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(t)):'';
@@ -38,7 +39,7 @@ export function mountSchedule(view,load=readDeliverySchedule){
     <label>출고일 입력<select class="select" data-release><option value="">전체</option><option value="pending">미입력·미확인</option><option value="done">PH선광 입력</option></select></label></div>
     <div class="ds-status" role="status" data-status></div>
     <div class="ds-table" data-table></div><div class="ds-pager" data-pages></div>
-    <p class="ds-help">배차판 등록은 동일 운송일과 전체 차대번호가 일치하는 오더가 있다는 뜻입니다. 배차 확정이나 배송 완료를 뜻하지 않습니다. PH선광 출고일이 없으면 출고 여부를 확정할 수 없습니다.</p>
+    <p class="ds-help">배차판 등록은 동일 운송일과 차대번호가 일치하는 오더가 있다는 뜻입니다. 테슬라 재출고 순번이 붙은 경우 일치하는 운송 건이 하나일 때만 연결합니다. 기사 배정과 배송 완료는 배차판에서 확인하세요.</p>
   </section>
  </div>`;
  const el=k=>view.querySelector('[data-'+k+']'),date=el('date'),brand=el('brand'),state=el('board-state'),release=el('release'),search=el('search');
@@ -81,6 +82,11 @@ export function mountSchedule(view,load=readDeliverySchedule){
     const result=await load(day,key,controller.signal);
     if(!view.isConnected||current!==controller)return;
     if(result.day!==day||result.brand!==key||!Array.isArray(result.rows)||!Array.isArray(result.sources))throw Error();
+    const ph=result.sources.find(s=>s.name==='PH선광');
+    if(ph&&(ph.state==='error'||(ph.state==='ready'&&sourceHealth('PH선광',day,{at:ph.at},Date.now())))){
+      ph.state='error';
+      for(const row of result.rows)if(row.brand==='TESLA')row.released=null;
+    }
     el('sources').innerHTML=result.sources.map(sourceCard).join('');
     const options=result.dates.filter(d=>d>=date.min&&d<=date.max&&d!==day).sort((a,b)=>Math.abs(Date.parse(a)-Date.parse(day))-Math.abs(Date.parse(b)-Date.parse(day))).slice(0,6).sort();
     if(options.length){

@@ -60,6 +60,10 @@ ul{margin:0;padding:0;list-style:none}
 /* ---------- Layout ---------- */
 .app{display:flex;min-height:100vh;min-height:100dvh}
 .main{flex:1;min-width:0;display:flex;flex-direction:column}
+#yard-watch:not([hidden]){flex:none;padding:8px 18px;font-size:13px;line-height:1.55;overflow-wrap:anywhere;max-height:24vh;overflow:auto}
+#yard-watch.yard-warning{background:#fff4dd;color:#813900;border-bottom:1px solid #ead2a6}
+#yard-watch.yard-restored{background:#e7f7f1;color:#185947}
+#yard-watch summary{cursor:pointer;font-weight:700}
 .sidebar{
   width:var(--sidebar-w);
   flex:0 0 var(--sidebar-w);

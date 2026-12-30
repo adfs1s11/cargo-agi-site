@@ -1,3 +1,4 @@
+import {teslaReleaseVin} from './product-yard.js';
 import {commissionKey} from './mvms-sheet-rows.js';
 import {returnDepot} from './release-return.js';
 
@@ -22,15 +23,17 @@ export function releaseScope(day,dispatch,basis){
   const source=dispatch.filter(r=>r.date===day&&(r.sourceRecordType==='googleSheet'||r.sourceSpreadsheetId||
     r.sourceAssignmentReference?.spreadsheetId||(!r.sourceRecordType&&/^dsp_gs_[a-f0-9]{64}$/.test(r.id))));
   if(!source.length)return null;
-  const outbound=new Set(),returns=new Set(),eligible=new Set();
+  const outbound=new Set(),returns=new Set(),phOut=new Set(),phReturns=new Set(),eligible=new Set();
   for(const row of source){
     const flags=[basis.orders[row.id],basis.separate?.[row.id]];
     if(flags.includes('sourceMissing')||flags.includes('dateMoved'))continue;
     const target=returnDepot(row)?returns:outbound;
     for(const key of identifiers(row,true))target.add(key);
+    const redelivery=teslaReleaseVin(row);
+    if(redelivery)(target===returns?phReturns:phOut).add(redelivery);
     if(!flags.includes('routeChanged'))eligible.add(row.id);
   }
-  if(!outbound.size&&!returns.size)return null;
+  if(!outbound.size&&!returns.size&&!phOut.size&&!phReturns.size)return null;
   return {
     at:basis.at,
     eligible:r=>eligible.has(r.id),
@@ -38,8 +41,8 @@ export function releaseScope(day,dispatch,basis){
       const row=item.row||item;
       if((site===2?row.arrival:row.day)!==day)return 'outside';
       const keys=identifiers(row,site===0);
-      if(keys.some(key=>outbound.has(key))||item.order&&eligible.has(item.order.id)&&!returnDepot(item.order))return 'ours';
-      if(keys.some(key=>returns.has(key)))return 'outside';
+      if(keys.some(key=>outbound.has(key)||site===1&&phOut.has(key))||item.order&&eligible.has(item.order.id)&&!returnDepot(item.order))return 'ours';
+      if(keys.some(key=>returns.has(key)||site===1&&phReturns.has(key)))return 'outside';
       return keys.length?'other':'unknown';
     }
   };

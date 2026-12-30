@@ -33,7 +33,7 @@ export function comparePh(day,orders,snap){
   const linked=new Map(), extra=[];
   for(const o of selected){
     if(returnDepot(o)||releaseBrand(o)==='ZEEKR')continue;
-    const key=vinKey(o.vin);
+    const key=teslaReleaseVin(o)||vinKey(o.vin);
     if(!current.has(key)&&!previous.has(key)&&transportBrand(o)!=='TESLA'&&canonicalProductBrand(o.brand)!=='TESLA')continue;
     if(!/^[A-HJ-NPR-Z0-9]{17}$/.test(key)){
       extra.push({order:o,notes:['배차 VIN 17자리 확인'],changes:[]});
