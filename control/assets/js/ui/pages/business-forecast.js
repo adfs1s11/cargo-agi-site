@@ -4,7 +4,9 @@ import {units} from './profit-form.js';
 import {costs} from './expense-model.js';
 
 // The row IDs belong to the validated 2026 sales-estimate template, not to the ledger.
-// Leave ambiguous matches (including Iljin) unassigned until the planner links them.
+// Only the verified Busan container job gets a 2027 default. An explicit -1 still unlinks it.
+export const iljinUnit=units.indexOf('보세운송(부산)');
+export const isIljin=r=>r.id===30&&r.brand?.trim()==='일진'&&r.party==='일진'&&r.job==='컨테이너수송'&&r.site?.replace(/\s/g,'')==='보세운송부산';
 const mapping={5:3,6:3,7:3,8:3,9:3,10:3,11:4,12:4,13:2,14:2,15:6,16:6,18:11,19:11,20:11,22:9,24:15,25:16,28:20,29:20,34:29,35:30,37:32,38:33,39:34};
 export const departments=units.map((_,i)=>i).filter(i=>!groups[i]);
 export const portBrands=['VOLVO','HONDA','POLSTAR','BYD'];
@@ -72,12 +74,13 @@ function allowance(ref,options){
  if(rate<=-1||rate>100)throw Error('기타매출 비율은 −100% 초과, 10,000% 이하로 입력하세요.');
  return rate;
 }
-export function prepare(ledger,plan,options){
+export function prepare(ledger,plan,options,year=2027){
  const rows=plan?.rows;
  if(!rows?.length)throw Error('브랜드 배부에 필요한 기존 매출계획을 불러오지 못했습니다.');
  const list=rows.map(r=>{
-  const unit=options.links[r.id]??mapping[r.id]??-1;
-  return {...r,...workLabels(r),unit,code:String(r.id)};
+  const job={...r,...workLabels(r)};
+  const unit=options.links[r.id]??mapping[r.id]??(year===2027&&isIljin(job)?iljinUnit:-1);
+  return {...job,unit,code:String(r.id)};
  });
  const port=list.find(r=>r.id===5),four=[6,7,8,9].map(id=>list.find(r=>r.id===id));
  if(!port||!departments.includes(port.unit)||four.some((r,i)=>r?.brand!==portBrands[i]))throw Error('PLS 항작업과 브랜드 네 개의 계획표 분류를 확인하세요.');

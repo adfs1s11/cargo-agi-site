@@ -16,7 +16,9 @@ import {meetingWorkbook,readComparison} from './simulation-meeting.js';
 
 const modes={actual:'실적',plan:'사업계획',forecast:'예상 실적'};
 const fmt=(v,r)=>v==null?'—':rates.includes(r)?(100*v).toFixed(1)+'%':(Math.round(v)||0).toLocaleString('ko-KR');
-const options=list=>list.map((s,i)=>`<option value="${i}">${esc(s)}</option>`).join('');
+const option=(s,i)=>`<option value="${i}">${esc(s)}</option>`;
+const options=list=>list.map(option).join('');
+const workUnits=units.map((s,i)=>groups[i]?'':option(s,i)).join('');
 export default function profit(view,{tab,params}={}){
  const online=supabaseMode(),user=workspaceProfile();
  const allowed=()=>online&&user?.id&&workspaceProfile()?.id===user.id&&canOpenPage(workspaceProfile()?.role,'profit');
@@ -31,6 +33,7 @@ export default function profit(view,{tab,params}={}){
  <div id="pf-ledger">
  <div class="pf-tools pf-settings" id="mt-sources" hidden>
  <label>회의자료 기준 <select id="mt-source"><option value="book">등록 계획 · 실적</option><option value="live" disabled>2027년 현재 시뮬레이션</option><option value="saved" disabled>2027년 비교표 엑셀</option></select></label>
+ <label hidden>일진 표시 부서 <select id="mt-iljin" aria-label="일진 회의자료 표시 부서"><option value="-1">연결 안 함</option>${workUnits}</select></label>
  <button id="mt-open" type="button">2027년 비교표 엑셀 열기</button><input id="mt-file" hidden type="file" accept=".xlsx">
  <span id="mt-info" role="status"></span></div>
  <header class="pf-tools pf-settings">
@@ -119,6 +122,13 @@ export default function profit(view,{tab,params}={}){
  const mtMethod=get('#mt-method'),rounding={book:'table',simulation:'source'};
  mtMethod.onchange=()=>{rounding[meetingPlan()?'simulation':'book']=mtMethod.value;};
  let livePlan=null,savedPlan=null,importVersion=0;
+ const mtIljin=get('#mt-iljin');
+ // A preview change never rewrites job allocations, the registered plan or the other snapshot.
+ mtIljin.onchange=()=>{
+  const plan=meetingPlan();
+  if(!plan||!allowed()||masked())return;
+  plan.displayIljin=+mtIljin.value;generation++;draw();
+ };
  const meetingPlan=()=>!meeting?null:mtSource.value==='live'?livePlan:mtSource.value==='saved'?savedPlan:null;
  const setQuarter=value=>{q=value;get('#quarter').value=String(q);};
  mtSource.onchange=()=>{
@@ -231,6 +241,7 @@ export default function profit(view,{tab,params}={}){
   get('#mt-sources').hidden=!meeting;
   get('#pf-meeting').hidden=!meeting;
   get('#mt-registered').hidden=!!planned;
+  mtIljin.parentElement.hidden=!planned||!!(planned.legacy&&q);
   get('#year').hidden=!!planned;
   get('#google-read').hidden=!!planned;
   get('.pf-admin').hidden=!!planned;
@@ -243,7 +254,8 @@ export default function profit(view,{tab,params}={}){
    get('#mt-unit').hidden=false;
    if(planned.legacy&&q&&+get('#mt-unit').value!==37)get('#mt-unit').value='37';
    get('#mt-unit').disabled=!!planned.legacy&&!!q;
-   deck=simulationDeck(planned,q,+get('#mt-unit').value,get('#mt-method').value,+get('#iljin').value);
+   mtIljin.value=String(planned.displayIljin??planned.iljin??-1);
+   deck=simulationDeck(planned,q,+get('#mt-unit').value,get('#mt-method').value,+mtIljin.value);
    get('#excel').hidden=false;get('#excel').disabled=false;
    get('#slides').disabled=false;get('#slides').classList.add('primary');
    get('#slides').textContent='PPTX 다운로드 · '+deck.pages.length+'장';

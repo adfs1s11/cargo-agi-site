@@ -73,7 +73,7 @@ export function meetingDeck(book,y,mode,q,iljin=-1,est=[],unit=-1,method='table'
  const title='■ M&M통운㈜  '+y+'년 '+(q?q+'분기':'연간')+' '+(mode==='forecast'?'예상':'실적')+'회의 - 운송사업부'+(basis?'  ·  '+basis:'');
  return {title,method,note:sources.join(' · '),pages,scope:selected?.[1]||'전 부서'};
 }
-export function simulationDeck(snapshot,q=0,unit=-1,method='table',iljin=-1){
+export function simulationDeck(snapshot,q=0,unit=-1,method='table',iljin=snapshot.iljin??-1){
  const selected=[...subjects,...extra].find(([id])=>id===unit);
  const period=q?months.slice(3*q-3,3*q):months;
  const breakdown=q?[...period.map(m=>[m]),months.slice(0,3*q)]:[0,3,6,9].map(i=>months.slice(i,i+3));
@@ -94,8 +94,11 @@ export function simulationDeck(snapshot,q=0,unit=-1,method='table',iljin=-1){
   return {key,unit:id,name,line,quarter:'',cells:[header,...rows]};
  }));
  const hint=snapshot.legacy?'기존 비교표의 부서별 금액은 연간 업무 합계입니다. 월·분기 수치는 운송사업부 전체만 제공됩니다.':'2026 기준은 1~11월 실적과 10·11월 평균으로 추정한 12월입니다. 증감률은 양수인 기준 금액에서 계산합니다.';
- const note=snapshot.origin+' · '+(snapshot.legacy?'부서별 연간 합계 · 분기별은 사업부 계만':'2026년 12월은 10·11월 평균')+' · '+(method==='table'?'표시액 기준':'원금액 반올림');
- return {title:'■ M&M통운㈜  2027년 '+label+' 사업계획 시뮬레이션',note,hint,method,pages,scope:selected?.[1]||'전 부서'};
+ const showIljin=pages.flat().some(t=>t.key===40);
+ const basis=showIljin&&snapshot.departments[iljin]?' 일진 표에는 선택한 부서의 전체 금액을 표시합니다. 사업부 합계에는 한 번만 포함됩니다.':'';
+ const link=showIljin?' · 일진 '+(units[iljin]?units[iljin]+' 기준':'미연결'):'';
+ const note=snapshot.origin+' · '+(snapshot.legacy?'부서별 연간 합계 · 분기별은 사업부 계만':'2026년 12월은 10·11월 평균')+' · '+(method==='table'?'표시액 기준':'원금액 반올림')+link;
+ return {iljin,title:'■ M&M통운㈜  2027년 '+label+' 사업계획 시뮬레이션',note,hint:hint+basis,method,pages,scope:selected?.[1]||'전 부서'};
 }
 function tableHtml(t){
  const tr=(row,i)=>'<tr>'+row.map((s,j)=>{

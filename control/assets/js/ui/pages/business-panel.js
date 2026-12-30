@@ -4,7 +4,7 @@ import {esc} from '../../core/utils.js';
 import {units,labels} from './profit-form.js';
 import {detail,months} from './profit-model.js';
 import {periods,span} from './expense-model.js';
-import {add,emptyCase,readActuals,prepare,simulate,summarize,departments,portBrands,unitSeries,collect,audit,averagePrices} from './business-forecast.js';
+import {add,emptyCase,readActuals,prepare,simulate,summarize,departments,portBrands,unitSeries,collect,audit,averagePrices,isIljin} from './business-forecast.js';
 
 const fmt=(v,d=0)=>v==null?'—':(Math.abs(v)<.5/10**d?0:v).toLocaleString('ko-KR',{maximumFractionDigits:d});
 const signed=v=>(v>=.5?'+':'')+fmt(v);
@@ -181,7 +181,7 @@ export function businessPanel(host,{account,allowed,ledger,division,cloud,refres
   if(!editableVolume(r))return (r.unlinked?fmt(r.units,1):'')+'<small>'+(r.unlinked?'참고 · 부서 미연결':r.id?'대수·단가 확인':'원장 단독')+'</small>';
   const pct=percentMode&&!!baseQty(r);
   const caption=title(r)+' 연간 '+(pct?'증감률':'계획 대수');
-  return '<div class="bs-volume-cell"><input type="number" data-volume="'+r.code+'" aria-label="'+esc(caption)+'" value="'+inputValue(r)+'" min="'+(pct?-100:0)+'" max="'+(pct?10000:1e10)+'" step="'+(pct?'any':1)+'" inputmode="'+(pct?'decimal':'numeric')+'">'+
+  return '<div class="bs-volume-cell"><input type="number" data-volume="'+r.code+'" aria-label="'+esc(caption)+'" value="'+inputValue(r)+'" min="'+(pct?-100:0)+'" max="'+(pct?10000:1e10)+'" step="'+(pct||!Number.isInteger(r.units)?'any':1)+'" inputmode="'+(pct?'decimal':'numeric')+'">'+
    '<button type="button" data-revert="'+r.code+'" title="기준 대수 복원" aria-label="'+esc(title(r)+' 기준 대수 복원')+'" '+(r.edit.units!=null||r.edit.q!=null?'':'disabled')+'>복원</button></div>'+
    '<small class="'+(pct?'':'bs-paper')+'">'+fmt(r.units,1)+'대</small>';
  }
@@ -204,11 +204,12 @@ export function businessPanel(host,{account,allowed,ledger,division,cloud,refres
   const name=brandName(r);
   const tag=r.off?'bs-off':r.port?'bs-port':'';
   const department=r.unlinked?r.site+' · 미연결':unitName(r);
+  const iljin=year()===2027&&r.id&&isIljin(r)&&!r.unlinked;
   const count=baseQty(r);
   return '<tr data-work="'+r.code+'" class="'+tag+'"><th><label><input aria-label="'+esc(title(r)+' 포함')+'" type="checkbox" data-code="'+r.code+'" '+(r.off?'':'checked')+'><span>'+esc(department)+'</span></label></th>'+
-   '<td class="bs-job"><b>'+esc(name)+'</b><small>'+esc(r.party)+'</small></td>'+
+   '<td class="bs-job"><b>'+esc(name)+'</b><small>'+(iljin?'부서 실적 배부':esc(r.party))+'</small></td>'+
    '<td class="bs-job"><b>'+esc(r.port?'PLS 항작업':r.job)+'</b><button data-edit="'+r.code+'">'+(r.off?'제외금액':'가정·비용')+'</button></td>'+
-   '<td>'+fmt(count,1)+(r.exclude&&r.id?'<small>운송 외</small>':'')+'</td><td>'+volumeField(r)+'</td>'+
+   '<td>'+fmt(count,1)+(iljin?'<small>대수 합계 제외</small>':r.exclude&&r.id?'<small>운송 외</small>':'')+'</td><td>'+volumeField(r)+'</td>'+
    priceField(r,'price')+priceField(r,'cost')+planCells(a,base)+'</tr>';
  }
  function planTotal(name,rows,a){
@@ -419,7 +420,7 @@ export function businessPanel(host,{account,allowed,ledger,division,cloud,refres
   try{
    if(!data||!plan)throw Error(!plan&&data&&cloud()?'기존 매출 계획표를 확인하지 못했습니다. 손익원장을 다시 조회하세요.':notice()||'손익원장26과 기존 계획표를 불러오고 있습니다.');
    if(!reference)reference=readActuals(data);
-   oldData=data;model=simulate(prepare(reference,plan,config()),config());
+   oldData=data;model=simulate(prepare(reference,plan,config(),year()),config());
    root.innerHTML='<div id="bs-overview">'+overview()+'</div><div class="pf-tools pf-settings bs-actions"><button data-act="weights">월별 가중치 · '+(model.weights?'직접 설정':'원장 기준')+'</button><button data-act="mix">항작업 비중</button><button data-act="shares">부서 배부 비중</button><button data-act="reset">시뮬레이션 초기화</button><button data-act="refresh">원장 새로고침</button></div>'+
     '<div class="bs-tabs" role="group" aria-label="예상 실적 보기">'+[0,2,3,4].map(i=>'<button data-tab="'+i+'" aria-pressed="'+(tab===i)+'">'+choices[i]+'</button>').join('')+'</div>'+
     '<form id="bs-form" class="pf-settings" hidden></form><div id="bs-content">'+content()+'</div>'+
@@ -435,7 +436,7 @@ export function businessPanel(host,{account,allowed,ledger,division,cloud,refres
   }
  }
  function commit(draft){
-  simulate(prepare(reference,plan,draft),draft);
+  simulate(prepare(reference,plan,draft,year()),draft);
   cases.set(year(),draft);draw();
  }
  root.oninput=event=>{

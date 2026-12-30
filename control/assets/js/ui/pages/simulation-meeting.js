@@ -1,6 +1,6 @@
 import {groups,months} from './profit-model.js';
 import {units} from './profit-form.js';
-import {unitSeries} from './business-forecast.js';
+import {unitSeries,iljinUnit,isIljin} from './business-forecast.js';
 
 const money=(sale,cost,admin)=>{
  if(![sale,cost,admin].every(n=>Number.isFinite(n)&&Math.abs(n)<=Number.MAX_SAFE_INTEGER))throw Error('비교표 매출·원가·판관비 숫자를 확인하세요.');
@@ -25,7 +25,8 @@ export function liveMeeting(model,year){
   const {baseline,calendar}=unitSeries(model,id);
   return entry(baseline.map(compactLine),calendar.map(compactLine));
  });
- return {year,departments,origin:'현재 시뮬레이션'};
+ const iljin=model.list.find(isIljin)?.unit??-1;
+ return {year,departments,iljin,origin:'현재 시뮬레이션'};
 }
 export function periodTotals(row,period,base=false){
  if(!row)return null;
@@ -35,7 +36,7 @@ export function periodTotals(row,period,base=false){
 }
 const tabName='부서별 월 손익';
 export function monthlyData(snapshot){
- const rows=[['2027년 사업계획 시뮬레이션','부가세 별도 · 원'],['부서 번호','부서','월',...metricNames.map(n=>'2026 기준 '+n),...metricNames.map(n=>'2027 계획 '+n)]];
+ const rows=[['2027년 사업계획 시뮬레이션','부가세 별도 · 원','일진 연결 부서',units[snapshot.iljin]||'미연결'],['부서 번호','부서','월',...metricNames.map(n=>'2026 기준 '+n),...metricNames.map(n=>'2027 계획 '+n)]];
  snapshot.departments.forEach((r,id)=>{
   if(!r)return;
   for(const m of months)rows.push([id,units[id],m,...amounts(r.before?.[m-1]),...amounts(r.after?.[m-1])]);
@@ -77,10 +78,20 @@ export function readComparison(wb,X){
  });
  same(combine(after),plan);
  const full=!!wb.Sheets[tabName];
+ // Old exports kept the unlinked job at zero and Busan's full amounts in a separate ledger row.
+ const job=jobs.slice(3,-1).find(r=>r[1]==='일진'&&r[2]==='일진'&&r[3]==='컨테이너수송');
+ let iljin=job?units.indexOf(job[0]):-1;
+ if(job?.[0]==='보세운송부산 · 미연결'&&job[4]==='미연결'&&job[10]===0&&job[17]===0&&
+    jobs.some(r=>r[0]===units[iljinUnit]&&r[3]==='원장 단독'))iljin=iljinUnit;
  let departments;
  if(full){
   const data=read(tabName,500);
   if(data.length!==2+12*units.length||data[0][0]!=='2027년 사업계획 시뮬레이션')throw Error('부서별 월 손익의 행 수와 연도를 확인하세요.');
+  if(data[0][2]==='일진 연결 부서'){
+   const saved=data[0][3];
+   iljin=units.indexOf(saved);
+   if(saved!=='미연결'&&(iljin<0||groups[iljin]||saved!==job?.[0]))throw Error('일진 연결 부서를 확인하세요.');
+  }
   departments=units.map((name,id)=>{
    const before=[],next=[];
    for(const m of months){
@@ -100,7 +111,7 @@ export function readComparison(wb,X){
    return list.length?{base:combine(list.map(r=>r.base)),plan:combine(list.map(r=>r.plan))}:null;
   });
  }
- return {year:2027,departments,legacy:!full,origin:'비교표 엑셀'};
+ return {year:2027,departments,iljin,legacy:!full,origin:'비교표 엑셀'};
 }
 export function meetingWorkbook(snapshot,deck,quarter,X){
  const wb=X.utils.book_new();
@@ -118,7 +129,7 @@ export function meetingWorkbook(snapshot,deck,quarter,X){
   const line=periodTotals(snapshot.departments[t.unit],scope,base);
   return [t.name,base?'2026 기준':'2027 계획',...amounts(line),line?.[65]==null?null:line[65]*100];
  }))]);
- const monthly=monthlyData(snapshot);
+ const monthly=monthlyData({...snapshot,iljin:deck.iljin});
  append(tabName,monthly.filter((r,i)=>i<2||scope.includes(r[2])&&r[7]!=null&&(tables.length>1||tables[0].unit===r[0])));
  return wb;
 }
