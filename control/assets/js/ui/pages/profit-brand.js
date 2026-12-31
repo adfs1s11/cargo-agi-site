@@ -1,3 +1,5 @@
+import {comparisonBook,recoverCase,recoverBrands} from './business-restore.js';
+import {readActuals} from './business-forecast.js';
 import {businessPanel} from './business-panel.js';
 import {esc} from '../../core/utils.js';
 import {months} from './profit-model.js';
@@ -24,8 +26,9 @@ export function brandView(host,{account,rpc,allowed,actual,cloud,ledger,division
  <label>기준자료 <select id="br-source"><option value="5" selected>2026년 손익 실적 · 업무별 배부</option>${options(sources)}</select></label>
  <select id="br-period" aria-label="시뮬레이션 기간">${options(periods)}</select>
  <select id="br-name" aria-label="브랜드"></select>
- <button id="br-sync">배차·마감 갱신</button><button id="br-open">계획표 열기</button><input id="br-file" type="file" hidden accept=".xlsx">
- <button id="br-op" class="primary">판관비·영업이익 검토</button><button id="br-export">비교표 엑셀</button><button id="br-meeting" hidden>2027년 회의자료</button></div>
+ <button id="br-sync">배차·마감 갱신</button><button id="br-open">매출계획 원본 열기</button><input id="br-file" type="file" hidden accept=".xlsx">
+ <button id="br-op" class="primary">판관비·영업이익 검토</button><button id="br-restore" type="button">비교표 불러오기</button><input id="br-restore-file" type="file" hidden accept=".xlsx"><button id="br-export">비교표 엑셀 저장</button><button id="br-meeting" hidden>2027년 회의자료</button></div>
+ <section class="pf-settings" id="br-review" aria-live="polite" hidden></section>
  <div id="br-legacy" hidden>
  <div class="pf-head"><div><b>M&amp;M통운㈜　/　운송사업부</b><h3></h3></div><div class="pf-meta"></div></div>
  <div class="pf-kpis"></div><div class="pf-line" id="br-note"></div>
@@ -47,7 +50,86 @@ export function brandView(host,{account,rpc,allowed,actual,cloud,ledger,division
  const current=()=>[val('#br-source'),val('#br-year'),val('#br-period')].join('.');
  const edits=()=>{const k=current();if(!cases.has(k))cases.set(k,new Map());return cases.get(k);};
  const scope=()=>{const p=val('#br-period');return !p?months:p<=4?months.slice(p*3-3,p*3):[p-4];};
+ const review=get('#br-review'),picker=get('#br-restore-file');
+ let revision=0;
+ const available=()=>alive()&&!host.hidden&&!host.closest('.pf-masked');
+ function clearReview(){
+  revision++;
+  review.hidden=true;review.replaceChildren();
+ }
+ // A preview must never overwrite edits made while the file was being read.
+ for(const type of ['input','change','click','submit'])host.addEventListener(type,e=>{
+  if(e.target.closest('#br-pnl,#br-legacy,#br-scenario'))clearReview();
+ },true);
+ const errorReview=e=>{
+  clearReview();review.hidden=false;
+  review.innerHTML='<p class="pf-minus" role="alert"></p>';
+  review.firstChild.textContent='불러오기 실패 · '+e.message+' 현재 입력값은 유지됩니다.';
+ };
+ const showTable=(cols,lines)=>'<div class="pf-scroll"><table><thead><tr>'+cols.map(h=>'<th>'+esc(h)+'</th>').join('')+'</tr></thead><tbody>'+
+  lines.map(([name,...values])=>'<tr><th>'+esc(name)+'</th>'+values.map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
+ function preview(file,candidate,ticket){
+  const {before,after,labels,detail,source,period}=candidate;
+  const year=val('#br-year'),isPanel=source==null;
+  const lines=labels.map((label,i)=>[label,fmt(before[i]),fmt(after[i]),signed(Math.round(after[i])-Math.round(before[i]))]);
+  const list=detail.map(([name,...values])=>[name,...values.map(v=>fmt(v,2))]);
+  review.hidden=false;
+  review.innerHTML='<div class="pf-line"><b>'+year+'년 '+(period?periods[period]+' ':'')+'사업계획 재계산 미리보기</b><span>'+esc(file.name)+'</span></div>'+
+   '<p>'+esc(candidate.note)+'</p>'+showTable(['구분','파일 금액(원)','재계산(원)','증감(원)'],lines)+
+   (list.length?'<details><summary>변경 업무별 대수·단가 확인 ('+list.length+'건)</summary>'+showTable(['업무','계획 대수','매출단가','매입단가'],list)+'</details>':'')+
+   '<p>'+esc(candidate.info)+'</p><p>적용하면 '+(isPanel?'해당 연도의 시뮬레이션 전체':'선택한 기준자료의 해당 브랜드')+' 입력값을 교체합니다. 원장과 등록 계획은 변경되지 않습니다.</p>'+
+   '<div class="pf-tools"><button type="button" id="br-restore-apply" class="primary">재계산 결과 적용</button><button type="button" id="br-restore-cancel">취소</button></div>';
+  review.scrollIntoView({block:'nearest'});
+  get('#br-restore-cancel').onclick=clearReview;
+  get('#br-restore-apply').onclick=()=>{
+   if(!available()||ticket!==revision||year!==val('#br-year'))return;
+   const previous=['source','period','name'].map(id=>get('#br-'+id).value);
+   const direct=get('#br-direct').checked;
+   let revert;
+   get('#br-period').value=String(period);
+   get('#br-source').value=String(source??5);
+   if(isPanel)revert=panel.restore(candidate.draft);
+   else{
+    const key=current(),old=edits(),fresh=new Map(old);
+    for(const [id,edit] of candidate.changes){
+     if(Object.keys(edit).length)fresh.set(id,edit);else fresh.delete(id);
+    }
+    cases.set(key,fresh);get('#br-direct').checked=true;
+    revert=()=>cases.set(key,old);
+   }
+   draw();
+   if(!isPanel){get('#br-name').value=candidate.filter;draw();}
+   const applied=revision;
+   review.hidden=false;
+   review.innerHTML='<div class="pf-tools" role="status"><b>비교표 적용 완료</b><span>'+esc(file.name)+' · 대수와 단가를 이어서 수정하세요.</span><button type="button" id="br-restore-undo">적용 취소</button></div>';
+   get('#br-restore-undo').onclick=()=>{
+    if(!available()||applied!==revision)return;
+    revert();
+    get('#br-source').value=previous[0];get('#br-period').value=previous[1];get('#br-direct').checked=direct;
+    draw();if(!projected()){get('#br-name').value=previous[2];draw();}
+   };
+  };
+ }
+ get('#br-restore').onclick=()=>{if(available())picker.click();};
+ picker.onchange=async()=>{
+  const file=picker.files[0];picker.value='';
+  if(!file||!available())return;
+  clearReview();
+  const ticket=revision,year=val('#br-year'),raw=ledger();
+  try{
+   if(!/\.xlsx$/i.test(file.name)||!file.size||file.size>5*1024*1024)throw Error('5MB 이하의 비교표 엑셀(.xlsx)을 선택하세요.');
+   const bytes=await file.arrayBuffer();
+   if(!available()||revision!==ticket||ledger()!==raw)return;
+   const X=globalThis.XLSX,wb=comparisonBook(bytes,X);
+   const basis=panel.basis();
+   const candidate=wb.Sheets['브랜드 비교']
+    ?recoverBrands(wb,X,year,sources,s=>s===0?plan?.rows:s===3?local?.rows:records?fromFacts((s===4?records.volumes:records.rows)||[],s===2,s===4):null)
+    :recoverCase(wb,X,basis?.reference??readActuals(raw),basis?.plan??plan,year);
+   preview(file,candidate,ticket);
+  }catch(e){if(available()&&ticket===revision)errorReview(e);}
+ };
  function draw(){
+  clearReview();
   if(!opened||!alive())return;
   const useActual=projected();
   get('#br-legacy').hidden=useActual;

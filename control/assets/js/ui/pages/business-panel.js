@@ -239,8 +239,8 @@ export function businessPanel(host,{account,allowed,ledger,division,cloud,refres
    '<label><input type="checkbox" id="bs-hide" '+(hide?'checked':'')+'>제외한 업무 숨기기</label><button data-act="show-all">전체 보기</button>'+
    '<button data-act="links">부서 연결</button><button data-act="bulk" '+(visible().some(r=>!r.off)?'':'disabled')+'>표시 업무 일괄 증감</button></div>';
   const toolbar='<div class="pf-tools pf-settings bs-volume-tools"><label>'+year()+'년 입력 <select id="bs-qty-mode"><option value="qty">계획 대수</option><option value="pct" '+(percentMode?'selected':'')+'>기준 대비 증감률 (%)</option></select></label>'+
-   '<button data-act="undo-volume" '+(undo?.after===config()?'':'disabled')+'>직전 대수·단가 변경 취소</button>'+
-   '<button data-act="qty-save" class="primary">대수안 저장</button><button data-act="qty-load">불러오기</button><button data-act="qty-delete">저장본 삭제</button></div>';
+   '<button data-act="undo-volume" '+(undo?.after===config()?'':'disabled')+'>'+(undo?.restored&&undo.after===config()?'비교표 적용 취소':'직전 대수·단가 변경 취소')+'</button>'+
+   '<button data-act="qty-save" class="primary">대수안 저장</button><button data-act="qty-load">대수안 불러오기</button><button data-act="qty-delete">저장본 삭제</button></div>';
   const labels=['포함 · 부서','브랜드 / 거래처','업무 구분','연간 기준','연간 '+(percentMode?'증감률 (%)':'계획 대수'),priceLabels.price,priceLabels.cost,'총매출','매출원가','판관비','영업이익','영업이익률','매출 중 기타 등','직접운송비','기타 원가','매출 증감','이익 증감'];
   return filters+toolbar+meta(priceRule)+
    '<div id="bs-qty-status" role="status" aria-live="polite">'+periods[selected()]+' 손익 · 연간 대수와 평균단가(원)를 입력하고 Enter 또는 Tab으로 반영하세요. 단가를 지우면 기준값으로 돌아갑니다.</div><div id="bs-volumes">'+table(labels,jobBody())+'</div>'+
@@ -574,8 +574,8 @@ export function businessPanel(host,{account,allowed,ledger,division,cloud,refres
     const a=g.inputs?.[i]||r;
     return [units[g.unit],r.name,g.inputs?'직접 설정':'월별 자동 · 연간 참고 %',a.sale,a.buy,a.cost];
    })),[],
-   ['부서','업무','대수 증감 %','매출단가 증감 %','매입단가 증감 %','대수 입력','본매출 평단','매입 평단'],
-   ...model.rows.map(r=>[unitName(r),title(r),...['q','s','b','units','price','cost'].map(k=>r.edit[k]??null)]),[],
+   ['부서','업무','대수 증감 %','매출단가 증감 %','매입단가 증감 %','대수 입력','본매출 평단','매입 평단','업무 코드'],
+   ...model.rows.map(r=>[unitName(r),title(r),...['q','s','b','units','price','cost'].map(k=>r.edit[k]??null),r.code]),[],
    [priceRule],[adminRule],['재배부 부서','업무','연간 매출 비중 (%)','연간 원가 비중 (%)','판관비 배부율 (%)'],
    ...ordered().filter(r=>r.adminAllocation).map(r=>{
     const a=r.adminAllocation;
@@ -592,6 +592,14 @@ export function businessPanel(host,{account,allowed,ledger,division,cloud,refres
    if(enabled)draw();
   },
   download,compare,
+  basis:()=>active&&model?{reference,plan}:null,
+  restore(draft){
+   const before=config(),key=year();
+   undo={before,after:draft,restored:true};
+   cases.set(key,draft);
+   tab=0;filter='';unitFilter='';hide=false;percentMode=false;
+   return ()=>{if(cases.get(key)===draft){cases.set(key,before);undo=null;}};
+  },
   meeting:()=>active&&model&&live()&&!covered()?liveMeeting(model,year()):null,
   bridge(unit=37){
    if(!active||!model||!live())return null;
