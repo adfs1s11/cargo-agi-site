@@ -1,3 +1,4 @@
+import {scenarioPanel} from './scenario-panel.js';
 import {baseQty,editableVolume,changeVolume,changePrice,quantityDraft,loadQuantities} from './business-volumes.js';
 import {liveMeeting,monthlyData} from './simulation-meeting.js';
 import {esc} from '../../core/utils.js';
@@ -58,7 +59,7 @@ function readPrice(text){
  return Number(v.replaceAll(',',''));
 }
 
-export function businessPanel(host,{account,allowed,ledger,division,cloud,refresh,notice}){
+export function businessPanel(host,{account,rpc,allowed,ledger,division,cloud,refresh,notice}){
  const root=host.querySelector('#br-pnl'),q=s=>host.querySelector(s),val=s=>+q(s).value;
  const cases=new Map();
  let percentMode=false,unitFilter='',undo=null;
@@ -67,6 +68,17 @@ export function businessPanel(host,{account,allowed,ledger,division,cloud,refres
  const config=()=>{if(!cases.has(year()))cases.set(year(),emptyCase());return cases.get(year());};
  const live=()=>host.isConnected&&allowed();
  const covered=()=>host.closest('.pf-masked');
+ let pinned=null,latest=null,stamp='',stampData=null;
+ const savedSource=()=>year()===2027?pinned:null;
+ const scene=scenarioPanel(q('#br-scenario'),{
+  ready:()=>active&&year()===2027&&live()&&!covered(),
+  state:()=>({model,config:config(),ledger:savedSource()?.ledger||ledger(),plan,rpc,stamp:savedSource()?.stamp||stamp}),
+  commit,restore(value){
+   pinned=value;plan=value?.plan||latest;cases.set(2027,value?.config||emptyCase());
+   filter='';hide=false;unitFilter='';undo=null;invalidate();draw();
+  }
+ });
+ const updateScene=()=>scene.refresh(active&&year()===2027);
  // Preserve the accounting template sequence, showing inbound before outbound.
  const order=r=>r.id===12?10.5:r.id??Infinity;
  const ordered=()=>[...model.rows].sort((a,b)=>order(a)-order(b));
@@ -127,7 +139,7 @@ export function businessPanel(host,{account,allowed,ledger,division,cloud,refres
   const off=model.rows.filter(r=>r.off).length;
   const a=add(group('brand'),r=>r[1][5]),b=add(group('party'),r=>r[1][5]);
   const ok=Math.abs(now[5]-a)<.01&&Math.abs(now[5]-b)<.01;
-  return '<div class="pf-head"><div><b>M&amp;M통운㈜　/　운송사업부</b><h3>'+year()+'년 '+periods[selected()]+' 사업계획 시뮬레이션</h3></div><div class="pf-meta">'+esc(notice())+'<br>2026년 1~11월 실적 · 12월은 10월과 11월 평균　/　원 · 공급가</div></div>'+
+  return '<div class="pf-head"><div><b>M&amp;M통운㈜　/　운송사업부</b><h3>'+year()+'년 '+periods[selected()]+' 사업계획 시뮬레이션</h3></div><div class="pf-meta">'+esc(savedSource()?'저장된 원장 기준 · '+savedSource().stamp:notice())+'<br>2026년 1~11월 실적 · 12월은 10월과 11월 평균　/　원 · 공급가</div></div>'+
    '<div class="pf-kpis">'+[[5,'예상 매출'],[16,'매출원가'],[36,'판관비'],[64,'영업이익']].map(([k,label])=>card(label,base[k],now[k])).join('')+'</div>'+
    '<div class="bs-title"><strong class="'+(ok?'bs-ok':'pf-minus')+'">'+(ok?'예상 매출 일치':'예상 매출 차이 확인')+'</strong><span>브랜드별 '+fmt(a)+'　·　거래처별 '+fmt(b)+'　·　영업이익률 '+ratio(now[65])+'</span><span>운송 '+fmt(now.qty,1)+'대　·　항작업 '+fmt(now.port,1)+'대</span></div>'+
    '<div class="bs-title bs-sales"><span>본매출 '+fmt(Math.round(now[5])-Math.round(now.other))+'원 ＋ 기타매출 등 '+fmt(now.other)+'원 <small>본매출 대비 '+rateText(model.rate)+' · '+(config().rate==null?'1~11월 차액 기준':'직접 설정')+' · 추정액</small></span><button data-act="rate">기타매출 비율 조정</button></div>'+
@@ -300,7 +312,7 @@ export function businessPanel(host,{account,allowed,ledger,division,cloud,refres
    if(!reset)el.value=el.defaultValue;
    status.className='pf-minus';status.textContent=error.message;return;
   }
-  model=updated;cases.set(year(),draft);undo={before,after:draft};
+  model=updated;cases.set(year(),draft);undo={before,after:draft};updateScene();
   // Keep adjacent editors mounted while tabbing across quantity and rates.
   const body=q('#bs-volumes tbody'),next=document.createElement('tbody');
   next.innerHTML=jobBody();
@@ -412,7 +424,10 @@ export function businessPanel(host,{account,allowed,ledger,division,cloud,refres
  function draw(){
   if(!active||!live())return;
   const scroll=q('#bs-content .pf-scroll'),xy=[scroll?.scrollLeft||0,scroll?.scrollTop||0];
-  const data=ledger();
+  const data=savedSource()?.ledger||ledger();
+  if(!savedSource()&&stampData!==data){
+   stampData=data;stamp=data?new Date().toLocaleString('ko-KR',{timeZone:'Asia/Seoul'}):'';
+  }
   const changed=data!==oldData;
   if(changed)invalidate();
   q('#br-export').disabled=true;
@@ -423,16 +438,17 @@ export function businessPanel(host,{account,allowed,ledger,division,cloud,refres
    root.innerHTML='<div id="bs-overview">'+overview()+'</div><div class="pf-tools pf-settings bs-actions"><button data-act="weights">월별 가중치 · '+(model.weights?'직접 설정':'원장 기준')+'</button><button data-act="mix">항작업 비중</button><button data-act="shares">부서 배부 비중</button><button data-act="reset">시뮬레이션 초기화</button><button data-act="refresh">원장 새로고침</button></div>'+
     '<div class="bs-tabs" role="group" aria-label="예상 실적 보기">'+[0,2,3,4].map(i=>'<button data-tab="'+i+'" aria-pressed="'+(tab===i)+'">'+choices[i]+'</button>').join('')+'</div>'+
     '<form id="bs-form" class="pf-settings" hidden></form><div id="bs-content">'+content()+'</div>'+
-    meta('금액은 원 단위로 표시하며 매출과 판관비의 반올림 차이는 소수 부분이 큰 순서로 배분합니다. 대수는 기존 계획표 기준이며 브랜드·거래처별 예상액은 부서 실적을 배부한 추정치입니다. 원본은 변경되지 않습니다. 대수안 저장은 이 브라우저의 계정별 대수만 보관합니다. 전체 가정과 금액은 비교표 엑셀로 보관할 수 있습니다.');
-   q('#br-export').disabled=false;
+    meta('금액은 원 단위로 표시하며 매출과 판관비의 반올림 차이는 소수 부분이 큰 순서로 배분합니다. 대수는 기존 계획표 기준이며 브랜드·거래처별 예상액은 부서 실적을 배부한 추정치입니다. 원본은 변경되지 않습니다. 대수안 저장은 이 브라우저의 계정별 대수만 보관합니다. 2027년 전체 가정은 위의 서버 저장 기능으로 보관할 수 있습니다.');
+   q('#br-export').disabled=false;q('#br-meeting').disabled=false;
    tool='';editing='';
    const grid=q('#bs-content .pf-scroll');if(grid){grid.scrollLeft=xy[0];grid.scrollTop=xy[1];}
    if(!cloud())status='브라우저 원장 · 거래처 전표는 구글시트에서만 확인할 수 있습니다.';
    else if(!status)compare();
    updateAudit();
   }catch(e){
-   model=null;root.innerHTML='<p role="status">'+esc(e.message)+'</p><button data-act="refresh">원장 다시 조회</button>';
+   model=null;q('#br-meeting').disabled=true;root.innerHTML='<p role="status">'+esc(e.message)+'</p><button data-act="refresh">원장 다시 조회</button>';
   }
+  updateScene();
  }
  function commit(draft){
   simulate(prepare(reference,plan,draft,year()),draft);
@@ -500,7 +516,7 @@ export function businessPanel(host,{account,allowed,ledger,division,cloud,refres
   if(el.dataset.code){
    const code=el.dataset.code;
    if(el.checked)draft.off.delete(code);else draft.off.add(code);
-   commit(draft);return;
+   try{commit(draft);}catch(e){el.checked=!el.checked;alert(e.message);}return;
   }
   if(el.id==='bs-filter'){filter=el.value;q('#bs-content').replaceChildren();draw();}
   if(el.id==='bs-hide'){hide=el.checked;draw();}
@@ -508,6 +524,7 @@ export function businessPanel(host,{account,allowed,ledger,division,cloud,refres
  root.onclick=e=>{
   const button=e.target.closest('button');if(!button||!live()||covered())return;
   const {act,tab:next,edit,period:p}=button.dataset;
+  if(act==='refresh'&&savedSource()&&model){alert('저장 기준이 고정되어 있습니다. 최신 원장으로 새로 시작한 뒤 새로고침하세요.');return;}
   if(act==='refresh'){refresh();return;}
   if(!model)return;
   if(p!=null){q('#br-period').value=p;draw();return;}
@@ -522,7 +539,7 @@ export function businessPanel(host,{account,allowed,ledger,division,cloud,refres
   if(act==='close'){settings('');return;}
   if(act==='uniform'){for(const input of q('#bs-form').querySelectorAll('input'))input.value=1;preview();return;}
   const draft=structuredClone(config());
-  if(act==='reset'){if(confirm('선택 연도의 배부 비중·가중치·업무 제외·증감 가정을 모두 초기화할까요?')){filter='';hide=false;unitFilter='';undo=null;commit(emptyCase());}return;}
+  if(act==='reset'){if(confirm('선택 연도에 적용한 회사 양식·직접 입력·판관비·배부 비중·가중치·업무 제외·증감 가정을 모두 초기화할까요? 저장한 버전은 유지됩니다.')){filter='';hide=false;unitFilter='';undo=null;commit(emptyCase());}return;}
   if(act==='auto-rate'){draft.rate=null;commit(draft);return;}
   if(act==='service-rate'||act==='zero-rate'){
    q('#bs-form [name=allowance]').value=act==='zero-rate'?0:+(100*model.reference.service/model.reference.core).toFixed(8);
@@ -576,7 +593,7 @@ export function businessPanel(host,{account,allowed,ledger,division,cloud,refres
    })),[],
    ['부서','업무','대수 증감 %','매출단가 증감 %','매입단가 증감 %','대수 입력','본매출 평단','매입 평단','업무 코드'],
    ...model.rows.map(r=>[unitName(r),title(r),...['q','s','b','units','price','cost'].map(k=>r.edit[k]??null),r.code]),[],
-   [priceRule],[adminRule],['재배부 부서','업무','연간 매출 비중 (%)','연간 원가 비중 (%)','판관비 배부율 (%)'],
+   ...(year()===2027?scene.info():[]),[priceRule],[adminRule],['재배부 부서','업무','연간 매출 비중 (%)','연간 원가 비중 (%)','판관비 배부율 (%)'],
    ...ordered().filter(r=>r.adminAllocation).map(r=>{
     const a=r.adminAllocation;
     return [unitName(r),title(r),sharePct(a.sale),sharePct(a.cost),sharePct(a.share)];
@@ -588,8 +605,10 @@ export function businessPanel(host,{account,allowed,ledger,division,cloud,refres
  return {
   set(enabled,source){
    active=enabled;root.hidden=!enabled;
-   if(source!==plan){plan=source;invalidate();}
-   if(enabled)draw();
+   latest=source;
+   const origin=savedSource()?.plan||source;
+   if(origin!==plan){plan=origin;invalidate();}
+   if(enabled)draw();else updateScene();
   },
   download,compare,
   basis:()=>active&&model?{reference,plan}:null,
@@ -600,12 +619,21 @@ export function businessPanel(host,{account,allowed,ledger,division,cloud,refres
    tab=0;filter='';unitFilter='';hide=false;percentMode=false;
    return ()=>{if(cases.get(key)===draft){cases.set(key,before);undo=null;}};
   },
-  meeting:()=>active&&model&&live()&&!covered()?liveMeeting(model,year()):null,
+  meeting(){
+   if(!active||!model||!live()||covered()||year()!==2027)return null;
+   return {...liveMeeting(model,year()),origin:scene.label()};
+  },
+  applyExpense(rule){
+   if(!active||year()!==2027||!live()||covered()||!model)throw Error('2027년 손익 실적 기반 시뮬레이션을 먼저 여세요.');
+   const draft=structuredClone(config());
+   draft.adjust=[...(draft.adjust||[]),rule];
+   commit(draft);
+  },
   bridge(unit=37){
    if(!active||!model||!live())return null;
    const {rows,baseline,calendar}=unitSeries(model,unit);
    const before=part(rows,period(),true),after=part(rows,period());
-   return {year:year(),period:selected(),impact:{label:units[unit]+' · 원장 기반 시뮬레이션',sale:after[5]-before[5],buy:after[16]-before[16],
+   return {year:year(),period:selected(),impact:{label:units[unit]+' · '+(year()===2027?scene.label():'원장 기반 시뮬레이션'),sale:after[5]-before[5],buy:after[16]-before[16],
     baseline,calendar,excluded:rows.filter(r=>r.off).length,weighted:!!model.weights}};
   }
  };

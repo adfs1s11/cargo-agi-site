@@ -38,13 +38,13 @@ export function brandView(host,{account,rpc,allowed,actual,cloud,ledger,division
  <label><input id="br-direct" type="checkbox"> 대수·단가 직접 입력</label></div>
  <p class="pf-settings" id="br-guide"></p><p aria-live="polite" id="br-msg"></p>
  <div class="pf-scroll"><table id="br-table"></table></div>
- <div class="pf-notes"></div><details id="br-ledger"><summary>2026년 손익 원장 대조 · 운송사업부 전체</summary><div></div></details></div><div id="br-pnl"></div>`;
+ <div class="pf-notes"></div><details id="br-ledger"><summary>2026년 손익 원장 대조 · 운송사업부 전체</summary><div></div></details></div><section id="br-scenario" class="pf-settings" hidden></section><div id="br-pnl"></div>`;
  const get=s=>host.querySelector(s),val=s=>+get(s).value;
  const msg=t=>get('#br-msg').textContent=t;
  const alive=()=>host.isConnected&&allowed();
  let plan=null,local=null,records=null,error='',failed=false,pending=false,opened=false,shown=[],exportRows=[];
  let bridge=null;
- const panel=businessPanel(host,{account,allowed,ledger,division,cloud,refresh,notice});
+ const panel=businessPanel(host,{account,rpc,allowed,ledger,division,cloud,refresh,notice});
  const projected=()=>val('#br-source')===5;
  const cases=new Map();
  const current=()=>[val('#br-source'),val('#br-year'),val('#br-period')].join('.');
@@ -133,6 +133,7 @@ export function brandView(host,{account,rpc,allowed,actual,cloud,ledger,division
   if(!opened||!alive())return;
   const useActual=projected();
   get('#br-legacy').hidden=useActual;
+  get('#br-open').textContent=useActual?'매출계획 별도 조회':'계획표 열기';
   for(const id of ['name','sync'])get('#br-'+id).hidden=useActual;
   panel.set(useActual,plan);
   get('#br-meeting').hidden=!useActual||val('#br-year')!==2027;
@@ -290,7 +291,7 @@ export function brandView(host,{account,rpc,allowed,actual,cloud,ledger,division
   }
   draw();
  };
- return {meeting:()=>projected()?panel.meeting():null,bridge:unit=>projected()?panel.bridge(unit):bridge,open(selection){
+ return {applyExpense:panel.applyExpense,meeting:()=>projected()?panel.meeting():null,bridge:unit=>projected()?panel.bridge(unit):bridge,open(selection){
   if(selection&&(val('#br-year')!==selection.year||val('#br-period')!==selection.period)){
    get('#br-year').value=selection.year;get('#br-period').value=selection.period;
    for(const el of host.querySelectorAll('#br-bulk input[data-field]'))el.value='';

@@ -23,14 +23,14 @@ const fields=metrics.map(([k,name])=>{
  return `<tr data-result="${k}" class="${detail?'xp-detail':['sale','cost'].includes(k)?'':'total'}"><th>${name}</th><td></td><td></td>${detail?input('rates','증감률','min="-100" max="10000" step="any"')+input('extra','월 증감액','step="1"')+'<td></td>':'<td></td><td></td><td></td>'}<td></td><td></td></tr>`;
 }).join('');
 
-export function expenseView(host,{allowed,ledger,origin,brand,rpc,owner}){
+export function expenseView(host,{allowed,ledger,origin,brand,rpc,owner,applyExpense}){
  host.innerHTML=`<div class="pf-tools pf-settings">
  <label>계획 연도 <select id="xp-year"><option>2027</option><option>2026</option></select></label>
  <select id="xp-span" aria-label="판관비 기간">${options(indexed(periods),0)}</select>
  <select id="xp-unit" aria-label="판관비 부문">${options(indexed(units),37)}</select>
  <label><input type="checkbox" id="xp-project" checked> 미마감 월 추정</label>
  <label><input type="checkbox" id="xp-link" checked> 브랜드 증감 반영</label>
- <button id="xp-jump">인력계획 ↓</button><button id="xp-clear">판관비 초기화</button><button class="primary" id="xp-download">손익 비교 엑셀</button></div>
+ <button id="xp-apply" hidden>2027년 시뮬레이션에 반영</button><button id="xp-jump">인력계획 ↓</button><button id="xp-clear">판관비 초기화</button><button class="primary" id="xp-download">손익 비교 엑셀</button></div>
  <div id="xp-payroll"></div>
  <div class="pf-head"><div><b>M&amp;M통운㈜　/　운송사업부</b><h3></h3></div><div class="pf-meta"></div></div>
  <div id="xp-kpi" class="pf-kpis" aria-live="polite"></div>
@@ -75,7 +75,7 @@ export function expenseView(host,{allowed,ledger,origin,brand,rpc,owner}){
   draw();
  }
  function clearOutput(message){
-  current=report=null;
+  current=report=null;get('#xp-apply').hidden=true;
   get('#xp-error').textContent=message;
   get('#xp-staff-warning').textContent=edit.staff.length?message:'';
   get('#xp-download').disabled=true;
@@ -151,7 +151,20 @@ export function expenseView(host,{allowed,ledger,origin,brand,rpc,owner}){
   const tr=r=>'<tr><th>'+r[0]+'</th>'+r.slice(1).map(v=>typeof v==='number'?'<td>'+fmt(v)+'</td>':'<th>'+v+'</th>').join('')+'</tr>';
   get('#xp-calendar').innerHTML='<table><thead>'+tr(calendarRows[0])+'</thead><tbody>'+calendarRows.slice(1).map(tr).join('')+'</tbody></table>';
   report={basis,note,rows,calendarRows,roster,applied,uploaded,notice};
+  get('#xp-apply').hidden=!(series&&num('year')===2027&&applyExpense);
+  get('#xp-apply').disabled=![...edit.rates,...edit.extra,...edit.staff.map(r=>r.count)].some(Boolean);
+  if(series&&num('year')===2027)get('#xp-brand').textContent+=' · 이 화면의 수동 조정은 반영 버튼을 눌러야 회의자료에 포함됩니다. 급여 파일은 시뮬레이션의 회사 양식 업로드에서 반영합니다.';
  }
+ get('#xp-apply').onclick=()=>{
+  if(!alive()||host.hidden)return;
+  draw();
+  if(!report||get('#xp-apply').hidden||get('#xp-apply').disabled)return;
+  if(!confirm(units[unit()]+' '+current.used.join('·')+'월의 이번 증감분을 추가하고 입력란을 비울까요?'))return;
+  try{
+   applyExpense({unit:unit(),used:current.used,edit:structuredClone(edit)});
+   cases.delete(num('year')+'.'+unit());
+  }catch(e){get('#xp-error').textContent=e.message;}
+ };
  host.addEventListener('input',e=>{
   const t=e.target;
   if(!alive()||!t.dataset.x)return;

@@ -114,7 +114,7 @@ export default function profit(view,{tab,params}={}){
  const period=()=>q?months.slice(q*3-3,q*3):months;
  const title=()=>`M&M통운㈜ ${y}년 월별 손익실적표(${units[u]}) · ${mode==='plan'?annual.label():modes[mode]}`+(uploaded()&&mode==='actual'?' · '+uploaded().sourceLabel:'');
  const sim=brandView(get('#pf-brand'),{account:user.id,rpc:workspaceRpc,allowed,actual:ms=>sheet(book,2026,'actual',37,ms),cloud:()=>!!ledger,ledger:()=>book[2026]?.actual,division:()=>readFinanceSheet('division'),refresh:()=>readLedger(false),notice:()=>sourceInfo});
- const budget=expenseView(get('#pf-expense'),{allowed,rpc:workspaceRpc,owner:user.financeOwner===true,ledger:id=>!ledger&&sourceInfo.includes('조회 중')?null:months.map(m=>sheet(book,2026,'actual',id,[m])),origin:()=>ledger?'2026 구글시트':'2026 브라우저 원장',brand:sim.bridge});
+ const budget=expenseView(get('#pf-expense'),{allowed,rpc:workspaceRpc,owner:user.financeOwner===true,ledger:id=>!ledger&&sourceInfo.includes('조회 중')?null:months.map(m=>sheet(book,2026,'actual',id,[m])),origin:()=>ledger?'2026 구글시트':'2026 브라우저 원장',brand:sim.bridge,applyExpense:rule=>{sim.applyExpense(rule);show('brand');}});
  let comparison=tab==='compare',meeting=false,generation=0,deck=null;
  const renderMeeting=meetingPreview(get('#pf-meeting'));
  const masked=()=>root.classList.contains('pf-masked');
@@ -260,7 +260,7 @@ export default function profit(view,{tab,params}={}){
    get('#slides').disabled=false;get('#slides').classList.add('primary');
    get('#slides').textContent='PPTX 다운로드 · '+deck.pages.length+'장';
    get('#slides').title='화면의 2027년 사업계획 시뮬레이션을 저장합니다.';
-   renderMeeting(deck,planned.origin+' · 2027년 사업계획 · 별도 판관비·인력 가정 제외');
+   renderMeeting(deck,planned.origin+' · 2027년 사업계획 · 반영된 판관비 기준');
    return;
   }
   get('#mt-unit').disabled=false;

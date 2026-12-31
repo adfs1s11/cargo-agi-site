@@ -1,3 +1,4 @@
+import {companyLedger,applyBrand,applyCosts} from './scenario-input.js';
 import {workLabels} from './brand-model.js';
 import {compute,detail,groups,months,sheet} from './profit-model.js';
 import {units} from './profit-form.js';
@@ -75,6 +76,30 @@ function allowance(ref,options){
  return rate;
 }
 export function prepare(ledger,plan,options,year=2027){
+ const source=prepareBase(ledger,plan,options,year);
+ if(!options.annual&&!options.brand&&!options.amounts)return source;
+ const target=options.annual?companyLedger(ledger,options.annual,departments):ledger;
+ const projection=prepareBase(target,plan,options,year);
+ const base=new Map(source.all.map(r=>[r.code,r]));
+ const ids=new Set(projection.all.map(r=>r.code));
+ const zeros=()=>months.map(()=>compute(()=>0));
+ for(const r of source.all)if(!ids.has(r.code))projection.all.push({...r,base:zeros()});
+ if(options.brand)applyBrand(projection.all,options,allocate);
+ for(const [key,amounts] of Object.entries(options.amounts||{})){
+  const [code,m]=key.split(':'),r=projection.all.find(a=>a.code===code);
+  if(!r||r.unlinked||!months.includes(+m))throw Error('직접 입력 금액의 부서 또는 업무 연결을 확인하세요.');
+  const line=r.base[m-1];
+  r.base[m-1]=compute(k=>{
+   if(k===10&&amounts[0]!=null)return line[k]+amounts[0]-line[5];
+   if(k===22&&amounts[1]!=null)return amounts[1];
+   if(k===21&&amounts[2]!=null)return line[k]+amounts[2]-(line[16]-line[22]);
+   return line[k];
+  });
+ }
+ for(const r of projection.all)r.originalBase=base.get(r.code)?.base||zeros();
+ return {...source,all:projection.all,target,projectionRate:options.brand?0:source.reference.rate};
+}
+function prepareBase(ledger,plan,options,year){
  const rows=plan?.rows;
  if(!rows?.length)throw Error('브랜드 배부에 필요한 기존 매출계획을 불러오지 못했습니다.');
  const list=rows.map(r=>{
@@ -232,7 +257,15 @@ function redistributeAdmin(rows,definitions){
 export function simulate(source,options){
  const weights=options.weights?ratios(options.weights):null;
  const rate=allowance(source.reference,options);
- const rows=source.all.map(r=>project(r,options,weights,source.defaultWeights,source.reference.rate,rate));
+ const rows=source.all.map(r=>{
+  const result=project(r,options,weights,source.defaultWeights,source.projectionRate??source.reference.rate,rate);
+  if(r.originalBase){
+   result.base=r.originalBase;result.basis=total(r.originalBase);
+   result.refRate=source.reference.rate;
+  }
+  return result;
+ });
+ applyCosts(rows,options);
  redistributeAdmin(rows,source.definitions);
  return {...source,rows,weights,rate,plan:months.map((_,i)=>total(rows.map(r=>r.next[i])))};
 }
@@ -252,7 +285,10 @@ export function unitSeries(model,unit){
  const rows=model.rows.filter(r=>included.has(r.unit));
  const base=model.ledger[unit];
  // Preserve the selected department's own ledger adjustments.
- const calendar=base.map((line,i)=>compact(compute(k=>line[k]+add(rows,r=>r.next[i][k]-r.base[i][k]))));
+ const calendar=base.map((line,i)=>compact(compute(k=>{
+  const delta=source=>source[unit][i][k]-add([...included],d=>source[d][i][k]);
+  return line[k]+add(rows,r=>r.next[i][k]-r.base[i][k])+(model.target?delta(model.target)-delta(model.ledger):0);
+ })));
  return {rows,baseline:base.map(compact),calendar};
 }
 export function collect(rows,key){
