@@ -64,8 +64,10 @@ export function mountDeskNow(head,{date,today,admin,alive,readFeeds,openActivity
   const items=nowItems(data),{loading,failed,ready}=sourceStates(data);
   q('[data-now-list]').innerHTML=items.length?'<ul class="desk-now-list">'+items.map(x=>'<li class="desk-now-'+x.tone+'"><div><b>'+esc(x.label)+'</b><strong>'+esc(x.value)+'</strong><small>'+esc(x.detail)+'</small></div>'+
     (x.open?'<button type="button" class="btn btn-sm" data-open-activity="'+x.open+'" data-filter="'+x.filter+'">'+esc(x.action)+'</button>':'<a class="btn btn-sm" data-link href="'+esc(x.href)+'">'+esc(x.action)+'</a>')+'</li>').join('')+'</ul>':
-   !loading.length&&!failed.length?'<p>확인한 범위에서 막힌 항목이 없습니다.</p>':'';
-  q('[data-now-status]').textContent=[failed.length&&'조회하지 못함: '+failed.join(', '),loading.length&&'조회 중: '+loading.join(', '),ready.length&&'확인함: '+ready.join(', '),data.activity?.trips?.departed===0&&'기사 앱 보고가 없어 도착 지연은 확인할 수 없습니다.',data.activity?.outside&&'기사 앱 운행과 고객 문자는 최근 90일부터 내일까지만 조회합니다.'].filter(Boolean).join(' · ');
+   !loading.length&&!failed.length?'<p>확인한 범위에서 막힌 항목이 없습니다.</p>':
+   !loading.length?'<p>조회된 항목은 없지만 아직 확인하지 못한 자료가 있습니다.</p>':'';
+  q('[data-now-status]').textContent=[failed.length&&'조회하지 못함: '+failed.join(', ')+(data.feeds===null?' (자료 수집은 약 5분 뒤 다시 조회)':''),
+   data.feeds?.delayed&&'자료 수집은 '+new Date(data.feeds.at).toLocaleTimeString('ko-KR',{timeZone:'Asia/Seoul',hour:'2-digit',minute:'2-digit',hourCycle:'h23'})+' 조회 기준',loading.length&&'조회 중: '+loading.join(', '),ready.length&&'확인함: '+ready.join(', '),data.activity?.trips?.departed===0&&'기사 앱 보고가 없어 도착 지연은 확인할 수 없습니다.',data.activity?.outside&&'기사 앱 운행과 고객 문자는 최근 90일부터 내일까지만 조회합니다.'].filter(Boolean).join(' · ');
   q('[data-now-stages]').innerHTML=stagesHtml(tripStages(data));
  }
  panel.addEventListener('click',e=>{
@@ -79,7 +81,9 @@ export function mountDeskNow(head,{date,today,admin,alive,readFeeds,openActivity
   const load=async()=>{
    if(busy||document.hidden)return;
    busy=true;at=Date.now();
-   try{set({feeds:await readFeeds()});}catch{set({feeds:null});}
+   try{set({feeds:{...await readFeeds(),at:Date.now()}});}
+   // Keep incidents already seen, so a failed refresh never looks like a recovery.
+   catch{set({feeds:data.feeds?{...data.feeds,delayed:true}:null});}
    finally{busy=false;}
   };
   const timer=setInterval(()=>{
