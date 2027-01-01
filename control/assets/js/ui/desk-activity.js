@@ -1,6 +1,7 @@
 import {esc,nf} from '../core/utils.js';
 import {workspaceRpc,workspaceProfile} from '../core/supabase-session.js';
 import {matchMany} from '../core/multi-search.js';
+import {activityCounts} from './desk-now.js';
 
 const kinds={edits:'전체',drivers:'기사',equipment:'운송 차량',dispatch:'배차',products:'상품차량'};
 const fields={name:'이름',vehicleNo:'운송 차량',plateNo:'차량번호',company:'소속',affiliation:'소속',companyId:'소속 연결',phone:'연락처',archivedAt:'보관 상태',driver:'배정 기사',driverName:'승무 기사',driverId:'기사 연결',operationProfile:'운영 구분',turn:'회전',capacity:'적재 대수',status:'상태',type:'유형',model:'차종',date:'운송일',vin:'차대번호',brand:'브랜드',weightKg:'중량(kg)',lengthMm:'전장(mm)',widthMm:'전폭(mm)',heightMm:'전고(mm)',wheelbaseMm:'축거(mm)',inspectionExpiry:'검사 만료',insuranceExpiry:'보험 만료'};
@@ -30,7 +31,7 @@ function changeDescription(r){
 }
 
 export function tripPanel(head,day,alive,read=()=>workspaceRpc('mm_trip_monitor',{p_day:day},{timeoutMs:8000}),
- query=(part,page)=>workspaceRpc('mm_desk_activity',{p_day:day,p_section:part,p_offset:page},{timeoutMs:8500})){
+ query=(part,page)=>workspaceRpc('mm_desk_activity',{p_day:day,p_section:part,p_offset:page},{timeoutMs:8500}),notify=()=>{}){
  const admin=workspaceProfile()?.role==='admin';
  const names={trips:'기사 앱 운송 현황',sms:'문자 발송 이력',edits:'자료 수정 이력'};
  const panel=document.createElement('section');
@@ -157,7 +158,7 @@ export function tripPanel(head,day,alive,read=()=>workspaceRpc('mm_trip_monitor'
   finally{
    if(id===session){
     pending.delete(k);refresh.disabled=!!pending.size;
-    if(live()){summary(k);if(k==='trips')expire();draw(k);}
+    if(live()){summary(k);if(k==='trips')expire();draw(k);report();}
    }
   }
  }
@@ -174,6 +175,19 @@ export function tripPanel(head,day,alive,read=()=>workspaceRpc('mm_trip_monitor'
    if(left<=0)r[key]=null;else if(left>0)next=Math.min(next,left);
   }
   if(Number.isFinite(next))expiry=setTimeout(()=>{expire();summary('trips');draw('trips');},next+10);
+ }
+ // A failed refresh counts as unknown, even while the older rows stay on screen.
+ function report(){
+  const fresh=k=>failed.has(k)?null:data[k];
+  notify(activityCounts(fresh('trips'),fresh('sms'),r=>late(r,clock())));
+ }
+ function open(k,filter){
+  if(!available)return;
+  if(k==='trips'){const select=q('[data-dept]');select.value='수입차';select.dispatchEvent(new Event('change'));bar(k).querySelector('input').value='';}
+  else{const axis=q('[data-sms-axis]');axis.value='delivery';axis.dispatchEvent(new Event('change'));}
+  if(active!==k)card(k).click();
+  bar(k).querySelector('[data-filter="'+filter+'"]').click();
+  content(k).scrollIntoView({block:'nearest'});card(k).focus();
  }
  panel.addEventListener('click',e=>{
   const b=e.target.closest('[data-move],[data-again]');if(!b)return;
@@ -195,7 +209,8 @@ export function tripPanel(head,day,alive,read=()=>workspaceRpc('mm_trip_monitor'
   if(manual&&(page||kind!=='edits'))loadEdits();
  }
  setup();refresh.onclick=()=>tick(true);
- if(!available){for(const k of keys){summary(k);card(k).disabled=true;}refresh.disabled=true;return;}
+ if(!available){for(const k of keys){summary(k);card(k).disabled=true;}refresh.disabled=true;notify({outside:true});return open;}
  timer=setInterval(()=>tick(false),60000);
  document.addEventListener('visibilitychange',tick);tick();
+ return open;
 }

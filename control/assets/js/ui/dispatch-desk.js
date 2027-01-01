@@ -1,5 +1,6 @@
 import {createSummaryPreview,showQueryProgress} from '../core/query-progress.js';
 import {tripPanel} from './desk-activity.js';
+import {mountDeskNow} from './desk-now.js';
 export {tripPanel};
 import {showDayWork,mayReadDayWork} from './day-work.js';
 import {esc,nf,addDays,normalizePlate,openModal,dateLabel} from '../core/utils.js';
@@ -114,7 +115,16 @@ export async function renderDispatchDesk(view,attachSheets){
  const alive=()=>view.isConnected&&view.deskToken===token&&workspaceSession()?.nonce===nonce&&workspaceProfile()?.id===id&&workspaceProfile()?.role===role&&workspaceProfile()?.accessRevision===accessRevision;
  const go=d=>{if(validDate(d))location.hash=dayLink(d);};
  view.innerHTML='<div class="dispatch-desk"><section class="desk-head"><nav class="desk-dates" aria-label="운송일">'+link(dayLink(addDays(date,-1)),'← 전날')+'<label>운송일 <input type="date" data-day value="'+esc(date)+'"></label>'+link(dayLink(addDays(date,1)),'다음날 →')+link(href('dashboard',{follow:'today'}),'오늘')+'<label>자료 있는 날 <select data-days><option>최근 14일</option></select></label><button class="btn" data-refresh>다시 조회</button><small data-clock role="status">조회 중…</small></nav><nav class="desk-actions">'+link(board(),'배차판 열기')+link(href('formation',{date,tab:'packing'}),'배차 편성 · 묶음')+link(href('fleet',{date}),'가용 차량 · 기사')+'<button class="btn" id="dashboard-source-refresh">구글시트 즉시 대조</button></nav><nav class="desk-depts" aria-label="다른 부서 현황"></nav></section><div data-body role="region" aria-label="수입차 배차 현황"><p role="status">선택일 배차와 최근 추이를 확인하고 있습니다.</p></div><section class="desk-panel"><h3>구글시트 자동 연동</h3><p data-sync>금일·익일 갱신 기록 확인 중…</p><details id="dashboard-sources"><summary>갱신 기록 · 연결 설정</summary></details></section></div>';
- if(['admin','dispatch','safety'].includes(role))tripPanel(view.querySelector('.desk-head'),date,alive);
+ let showNow=()=>{};
+ if(['admin','dispatch','safety'].includes(role)){
+  const head=view.querySelector('.desk-head');
+  let activity,openActivity=()=>{};
+  openActivity=tripPanel(head,date,alive,undefined,undefined,value=>{activity=value;showNow({activity});});
+  showNow=mountDeskNow(head,{date,today,admin:role==='admin'&&canOpenPage(role,'ops-dashboard'),alive,
+   openActivity:(section,filter)=>openActivity(section,filter),
+   readFeeds:async()=>(await import('./pages/ops-dashboard.js')).readOpenFeeds()});
+  if(activity)showNow({activity});
+ }
  if(mayReadDayWork()){
   const tasks=document.createElement('section');view.querySelector('.dispatch-desk').prepend(tasks);showDayWork(tasks,date);
  }
@@ -251,6 +261,9 @@ export async function renderDispatchDesk(view,attachSheets){
   const sheetPanel=view.querySelector('[data-sync]').parentElement;
   host.querySelector('.desk-bottom').append(sheetPanel);
   const people=m.assigned.filter(r=>assignedDriver(r)&&!carrierAssigned(r));
+  const deskNow={people:people.length,confirmed:undefined,waiting:other==null?null:m.pendingUnits-other,followup:other,
+   waitingHref:board({assign:'unassigned'}),followupHref:board({assign:'followup'})};
+  showNow({desk:{...deskNow}});
   const hasEquipment=workspaceProfile()?.stores?.includes('equipment');
   const countsAllowed=['admin','dispatch','safety'].includes(workspaceProfile()?.role);
   if(!countsAllowed)return;
@@ -266,6 +279,7 @@ export async function renderDispatchDesk(view,attachSheets){
   if(x){extras=x;departments();}
   const linked=resolved.filter(r=>r.driver);
   const unconfirmed=mastersReady&&confirmed!==null?linked.length-confirmed:null;
+  showNow({desk:{...deskNow,linked:mastersReady?linked.length:null,confirmed:mastersReady?confirmed:null}});
   const checkButton=host.querySelector('[data-vin-status]');
   checkButton.querySelector('small').textContent=mastersReady?'기사 ID 연결 '+linked.length+'건 · 미식별 '+(people.length-linked.length)+'건':'기사·차량 명부 확인 필요';
   checkButton.querySelector('strong').textContent=number(unconfirmed,'건');
@@ -295,7 +309,7 @@ export async function renderDispatchDesk(view,attachSheets){
   host.querySelector('[data-safety]').innerHTML=allowed('safety')?link('#/safety',safetyText):esc(safetyText);
  }catch(error){
   if(!alive())return;
-  preview.clear();
+  preview.clear();showNow({desk:null});
   host.innerHTML='<section class="desk-panel" role="alert"><h3>선택일 배차 상세를 확인하고 있습니다</h3><p>'+esc(error.message||'서버 연결 확인 필요')+'</p>'+
    link(board(),'같은 날 배차판 열기')+'</section>';
   view.querySelector('[data-clock]').textContent='상세 조회 실패 · 다시 조회 가능';

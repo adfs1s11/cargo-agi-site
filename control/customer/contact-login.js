@@ -21,7 +21,11 @@ async function call(payload) {
 }
 export function setupContactLogin(link, openResults, closeResults) {
   let login='', challenge='', session='', timer, expires=0;
+  const password=credentials.elements.password, reveal=credentials.querySelector('[data-reveal]');
+  const show=on=>{reveal.checked=on;password.type=on?'text':'password';};
+  reveal.onchange=()=>show(reveal.checked);
   function reset() {
+    show(false);
     clearTimeout(timer);
     session=challenge=login=''; expires=0; credentials.reset(); verify.reset();
     box.hidden=false; credentials.hidden=false; verify.hidden=true; logout.hidden=true;
@@ -36,7 +40,7 @@ export function setupContactLogin(link, openResults, closeResults) {
     finally {button.disabled=false;}
   }
   credentials.onsubmit=e=>{
-    e.preventDefault();
+    e.preventDefault(); show(false);
     submit(credentials,async()=>{
       login=credentials.elements.login.value.replace(/[ -]/g,'');
       if(!/^010[0-9]{8}$/.test(login))throw Error('등록한 휴대폰 번호 11자리를 입력하세요.');
