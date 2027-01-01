@@ -83,7 +83,7 @@ export function renderShowrooms(view){
   <div class="row"><button type="button" class="btn btn-primary" data-only-unsent>미발송만 선택</button><button type="button" class="btn" data-stats-all>결과 필터 해제</button></div>
   <p class="small" data-stats-note></p>
  </section>
- <p role="status" data-count></p><div class="row" data-bulk hidden><button type="button" class="btn btn-primary" data-batch-open>선택 문자 미리보기</button><strong data-batch-info role="status"></strong></div><div class="table-wrap" data-orders></div></section>`;
+ <div data-delivery-kpi></div><p role="status" data-count></p><div class="row" data-bulk hidden><button type="button" class="btn btn-primary" data-batch-open>선택 문자 미리보기</button><strong data-batch-info role="status"></strong></div><div class="table-wrap" data-orders></div></section>`;
  const el=k=>view.querySelector('[data-'+k+']'),form=view.querySelector('form'),f=form.elements;
  let contacts=[],rows=[],ticket=0,locked=false,loaded=false,editingRevision=0,phaseFilter='all';
  let contactRequest=null,contactsReady=false,matchDestination='';
@@ -183,12 +183,28 @@ function customersAllowed(){
   finally{locked=false;}
  }
  for(const name of ['seal','clear','save-rule'])el(name).onclick=()=>changeDesk(name==='save-rule'?'save':name);
+ let currentRows=[];
+ function exclusion(r){
+  if(r.external||r.channel==='internal'||scope().brand==='TESLA')return '외부 방식·사내 처리';
+  if(!r.last4&&['assigned','departed'].includes(r.phase))return '담당자 미등록';
+  if(!['assigned','departed'].includes(r.phase))return '발송 단계 아님';
+  if(r.reason||r.status!=='ready'||(desk?.version&&!desk.canSend)||(receiptFilter!=='all'&&receiptStage!==r.phase))return '기접수·권한 또는 발송 조건 미충족';
+  return '';
+ }
+ function scopeNote(selected){
+  const excluded=currentRows.filter(r=>!selected.includes(r)),counts=new Map();
+  for(const r of excluded){
+   const reason=exclusion(r)||'미선택';counts.set(reason,1+(counts.get(reason)||0));
+  }
+  return '<p class="mm-confirm">현재 목록 '+currentRows.length+'대 중 대상 '+selected.length+'대 · 제외 '+excluded.length+'대'+
+    (excluded.length?' ('+[...counts].map(([k,v])=>k+' '+v+'대').join(', ')+')':'')+'</p>';
+ }
  function batchPreview(selected){
   if(locked||!selected.length||!desk?.canSend)return;
   const t=ticket,ctx=scope(),stamp=desk.stamp,stage=selected[0].phase;
   if(selected.some(r=>r.phase!==stage)){el('batch-info').textContent='배정과 출발은 단계별로 나누어 선택하세요.';return;}
   const dialog=document.createElement('dialog');dialog.className='kgm-dialog sms-compose';
-  dialog.innerHTML='<h3>'+esc(brands.get(ctx.brand)||ctx.brand)+' · '+(stage==='assigned'?'배정 완료':'배송 출발')+' '+selected.length+'대</h3><p>같은 기사·차량이 같은 거래처의 같은 전시장으로 배송하는 건을 묶습니다. 회전·도착 예정이 다르거나 기사 식별이 어렵거나 문안이 길면 나누어 표시합니다.</p><strong data-total></strong>'+
+  dialog.innerHTML='<h3>'+esc(brands.get(ctx.brand)||ctx.brand)+' · '+(stage==='assigned'?'배정 완료':'배송 출발')+' '+selected.length+'대</h3>'+scopeNote(selected)+'<p>같은 기사·차량이 같은 거래처의 같은 전시장으로 배송하는 건을 묶습니다. 회전·도착 예정이 다르거나 기사 식별이 어렵거나 문안이 길면 나누어 표시합니다.</p><strong data-total></strong>'+
    (!desk.sealed?'<p class="text-danger">미마감 상태입니다. 발송 버튼을 누르면 선택한 운송만 실제 발송됩니다.</p>':'')+
    (stage==='departed'?'<label>공통 도착 예정일 <input type="date" class="input" min="'+esc(ctx.day)+'"></label> <select class="select" aria-label="도착 시간대"><option value="">시간대 선택</option><option>오전</option><option>오후</option></select>':'')+
    '<div class="sms-batch-list"></div><p role="status"></p><button type="button" class="btn" data-cancel>닫기</button> <button type="button" class="btn btn-primary" data-go>확인 후 '+selected.length+'건 발송</button>';
@@ -390,7 +406,16 @@ function customersAllowed(){
   el('phase-tabs').innerHTML=Object.entries(stages).map(([key,label])=>'<button class="btn '+(phaseFilter===key?'btn-primary':'')+'" data-phase="'+key+'" aria-pressed="'+(phaseFilter===key)+'">'+label+' '+matches.filter(r=>key==='all'||r.phase===key).length+'</button>').join(' ');
   el('phase-tabs').querySelectorAll('button').forEach(b=>b.onclick=()=>{phaseFilter=b.dataset.phase;receiptFilter='all';if(['assigned','departed'].includes(phaseFilter))receiptStage=phaseFilter;draw();});
   const filtered=resultList(matches.filter(r=>phaseFilter==='all'||phaseFilter===r.phase));
-  el('count').textContent=loaded?'조회 '+filtered.length+'건 · 문자 발송 가능 '+filtered.filter(r=>!r.reason&&r.status!=='queued').length+'건':'';
+  currentRows=filtered;
+  const available=filtered.filter(r=>!exclusion(r)).length;
+  const missing=filtered.filter(r=>exclusion(r)==='담당자 미등록').length;
+  const external=filtered.filter(r=>exclusion(r)==='외부 방식·사내 처리').length;
+  const channelNotes={TESLA:'테슬라 자체 프로그램',KGM:'KGM 루티',MBK:'MBK 조회 사이트',ZEEKR:'지커 Cargo-AGI'};
+  const normal=channelNotes[scope().brand];
+  el('delivery-kpi').innerHTML=loaded?'<section class="mm-delivery">'+
+    [['발송 가능',available],['담당자 미등록',missing],['외부 방식·사내 처리 제외',external]].map(([title,n])=>'<div>'+title+'<strong>'+n+'대</strong></div>').join('')+
+    '</section><p class="mm-caption">현재 필터 · '+(normal?'기본 안내 방식은 '+normal+'입니다. 개별 건은 등록된 안내 방식을 따릅니다. ':'')+'발송 가능은 배정·출발 단계에서 담당자, 전송 상태, 발송 권한을 모두 확인한 건입니다. 나머지 '+(filtered.length-available-missing-external)+'대는 단계·권한·접수 상태를 확인하세요. 외부 안내는 실패로 집계하지 않습니다.</p>':'';
+  el('count').textContent=loaded?'조회 '+filtered.length+'건 · 문자 발송 가능 '+available+'건':'';
   const bulk=customersAllowed()&&desk.canSend&&['all','ready'].includes(receiptFilter);
   el('bulk').hidden=!bulk;
   const head=bulk?'<th><label><input type="checkbox" data-all-eligible> 전체 선택</label></th>':'';
@@ -463,7 +488,7 @@ function customersAllowed(){
  function preview(row){
   if(locked)return;
   const query={...scope(),stage:row.phase},dialog=document.createElement('dialog');dialog.className='kgm-dialog sms-compose';
-  dialog.innerHTML='<h3>전시장 문자 발송 확인</h3><p>'+esc(row.showroom)+' · '+esc(row.manager)+' · 끝 '+esc(row.last4)+'</p><pre aria-live="polite"></pre><button class="btn" data-cancel>닫기</button> <button class="btn btn-primary" data-send>회사 문자 1건 발송</button>';
+  dialog.innerHTML='<h3>전시장 문자 발송 확인</h3>'+scopeNote([row])+'<p>'+esc(row.showroom)+' · '+esc(row.manager)+' · 끝 '+esc(row.last4)+'</p><pre aria-live="polite"></pre><button class="btn" data-cancel>닫기</button> <button class="btn btn-primary" data-send>회사 문자 1건 발송</button>';
   const departed=row.phase==='departed',sendButton=dialog.querySelector('[data-send]');
   let eta=null,draft=row.draft;
   if(departed){

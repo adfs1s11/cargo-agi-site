@@ -127,7 +127,7 @@ export function mountDeliveryChat(root,{scope,read,release,submit,logo,close,den
   function detail(r,at){
     const item=say('배차판 · 운송오더\n'+(notes[r.status]||'이 운송은 유효 대수에서 제외됩니다.'),
       `<div class="dc-detail"><div class="dc-row"><strong>${esc(r.model)}</strong>${stateMark(r)}</div>
-      <div class="dc-route">${route(r)}</div><div class="dc-id">운송일　${esc(r.date)}<br>차대번호　${esc(r.vin||'확인 중')}</div>
+      <div class="dc-route">${route(r)}</div><div class="mm-eta">운송일 ${esc(r.date)}</div><div class="dc-id">차대번호　${esc(r.vin||'확인 중')}</div>
       </div><button class="dc-action">이 차량 문의하기</button>`,at);
     item.querySelector('button').onclick=()=>inquiry(r);
     if(canPlan()&&/^[A-Z0-9]{6,17}$/.test(r.vin))planButton(item,r.vin);

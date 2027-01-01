@@ -50,20 +50,49 @@ export function tripPanel(head,day,alive,read=()=>workspaceRpc('mm_trip_monitor'
  let active='',timer,expiry,offset=0,dept='수입차',tripFilter='all',smsFilter='all',smsBasis='delivery',kind='edits',page=0,pagingError='',session=0;
  const trips=()=>data.trips.rows.filter(r=>dept==='전체'||dept===r.dept);
  const clock=()=>Date.now()+offset;
+ const priority=k=>head.querySelector('[data-urgent="'+k+'"]');
+ function surface(k,value,detail){
+  const b=priority(k);if(!b)return;
+  const title=k==='sms'?'문자 실패·불명확':'도착 예정 경과';
+  b.textContent=title+' '+(value==null?detail:nf(value)+'건 · '+detail+(failed.has(k)?' · 이전 자료':''))+' ›';
+  b.classList.toggle('mm-check',value>0||failed.has(k));b.disabled=!available;
+  const receipts=k==='sms'&&head.querySelector('[data-priority="receipts"]');
+  if(receipts){
+   receipts.disabled=!available;
+   const rows=data.sms?.deliveryRows||data.sms?.rows;
+   receipts.querySelector('strong').textContent=rows?nf(rows.reduce((n,r)=>n+(['accepted','sending'].includes(r.status)?Number(r.n):0),0))+'건':detail;
+   receipts.querySelector('small').textContent=(failed.has(k)?'조회 지연 · ':'')+(data.sms?.deliveryRows?'배송일':'발송일')+' · 접수·전송 중';
+   receipts.onclick=()=>{
+    if(active!=='sms')card('sms').click();
+    q('[data-sms-axis]').value=data.sms?.deliveryRows?'delivery':'sent';
+    q('[data-sms-axis]').onchange({target:q('[data-sms-axis]')});
+    bar('sms').querySelector('[data-filter="all"]').click();
+    card('sms').focus();card('sms').scrollIntoView({block:'center'});
+   };
+  }
+  b.onclick=()=>{
+   if(active!==k)card(k).click();
+   if(k==='trips'){bar(k).querySelector('input').value='';}
+   bar(k).querySelector(k==='trips'?'[data-filter="late"]':'[data-filter="check"]').click();
+   card(k).focus();card(k).scrollIntoView({block:'center'});
+  };
+ }
  function summary(k){
   const main=card(k).querySelector('.op-values'),small=card(k).querySelector('small'),d=data[k];
   card(k).classList.toggle('op-error',failed.has(k));
-  if(!d){main.textContent=available?(failed.has(k)?'조회 지연':'조회 중…'):'조회 범위 밖';small.textContent=available?(failed.has(k)?'열어서 다시 조회':''):'최근 90일 ~ 내일';return;}
+  if(!d){surface(k,null,available?'조회 지연':'조회 범위 밖');main.textContent=available?(failed.has(k)?'조회 지연':'조회 중…'):'조회 범위 밖';small.textContent=available?(failed.has(k)?'열어서 다시 조회':''):'최근 90일 ~ 내일';return;}
   let note='';
   if(k==='trips'){
    const rows=trips(),done=rows.filter(r=>r.arrived).length;
    main.innerHTML=counts([rows.length,'출발 보고'],[rows.length-done,'운행 중'],[done,'도착 완료']);
    const delayed=rows.filter(r=>late(r,clock())).length;
+   surface(k,delayed,dept+' · 출발 보고 '+nf(rows.length)+'건 · 도착 '+nf(done)+'건');
    note=dept+(delayed?' · 예정 경과 '+nf(delayed)+'건':' · 보고 건수');
   }else if(k==='sms'){
    const lines=smsBasis==='delivery'&&d.deliveryRows?d.deliveryRows:d.rows;
    const sum=states=>lines.reduce((n,r)=>n+(!states||states.includes(r.status)?r.n:0),0);
    main.innerHTML=counts([sum(),'발송 시도'],[sum(['delivered']),'전달 완료'],[sum(['failed','uncertain']),'실패·불명확']);
+   surface(k,sum(['failed','uncertain']),smsBasis==='delivery'&&d.deliveryRows?'배송일':'발송일');
    note=(smsBasis==='delivery'&&d.deliveryRows?'배송일 기준':'발송일 기준')+' · 배정 전달 '+nf(lines.reduce((n,r)=>n+(r.stage==='assigned'&&r.status==='delivered'?Number(r.vehicles||0):0),0))+'대 · 처리 중 '+nf(sum(['accepted','sending']))+'건';
   }else{
    const n=name=>d.counts[name]||0;

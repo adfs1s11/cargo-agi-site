@@ -1,3 +1,4 @@
+import {menuMeta,intentLabel} from './menu-intent.js';
 // One navigation leaf per permission. Former tab links stay searchable.
 export const catalog = [
   {workspace:'import',group:'수입차 배차·출고',tasks:[
@@ -161,11 +162,17 @@ export const tabLinks = [
   }
 ];
 // Keep the original formation shortcut paused unless explicitly selected.
+for(const group of catalog)for(const task of group.tasks)for(const item of task.items){
+ const meta=menuMeta.get(item.id);
+ if(!meta?.title||!intentLabel(meta.kind))continue;
+ item.keywords=[item.keywords,item.label].filter(Boolean).join(' ');
+ item.kind=meta.kind;item.label=meta.title;
+}
 const labels=new Map(catalog.flatMap(group=>group.tasks.flatMap(task=>task.items.map(item=>[item.id,item.label]))));
 export const menuLabel=id=>labels.get(id);
 export function allowedGroups(allowed,legacy=false,formation=false) {
  return catalog.map(group=>{
-   const tasks=group.tasks.map(task=>({...task,items:task.items.filter(item=>(item.id!=='formation'||formation)&&allowed(item.id))})).filter(t=>t.items.length);
+   const tasks=group.tasks.map(task=>({...task,items:task.items.filter(item=>item.kind&&(item.id!=='formation'||formation)&&allowed(item.id))})).filter(t=>t.items.length);
    return {...group,tasks,items:tasks.flatMap(t=>t.items)};
  }).filter(g=>g.items.length);
 }

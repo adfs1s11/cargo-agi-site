@@ -11,10 +11,15 @@ export default function renderLogin(view) {
     <section class="login-intro"><img src="assets/logo.png" alt="M&M통운"><h1>직원 업무 포털</h1><p>수입차 · 상용트럭 · KGM · 포워딩</p></section>
     <section class="login-panel"><form id="login-form" class="login-card"><span class="login-eyebrow">M&M 통합 운송 관제</span><h2>${sharedMode()?'회사 공용 로그인':'관리자 로그인'}</h2><p>${sharedMode()?'회사에서 안내한 공용 계정으로 접속하세요.':'관리자 계정으로 로그인해 주세요.'}</p>
       <label for="login-id">아이디</label><input id="login-id" name="username" autocomplete="username" required maxlength="40" placeholder="아이디를 입력하세요">
-      <label for="login-password">비밀번호</label><input id="login-password" name="password" type="password" autocomplete="current-password" required maxlength="128" placeholder="비밀번호를 입력하세요">
+      <label for="login-password">비밀번호</label><div class="mm-password"><input id="login-password" name="password" type="password" autocomplete="current-password" required maxlength="128" placeholder="비밀번호를 입력하세요"><button type="button" aria-controls="login-password" aria-label="비밀번호 표시" aria-pressed="false" data-reveal>보기</button></div>
       <p id="login-error" class="login-error" role="alert" aria-live="polite"></p><button type="submit" id="login-submit">로그인</button>
       <div class="login-note">${sharedMode()?(sharedOnlineMode()?'직원 공용 로그인 · 온라인 공용 원장<br>로그인 후 회사의 같은 배차·기사 자료를 사용합니다.':'직원 공용 로그인 · 공용 원장 연결 준비 중'):'실제 기사와 배차 자료를 등록해 운영을 시작하세요.<br>계정은 로그인 후 관리자 페이지에서 변경하세요.'}</div>
     <div class="wm-login-links"><a href="driver-app/">기사 앱 접속</a><a href="customer/">고객사 배차 조회</a></div></form></section></div>`;
+  const pass=view.querySelector('#login-password'),reveal=view.querySelector('[data-reveal]');
+  function showPassword(on){
+    pass.type=on?'text':'password';reveal.setAttribute('aria-pressed',String(on));reveal.textContent=on?'숨기기':'보기';
+  }
+  reveal.onclick=()=>showPassword(pass.type==='password');
   document.body.dataset.loginReady = '1';
   const yard=supabaseMode()&&/^#\/m\/agent\?(?:.*&)?task=yard(?:&|$)/.test(location.hash);
   let resumeExpiredSession=false,challenge=null;
@@ -31,10 +36,10 @@ export default function renderLogin(view) {
     view.querySelector('.wm-login-links').insertAdjacentHTML('afterbegin','<a href="#/m/agent?task=yard" data-mode>현장검차 로그인</a>');
     view.querySelector('[data-mode]').onclick=e=>{e.preventDefault();history.replaceState(null,'','#/m/agent?task=yard');renderLogin(view)};
     view.querySelector('h2').textContent='직원 개인 로그인';
-    view.querySelector('h2 + p').textContent='휴대폰 번호와 비밀번호를 입력하고 문자로 본인 확인을 해 주세요. 로그인하면 업무 화면에서 바로 챗봇을 사용할 수 있습니다.';
+    view.querySelector('h2 + p').textContent='휴대폰 번호와 비밀번호 입력 후 문자로 인증하세요.';
     view.querySelector('label[for="login-id"]').textContent='휴대폰 번호';
     const input=view.querySelector('#login-id');input.type='tel';input.maxLength=13;input.placeholder='010-0000-0000';input.autocapitalize='none';input.spellcheck=false;
-    view.querySelector('.login-note').textContent='기본 로그인은 최대 24시간입니다. 본인 관리자 계정은 로그인 후 개인 PC 한 곳에서 30일 유지를 선택할 수 있습니다. 공용 PC에서는 꼭 로그아웃하세요. 비밀번호를 잊으셨다면 관리자에게 재발급을 요청하세요.';
+    view.querySelector('.login-note').innerHTML='공용 PC에서는 사용 후 꼭 로그아웃하세요.<details><summary>로그인 유지 및 비밀번호 재발급</summary>기본 로그인은 최대 24시간입니다. 본인 관리자 계정은 개인 PC 한 곳에서 30일 유지를 선택할 수 있습니다. 비밀번호 재발급은 관리자에게 요청하세요.</details>';
     const notice=sessionStorage.getItem('mmtc.login.notice');sessionStorage.removeItem('mmtc.login.notice');
     resumeExpiredSession=notice==='expired';
     if(notice)view.querySelector('#login-error').textContent=notice==='denied'?'직원 접근 권한을 확인해 주세요. 관리자에게 문의하세요.':'로그인 유효기간이 끝났습니다. 다시 로그인하면 선택한 메뉴로 돌아갑니다.';
@@ -60,6 +65,7 @@ export default function renderLogin(view) {
     view.querySelector('.login-note').textContent='이 계정은 현재 브라우저의 로컬 체험 화면에서 사용합니다.';
   }
   view.querySelector('#login-form').onsubmit = async (event) => {
+    showPassword(false);
     event.preventDefault();
     const button = view.querySelector('#login-submit');
     const error = view.querySelector('#login-error');
@@ -86,7 +92,7 @@ export default function renderLogin(view) {
           challenge=await staffPhoneLogin({action:'start',phone,password});
           if(!button.isConnected)return;
           view.querySelector('#login-id').readOnly=true;
-          const old=view.querySelector('#login-password');old.value='';old.disabled=true;old.hidden=true;
+          const old=view.querySelector('#login-password');old.value='';old.disabled=true;old.hidden=true;reveal.hidden=true;pass.parentElement.hidden=true;
           view.querySelector('label[for="login-password"]').hidden=true;
 
           view.querySelector('#staff-sms').hidden=false;code.required=true;

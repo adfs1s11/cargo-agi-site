@@ -1,3 +1,4 @@
+import {maskPhone} from '../../core/contact-privacy.js';
 import {safeIncidentImage} from "../../core/incident-image.js";
 import {mailInbox} from '../mail-claims.js';
 import {matchMany} from '../../core/multi-search.js';
@@ -309,7 +310,7 @@ export default function renderIncidents(view) {
     <div class="table-wrap">
       <div class="table-scroll">
         <table class="data">
-          <thead><tr><th data-ui-layout="layout-width-70px-1ba518">일자</th><th>유형 / 등급</th><th>기사 / 차량</th><th>내용</th><th class="num">비용</th><th>사진</th><th>상태</th><th>사고보고서</th><th>관리</th></tr></thead>
+          <thead><tr><th data-ui-layout="layout-width-70px-1ba518">일자</th><th>유형 / 등급</th><th>차량 / 기사</th><th>브랜드·차종 / 내용</th><th class="num">비용</th><th>사진</th><th>상태</th><th>사고보고서</th><th>관리</th></tr></thead>
           <tbody id="tbody"></tbody>
         </table>
       </div>
@@ -359,8 +360,8 @@ export default function renderIncidents(view) {
       <tr class="clickable" data-id="${esc(i.id)}">
         <td class="num nowrap"><button class="row-detail" type="button" title="사고·클레임 상세">${shortDate(i.date)}</button></td>
         <td><span class="badge ${typeTone(i.type)}">${esc(incidentTypeLabel(i.type))}</span><div>${gradeBadge(i)}</div></td>
-        <td><div class="t-title">${esc(i.driverName || '-')}${i.status==='history'&&!i.driverId?' <span class="badge amber">미연결</span>':''}</div><div class="tiny muted">${esc(i.vehicleNo || '-')}</div></td>
-        <td><div data-ui-layout="layout-max-width-320px-d178d2">${esc(i.description)}</div><div class="tiny muted">${esc(i.customer || '')} ${i.vin ? `· ${esc(i.vin)}` : ''}</div></td>
+        <td><b>${esc(i.vehicleNo || "-")}</b><div class="tiny muted">${esc(i.driverName || '-')}${i.status==='history'&&!i.driverId?' <span class="badge amber">미연결</span>':''}</div></td>
+        <td><div data-ui-layout="layout-max-width-320px-d178d2">${i.report?.productLabel?"<b>"+esc(i.report.productLabel)+"</b> · ":""}${esc(i.description)}</div><div class="tiny muted">${esc(i.customer || '')} ${i.vin ? `· ${esc(i.vin)}` : ''}</div></td>
         <td class="num">${i.cost ? nf(i.cost) : '-'}</td>
         <td>${i.photos?.length ? `<span class="badge blue">${i.photos.length}</span>` : '<span class="muted small">-</span>'}</td>
         <td><span class="badge ${STATUS[i.status]?.[1] || 'gray'}">${STATUS[i.status]?.[0] || i.status}</span></td>
@@ -399,7 +400,7 @@ export default function renderIncidents(view) {
           ${i.request ? `<div class="small muted layout-margin-top-8px-891708">요청/조치: ${esc(i.request)}</div>` : ''}
         </div>
         <div class="grid grid-2 layout-gap-0-18px-44aeae">
-          ${[['기사', i.driverName || '-'], ['연락처', driver?.phone || '-'], ['차량번호', i.vehicleNo || '-'], ['등록 상품차량', i.report?.productLabel || '-'], ['VIN / Commission', i.vin || '-'], ['거래처', i.customer || '-'], ['도착지', i.destination || '-'], ['비용', i.cost ? `${nf(i.cost)}원` : '-'], ['등록', timeAgo(i.createdAt)]].map(([k, v]) => `<div data-ui-layout="layout-display-flex-48a412"><span class="small muted">${k}</span><span class="small strong layout-text-align-right-5f3265">${esc(v)}</span></div>`).join('')}
+          ${[['기사', i.driverName || '-'], ['연락처', maskPhone(driver?.phone,'-')], ['차량번호', i.vehicleNo || '-'], ['등록 상품차량', i.report?.productLabel || '-'], ['VIN / Commission', i.vin || '-'], ['거래처', i.customer || '-'], ['도착지', i.destination || '-'], ['비용', i.cost ? `${nf(i.cost)}원` : '-'], ['등록', timeAgo(i.createdAt)]].map(([k, v]) => `<div data-ui-layout="layout-display-flex-48a412"><span class="small muted">${k}</span><span class="small strong layout-text-align-right-5f3265">${esc(v)}</span></div>`).join('')}
         </div>
         ${i.gradeBasis?`<p class="small muted">등급 근거 · ${esc(i.gradeBasis)}</p>`:''}${reviewPanel(i,driver)}
         ${i.report?`<h3>사고보고서</h3>${reportFields.map(([key,label])=>`<div class="kv"><span>${label}</span><b>${esc(historyReport(i)[key]||'미기재').replaceAll('\n','<br>')}</b></div>`).join('')}`:''}

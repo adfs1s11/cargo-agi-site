@@ -89,7 +89,7 @@ const loadPrefs = () => {
   try {
     const p = JSON.parse(localStorage.getItem(PREF_KEY) || '{}');
     return {
-      density: p.density === 'compact' ? 'compact' : 'normal',
+      density: ['compact','roomy'].includes(p.density)?p.density:'normal',
       split: p.split === true,
       mobileTable:p.mobileTable===true,shippingPreference:p.shippingPreference===true,
       cols: Array.isArray(p.cols)&&p.cols.length?p.cols.filter(k=>Object.hasOwn(COLS,k)):initialColumns(),
@@ -268,7 +268,7 @@ export default async function renderBoard(view, ctx = {}) {
     q: qParam,
     status: '',
     change:CHANGE_FILTERS.some(([k])=>k===params.get('change'))?params.get('change'):'',
-    assign:[...(yardAccess?progressKeys:[]),'effective','attention','deskReview','pendingAll','unassigned','followup','sourceMissing','carrier','assigned','planned','exception','review','duplicate','closed'].includes(params.get('assign'))?params.get('assign'):'',
+    assign:[...(yardAccess?progressKeys:[]),'effective','attention','deskReview','pendingAll','unassigned','followup','sourceMissing','carrier','assigned','planned','exception','notshipped','review','duplicate','closed'].includes(params.get('assign'))?params.get('assign'):'',
     mobileTable:prefs.mobileTable, closing:['sale','purchase','both','open','closed'].includes(params.get('closing'))?params.get('closing'):'', evidence:['yes','no'].includes(params.get('evidence'))?params.get('evidence'):'', origin:params.get('origin')||'', region: params.get('region')||'',brand:boardQueryBrand(params.get('brand'))||params.get('brand')||'',client:params.get('client')||'',
     sort: safeSort(params.get('sort')),
     dir: params.get('dir')==='desc'?'desc':'asc',
@@ -292,7 +292,7 @@ export default async function renderBoard(view, ctx = {}) {
   const lastImport = state.imports[0];
   view.innerHTML = `
     ${supabaseMode()&&canEditBoard(workspaceProfile()?.role)&&workspaceProfile()?.role!=='admin'?'<div class="row"><a href="#/board?view=edit-orders&date='+base+'" class="btn btn-primary">배차 등록·수정</a><small>직접 등록 및 개별 수정</small></div>':''}
-    <div id="board-quick"><button type="button" id="board-tools-toggle" class="btn btn-sm" aria-expanded="false">업무 도구 · 상세 필터</button><button class="btn btn-sm" id="board-review-list"></button><button type="button" class="btn btn-sm" id="board-list-jump">목록 ↓</button><span id="board-review-info" role="status"></span></div>
+    <div id="board-quick"><div class="mm-density" role="group" aria-label="행 높이" id="btn-density">${[['compact','촘촘히'],['normal','보통'],['roomy','넓게']].map(([key,text])=>'<button type="button" data-density="'+key+'" aria-pressed="'+(ui.density===key)+'">'+text+'</button>').join('')}</div><button type="button" id="board-tools-toggle" class="btn btn-sm" aria-expanded="false">업무 도구 · 상세 필터</button><button class="btn btn-sm" id="board-review-list"></button><button type="button" class="btn btn-sm" id="board-list-jump">목록 ↓</button><span id="board-review-info" role="status"></span></div>
     <section class="dispatch-actions no-print" aria-label="배차 업무">
       <div class="dispatch-commands">
         <div role="group" aria-label="조회와 점검">
@@ -340,14 +340,13 @@ export default async function renderBoard(view, ctx = {}) {
           <option value="pendingAll">배정 미확정 전체</option><option value="unassigned">기사 섭외 필요 · 사유 없음</option><option value="followup">별도 확인</option><option value="sourceMissing">원본 대조 제외 · 누락·구간 변경</option><option value="carrier">업체 의뢰 · 실기사 입력 대기</option>
           ${yardAccess?progressOptions:''}<option value="assigned">배차 완료</option><option value="closed">매출·매입 마감 포함</option>
           <option value="planned">가배차 확정</option>
-          <option value="exception">취소·미출고·지원</option><option value="review">자료 확인</option><option value="duplicate">동일 중복</option>
+          <option value="exception">취소·미출고·지원</option><option value="notshipped">미출고만</option><option value="review">자료 확인</option><option value="duplicate">동일 중복</option>
         </select>
         <select class="select select-sm" aria-label="마감 여부" id="f-close"><option value="">마감 여부 전체</option><option value="closed">한쪽 이상 마감</option><option value="sale">매출만 마감</option><option value="purchase">매입만 마감</option><option value="both">양쪽 마감</option><option value="open">양쪽 미마감</option></select><select class="select select-sm" aria-label="마감 자료" id="f-evidence"><option value="">마감 자료 전체</option><option value="yes">자료 있음</option><option value="no">자료 없음</option></select><button class="btn btn-sm btn-ghost" id="f-close-refresh">마감 자료 새로 고침</button><select class="select select-sm" id="f-region" hidden aria-label="도착 권역"><option value="">전체 권역</option></select>
         <div class="toolbar-spacer"></div>
         <div class="toolbar-actions">
           <button class="btn btn-sm btn-ghost" id="board-mobile-toggle">${ui.mobileTable?'카드 보기':'표 보기'}</button>
           <button class="btn btn-sm btn-ghost" id="btn-columns" title="목록에 표시할 열 선택">${icon('columns')} 표시할 열</button>
-          <button class="btn btn-sm btn-ghost" id="btn-density" title="행 높이를 보통 또는 조밀하게 변경">행 높이 ${icon('rows')} <span>${ui.density === 'compact' ? '조밀' : '보통'}</span></button>
           <button type="button" class="btn btn-sm btn-ghost" id="btn-split">${icon('split')} <span>분할 보기</span></button>
           <button class="btn btn-sm btn-ghost" id="btn-full" title="메뉴를 접고 배차판을 넓게 표시">${icon('maximize')} 집중</button>
         </div>
@@ -864,6 +863,7 @@ export default async function renderBoard(view, ctx = {}) {
     if(ui.assign==='followup')rows=rows.filter(r=>ledger.byId.get(r.id)?.kind==='pending'&&!ledger.byId.get(r.id)?.duplicate&&queueReason(r));
     if (ui.assign === 'assigned') rows = rows.filter((r) => ledger.byId.get(r.id)?.kind==='assigned');
     if (ui.assign === 'planned') rows = rows.filter((r) => !!effectiveRow(r).confirmedPlanId&&ledger.byId.get(r.id)?.kind==='assigned');
+    if (ui.assign === 'notshipped') rows=rows.filter(r=>r.status==='notshipped');
     if (ui.assign === 'exception') rows = rows.filter((r) => ledger.byId.get(r.id)?.kind==='excluded');
     if(ui.assign==='review')rows=rows.filter(r=>ledger.byId.get(r.id)?.kind==='held');
     if(ui.closing)rows=closingReady?rows.filter(r=>{const f=closingFlags.get(r.id);const key=f?.sale?(f.purchase?'both':'sale'):f?.purchase?'purchase':'open';return ui.closing==='closed'?key!=='open':key===ui.closing;}):[];
@@ -1092,7 +1092,7 @@ export default async function renderBoard(view, ctx = {}) {
       case 'formation':return `<td>${group?`<b>${group.turn}회전 · 1배차</b><div class="tiny muted">전체 묶음 ${nf(group.units)}대 · ${esc(stopSummary(group.orders))} · ${group.confirmed?'편성 확정':'기록 기준 검토'}</div>${group.utilization==null?'<span class="tiny muted">과거 한도 기록 없음</span>':`<span class="tiny muted">적재 ${group.units}/${group.capacity}대 (${group.utilization}%)</span>`}`:'<span class="badge amber">편성 정보 미확인</span>'}</td>`;
       case 'count': return `<td class="num"><b>${dispatchUnits(r)?nf(dispatchUnits(r)):'<span class="badge amber">'+esc(countIssue(r))+'</span>'}</b></td>`;
       case 'turn': return `<td class="num">${Number.isInteger(Number(r.turn))&&Number(r.turn)>0?nf(r.turn):'미확인'}</td>`;
-      case 'status': return `<td class="sticky-col op-status-cell" data-fixed-column="${k}">${separatedOrder(r,reviewBasis)?(separatedOrder(r,reviewBasis)==='routeChanged'?'변경 전 구간':'원본 누락')+' · 집계 제외':operatingBadges(record,closingFlags.get(r.id),closingReady,closingState,canEdit)}${!['normal','cancelled','notshipped','support',undefined].includes(r.status)?statusBadge(r.status):''}${changeBadges(r)}<span data-mail-id="${esc(r.id)}">${mailBadge(r)}</span><button class="row-detail" type="button" data-order-detail tabindex="-1">배차 상세</button></td>`;
+      case 'status': return `<td class="sticky-col op-status-cell" data-fixed-column="${k}">${separatedOrder(r,reviewBasis)?(separatedOrder(r,reviewBasis)==='routeChanged'?'변경 전 구간':'원본 누락')+' · 집계 제외':operatingBadges(record,closingFlags.get(r.id),closingReady,closingState,canEdit)}${!['normal','cancelled','notshipped','support',undefined].includes(r.status)?statusBadge(r.status):''}${changeBadges(r)}<span data-mail-id="${esc(r.id)}">${mailBadge(r)}</span><button class="row-detail" type="button" data-order-detail tabindex="-1" aria-label="배차 상세">상세</button></td>`;
       case 'region': return `<td><span class="tag">${esc(destinationRegion(r))}</span></td>`;
       case 'billed': return `<td class="num">${r.billed ? nf(r.billed) : '-'}</td>`;
       case 'note': return `<td class="small ellipsis layout-max-width-126px-9229e8" title="${esc(r.note || '')}"><span data-mail-note="${esc(r.id)}">${mailNote(r)}</span>${esc(r.note || '')}</td>`;
@@ -1122,7 +1122,7 @@ export default async function renderBoard(view, ctx = {}) {
     const jump=id=>`<label class="board-jump">페이지 <select class="select select-sm" id="${id}" aria-label="이동할 페이지" ${pages===1?'disabled':''}>${options}</select> / ${nf(pages)}</label>`;
     const foot=$('#board-foot'), quick=$('#board-page-top');
     quick.innerHTML=pages>1?jump('board-quick-page')+'<span class="small muted">· '+nf(start+1)+'–'+nf(Math.min(start+PAGE_SIZE,total))+'건</span>':'';
-    foot.innerHTML=`<span aria-live="polite">전체 ${nf(total)}건 · ${total?nf(start+1)+'–'+nf(Math.min(start+PAGE_SIZE,total)):'0'}건 표시</span>
+    foot.innerHTML=`<span aria-live="polite">조회 기간 원장 ${nf(period.rows.length)}행 · 검색 결과 ${nf(total)}행 · ${total?nf(start+1)+'–'+nf(Math.min(start+PAGE_SIZE,total)):'0'}건 표시</span>
       <div class="board-pager">
         <button type="button" class="btn btn-sm" id="board-prev" ${ui.page===0?'disabled':''}>이전</button>
         ${jump('board-page')}
@@ -1335,11 +1335,16 @@ export default async function renderBoard(view, ctx = {}) {
         ${inDrawer ? '' : `<button class="icon-btn" id="side-close" title="닫기" aria-label="닫기">${icon('close')}</button>`}
       </div>
       <div class="side-body">
+        <div class="side-actions mm-side-top">
+          ${canEdit&&!readOnly&&eligible(r)&&!closingFlags.get(r.id)?.sale&&!closingFlags.get(r.id)?.purchase?'<button type="button" class="btn btn-sm btn-primary" data-side-assign>기사·차량 배정</button>':''}
+          ${canEdit&&supabaseMode()?'<button type="button" class="btn btn-sm" data-order-contact>담당자 · 연락처 확인</button><span role="status" data-manager></span>':''}
+        </div>
         <div class="side-section">
           <div class="side-title">배차 정보</div>
           <section data-mail-inspect="${esc(r.id)}" data-order-key="${esc(mailKey(r))}" hidden></section>
           ${kv('차대번호', `<span class="mono">${esc(r.vin || '-')}</span>`)}
           ${kv('차종', esc(r.model || '-'))}
+          ${kv('Comm No.',esc(r.commNo||r.commission||r.commissionNo||r.sourceSnapshot?.commNo||r.sourceSnapshot?.commission||'원장 미등록'))}
           ${r.gmLoad ? kv('광명 상차',esc((r.gmLoad.turn?r.gmLoad.turn+'회전 · ':'')+(r.gmLoad.method==='qr'?'기사 QR':'기사 명단 선택')+' · 상품차량 점검 완료 · '+new Date(r.gmLoad.at).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})))+kv('사전 배정 → 실제 기사',esc(r.gmLoad.plannedName+' → '+r.gmLoad.name)) : gmBoard[r.id]?kv('광명 상차',esc('사전 배정 · '+gmBoard[r.id].planned+(gmBoard[r.id].run?'':' · 실물 확인 대기'))):''}
           ${gmBoard[r.id]?.run?kv('광명 운송',esc(gmReceipt(gmBoard[r.id]))):''}
           ${gmBoard[r.id]?.phase==='loaded'&&workspaceProfile()?.role==='admin'?'<button type="button" class="btn btn-sm" data-gm-release="'+esc(gmBoard[r.id].run)+'">출발 전 상차 묶음 취소</button>':''}
@@ -1393,6 +1398,27 @@ export default async function renderBoard(view, ctx = {}) {
     yard.connect(root);
     bindMailReview(root);
     const id=ui.selectedId,latest=changes.get(id);
+    const profile=workspaceProfile(),nonce=workspaceSession()?.nonce;
+    const valid=()=>root.isConnected&&boardRoot.isConnected&&ui.selectedId===id&&canEdit&&nonce&&workspaceSession()?.nonce===nonce&&profile.id===workspaceProfile()?.id&&profile.accessRevision===workspaceProfile()?.accessRevision;
+    root.querySelector('[data-side-assign]')?.addEventListener('click',()=>{
+     if(!valid())return;
+     close?.();bulkAssignModal(id);
+    });
+    const contact=root.querySelector('[data-order-contact]');
+    if(contact)contact.onclick=async()=>{
+     const row=allRows.find(item=>item.id===id),out=root.querySelector('[data-manager]');
+     if(!row||!valid()||contact.disabled)return;
+     contact.disabled=true;out.textContent='열람 권한 확인 중…';
+     try{
+      if(await workspaceRpc('mm_board_contact_read',{p_order:id},{timeoutMs:6000})!==true)throw Error();
+      if(!valid()||!out.isConnected)return;
+      const name=row.unloadName||(!row.unloadPhone&&row.customerName);
+      const phone=row.unloadPhone||(!row.unloadName&&row.customerPhone);
+      out.textContent='배차 원장 · '+(name||'담당자 미등록')+' · '+(phone||'연락처 미등록');
+      const hide=()=>{out.textContent='';contact.disabled=false;document.removeEventListener('visibilitychange',hide);};
+      document.addEventListener('visibilitychange',hide,{once:true});setTimeout(hide,30000);
+     }catch{if(valid()){out.textContent='열람 권한과 원장 연결을 확인하세요.';contact.disabled=false;}}
+    };
     root.querySelector('[data-notice-link]')?.addEventListener('click',async()=>{
       const row=allRows.find(r=>r.id===id);
       if(!row)return;
@@ -1582,15 +1608,16 @@ export default async function renderBoard(view, ctx = {}) {
       title: '기사 일괄 배정',
       sub: `선택 ${nf(rows.length)}건 중 배정 가능 ${nf(candidates.length)}건`,
       body: `<div class="insight layout-margin-bottom-12px-b56987">${icon('info')}<div>선택한 미배차 건을 한 기사에게 <b>확정 배차</b>합니다. 이미 배차된 건·예외 건은 자동으로 제외됩니다.<br><span class="tiny">${dates.map((d) => `${shortDate(d)} ${nf(candidates.filter((r) => r.date === d).length)}건`).join(' · ')}</span></div></div>
-        <div class="field"><label>배정 기사</label><select class="select" id="ba-driver">${activeDrivers.map((d) => `<option value="${d.id}">${esc(d.name)} · ${esc(d.vehicleNo || '차량 미지정')} · ${esc(d.type || '')}</option>`).join('')}</select></div>
+        <div class="field"><label>배정 기사</label><select class="select" id="ba-driver"><option value="" selected disabled>기사를 선택하세요</option>${activeDrivers.map((d) => `<option value="${d.id}">${esc(d.name)} · ${esc(d.vehicleNo || '차량 미지정')} · ${esc(d.type || '')}</option>`).join('')}</select></div>
         <div class="grid grid-2 layout-margin-top-10px-df9281">
           ${(() => {
             const c = candidates.reduce((s, r) => s + (unitsOf(r)), 0);
             return `<div class="stat-tile"><span>배정 대수</span><b>${nf(c)}대</b></div><div class="stat-tile"><span>제외</span><b>${nf(rows.length - candidates.length)}건</b></div>`;
           })()}
         </div>`,
-      foot: `<button class="btn btn-ghost" data-close>취소</button><button class="btn btn-primary" id="ba-go" ${activeDrivers.length ? '' : 'disabled'}>${icon('check')} 확정 배정</button>`,
+      foot: `<button class="btn btn-ghost" data-close>취소</button><button class="btn btn-primary" id="ba-go" disabled>${icon('check')} 확정 배정</button>`,
       onMount(el, close) {
+        el.querySelector('#ba-driver').onchange=e=>{el.querySelector('#ba-go').disabled=!e.target.value;};
         el.querySelector('#ba-go').onclick = async () => {
           const driver = state.drivers.find((d) => d.id === el.querySelector('#ba-driver').value);
           if (!driver||working) return;
@@ -1820,11 +1847,13 @@ export default async function renderBoard(view, ctx = {}) {
     };
   });
 
-  $('#btn-density').onclick = () => {
-    ui.density = ui.density === 'compact' ? 'normal' : 'compact';
-    $('#btn-density span').textContent = ui.density === 'compact' ? '조밀' : '보통';
-    $('#tbl').classList.toggle('compact', ui.density === 'compact');
-    $('#tbl').classList.toggle('normal', ui.density !== 'compact');
+  $('#btn-density').onclick=e=>{
+    const button=e.target.closest('[data-density]');if(!button)return;
+    ui.density=button.dataset.density;
+    for(const b of $('#btn-density').querySelectorAll('button')){
+      b.setAttribute('aria-pressed',String(b===button));
+      $('#tbl').classList.toggle(b.dataset.density,b===button);
+    }
     savePrefs(ui);
   };
   splitButton.onclick = () => {

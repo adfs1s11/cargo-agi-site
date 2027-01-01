@@ -1,5 +1,14 @@
 const box = document.querySelector('#contact-login');
 const credentials = box.querySelector('#contact-credentials');
+const passwordInput=credentials.elements.password;
+const toggle=document.createElement('button');
+toggle.type='button';toggle.className='mm-reveal';toggle.setAttribute('aria-label','비밀번호 표시');
+function showPassword(on){
+ passwordInput.type=on?'text':'password';toggle.setAttribute('aria-pressed',String(on));toggle.textContent=on?'숨기기':'보기';
+}
+const wrap=document.createElement('span');wrap.className='mm-password';
+passwordInput.after(wrap);wrap.append(passwordInput,toggle);showPassword(false);
+toggle.onclick=()=>showPassword(passwordInput.type==='password');
 const verify = box.querySelector('#contact-verify');
 const message = box.querySelector('[role="status"]');
 const logout = document.querySelector('#contact-logout');
@@ -23,7 +32,7 @@ export function setupContactLogin(link, openResults, closeResults) {
   let login='', challenge='', session='', timer, expires=0;
   function reset() {
     clearTimeout(timer);
-    session=challenge=login=''; expires=0; credentials.reset(); verify.reset();
+    session=challenge=login=''; expires=0; credentials.reset();showPassword(false); verify.reset();
     box.hidden=false; credentials.hidden=false; verify.hidden=true; logout.hidden=true;
     closeResults();
   }
@@ -40,6 +49,7 @@ export function setupContactLogin(link, openResults, closeResults) {
     submit(credentials,async()=>{
       login=credentials.elements.login.value.replace(/[ -]/g,'');
       if(!/^010[0-9]{8}$/.test(login))throw Error('등록한 휴대폰 번호 11자리를 입력하세요.');
+      showPassword(false);
       const password=credentials.elements.password.value;
       credentials.elements.password.value='';
       const data=await call({action:'start',link,login,password});

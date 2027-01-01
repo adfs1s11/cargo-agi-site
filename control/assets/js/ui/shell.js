@@ -1,3 +1,5 @@
+import {renderHeader} from './hybrid.js';
+import {intentLabel} from './menu-intent.js';
 import {weeklyAlerts} from './weekly-review.js';
 import {allowedGroups,activeTask} from './menu-catalog.js';
 import {validDate} from '../core/schedule.js';
@@ -88,7 +90,7 @@ export function renderSidebar(active) {
   if(top){
     let crumb=top.querySelector('.wm-breadcrumb');
     if(!crumb){crumb=document.createElement('small');crumb.className='wm-breadcrumb';top.prepend(crumb);}
-    crumb.textContent=context ? area.group+' › '+context.task.label : '직원 업무';
+    crumb.textContent=context ? (context.item.kind==='h'?'업무 안내':area.group+' › '+context.task.label)+' · '+intentLabel(context.item.kind) : '직원 업무';
     top.dataset.area=area?.workspace||'office';
   }
   const directoryAllowed=!supabaseMode()||canOpenPage(workspaceProfile()?.role,'work-menu');
@@ -117,7 +119,9 @@ export function renderSidebar(active) {
         }).join('')}</div>`).join('')}
       </div></section>`;
   }).join('');
-  if(supabaseMode())weeklyAlerts(nav);
+  const weekly=renderHeader({groups,current,context,active,directoryAllowed,hash:item=>taskHash(item,current),
+   user:supabaseMode()?workspaceProfile()?.id:'local',badges,ready:id=>!supabaseMode()||workspaceStoresReady([id])});
+  if(supabaseMode())weeklyAlerts(weekly||nav);
   if(changed && area)nav.querySelector('.nav-item.active')?.scrollIntoView({block:'nearest'});
   const directoryButton=$('[data-action="open-settings"]');
   if(directoryButton){directoryButton.hidden=supabaseMode()&&!canOpenPage(workspaceProfile()?.role,'settings');}
@@ -148,6 +152,7 @@ export function renderSidebar(active) {
 
 let lastTitle = '';
 export function setPageMeta(title, sub) {
+  if(!document.body.classList.contains('role-mode'))title=menuEntry(lastPage)?.label||title;
   $('#page-title').textContent = title;
   $('#page-sub').textContent = sub || '';
   document.title = `${title} · M&M 통합 운송 관제`;

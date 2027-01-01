@@ -11,7 +11,7 @@ import {indexDispatchDrivers,assignedDriver,carrierAssigned,createDispatchLedger
 import {needsAttention} from '../core/dispatch-changes.js';
 import {workspaceAction,workspaceRpc,workspaceProfile,workspaceSession} from '../core/supabase-session.js';
 import {canOpenPage} from '../core/workspace-access.js';
-import {displayedWorkspaceBasis,readServerPeriod,ensureWorkspaceStores,hasPendingSupabase} from '../core/supabase-cloud.js';
+import {workspaceStoresReady,displayedWorkspaceBasis,readServerPeriod,ensureWorkspaceStores,hasPendingSupabase} from '../core/supabase-cloud.js';
 import {resolveDashboardLedger} from '../core/dashboard-ledger.js';
 import {koreaTime,sheetDayText,watchDispatchClock} from '../core/workspace-freshness.js';
 import {state,operatingWorkdate,seoulWorkday} from '../core/data.js';
@@ -114,9 +114,45 @@ export async function renderDispatchDesk(view,attachSheets){
  const alive=()=>view.isConnected&&view.deskToken===token&&workspaceSession()?.nonce===nonce&&workspaceProfile()?.id===id&&workspaceProfile()?.role===role&&workspaceProfile()?.accessRevision===accessRevision;
  const go=d=>{if(validDate(d))location.hash=dayLink(d);};
  view.innerHTML='<div class="dispatch-desk"><section class="desk-head"><nav class="desk-dates" aria-label="운송일">'+link(dayLink(addDays(date,-1)),'← 전날')+'<label>운송일 <input type="date" data-day value="'+esc(date)+'"></label>'+link(dayLink(addDays(date,1)),'다음날 →')+link(href('dashboard',{follow:'today'}),'오늘')+'<label>자료 있는 날 <select data-days><option>최근 14일</option></select></label><button class="btn" data-refresh>다시 조회</button><small data-clock role="status">조회 중…</small></nav><nav class="desk-actions">'+link(board(),'배차판 열기')+link(href('formation',{date,tab:'packing'}),'배차 편성 · 묶음')+link(href('fleet',{date}),'가용 차량 · 기사')+'<button class="btn" id="dashboard-source-refresh">구글시트 즉시 대조</button></nav><nav class="desk-depts" aria-label="다른 부서 현황"></nav></section><div data-body role="region" aria-label="수입차 배차 현황"><p role="status">선택일 배차와 최근 추이를 확인하고 있습니다.</p></div><section class="desk-panel"><h3>구글시트 자동 연동</h3><p data-sync>금일·익일 갱신 기록 확인 중…</p><details id="dashboard-sources"><summary>갱신 기록 · 연결 설정</summary></details></section></div>';
+ const allowed=page=>canOpenPage(role,page);
+ const strip=document.createElement('section');strip.className='mm-priority';
+ strip.setAttribute('aria-label','지금 확인할 업무');
+ const tile=(key,title,url,hint)=>'<a href="'+esc(url)+'" data-priority="'+key+'"><span>'+title+' ›</span><strong>확인 중…</strong><small>'+hint+'</small></a>';
+ strip.innerHTML=(allowed('board')?tile('assign','기사 섭외 필요',board({assign:'unassigned'}),'대조 후 미배정')+tile('hold','미출고',board({assign:'notshipped'}),'시트 대조 후 원장 행'):'')+
+  (allowed('incidents')?tile('incident','사고·클레임','#/incidents','전체 미종결'):'')+
+  (allowed('notice-monitor')?(role==='admin'
+    ?tile('notice','고객 안내 대기',href('notice-monitor',{day:date,brand:'ZEEKR',source:'dispatch'}),'지커 · 배정 미발송')
+    :'<button type="button" data-priority="receipts"><span>문자 처리 중 ›</span><strong>확인 중…</strong><small>접수·전송 중</small></button>'):'');
+ const summary=document.createElement('div');summary.className='mm-urgent';
+ summary.innerHTML='<button type="button" data-urgent="trips">도착 예정 경과 확인 중…</button><button type="button" data-urgent="sms">문자 결과 확인 중…</button>';
+ view.querySelector('.desk-head').append(strip,summary);
+ const update=(key,text,hint)=>{
+  const a=strip.querySelector('[data-priority="'+key+'"]');if(!alive()||!a?.isConnected)return;
+  a.querySelector('strong').textContent=text;if(hint)a.querySelector('small').textContent=hint;
+ };
+ if(allowed('incidents')){
+  if(workspaceStoresReady(['incidents']))update('incident',nf(state.incidents.filter(i=>!['history','closed'].includes(i.status)).length)+'건','불러온 전체 · 미종결');
+  else update('incident','내역 열기','목록에서 미종결 확인');
+ }
+ if(role==='admin'&&allowed('notice-monitor')){
+  workspaceAction('showroom.notice',{mode:'monitor',day:date,source:'dispatch',brand:'ZEEKR',stage:'assigned'}).then(r=>{
+   if(!Number.isInteger(r?.pending)||r.brand!=='ZEEKR'||r.source!=='dispatch'||(r.day&&r.day!==date))throw Error();
+   update('notice',nf(r.pending)+'대',r.paused?'지커 · 자동 발송 중지':'지커 · 배정 미발송');
+  }).catch(()=>update('notice','조회 지연','지커 · 열어서 다시 조회'));
+ }
+ if(role==='admin'&&allowed('ops-dashboard')){
+  const link=document.createElement('a');link.href='#/ops-dashboard';link.textContent='자동화 점검 확인 중…';summary.append(link);
+  workspaceRpc('mm_ops_dashboard',{}, {timeoutMs:12000}).then(d=>{
+   if(!alive()||!link.isConnected)return;
+   if(!Array.isArray(d?.items)||!d.monitor)throw Error();
+   const pending=d.items.filter(x=>x.opened);
+   link.textContent='자동화 미해결 '+nf(pending.length)+'건 · '+(d.monitor.scan?koreaTime(d.monitor.scan):'점검 시각 확인 필요')+' ›';
+   if(pending.length){link.className='mm-check';link.textContent+=' '+pending.slice(0,3).map(r=>r.summary).join(' · ');}
+  }).catch(()=>{if(alive()&&link.isConnected)link.textContent='자동화 조회 지연 · 다시 확인 ›';});
+ }
  if(['admin','dispatch','safety'].includes(role))tripPanel(view.querySelector('.desk-head'),date,alive);
  if(mayReadDayWork()){
-  const tasks=document.createElement('section');view.querySelector('.dispatch-desk').prepend(tasks);showDayWork(tasks,date);
+  const tasks=document.createElement('section');view.querySelector('.desk-head').after(tasks);showDayWork(tasks,date);
  }
  view.querySelector('[data-day]').onchange=e=>go(e.target.value);
  view.querySelector('[data-days]').onchange=e=>go(e.target.value);
@@ -141,7 +177,6 @@ export async function renderDispatchDesk(view,attachSheets){
  });
  const label=document.querySelector('#workdate-label');
  if(label)label.textContent=dateLabel(date);
- const allowed=page=>canOpenPage(role,page);
  let extras=null;
  const departments=()=>{view.querySelector('.desk-depts').innerHTML=[['commercial-trucks','상용트럭',extras?'진행 '+nf(extras.trucks)+' · 입항·하역 대기 '+nf(extras.arrivals):''],['kgm','KGM',extras?'당일 '+nf(extras.kgm)+' · 미배차 '+nf(extras.pending):''],['forwarding','포워딩',extras?.forwarding!=null?'진행 '+nf(extras.forwarding):'']].filter(([p])=>allowed(p)).map(([p,l,v])=>link(href(p,p==='kgm'?{date}:{}),l+' · '+(v||'현황 열기'))).join('');};
  departments();
@@ -200,6 +235,8 @@ export async function renderDispatchDesk(view,attachSheets){
   view.querySelector('[data-clock]').textContent='조회 '+koreaTime(new Date().toISOString());
   const assigned=new Set(m.assigned.map(r=>r.id));
   const company=units(m.assigned.filter(carrierAssigned)),other=review?units(m.pending.filter(r=>pendingReview(r,review))):null;
+  update('assign',other==null?'확인 필요':nf(m.pendingUnits-other)+'대');
+  update('hold',nf(scope.filter(r=>r.status==='notshipped').length)+'행');
   const staff=new Map(),ab={A:new Set(),B:new Set()},tesla=new Set();
   for(const r of m.counted){
    const n=Number(r.count);
@@ -295,6 +332,7 @@ export async function renderDispatchDesk(view,attachSheets){
   host.querySelector('[data-safety]').innerHTML=allowed('safety')?link('#/safety',safetyText):esc(safetyText);
  }catch(error){
   if(!alive())return;
+  for(const key of ['assign','hold'])update(key,'확인 필요','다시 조회해 주세요');
   preview.clear();
   host.innerHTML='<section class="desk-panel" role="alert"><h3>선택일 배차 상세를 확인하고 있습니다</h3><p>'+esc(error.message||'서버 연결 확인 필요')+'</p>'+
    link(board(),'같은 날 배차판 열기')+'</section>';

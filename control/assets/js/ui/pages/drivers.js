@@ -1,3 +1,4 @@
+import {maskPhone} from '../../core/contact-privacy.js';
 import {downloadButton,bindDownload,loadFilter,matchesLoad,loadTag,historyView} from '../fleet-list.js';
 import {mountFleetReview} from '../fleet-review.js';
 import {selectKeys} from '../selection.js';
@@ -155,7 +156,7 @@ export default function renderDrivers(view,ctx={}) {
       return `<tr class="clickable" data-id="${esc(d.id)}">
         <td><span class="grade ${grade}" data-ui-layout="layout-width-24px-f8f31d">${grade}</span></td>
         <td><button class="row-detail" type="button" title="기사 상세">${esc(identity.name)}</button> <small>${esc(identity.company)}</small>${names.get(directoryKey(d.name))>1?'<span class="badge amber">동명 기록 · 확인</span>':''}${metroIds.has(d.id)?'<span class="badge blue">수도권 고정</span>':''}<div class="small">${operationBadge(d)}</div><div class="tiny muted">${esc(d.type)}${d.aliases?.length ? ` · 별칭 ${d.aliases.length}` : ''}</div></td>
-        <td class="small num">${esc(d.phone || '-')}</td>
+        <td class="small num">${maskPhone(d.phone,'-')}</td>
         <td class="mono small">${d.vehicleNo?vehicleLink(d.vehicleNo):'<span class="muted">명부 차량 미입력</span>'}${linked.vehicles.filter(e=>normalizePlate(e.plateNo)!==normalizePlate(d.vehicleNo)).map(e=>`<div>${vehicleLink(e.plateNo,'현황: '+e.plateNo)}</div>`).join('')}${linked.vehicles.map(e=>'<div data-ui-layout="layout-margin-4px-0-17a868">'+operationBadge(e)+'</div>').join('')}${linked.issues.map(message=>`<div class="op-link-warning">${esc(message)}</div>`).join('')}</td>
         <td><span class="tag">${esc(d.type || '-')}</span><div class="small strong">${esc(fleetClass(d,state.equipment,state.settings.fleet).label)}</div>${loadTag(d)}</td>
         <td>${(d.preferred || []).slice(0, 3).map((r) => `<span class="tag layout-margin-right-3px-f9f265">${esc(r)}</span>`).join('') || '<span class="muted small">-</span>'}</td>
@@ -185,7 +186,7 @@ export default function renderDrivers(view,ctx={}) {
     const trips = (s?.recent || []).slice(0, 8);
     openDrawer({
       title: driverIdentity(d.name,affiliation(d)).name,
-      sub: `${d.type} · ${d.phone || '연락처 없음'}`,
+      sub: `${d.type} · ${maskPhone(d.phone,'연락처 없음')}`,
       wide: true,
       body: `
         <div class="driver-hero">
@@ -208,7 +209,7 @@ export default function renderDrivers(view,ctx={}) {
         <div class="section">
           <div class="section-head"><h3>기본 정보</h3></div>
           <div class="grid grid-2 layout-gap-0-18px-39030d">
-            ${[...driverQualificationSummary(d),['연락처', d.phone || '-'], ['차량번호', d.vehicleNo || '-'], ['유형', d.type || '-'], ['차량 용차 구분', fleetClass(d,state.equipment,state.settings.fleet).label], ['상태', d.status === 'active' ? '활동' : '비활동'], ['선호 권역', (d.preferred || []).join(', ') || '-'], ['기피 권역', (d.avoid || []).join(', ') || '-'], ['별칭', (d.aliases || []).join(', ') || '-'], ['메모', d.memo || '-']].map(([k, v]) => `<div data-ui-layout="layout-display-flex-48a412"><span class="small muted">${k}</span><span class="small strong layout-text-align-right-5f3265">${esc(v)}</span></div>`).join('')}
+            ${[...driverQualificationSummary(d),['연락처', maskPhone(d.phone,'-')], ['차량번호', d.vehicleNo || '-'], ['유형', d.type || '-'], ['차량 용차 구분', fleetClass(d,state.equipment,state.settings.fleet).label], ['상태', d.status === 'active' ? '활동' : '비활동'], ['선호 권역', (d.preferred || []).join(', ') || '-'], ['기피 권역', (d.avoid || []).join(', ') || '-'], ['별칭', (d.aliases || []).join(', ') || '-'], ['메모', d.memo || '-']].map(([k, v]) => `<div data-ui-layout="layout-display-flex-48a412"><span class="small muted">${k}</span><span class="small strong layout-text-align-right-5f3265">${esc(v)}</span></div>`).join('')}
           </div>
         </div>
         ${eq.length ? `<div class="section"><div class="section-head"><h3>운송차량</h3></div>${eq.map((e) => `<div class="file-card layout-margin-bottom-6px-f85c70"><div class="fi">${icon('truck')}</div><div class="meta"><strong>${esc(e.plateNo)} · ${esc(e.model)}</strong><small>${esc(e.type)} · 적재 ${e.capacity}대 · 보험 ${esc(e.insuranceExpiry || '-')} / 검사 ${esc(e.inspectionExpiry || '-')}</small></div></div>`).join('')}</div>` : ''}
