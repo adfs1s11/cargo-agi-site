@@ -758,6 +758,10 @@ body.auth-mode .main{min-height:100vh}
 #login-form #login-submit{background:#0f6fae;color:white;border:0;border-radius:9px}
 #login-form #staff-back{margin-top:12px;background:white;border:1px solid #b6cce0;color:#245477;font-size:14px;height:44px}
 #login-form button:focus-visible{outline:3px solid #193e64;outline-offset:2px}
+.login-card .login-reveal{display:flex;align-items:center;gap:10px;min-height:44px;margin:4px 0 0;font-weight:500;cursor:pointer}
+.login-card .login-reveal input{width:20px;height:20px;padding:0;margin:0;accent-color:#0f6fae}
+.login-note p{margin:0}.login-note summary{display:flex;align-items:center;min-height:44px;cursor:pointer;color:#245477;font-weight:650}
+.login-note summary::before{content:'+';width:18px}.login-note details[open] summary::before{content:'−'}
 .login-note{margin-top:22px;font-size:13px;color:#526278;line-height:1.8}
 .login-card .login-error,.login-error{color:#b4232c;min-height:22px;font-size:14px;margin:12px 0}
 .admin-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px;align-items:start}

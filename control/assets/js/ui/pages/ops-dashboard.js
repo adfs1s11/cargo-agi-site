@@ -61,6 +61,15 @@ function table(d,tab,term){
   return {priority,name,html:row(name,detail+(priority<2?'  /  '+action:''),chip(label,priority<2?'warn':priority===2?'ok':''),priority<2?link('#/'+to,titles[to]):'')};
  }).sort((a,b)=>a.priority-b.priority||a.name.localeCompare(b.name,'ko')).map(x=>x.html).join('');
 }
+// Open incidents for the dispatch desk, using the same names and links as this page.
+export function openFeeds(d){
+ if(!Array.isArray(d?.items)||!d.monitor)throw Error('수집 상태 확인 필요');
+ return {stale:!d.monitor.scan||elapsed(d.monitor.scan,d.at)>12||!!d.monitor.error,
+  open:d.items.filter(r=>r.opened).sort((a,b)=>Date.parse(a.opened)-Date.parse(b.opened)).map(r=>{
+   const [name,tip,to]=info(r);return {name,tip,href:'#/'+to,page:titles[to],state:r.good?'복구 확인 중':stamp(r.opened)+' 발생'};
+  })};
+}
+export const readOpenFeeds=async()=>openFeeds(await workspaceRpc('mm_ops_dashboard',{}, {timeoutMs:12000}));
 export default async function render(view){
  if(workspaceProfile()?.role!=='admin'){view.textContent='관리자 계정으로 확인하세요.';return}
  const host=document.createElement('div');host.className='od-root';view.replaceChildren(host);

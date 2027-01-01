@@ -34,7 +34,7 @@ export default function renderLogin(view) {
     view.querySelector('h2 + p').textContent='휴대폰 번호와 비밀번호를 입력하고 문자로 본인 확인을 해 주세요. 로그인하면 업무 화면에서 바로 챗봇을 사용할 수 있습니다.';
     view.querySelector('label[for="login-id"]').textContent='휴대폰 번호';
     const input=view.querySelector('#login-id');input.type='tel';input.maxLength=13;input.placeholder='010-0000-0000';input.autocapitalize='none';input.spellcheck=false;
-    view.querySelector('.login-note').textContent='기본 로그인은 최대 24시간입니다. 본인 관리자 계정은 로그인 후 개인 PC 한 곳에서 30일 유지를 선택할 수 있습니다. 공용 PC에서는 꼭 로그아웃하세요. 비밀번호를 잊으셨다면 관리자에게 재발급을 요청하세요.';
+    view.querySelector('.login-note').innerHTML='<p>로그인은 최대 24시간 유지됩니다. 공용 PC에서는 꼭 로그아웃하세요.</p><details><summary>비밀번호 재발급 · 30일 유지 안내</summary><p>비밀번호를 잊으셨다면 관리자에게 재발급을 요청하세요.</p><p>본인 관리자 계정은 로그인 후 개인 PC 한 곳에서 30일 유지를 선택할 수 있습니다.</p></details>';
     const notice=sessionStorage.getItem('mmtc.login.notice');sessionStorage.removeItem('mmtc.login.notice');
     resumeExpiredSession=notice==='expired';
     if(notice)view.querySelector('#login-error').textContent=notice==='denied'?'직원 접근 권한을 확인해 주세요. 관리자에게 문의하세요.':'로그인 유효기간이 끝났습니다. 다시 로그인하면 선택한 메뉴로 돌아갑니다.';
@@ -51,6 +51,14 @@ export default function renderLogin(view) {
     view.querySelector('#staff-back').onclick=()=>{if(!view.querySelector('#login-submit').disabled)renderLogin(view)};
 
   }
+  const reveal=document.createElement('label');reveal.className='login-reveal';
+  reveal.innerHTML='<input type="checkbox"> 비밀번호 보기';
+  view.querySelector('#login-password').after(reveal);
+  const showPasswords=on=>{
+    reveal.querySelector('input').checked=on;
+    for(const field of view.querySelectorAll('#login-password,#staff-new,#staff-repeat'))field.type=on?'text':'password';
+  };
+  reveal.querySelector('input').onchange=e=>showPasswords(e.target.checked);
   const setup=needsLocalSetup();
   if(setup){
     view.querySelector('h2').textContent='로컬 체험 계정 설정';
@@ -64,6 +72,7 @@ export default function renderLogin(view) {
     const button = view.querySelector('#login-submit');
     const error = view.querySelector('#login-error');
     if(button.disabled)return;
+    showPasswords(false);
     button.disabled = true;button.textContent='계정과 권한 확인 중…'; error.textContent = '';
     try {
       if (setup && needsLocalSetup()) await createLocalAccount(view.querySelector('#login-id').value,view.querySelector('#login-password').value);
@@ -87,7 +96,7 @@ export default function renderLogin(view) {
           if(!button.isConnected)return;
           view.querySelector('#login-id').readOnly=true;
           const old=view.querySelector('#login-password');old.value='';old.disabled=true;old.hidden=true;
-          view.querySelector('label[for="login-password"]').hidden=true;
+          view.querySelector('label[for="login-password"]').hidden=true;reveal.hidden=true;
 
           view.querySelector('#staff-sms').hidden=false;code.required=true;
           view.querySelector('#staff-back').hidden=false;
@@ -102,6 +111,7 @@ export default function renderLogin(view) {
           code.value='';code.required=false;code.disabled=true;
           view.querySelector('#staff-code-step').hidden=true;
           view.querySelector('#staff-first').hidden=false;
+          view.querySelector('#staff-first').append(reveal);reveal.hidden=false;
           fresh.required=repeat.required=true;fresh.focus();return;
         }
         if(challenge.first&&(fresh.value!==repeat.value||Array.from(fresh.value).length<12||new TextEncoder().encode(fresh.value).length>72))throw Error('새 비밀번호 두 칸과 길이를 확인하세요.');
