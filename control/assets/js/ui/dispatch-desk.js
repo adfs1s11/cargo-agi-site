@@ -279,7 +279,7 @@ export async function renderDispatchDesk(view,attachSheets){
   if(x){extras=x;departments();}
   const linked=resolved.filter(r=>r.driver);
   const unconfirmed=mastersReady&&confirmed!==null?linked.length-confirmed:null;
-  showNow({desk:{...deskNow,confirmed:mastersReady?confirmed:null}});
+  showNow({desk:{...deskNow,linked:mastersReady?linked.length:null,confirmed:mastersReady?confirmed:null}});
   const checkButton=host.querySelector('[data-vin-status]');
   checkButton.querySelector('small').textContent=mastersReady?'기사 ID 연결 '+linked.length+'건 · 미식별 '+(people.length-linked.length)+'건':'기사·차량 명부 확인 필요';
   checkButton.querySelector('strong').textContent=number(unconfirmed,'건');

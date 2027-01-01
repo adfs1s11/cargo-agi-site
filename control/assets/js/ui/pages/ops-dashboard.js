@@ -65,9 +65,11 @@ function table(d,tab,term){
 export function openFeeds(d){
  if(!Array.isArray(d?.items)||!d.monitor)throw Error('수집 상태 확인 필요');
  return {stale:!d.monitor.scan||elapsed(d.monitor.scan,d.at)>12||!!d.monitor.error,
-  open:d.items.filter(r=>r.opened).sort((a,b)=>Date.parse(a.opened)-Date.parse(b.opened)).map(r=>{
-   const [name,tip,to]=info(r);return {name,tip,href:'#/'+to,page:titles[to],state:r.good?'복구 확인 중':stamp(r.opened)+' 발생'};
-  })};
+  // Newest first. Alerts that are no longer being checked go last, as on this page.
+  open:d.items.filter(r=>r.opened).map(r=>{
+   const [name,tip,to]=info(r),old=!r.checked||elapsed(r.checked,d.at)>12;
+   return {name,tip,old,opened:Date.parse(r.opened),href:'#/'+to,page:titles[to],state:r.good?'복구 확인 중':old?'지난 경고 · '+stamp(r.opened)+' 발생':stamp(r.opened)+' 발생'};
+  }).sort((a,b)=>a.old-b.old||b.opened-a.opened)};
 }
 export const readOpenFeeds=async()=>openFeeds(await workspaceRpc('mm_ops_dashboard',{}, {timeoutMs:12000}));
 export default async function render(view){
