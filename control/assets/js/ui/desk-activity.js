@@ -4,6 +4,8 @@ import {matchMany} from '../core/multi-search.js';
 
 const kinds={edits:'전체',drivers:'기사',equipment:'운송 차량',dispatch:'배차',products:'상품차량'};
 const fields={name:'이름',vehicleNo:'운송 차량',plateNo:'차량번호',company:'소속',affiliation:'소속',companyId:'소속 연결',phone:'연락처',archivedAt:'보관 상태',driver:'배정 기사',driverName:'승무 기사',driverId:'기사 연결',operationProfile:'운영 구분',turn:'회전',capacity:'적재 대수',status:'상태',type:'유형',model:'차종',date:'운송일',vin:'차대번호',brand:'브랜드',weightKg:'중량(kg)',lengthMm:'전장(mm)',widthMm:'전폭(mm)',heightMm:'전고(mm)',wheelbaseMm:'축거(mm)',inspectionExpiry:'검사 만료',insuranceExpiry:'보험 만료'};
+const inProgress=['accepted','sending'];
+const needsCheck=['failed','uncertain'];
 const resultText={delivered:'전달 완료',accepted:'접수 후 대기',failed:'실패',uncertain:'결과 불명확',sending:'처리 중'};
 const stage={assigned:'배정',departed:'출발'};
 const channel={staff:'직원',auto:'예약',gate:'기사 앱',other:'기타'};
@@ -50,6 +52,7 @@ export function tripPanel(head,day,alive,read=()=>workspaceRpc('mm_trip_monitor'
  let active='',timer,expiry,offset=0,dept='수입차',tripFilter='all',smsFilter='all',smsBasis='delivery',kind='edits',page=0,pagingError='',session=0;
  const trips=()=>data.trips.rows.filter(r=>dept==='전체'||dept===r.dept);
  const clock=()=>Date.now()+offset;
+ const smsRows=()=>smsBasis==='delivery'?data.sms?.deliveryRows:data.sms?.rows;
  const priority=k=>head.querySelector('[data-urgent="'+k+'"]');
  function surface(k,value,detail){
   const b=priority(k);if(!b)return;
@@ -59,14 +62,12 @@ export function tripPanel(head,day,alive,read=()=>workspaceRpc('mm_trip_monitor'
   const receipts=k==='sms'&&head.querySelector('[data-priority="receipts"]');
   if(receipts){
    receipts.disabled=!available;
-   const rows=data.sms?.deliveryRows||data.sms?.rows;
-   receipts.querySelector('strong').textContent=rows?nf(rows.reduce((n,r)=>n+(['accepted','sending'].includes(r.status)?Number(r.n):0),0))+'건':detail;
-   receipts.querySelector('small').textContent=(failed.has(k)?'조회 지연 · ':'')+(data.sms?.deliveryRows?'배송일':'발송일')+' · 접수·전송 중';
+   const rows=smsRows();
+   receipts.querySelector('strong').textContent=rows?nf(rows.reduce((n,r)=>n+(inProgress.includes(r.status)?Number(r.n):0),0))+'건':detail;
+   receipts.querySelector('small').textContent=(failed.has(k)?'조회 지연 · ':'')+(smsBasis==='delivery'?'배송일':'발송일')+' · 접수·전송 중';
    receipts.onclick=()=>{
     if(active!=='sms')card('sms').click();
-    q('[data-sms-axis]').value=data.sms?.deliveryRows?'delivery':'sent';
-    q('[data-sms-axis]').onchange({target:q('[data-sms-axis]')});
-    bar('sms').querySelector('[data-filter="all"]').click();
+    bar('sms').querySelector('[data-filter="progress"]').click();
     card('sms').focus();card('sms').scrollIntoView({block:'center'});
    };
   }
@@ -89,11 +90,11 @@ export function tripPanel(head,day,alive,read=()=>workspaceRpc('mm_trip_monitor'
    surface(k,delayed,dept+' · 출발 보고 '+nf(rows.length)+'건 · 도착 '+nf(done)+'건');
    note=dept+(delayed?' · 예정 경과 '+nf(delayed)+'건':' · 보고 건수');
   }else if(k==='sms'){
-   const lines=smsBasis==='delivery'&&d.deliveryRows?d.deliveryRows:d.rows;
-   const sum=states=>lines.reduce((n,r)=>n+(!states||states.includes(r.status)?r.n:0),0);
-   main.innerHTML=counts([sum(),'발송 시도'],[sum(['delivered']),'전달 완료'],[sum(['failed','uncertain']),'실패·불명확']);
-   surface(k,sum(['failed','uncertain']),smsBasis==='delivery'&&d.deliveryRows?'배송일':'발송일');
-   note=(smsBasis==='delivery'&&d.deliveryRows?'배송일 기준':'발송일 기준')+' · 배정 전달 '+nf(lines.reduce((n,r)=>n+(r.stage==='assigned'&&r.status==='delivered'?Number(r.vehicles||0):0),0))+'대 · 처리 중 '+nf(sum(['accepted','sending']))+'건';
+   const lines=smsRows();
+   const sum=states=>lines.reduce((n,r)=>n+(!states||states.includes(r.status)?Number(r.n):0),0);
+   main.innerHTML=counts([sum(),'발송 시도'],[sum(['delivered']),'전달 완료'],[sum(needsCheck),'실패·불명확']);
+   surface(k,sum(needsCheck),smsBasis==='delivery'&&d.deliveryRows?'배송일':'발송일');
+   note=(smsBasis==='delivery'&&d.deliveryRows?'배송일 기준':'발송일 기준')+' · 배정 전달 '+nf(lines.reduce((n,r)=>n+(r.stage==='assigned'&&r.status==='delivered'?Number(r.vehicles||0):0),0))+'대 · 처리 중 '+nf(sum(inProgress))+'건';
   }else{
    const n=name=>d.counts[name]||0;
    main.innerHTML=counts([n('drivers'),'기사'],[n('equipment'),'운송 차량'],[n('dispatch'),'배차']);
@@ -104,7 +105,7 @@ export function tripPanel(head,day,alive,read=()=>workspaceRpc('mm_trip_monitor'
  function setup(){
   bar('trips').innerHTML='<label>부서 <select data-dept><option>수입차</option><option>KGM</option><option>전체</option></select></label>'+
    filters({all:'전체',moving:'운행 중',late:'예정 경과',done:'도착 완료'},'all')+'<input type="search" class="input" aria-label="운행 기사·도착지·차대번호 복수 검색" placeholder="기사 · 도착지 · 차대번호">';
-  bar('sms').innerHTML='<label>집계일 <select data-sms-axis><option value="delivery">배송일 기준</option><option value="sent">발송일 기준</option></select></label>'+filters({all:'전체',assigned:'배정',departed:'출발',check:'실패·불명확'},'all')+
+  bar('sms').innerHTML='<label>집계일 <select data-sms-axis><option value="delivery">배송일 기준</option><option value="sent">발송일 기준</option></select></label>'+filters({all:'전체',assigned:'배정',departed:'출발',progress:'접수·전송 중',check:'실패·불명확'},'all')+
    (admin?'<a class="btn btn-sm" href="#/notice-monitor?day='+encodeURIComponent(day)+'">배송일별 배정 문자 관리</a>':'');
   q('[data-sms-axis]').onchange=e=>{smsBasis=e.target.value;summary('sms');draw('sms');};
   bar('edits').innerHTML=filters(kinds,'edits');
@@ -139,8 +140,12 @@ export function tripPanel(head,day,alive,read=()=>workspaceRpc('mm_trip_monitor'
    '<p>위치는 기사 동의 시 출발·도착 지점만 약 100m 단위로 표시하며, 24시간 후 사라집니다.</p>';
  }
  function messages(){
-  const byDelivery=smsBasis==='delivery'&&data.sms.deliveryRows;
-  const rows=(byDelivery||data.sms.rows).filter(r=>smsFilter==='all'||(smsFilter==='check'?['uncertain','failed'].includes(r.status):smsFilter===r.stage));
+  const byDelivery=smsBasis==='delivery';
+  const rows=smsRows().filter(r=>{
+   if(smsFilter==='progress')return inProgress.includes(r.status);
+   if(smsFilter==='check')return needsCheck.includes(r.status);
+   return smsFilter==='all'||smsFilter===r.stage;
+  });
   return '<p>'+esc(day)+(byDelivery?' 배송분 · 전날에 보낸 문자도 포함합니다.':' 발송분 · 다른 배송일의 문자도 포함합니다.')+' 묶음 문자는 1건이며 차량 대수는 별도 표시합니다.</p>'+
    table(['최근 시도','배송일','브랜드','안내','발송 경로','처리 결과','문자 수','차량 수'],rows.map(r=>'<tr><td>'+time(r.last_at,day)+'</td><td>'+esc(r.day||'—')+'</td><td>'+esc(r.brand||'미분류')+'</td><td>'+esc(stage[r.stage]||'기타')+'</td><td>'+esc(channel[r.channel]||'기타')+'</td><td>'+pill(resultText[r.status]||'확인 필요',r.status==='delivered'?'good':['failed','uncertain'].includes(r.status)?'warn':'blue')+'</td><td>'+nf(r.n)+'건</td><td>'+(r.vehicles==null?'—':nf(r.vehicles)+'대')+'</td></tr>').join(''))+
    '<p>전달 완료는 통신사 결과입니다. 문자 수신자의 열람 여부는 알 수 없습니다.</p>';
@@ -181,6 +186,11 @@ export function tripPanel(head,day,alive,read=()=>workspaceRpc('mm_trip_monitor'
    if(!live()||id!==session)return;
    if(!Array.isArray(result?.rows)||!Number.isFinite(Date.parse(result.checked))||(k==='edits'&&!result.counts))throw Error('no response');
    if(k==='trips')offset=Date.parse(result.checked)-Date.now();
+   if(k==='sms'){
+    const axis=q('[data-sms-axis]'),hasDelivery=Array.isArray(result.deliveryRows);
+    axis.querySelector('[value="delivery"]').disabled=!hasDelivery;
+    if(!hasDelivery)smsBasis=axis.value='sent';
+   }
    data[k]=result;failed.delete(k);
   }catch{if(live()&&id===session)failed.add(k);}
   finally{

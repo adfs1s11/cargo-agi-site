@@ -165,6 +165,7 @@ export const tabLinks = [
 for(const group of catalog)for(const task of group.tasks)for(const item of task.items){
  const meta=menuMeta.get(item.id);
  if(!meta?.title||!intentLabel(meta.kind))continue;
+ item.previousLabel=item.label;
  item.keywords=[item.keywords,item.label].filter(Boolean).join(' ');
  item.kind=meta.kind;item.label=meta.title;
 }
